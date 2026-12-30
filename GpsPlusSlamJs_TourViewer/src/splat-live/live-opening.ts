@@ -45,7 +45,7 @@ type OpenedRun = Pick<LiveRun, "open" | "stepAside" | "comeForward" | "walk">;
 
 export interface LiveOpeningDeps extends Pick<
   WalkOpeningDeps,
-  "win" | "root" | "canDraw" | "makeStage" | "calm" | "touch"
+  "win" | "root" | "canDraw" | "makeStage" | "calm"
 > {
   readonly store: {
     getState(): { readonly live: LiveState; readonly viewer: ViewerState };
@@ -53,7 +53,7 @@ export interface LiveOpeningDeps extends Pick<
       ((action: ReturnType<(typeof A)[keyof typeof A]>) => unknown);
     subscribe(listener: () => void): () => void;
   };
-  readonly page: Pick<LivePage, "view" | "stick" | "glide" | "cover" | "edges">;
+  readonly page: Pick<LivePage, "view" | "glide" | "cover" | "edges">;
   readonly log: RunLog;
   /** The most stretches of a saved splat held at once. */
   readonly keep: number;
@@ -121,12 +121,7 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
   const walk = createWalkOpening({
     ...{ win, root: deps.root, store: viewer, log: createViewerLog(log) },
     ...{ canDraw: deps.canDraw, makeStage: deps.makeStage },
-    ...{ calm: deps.calm, touch: deps.touch },
-    hud: {
-      // The page shows the store at each change of it.
-      ...{ render() {}, place() {} },
-      ...{ cover: page.cover, edges: page.edges },
-    },
+    ...{ calm: deps.calm, cover: page.cover, edges: page.edges },
     hands: {
       tick: (dt) => hands?.tick(dt),
       busy: () => hands?.busy() ?? false,
@@ -139,8 +134,8 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
     if (hands !== null) return;
     deps.run()?.stepAside();
     hands = attachFreeHands({
-      ...{ view: page.view, stick: page.stick, glide: page.glide, win },
-      ...{ store: viewer, turnAtTap: true, leavesAtTouch: true },
+      ...{ view: page.view, glide: page.glide, win },
+      ...{ store: viewer, leavesAtTouch: true },
       shown: () => walk.show()?.shown() ?? null,
       onChange: () => walk.show()?.wake(),
     });
@@ -168,8 +163,10 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
     // While it is only held, the trainer keeps its share of the memory.
     const { keep } = deps;
     void walk.open({
-      ...{ name: "", bytes: null, ownWork: true },
-      keep: isOver(live()) ? keep : Math.min(keep, KEPT_STRETCHES.handedOver),
+      ...{ bytes: null },
+      keep: isOver(live())
+        ? keep
+        : Math.min(keep, KEPT_STRETCHES.besideTrainer),
       read: () => Promise.resolve(opened),
       from: { ...from, atM: startOf(opened.manifest.stretches) + from.atM },
     });
@@ -246,7 +243,7 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
         enter();
         store.dispatch(A.sorted("saved"));
         return walk.open({
-          ...{ name: file.name, bytes: file.size, keep: deps.keep },
+          ...{ bytes: file.size, keep: deps.keep },
           read: () => readSplatPackage(file),
         });
       }

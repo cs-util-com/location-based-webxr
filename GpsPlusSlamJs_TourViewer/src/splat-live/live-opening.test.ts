@@ -15,7 +15,7 @@ import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import type { ViewerStage } from "../splat-viewer/viewer-stage.js";
 import { TROUBLES } from "../splat-viewer/viewer-words.js";
-import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { keptBed } from "../test-support/kept-run-bed.js";
 import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
 import {
   type LiveVisit,

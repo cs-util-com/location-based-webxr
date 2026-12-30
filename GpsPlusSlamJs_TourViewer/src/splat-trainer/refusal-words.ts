@@ -1,13 +1,22 @@
 /**
- * Why a splat page cannot go on with this browser, this device or this
+ * Why the splat page cannot go on with this browser, this device or this
  * recording, in words for the person in front of it. Pure.
  *
  * @see refusal-words.ts.md
  */
 
-import type { TrainerPageState } from "./trainer-page-slice.js";
+import type { ReadRefusalCode } from "./recording-reader.js";
 
-export function refusalWords(r: NonNullable<TrainerPageState["refusal"]>): {
+/** What stands in the way: the browser, the device or the recording. */
+interface Obstacle {
+  readonly kind: "no-webgpu" | "no-adapter" | "recording";
+  /** In a sentence, where there is one. */
+  readonly reason: string | null;
+  /** The reader's code for a refusal that has words of its own. */
+  readonly code?: ReadRefusalCode;
+}
+
+export function refusalWords(r: Obstacle): {
   readonly head: string;
   readonly body: readonly string[];
 } {

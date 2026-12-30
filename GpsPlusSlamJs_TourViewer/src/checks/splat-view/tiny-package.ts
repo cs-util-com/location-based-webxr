@@ -1,19 +1,21 @@
 /**
  * A tiny splat package built from made-up splats, for the splat view's
  * check page and its tests: a PLY written splat by splat, and the file the
- * trainer page's own writer (`buildPackage`) makes of it. No recording and
+ * splat page's own writer (`packSplats`) makes of it. No recording and
  * no photo is in it.
  *
  * @see tiny-package.ts.md
  */
 
-import type { WalkedLine } from "../../splat-view/splat-package-format.js";
-import { buildPackage } from "../../splat-trainer/save-package.js";
 import {
-  initialTrainerPageState,
-  type TrainerPageState,
-  type WindowState,
-} from "../../splat-trainer/trainer-page-slice.js";
+  PACKAGE_FORMAT,
+  PACKAGE_VERSIONS,
+  type PackageManifest,
+  type PackageStretch,
+  stretchPath,
+  type WalkedLine,
+} from "../../splat-view/splat-package-format.js";
+import { packSplats } from "../../splat-trainer/save-package.js";
 
 /** One made-up splat, round unless it has a `scale`. */
 export interface TinySplat {
@@ -82,56 +84,52 @@ export function plyOf(
   return out.buffer;
 }
 
-/** A finished, good stretch of the trainer page, 30 m long. */
-const finishedStretch = (index: number): WindowState => ({
-  id: `w${String(index)}`,
-  index,
+/** A finished, good stretch, 30 m long. */
+const goodStretch = (index: number, hasSplat: boolean): PackageStretch => ({
+  number: index + 1,
   fromM: index * 30,
   toM: (index + 1) * 30,
-  frames: 40,
-  status: "done",
-  holdouts: 5,
-  attempt: 1,
-  lessMemory: false,
-  timeScale: 1,
-  memoryRanOut: false,
-  progress: 1,
-  secondsLeft: null,
-  previewEveryS: null,
-  stage: null,
-  previews: 0,
-  outcome: "finished",
-  metrics: { atCameraDb: 25, heldOutDb: 24, photosUsed: 40 },
-  judgement: { verdict: "good", reasons: [], say: "" },
-  trainingS: 60,
-  timing: null,
-  decision: null,
-  stepGain: 1,
-  sharper: null,
+  photos: 40,
+  attempts: 1,
+  verdict: "good",
+  marked: false,
+  reasons: [],
+  atCameraDb: 25,
+  heldOutDb: 24,
+  ...(hasSplat
+    ? {
+        splat: stretchPath(index + 1),
+        version: "first",
+        positions: "recorded",
+      }
+    : { splat: null }),
 });
 
 /**
- * The package the trainer page would save for these PLYs, one stretch per
- * entry; null is a finished stretch without a splat. `trainer` "practice"
- * makes the placeholder file; `line` is the walked line, none if absent.
+ * A package of these PLYs, one stretch per entry; null is a finished stretch
+ * without a splat. `trainer` "practice" makes the placeholder file that earlier
+ * versions could save; `line` is the walked line, none if absent.
  */
 export function tinyPackage(
   plys: readonly (ArrayBuffer | null)[],
-  trainer: TrainerPageState["trainer"] = "gpu",
+  trainer: PackageManifest["trainer"] = "gpu",
   line: WalkedLine | null = null,
 ): Promise<Blob> {
-  const windows = plys.map((_, i) => finishedStretch(i));
-  const splats = new Map<string, Blob>();
-  plys.forEach((ply, i) => {
-    if (ply !== null) splats.set(`w${String(i)}`, new Blob([ply]));
-  });
-  return buildPackage(
+  const splats = new Map(
+    plys.flatMap((ply, i) =>
+      ply === null ? [] : [[i + 1, new Blob([ply])] as const],
+    ),
+  );
+  return packSplats(
     {
-      ...initialTrainerPageState(trainer),
-      phase: "done",
-      recording: { id: "r1", name: "made-up.zip", census: null, line },
-      windows,
+      format: PACKAGE_FORMAT,
+      version: PACKAGE_VERSIONS.ply,
+      trainer,
+      placeholder: trainer === "practice",
+      walk: null,
+      line,
+      stretches: plys.map((ply, i) => goodStretch(i, ply !== null)),
     },
-    { splats },
+    splats,
   );
 }

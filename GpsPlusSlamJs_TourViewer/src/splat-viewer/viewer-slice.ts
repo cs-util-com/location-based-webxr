@@ -1,9 +1,9 @@
 /**
- * The splat viewer's state: the open file and its stretches, where on the
- * walk the person is, whether they walk by themselves, where they look aside
- * and what leap is under way. The rules live here: nobody stands where
+ * The state of a walk through splats: its stretches, where on the
+ * walk the person is, whether they walk by themselves, what leap is under way
+ * and where they are once they left the line. The rules live here: nobody stands where
  * nothing was walked or nothing can be shown, and a gap is only ever crossed
- * by a leap. Splats, camera, line and gestures stay outside.
+ * by a leap. Splats, camera, slider and gestures stay outside.
  *
  * @see viewer-slice.ts.md
  */
@@ -31,19 +31,9 @@ import type { PathPose, Span } from "./walk-path.js";
 
 const { clamp } = MathUtils;
 
-/** What a person sees instead of the line's own view. */
-interface Aside {
-  /** Radians away from where the camera looked, positive to the left. */
-  readonly yaw: number;
-  /** Radians, positive upwards. */
-  readonly pitch: number;
-  /** Metres beside the line, positive to the right. */
-  readonly side: number;
-}
-
-/** A way to move freely: the left thumb moves and the right one looks, one
- *  finger looks and glides, or the place is turned in the hand. */
-export type FreeWay = "thumbs" | "glide" | "turn";
+/** A way to move freely: one finger looks and glides, or the place is turned in
+ *  the hand. */
+export type FreeWay = "glide" | "turn";
 
 /** Somebody has left the walked line. */
 export interface Free {
@@ -52,13 +42,10 @@ export interface Free {
   readonly view: PathPose;
   /** Metres ahead to the point the place is turned round. */
   readonly pivotM: number;
-  /** They have used this way for a while: its hint goes. */
-  readonly learnt: boolean;
 }
 
 export interface ViewerState {
   readonly view: SplatViewState;
-  readonly fileName: string;
   /** The file's stretches along the walk. */
   readonly stretches: readonly PackageStretch[];
   /** The unbroken pieces of the walked line; null when the file has none to
@@ -73,13 +60,6 @@ export interface ViewerState {
   /** Where on the walk the person wants to be; the camera eases after it. */
   readonly atM: number;
   readonly walking: boolean;
-  /** Metres pushed against the end of a piece. */
-  readonly push: number;
-  readonly aside: Aside;
-  /** 0 on the walk, 1 high above it. */
-  readonly lift: number;
-  /** Without a line: how near to the stretch, 1 for all of it in view. */
-  readonly near: number;
   /** A leap to another place, behind a cover: not a flight, because rushing
    *  past everything in between makes people dizzy. */
   readonly leap: {
@@ -90,16 +70,10 @@ export interface ViewerState {
   } | null;
   /** Null on the walk. */
   readonly free: Free | null;
-  /** The way they chose last. */
-  readonly way: FreeWay;
-  readonly card: boolean;
-  /** What the person has done once: it is not explained again. */
-  readonly knows: { readonly move: boolean; readonly rise: boolean };
 }
 
 export const initialViewerState = (keep: number): ViewerState => ({
   view: { file: null, stretches: [] },
-  fileName: "",
   stretches: [],
   pieces: null,
   lineDamaged: false,
@@ -108,33 +82,16 @@ export const initialViewerState = (keep: number): ViewerState => ({
   seen: false,
   atM: 0,
   walking: false,
-  push: 0,
-  aside: { yaw: 0, pitch: 0, side: 0 },
-  lift: 0,
-  near: 1,
   leap: null,
   free: null,
-  way: "thumbs",
-  card: false,
-  knows: { move: false, rise: false },
 });
 
-/** One step aside, metres: further off the picture falls apart. */
-export const SIDE_STEP_M = 0.7;
-const MOST_PITCH = 0.75;
-/** Pushed this far (m) against the end of a piece, the walk goes on beyond
- *  the gap. */
-const PUSH_M = 0.8;
 /** Kept from the end before a stretch that cannot be shown, metres. */
 const EDGE_M = 0.2;
 /** A shorter piece is skipped when its stretch has a longer one. */
 const SHORT_M = 0.5;
 /** Nearer than this a place pointed at is walked to, not leapt to. */
 const WALKABLE_M = 8;
-/** How much nearer than all of a stretch one can come, and how much farther. */
-const NEAR = { min: 0.6, max: 6 };
-
-const LEVEL: Aside = { yaw: 0, pitch: 0, side: 0 };
 
 /* ---------- where one can stand ---------- */
 
@@ -231,15 +188,13 @@ export function heldAt(s: ViewerState): number[] {
   return stretchesToHold(usable, s.atM, s.keep, loaded);
 }
 
-/** Whether the next stretch in this direction that is not loaded will be,
+/** Whether the next stretch ahead that is not loaded will be,
  *  while the person stays where they are. One there is no room for comes only
  *  once they are there. */
-export function isComing(s: ViewerState, direction: 1 | -1): boolean {
+function isComing(s: ViewerState): boolean {
   const usable = shownStretches(s);
   const here = usable.findIndex((x) => x === hereOf(s));
-  const way =
-    direction === 1 ? usable.slice(here) : usable.slice(0, here + 1).reverse();
-  const next = way.find((x) => !isLoaded(s, x));
+  const next = usable.slice(here).find((x) => !isLoaded(s, x));
   return next !== undefined && heldAt(s).includes(next.number);
 }
 
@@ -268,37 +223,12 @@ export function reachOf(s: ViewerState): Span {
   };
 }
 
-/** What lies past the end of the piece the person is on, in one direction. */
-export interface Beyond {
-  /** Where the walk goes on. */
-  readonly toM: number;
-  /** Metres that cannot be shown on the way; 0 when the walk only jumps. */
-  readonly missingM: number;
-  /** How many of them are in the file, but could not be opened here. */
-  readonly refusedM: number;
-}
-
-export function beyond(s: ViewerState, direction: 1 | -1): Beyond | null {
+/** Where the walk goes on past the end of the piece the person is on; null at
+ *  its end. */
+function nextPiece(s: ViewerState): number | null {
   const runs = runsOf(s);
   const at = runAt(runs, s.atM);
-  const [here, next] = [runs[at], runs[at + direction]];
-  if (here === undefined || next === undefined) return null;
-  const [low, high] =
-    direction === 1 ? [here.toM, next.fromM] : [next.toM, here.fromM];
-  // A stretch that was left out of the file is not even listed, so what
-  // counts is what the ones that can be shown do not cover.
-  const within = (stretches: readonly Span[]): number =>
-    stretches.reduce(
-      (sum, x) =>
-        sum + Math.max(0, Math.min(x.toM, high) - Math.max(x.fromM, low)),
-      0,
-    );
-  const missing = high - low - within(shownStretches(s));
-  return {
-    toM: direction === 1 ? next.fromM : next.toM,
-    missingM: missing < SAME_M ? 0 : missing,
-    refusedM: within(s.stretches.filter((x) => lookAt(s, x) === "refused")),
-  };
+  return runs[at] === undefined ? null : (runs[at + 1]?.fromM ?? null);
 }
 
 /** Whether the person stands where the piece they are on ends. */
@@ -310,7 +240,7 @@ const atRunEnd = (s: ViewerState): boolean => {
 
 /** Whether the walk has no more to show ahead. */
 export const isAtEnd = (s: ViewerState): boolean =>
-  atRunEnd(s) && beyond(s, 1) === null;
+  atRunEnd(s) && nextPiece(s) === null;
 
 /** Whether the person walks by themselves, now or again after the leap under
  *  way. */
@@ -330,8 +260,8 @@ export function phaseOf(s: ViewerState): Phase {
 export const lookAt = (s: ViewerState, stretch: PackageStretch): Look =>
   lookOf(stretch, canShow(s, stretch));
 
-/** The metres the line at the bottom spans. Its marks, its dot and a tap on it
- *  all go by this one scale. */
+/** The metres the line at the bottom spans. Its slider and what it says go by
+ *  this one scale. */
 export function scaleOf({ stretches }: ViewerState): {
   readonly fromM: number;
   readonly lengthM: number;
@@ -339,48 +269,6 @@ export function scaleOf({ stretches }: ViewerState): {
   const fromM = stretches[0]?.fromM ?? 0;
   const toM = Math.max(fromM, ...stretches.map((x) => x.toM));
   return { fromM, lengthM: Math.max(0.1, toM - fromM) };
-}
-
-/** A part of the walk as the line at the bottom shows it. */
-export interface StripPart extends Span {
-  readonly look: Look;
-  /** Not there yet, or not coming. */
-  readonly status: "waiting" | "loading" | "loaded" | "refused";
-}
-
-/** The whole walk in parts: its stretches, and what is missing between. */
-export function stripOf(s: ViewerState): StripPart[] {
-  return s.stretches.flatMap((stretch, i) => {
-    const { fromM, toM } = stretch;
-    const look = lookAt(s, stretch);
-    const status = statusOf(s, stretch.number) ?? "waiting";
-    const part: StripPart = {
-      ...{ fromM, toM, look },
-      // Nobody waits for what is not in the file.
-      status: look === "missing" ? "refused" : status,
-    };
-    const before = s.stretches[i - 1];
-    if (before === undefined || goesOn(before, stretch)) return [part];
-    const hole = { fromM: before.toM, toM: fromM };
-    return [{ ...hole, look: "missing", status: "refused" }, part];
-  });
-}
-
-/** The one main action. */
-export type MainAction =
-  "walk" | "ahead" | "cross" | "start" | "whole" | "next" | "back";
-
-export function mainActionOf(s: ViewerState): MainAction | null {
-  if (s.free !== null) return s.pieces === null ? "whole" : "back";
-  const { yaw, pitch } = s.aside;
-  if (s.pieces === null) {
-    if (yaw !== 0 || pitch !== 0 || s.near !== 1) return "whole";
-    if (runsOf(s).length < 2) return null;
-    return beyond(s, 1) === null ? "start" : "next";
-  }
-  if (Math.abs(yaw) > 1 || Math.abs(pitch) > 0.55) return "ahead";
-  if (isAtEnd(s)) return "start";
-  return atRunEnd(s) ? "cross" : "walk";
 }
 
 /** Whether the person can move on the walk: the view is there, no leap is
@@ -400,18 +288,12 @@ const pass = (s: S, action: Parameters<typeof splatViewReducer>[1]): void => {
 const startLeap = (s: S, toM: number, thenWalk: boolean): void => {
   s.leap = { toM, thenWalk, there: false };
   s.walking = false;
-  s.push = 0;
 };
 
 /** Nobody walks by themselves any more, nor after the leap under way. */
 const stand = (s: S): void => {
   s.walking = false;
   if (s.leap !== null) s.leap.thenWalk = false;
-};
-
-const lookLevel = (s: S): void => {
-  s.aside = { ...LEVEL };
-  s.near = 1;
 };
 
 /** After a stretch turned out to be unusable: nobody stands in it, and a
@@ -443,10 +325,8 @@ interface Opened {
   readonly stretches: readonly PackageStretch[];
   readonly pieces: readonly Span[] | null;
   readonly lineDamaged: boolean;
-  /** Start at this stretch, else at the first one there is. */
-  readonly startAt: number | null;
-  /** Instead: at this metre, and whether the walk goes on from there by
-   *  itself. */
+  /** Not at the start of the walk but at this metre, and whether the walk goes
+   *  on from there by itself. */
   readonly from?: { readonly atM: number; readonly walking: boolean };
 }
 
@@ -455,19 +335,14 @@ const viewerSlice = createSlice({
   initialState: initialViewerState(1),
   reducers: {
     /** `keep`: the most stretches held at once from now on. */
-    opening(
-      s,
-      { payload }: PayloadAction<{ file: string; name: string; keep?: number }>,
-    ) {
+    opening(s, { payload }: PayloadAction<{ file: string; keep?: number }>) {
       const { view, ...fresh } = initialViewerState(payload.keep ?? s.keep);
       return {
         ...fresh,
-        way: s.way,
         view: splatViewReducer(
           view,
           splatViewActions.fileOpening({ file: payload.file }),
         ),
-        fileName: payload.name,
       };
     },
     opened(s, { payload }: PayloadAction<Opened>) {
@@ -486,14 +361,8 @@ const viewerSlice = createSlice({
       s.pieces = payload.pieces as Draft<Span[]> | null;
       s.lineDamaged = payload.lineDamaged;
       settle(s);
-      const start = stretches.find((x) => x.number === payload.startAt);
       const runs = runsOf(s);
-      const inside = runs.filter(
-        (r) =>
-          start !== undefined && r.toM > start.fromM && r.fromM < start.toM,
-      );
-      const from = start?.fromM ?? 0;
-      s.atM = nearestPlace(inside, from) ?? nearestPlace(runs, from) ?? 0;
+      s.atM = nearestPlace(runs, 0) ?? 0;
       if (payload.from !== undefined) {
         s.atM = nearestPlace(runs, payload.from.atM) ?? s.atM;
         s.walking = payload.from.walking && s.pieces !== null;
@@ -508,7 +377,6 @@ const viewerSlice = createSlice({
       s.trouble = payload.kind;
       s.walking = false;
       s.leap = null;
-      s.card = false;
     },
     /** The picture is made anew after it was lost: nothing is loaded. */
     resumed(s) {
@@ -516,10 +384,6 @@ const viewerSlice = createSlice({
       const file = s.view.file.id;
       s.trouble = null;
       s.seen = false;
-      // Both last only while a finger or a key holds them, and nobody heard
-      // them being let go meanwhile.
-      s.lift = 0;
-      s.aside.side = 0;
       for (const { number } of s.view.stretches) {
         pass(s, splatViewActions.stretchLetGo({ file, number }));
       }
@@ -532,37 +396,9 @@ const viewerSlice = createSlice({
       if (s.trouble === null && s.view.file?.status === "open") s.seen = true;
     },
 
-    /** The person moves along the walk by hand. */
-    movedBy(s, { payload: metres }: PayloadAction<number>) {
-      if (!canMove(s) || s.pieces === null) return;
-      s.walking = false;
-      s.knows.move = true;
-      s.aside.side *= 0.8;
-      stepBy(s, metres, false);
-    },
     /** The walk goes on by itself. */
     walkedBy(s, { payload: metres }: PayloadAction<number>) {
-      if (canMove(s) && s.walking) stepBy(s, metres, true);
-    },
-    /** To a place somebody pointed at; `leaps` for never walking there. */
-    wentTo(s, { payload }: PayloadAction<{ atM: number; leaps: boolean }>) {
-      if (!canMove(s)) return;
-      const toM = nearestPlace(runsOf(s), payload.atM);
-      if (toM === null) return;
-      s.knows.move = true;
-      s.walking = false;
-      const { fromM, toM: end } = reachOf(s);
-      const near = Math.abs(toM - s.atM) < WALKABLE_M;
-      if (near && !payload.leaps && toM >= fromM && toM <= end) s.atM = toM;
-      else if (toM !== s.atM) startLeap(s, toM, false);
-    },
-    /** The dot is dragged: as far as the piece goes. */
-    draggedTo(s, { payload: atM }: PayloadAction<number>) {
-      if (!canMove(s)) return;
-      const { fromM, toM } = reachOf(s);
-      s.walking = false;
-      s.knows.move = true;
-      s.atM = clamp(atM, fromM, toM);
+      if (canMove(s) && s.walking) stepBy(s, metres);
     },
     /** A walk without gliding: the next view, `metres` on. */
     steppedOn(s, { payload: metres }: PayloadAction<number>) {
@@ -570,20 +406,9 @@ const viewerSlice = createSlice({
       const { toM } = reachOf(s);
       if (s.atM < toM - 0.05) {
         startLeap(s, Math.min(toM, s.atM + metres), true);
-      } else stepBy(s, metres, true);
+      } else stepBy(s, metres);
     },
-    walkStarted(s) {
-      if (!canMove(s) || s.pieces === null) return;
-      s.walking = true;
-      s.lift = 0;
-      s.card = false;
-      s.knows.move = true;
-      lookLevel(s);
-    },
-    walkStopped(s) {
-      stand(s);
-    },
-    /** The one button of a page that only plays and stops the walk: from the
+    /** The one button, which plays and stops the walk: from the
      *  end it begins again, and off the walk it leads back to it. */
     playPressed(s) {
       if (s.pieces === null || s.trouble !== null) return;
@@ -598,19 +423,16 @@ const viewerSlice = createSlice({
       if (s.leap !== null) s.leap.thenWalk = true;
       else if (isAtEnd(s) && first !== undefined) {
         startLeap(s, first.fromM, true);
-      } else viewerSlice.caseReducers.walkStarted(s);
+      } else if (canMove(s)) s.walking = true;
     },
-    /** The slider of such a page: to any place of the walk, also one that is
+    /** The slider: to any place of the walk, also one that is
      *  not loaded, and from off the walk. To a far one it leaps. */
     slidTo(s, { payload: atM }: PayloadAction<number>) {
       if (s.pieces === null || s.trouble !== null) return;
       const toM = nearestPlace(runsOf(s), atM);
       if (toM === null) return;
       s.walking = false;
-      s.knows.move = true;
       s.free = null;
-      s.lift = 0;
-      lookLevel(s);
       const { fromM, toM: end } = reachOf(s);
       const near =
         s.leap === null &&
@@ -621,30 +443,11 @@ const viewerSlice = createSlice({
       if (near || !s.seen) s.atM = toM;
       else startLeap(s, toM, false);
     },
-    /** Does what {@link mainActionOf} offers. */
-    mainActionTaken(s) {
-      if (s.free !== null) {
-        viewerSlice.caseReducers.wentBack(s);
-        return;
-      }
-      const action = canMove(s) ? mainActionOf(s) : null;
-      if (action === "walk") viewerSlice.caseReducers.walkStarted(s);
-      else if (action === "ahead" || action === "whole") lookLevel(s);
-      else if (action === "cross" || action === "next") {
-        const next = beyond(s, 1);
-        if (next !== null) startLeap(s, next.toM, false);
-      } else if (action === "start") {
-        const first = runsOf(s)[0];
-        if (first !== undefined) startLeap(s, first.fromM, false);
-      }
-    },
     /** The cover is closed: the person is there. */
     leapCovered(s) {
       if (s.leap === null || s.leap.there) return;
       s.atM = s.leap.toM;
       s.leap.there = true;
-      s.lift = 0;
-      lookLevel(s);
     },
     /** The picture of the new place is there: the cover opens. */
     leapEnded(s) {
@@ -653,58 +456,15 @@ const viewerSlice = createSlice({
       s.leap = null;
     },
 
-    turnedBy(s, { payload }: PayloadAction<{ yaw: number; pitch: number }>) {
-      if (!canMove(s)) return;
-      s.walking = false;
-      s.knows.move = true;
-      const yaw = s.aside.yaw + payload.yaw;
-      s.aside.yaw =
-        s.pieces === null
-          ? Math.atan2(Math.sin(yaw), Math.cos(yaw))
-          : clamp(yaw, -Math.PI, Math.PI);
-      s.aside.pitch = clamp(
-        s.aside.pitch + payload.pitch,
-        -MOST_PITCH,
-        MOST_PITCH,
-      );
-    },
-    steppedAside(s, { payload: side }: PayloadAction<number>) {
-      if (!canMove(s) || s.pieces === null) return;
-      s.walking = false;
-      s.aside.side = clamp(side, -SIDE_STEP_M, SIDE_STEP_M);
-    },
-    /** Without a line: nearer (above 1) or farther. */
-    cameNearer(s, { payload: times }: PayloadAction<number>) {
-      if (!canMove(s) || s.pieces !== null) return;
-      s.knows.move = true;
-      s.near = clamp(s.near * times, NEAR.min, NEAR.max);
-    },
-    rose(s, { payload: lift }: PayloadAction<number>) {
-      if (!canMove(s) || s.pieces === null) return;
-      s.walking = false;
-      s.lift = clamp(lift, 0, 1);
-      if (s.lift > 0.5) s.knows.rise = true;
-    },
-    /** One action out of everything: level, down, standing still. */
-    cameBack(s) {
-      stand(s);
-      s.lift = 0;
-      s.card = false;
-      lookLevel(s);
-    },
     /** Off the walk, from the view there is. */
     freed(s, { payload }: PayloadAction<{ view: PathPose; pivotM: number }>) {
       if (!canMove(s)) return;
       s.walking = false;
-      s.push = 0;
-      s.lift = 0;
-      s.card = false;
-      s.free = { ...payload, way: s.way, learnt: false } as Draft<Free>;
+      s.free = { ...payload, way: "glide" } as Draft<Free>;
     },
     wayChosen(s, { payload }: PayloadAction<{ way: FreeWay; pivotM: number }>) {
       if (s.free === null) return;
-      s.way = payload.way;
-      s.free = { ...s.free, ...payload, learnt: false };
+      s.free = { ...s.free, ...payload };
     },
     movedFreely(
       s,
@@ -712,9 +472,6 @@ const viewerSlice = createSlice({
     ) {
       if (s.free === null || phaseOf(s) !== "view") return;
       s.free = { ...s.free, ...payload } as Draft<Free>;
-    },
-    wayLearnt(s) {
-      if (s.free !== null) s.free.learnt = true;
     },
     /** The metre of the walk nearest to where they move: the stretches round
      *  it are held, and there the walk goes on. */
@@ -726,16 +483,11 @@ const viewerSlice = createSlice({
     wentBack(s) {
       if (s.free === null || phaseOf(s) !== "view") return;
       s.free = null;
-      lookLevel(s);
       const here = hereOf(s);
       // Behind the cover until it is there.
       if (here !== undefined && !isLoaded(s, here)) {
         startLeap(s, s.atM, false);
       }
-    },
-    cardShown(s, { payload: card }: PayloadAction<boolean>) {
-      s.card = card && phaseOf(s) === "view" && s.free === null;
-      if (s.card) stand(s);
     },
   },
   extraReducers: (builder) => {
@@ -746,42 +498,25 @@ const viewerSlice = createSlice({
   },
 });
 
-/** Along the piece, as far as it can be walked now. Pushed on at its end it
- *  leaps: a walk by itself over every gap, a hand only over a mere jump. */
-function stepBy(s: S, metres: number, byItself: boolean): void {
-  const { fromM, toM } = reachOf(s);
+/** Ahead along the piece, as far as it can be walked now. At its end the walk
+ *  leaps over the gap. */
+function stepBy(s: S, metres: number): void {
+  const { toM } = reachOf(s);
   const wanted = s.atM + metres;
-  s.atM = clamp(wanted, fromM, toM);
-  if (s.atM === wanted) {
-    s.push = 0;
-    return;
-  }
-  const direction = metres > 0 ? 1 : -1;
+  s.atM = Math.min(wanted, toM);
+  if (s.atM === wanted) return;
   const runs = runsOf(s);
   const run = runs[runAt(runs, s.atM)];
   if (run === undefined) return;
-  const pushed = Math.sign(s.push) === -direction ? 0 : s.push;
-  const push = pushed + wanted - s.atM;
-  const leaps = byItself || Math.abs(push) > PUSH_M;
-  const end = direction === 1 ? run.toM : run.fromM;
-  if (Math.abs(end - s.atM) > ROUNDED_M) {
+  if (run.toM - s.atM > ROUNDED_M) {
     // The next stretch is not loaded. It is waited for only while it is on
     // its way.
-    if (isComing(s, direction)) return;
-    s.push = push;
-    const over = clamp(s.atM + direction * 2 * EDGE_M, run.fromM, run.toM);
-    if (leaps) startLeap(s, over, byItself);
+    if (!isComing(s)) startLeap(s, Math.min(s.atM + 2 * EDGE_M, run.toM), true);
     return;
   }
-  const next = beyond(s, direction);
-  if (next === null) {
-    if (byItself) s.walking = false;
-    return;
-  }
-  s.push = push;
-  if (byItself || (next.missingM === 0 && leaps)) {
-    startLeap(s, next.toM, byItself);
-  }
+  const next = nextPiece(s);
+  if (next === null) s.walking = false;
+  else startLeap(s, next, true);
 }
 
 export const viewerActions = viewerSlice.actions;

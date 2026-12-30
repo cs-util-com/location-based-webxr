@@ -71,7 +71,6 @@ const OPENING_MS = 600;
 
 const HTML = `
 <div id="view" aria-hidden="true"></div>
-<div id="stick" aria-hidden="true" hidden><i></i></div>
 <div id="glide" aria-hidden="true" hidden></div>
 ${COVER_HTML}
 <main id="open" class="page">
@@ -154,7 +153,6 @@ export interface LivePageDeps {
 export interface LivePage {
   readonly overlay: HTMLElement;
   readonly view: HTMLElement;
-  readonly stick: HTMLElement;
   readonly glide: HTMLElement;
   readonly cover: SavedView["cover"];
   readonly edges: SavedView["edges"];
@@ -461,7 +459,6 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   return {
     overlay: els.overlay,
     view,
-    stick: part("stick"),
     glide: part("glide"),
     ...{ cover: saved.cover, edges: saved.edges, over: saved.over },
     dispose() {

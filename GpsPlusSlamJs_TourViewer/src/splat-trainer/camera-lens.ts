@@ -26,7 +26,7 @@ export interface LensBend {
   readonly k2: number;
 }
 
-/** How the pinned Splat.js reads "no photo here": it leaves such a pixel out
+/** How Splat.js reads "no photo here": it leaves such a pixel out
  *  of the training and of its scores. */
 const NO_PHOTO = -1;
 

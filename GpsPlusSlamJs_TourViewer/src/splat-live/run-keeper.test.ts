@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { keptBed } from "../test-support/kept-run-bed.js";
 import { startFile } from "./kept-run-format.js";
 import {
   idle,

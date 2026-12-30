@@ -1,5 +1,5 @@
 /**
- * The splat trainer page's view of the walk's windows: one stretch per
+ * The splat page's view of the walk's windows: one stretch per
  * window of {@link planWindows}, with the walked metres the page prints
  * under it. It plans nothing itself - which frames a window trains on and
  * is scored on comes unchanged from the framework with the trainer's

@@ -41,7 +41,6 @@ const REST_MS = 350;
 
 export interface LiveViewDeps {
   readonly host: HTMLElement;
-  readonly stick: HTMLElement;
   readonly glide: HTMLElement;
   readonly win: Window;
   readonly store: FreeHandsDeps["store"];
@@ -148,7 +147,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
   const stage = deps.makeStage({ onChange: wake, onLost: deps.onLost });
   const { layer } = stage;
   const hands = attachFreeHands({
-    ...{ view: deps.host, stick: deps.stick, glide: deps.glide, win },
+    ...{ view: deps.host, glide: deps.glide, win },
     store: {
       getState: () => store.getState(),
       subscribe: (heard) => store.subscribe(heard),
@@ -160,7 +159,6 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
       drawn === null || place === null
         ? null
         : { view: drawn, half: stage.halfView(), place },
-    turnAtTap: true,
     onChange: wake,
   });
 
@@ -190,7 +188,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
     }
     drawn = next;
     setMoving(now - lastMoved < REST_MS);
-    stage.draw(drawn, 0, [0, 0, 0]);
+    stage.draw(drawn);
     if (moving) wake();
     else lastAt = null;
   }
@@ -241,7 +239,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
   const repaint = (): void => {
     if (disposed) return;
     stage.resize();
-    stage.paint([], deps.colours());
+    stage.paint(deps.colours());
     wake();
   };
 
@@ -260,18 +258,15 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
         middle: [position.x, position.y, position.z],
         farM: PHOTO_AT_M,
       };
-      store.dispatch(V.opening({ file: FILE, name: "" }));
+      store.dispatch(V.opening({ file: FILE }));
       store.dispatch(
         V.opened({
           ...{ file: FILE, stretches: [], pieces: null },
-          ...{ lineDamaged: false, startAt: null },
+          lineDamaged: false,
         }),
       );
       store.dispatch(V.seen());
       store.dispatch(V.freed({ view: drawn, pivotM: PHOTO_AT_M }));
-      // One finger looks round, held still it goes ahead: the way that needs
-      // no explaining on a small screen.
-      store.dispatch(V.wayChosen({ way: "glide", pivotM: PHOTO_AT_M }));
       repaint();
     },
     show(ply) {

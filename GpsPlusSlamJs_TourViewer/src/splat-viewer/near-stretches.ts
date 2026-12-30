@@ -12,9 +12,11 @@ import {
 
 type Placed = Pick<PackageStretch, "number" | "fromM" | "toM">;
 
-/** The most stretches held at once, by device, and for a walk another tab
- *  hands over, which may still be training beside this one. */
-export const KEPT_STRETCHES = { phone: 2, computer: 5, handedOver: 2 } as const;
+/** The most stretches held at once, by device, and beside a trainer that is
+ *  only held and keeps its share of the memory. */
+export const KEPT_STRETCHES = {
+  ...{ phone: 2, computer: 5, besideTrainer: 2 },
+} as const;
 
 /** Metres before and after a seam in which both stretches are seen. */
 export const SEAM_M = 2;
@@ -66,11 +68,11 @@ export function stretchesToHold(
  * reaches far past its own ends, so the one stood in fills the picture alone;
  * the next one comes in over {@link SEAM_M} before the seam and the last one
  * goes out over as much behind it, so nothing is ever half there.
- * `lift`, 0 to 1, is how far the view has risen over the walk, where all of
+ * `off`, 0 to 1, is how far the view has left the walk, where all of
  * them are seen.
  */
-export const opacityAt = (s: Placed, atM: number, lift: number): number =>
+export const opacityAt = (s: Placed, atM: number, off: number): number =>
   Math.max(
     Math.max(0, 1 - outside(s, atM) / SEAM_M),
-    Math.min(1, Math.max(0, lift * 2)),
+    Math.min(1, Math.max(0, off * 2)),
   );

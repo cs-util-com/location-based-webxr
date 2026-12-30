@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  batteryText,
-  browserLine,
-  graphicsLines,
-  windowLine,
-} from "./device-lines.js";
+import { browserLine, graphicsLines, windowLine } from "./device-lines.js";
 
 /**
  * Why these tests matter: whether a phone could hold a stretch is judged
@@ -66,21 +61,5 @@ describe("the device's lines", () => {
     expect(graphicsLines(null, null)).toEqual([
       "graphics card: no WebGPU adapter; WebGL names nothing",
     ]);
-  });
-
-  it("reads the battery, and nothing where the browser refuses", async () => {
-    const read = (level: number, charging: boolean) => () =>
-      Promise.resolve({ level, charging });
-    await expect(batteryText(read(0.826, false))).resolves.toBe(
-      "battery 83 %, not charging",
-    );
-    await expect(batteryText(read(1, true))).resolves.toBe(
-      "battery 100 %, charging",
-    );
-    await expect(batteryText(undefined)).resolves.toBeNull();
-    await expect(batteryText(read(Number.NaN, true))).resolves.toBeNull();
-    await expect(
-      batteryText(() => Promise.reject(new Error("denied"))),
-    ).resolves.toBeNull();
   });
 });

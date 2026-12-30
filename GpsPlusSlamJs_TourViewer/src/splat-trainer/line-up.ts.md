@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lines up a stretch's photos before its sharper version trains: corrected camera
+Lines up a stretch's photos before it trains: corrected camera
 positions and the lens from the pose worker, turned into the job to train. It is an
 extra on top of a training that works without it, so whatever goes wrong here ends in
 the recorded positions and a reason for the log.
@@ -14,13 +14,11 @@ the recorded positions and a reason for the log.
     makes the job, holds the cap on the pixels and the time limit, and measures
     how far it is.
 - `LineUp` - `({ job, photos, projection }, { signal, onFraction }) ->
-Promise<{ corrected?, result?, said }>`. **Never rejects.**
-  - `corrected`: `{ job, bend }` for the training worker (`TrainMessage.corrected`);
-    absent when the recorded positions stay.
-  - `result`: the calculated positions, the lens and the photo size, there exactly
-    when `corrected` is; `piece-positions.ts` keeps them.
-  - `said`: whether and why not, the photos, the worker's report and the lens, for the
-    log (`LinedUpNote` without the time).
+Promise<...>`. **Never rejects.**
+  - `{ kind: "corrected", corrected, result }`: `corrected` is the `{ job, bend }` to
+    train; `result` the calculated positions, the lens and the photo size, which
+    `piece-positions.ts` keeps.
+  - `{ kind: "recorded", why }`: the recorded positions stay.
   - `onFraction` hears how far it is, 0 to 1, never less than before.
 
 ## When the recorded positions stay
@@ -28,11 +26,8 @@ Promise<{ corrected?, result?, said }>`. **Never rejects.**
 - The pose worker's own reasons: too few points in common, no movement, neighbours
   moved too far, points that fit no better than before, photos too large.
 - An error in it, one that does not start, the time limit, more than `maxPixels`.
-- Its code did not arrive within 30 s (`gpu-trainer.ts`).
 - A lens the photos cannot be freed from, an answer that is not one, or no held-out
   photo left with a place of its own (`corrected-job.ts`).
-- Later, in the training worker: a trainer library that keeps its photos in another
-  form (`worker-train.ts.md`).
 
 ## Invariants and assumptions
 
@@ -41,12 +36,9 @@ Promise<{ corrected?, result?, said }>`. **Never rejects.**
   the caller.
 - Photos are numbered by their place in the job: the worker needs their order only.
 - This module brings in the library's main entry, so it is imported at run time only,
-  and only once a sharper version asks for it. `gpu-trainer.ts` knows its types alone.
+  and only once a recording has no stored positions (`../splat-live/live-making.ts`).
 
 ## Tests
 
-`line-up.test.ts`, through `createGpuTrainer` with both workers faked: the job of a
-first version unchanged and nothing loaded; a planted move reaching the training
-worker after the pose worker ended; the counts for the log; the bar; a stop; the
-photos of a second try; every way of "not used" training the recorded job with its
-reason; the time limit.
+`line-up.test.ts`, with a hand-driven pose worker: a planted move reaching the job after
+the worker ended; a stop; every way of "not used" with its reason; the time limit.

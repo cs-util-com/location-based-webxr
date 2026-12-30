@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  createRunLog,
-  RUN_LOG_KEY,
-  RUN_LOG_LINES,
-  type LogStorage,
-} from "./run-log.js";
+import { createRunLog, RUN_LOG_LINES, type LogStorage } from "./run-log.js";
+
+const RUN_LOG_KEY = "page.run-log";
 
 /**
  * Why these tests matter: the log is the only thing that comes back from a
@@ -25,24 +22,24 @@ function fakeStorage(): LogStorage & { items: Map<string, string> } {
 
 function setup(storage: LogStorage | null = fakeStorage()) {
   let t = 0;
-  const open = () => createRunLog({ storage, now: () => t });
+  const open = () => createRunLog({ key: RUN_LOG_KEY, storage, now: () => t });
   return { log: open(), open, storage, at: (ms: number) => (t = ms) };
 }
 
 describe("createRunLog", () => {
   // Long runs need their own start details even after the oldest lines go.
-  it("keeps the run header before facts until the next run", () => {
+  it("keeps the facts at the top, and begins the next run with them alone", () => {
     const { log, open } = setup();
     log.fact("device");
-    log.begin(["start", "switches"]);
+    log.fact("switches");
+    log.begin();
     for (let i = 0; i < RUN_LOG_LINES; i++) log.line("step");
-    expect(open().kept[0]?.split("\n").slice(0, 3)).toEqual([
-      "0:00 start",
-      "0:00 switches",
+    expect(open().kept[0]?.split("\n").slice(0, 2)).toEqual([
       "0:00 device",
+      "0:00 switches",
     ]);
     log.begin();
-    expect(log.text()).toBe("0:00 device");
+    expect(log.text()).toBe("0:00 device\n0:00 switches");
   });
 
   it("writes each line with the time since the run began, the facts first", () => {
@@ -195,14 +192,13 @@ describe("createRunLog", () => {
     expect(open().kept).toEqual([6, 5, 4, 3, 2].map((i) => `0:00 tab ${i}`));
   });
 
-  // Why: both pages offer one button. It must hold the run that crashed in
-  // another tab as well as this one, told apart, and the bare facts of a page
-  // that has run nothing only when they are asked for.
+  // Why: the page offers one button. It must hold the run that crashed in
+  // another tab as well as this one, told apart, and no bare facts of a page
+  // that has run nothing.
   it("gives this page's run and the logs from before as one text, or null", () => {
     const { log, open } = setup();
     log.fact("device: a phone");
     expect(log.copyText()).toBeNull();
-    expect(log.copyText(true)).toBe("0:00 device: a phone");
     log.begin();
     const other = open();
     other.begin();

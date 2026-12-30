@@ -7,7 +7,7 @@ progress and a card of words above it.
 
 ## Public API
 
-- `mountLivePage(root, deps) -> { view, stick, glide, overlay, dispose }`. `overlay` is
+- `mountLivePage(root, deps) -> { view, glide, overlay, dispose }`. `overlay` is
   the root of the AR countdown.
 
 - `viewer()` is the state of a saved splat, `onTrouble(does)` hears "Show it again" and "Reload the

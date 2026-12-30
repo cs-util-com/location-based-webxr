@@ -84,7 +84,7 @@ async function bed(over: Bed = {}) {
   const planned = windowPlanner()(inputs)[0];
   if (planned === undefined) throw new Error("no piece");
   const card = jobForCard(
-    ...([inputs, planned, 1, TRAINER_DEFAULTS] as const),
+    ...([inputs, planned, TRAINER_DEFAULTS] as const),
     over.holds === undefined
       ? undefined
       : {

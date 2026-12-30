@@ -85,8 +85,7 @@ describe("phoneSettings", () => {
 });
 
 describe("TRAINER_DEFAULTS", () => {
-  // Why: the first version is there to be looked at soon, on a computer as on
-  // a phone. A piece is as long and has as many photos on both: one training
+  // Why: a piece is as long and has as many photos on both: one training
   // over more metres showed the unseen photos better than several short ones.
   it("gives a computer a phone's steps, length and photos, and its own memory", () => {
     expect(TRAINER_DEFAULTS).toMatchObject({

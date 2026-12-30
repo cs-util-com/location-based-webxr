@@ -1,18 +1,15 @@
 // @vitest-environment jsdom
 /**
- * Why these tests matter: the three ways to move differ only in what the same
- * fingers do. One that leaks into another, or a finger that stays down after
- * the way was changed, makes the picture run off by itself.
+ * Why these tests matter: looking and turning a thing differ only in what the
+ * same fingers do. One that leaks into the other, or a finger that stays down
+ * after the way was changed, makes the picture run off by itself.
  */
 import type { Vector3 } from "gps-plus-slam-app-framework/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  viewerStore,
-  type WalkSetup,
-} from "../test-support/splat-viewer-fixtures.js";
+import { viewerStore } from "../test-support/splat-viewer-fixtures.js";
 import { attachFreeHands, type FreeHands } from "./free-hands.js";
-import { placeOf } from "./free-move.js";
+import { pivotIn, placeOf } from "./free-move.js";
 import { type FreeWay, viewerActions as A } from "./viewer-slice.js";
 import type { PathPose } from "./walk-path.js";
 
@@ -33,15 +30,9 @@ const WALL: Vector3[] = Array.from({ length: 101 * 101 }, (_, i) => [
 const VIEW: PathPose = { position: [0, 0, 0], yaw: 0, pitch: 0 };
 
 /** Already off the walk, in this way. */
-function setup(
-  way: FreeWay,
-  options: WalkSetup = {},
-  turnAtTap = false,
-  leavesAtTouch = false,
-) {
+function setup(way: FreeWay = "glide", leavesAtTouch = false) {
   const box = (): HTMLElement => {
     const el = document.createElement("div");
-    el.innerHTML = "<i></i>";
     el.hidden = true;
     document.body.append(el);
     el.setPointerCapture = () => undefined;
@@ -49,20 +40,21 @@ function setup(
     Object.defineProperty(el, "clientWidth", { value: 400 });
     return el;
   };
-  const [view, stick, glide] = [box(), box(), box()];
-  const store = viewerStore(options);
+  const [view, glide] = [box(), box()];
+  const store = viewerStore();
   const place = placeOf(WALL)!;
   hands = attachFreeHands({
-    ...{ view, stick, glide, store, win: window },
+    ...{ view, glide, store, win: window },
     shown: () => ({
       view: store.getState().free?.view ?? VIEW,
       half: { side: 0.3, up: 0.7 },
       place,
     }),
-    ...{ turnAtTap, leavesAtTouch, onChange: () => undefined },
+    ...{ leavesAtTouch, onChange: () => undefined },
   });
-  hands.start();
-  hands.choose(way);
+  const pivotM = pivotIn(place, VIEW);
+  store.dispatch(A.freed({ view: VIEW, pivotM }));
+  store.dispatch(A.wayChosen({ way, pivotM }));
   const on = (type: string, x: number, y: number, pointerId = 1): void =>
     void view.dispatchEvent(
       new PointerEvent(`pointer${type}`, {
@@ -71,14 +63,14 @@ function setup(
       }),
     );
   const free = () => store.getState().free!;
-  return { store, stick, glide, on, free, tick: hands.tick, h: hands };
+  return { store, glide, on, free, tick: hands.tick, h: hands };
 }
 
 describe("a page where a touch leaves the walk", () => {
   // Why: there is no button for it. A finger that did nothing would look like
   // a picture that hangs; and the slider must keep its own keys.
   it("moves at once, but leaves a slider its arrows", () => {
-    const { store, on, h } = setup("turn", {}, true, true);
+    const { store, on, h } = setup("turn", true);
     const walks = () => store.getState().free === null;
     const back = () => store.dispatch(A.wentBack());
     back();
@@ -103,26 +95,6 @@ describe("a page where a touch leaves the walk", () => {
     expect(h.busy()).toBe(false);
     press("ArrowRight", document.body);
     expect(walks()).toBe(false);
-  });
-});
-
-describe("two thumbs", () => {
-  it("move on the left and look on the right, both at once", () => {
-    const { on, free, tick, stick } = setup("thumbs");
-    on("down", 80, 600);
-    expect(stick.hidden).toBe(false);
-    on("move", 80, 500);
-    tick(0.5);
-    expect(free().view.position[2]).toBeLessThan(-0.1);
-    expect(free().view.yaw).toBe(0);
-    on("down", 300, 600, 2);
-    on("move", 340, 600, 2);
-    expect(free().view.yaw).toBeGreaterThan(0.05);
-    on("up", 80, 500);
-    expect(stick.hidden).toBe(true);
-    const { position } = free().view;
-    tick(0.5);
-    expect(free().view.position).toEqual(position);
   });
 });
 
@@ -180,7 +152,7 @@ describe("turning the place", () => {
   });
 });
 
-it.each(["thumbs", "glide", "turn"] as const)(
+it.each(["glide", "turn"] as const)(
   "goes to what is tapped twice: %s",
   (way) => {
     const { on, free } = setup(way);
@@ -209,11 +181,12 @@ it("comes twice as close when a trackpad is pinched to twice the size", () => {
 
 // Why: a finger still down in the old way would go on moving in the new one.
 it("lets everything go when the way is changed or left", () => {
-  const { on, free, tick, h, store, stick } = setup("thumbs");
+  const { on, free, tick, h, store, glide } = setup();
   on("down", 80, 600);
-  on("move", 80, 500);
-  h.choose("turn");
-  expect(stick.hidden).toBe(true);
+  vi.advanceTimersByTime(400);
+  expect(glide.hidden).toBe(false);
+  store.dispatch(A.wayChosen({ way: "turn", pivotM: 4 }));
+  expect(glide.hidden).toBe(true);
   expect(h.busy()).toBe(false);
   const { view } = free();
   tick(0.5);
@@ -226,11 +199,11 @@ it("lets everything go when the way is changed or left", () => {
   expect(h.busy()).toBe(false);
 });
 
-// Why this test matters: a page without a choice of ways has only this to look
+// Why this test matters: this is the only way to look
 // at a thing from all sides. A middle beside the tapped thing makes it swing
 // out of the picture, and with no way back one is caught there.
 it("turns round what was tapped twice until a finger is held still", () => {
-  const { on, free, tick } = setup("glide", {}, true);
+  const { on, free, tick } = setup("glide");
   for (let i = 0; i < 2; i++) {
     on("down", 260, 450);
     on("up", 260, 450);
