@@ -6,7 +6,7 @@ What one answer says about an instant, which of its values are too old to be bel
 
 ## Public API
 
-- `hourAt(answer, atMs)`: the nearest hour, its rain, snow and sunshine taken from the hour that covers the instant (the first stamp at or after it). Undefined outside the answer.
+- `hourAt(answer, atMs)`: the nearest hour, its rain, snow and sunshine taken from the hour that covers the instant (the first stamp at or after it). An hour without a cloud cover takes cover and layers from the nearest hour that has one, up to 3 hours away; `hoursBetween` does not. Undefined outside the answer.
 - `hoursBetween(answer, fromMs, toMs)`: the hours with a stamp in the span, both ends included, each with its own amounts.
 - `knowsRain(hours)`; `checkedExpiry(expiresAtMs, fetchedAtMs)`; `checkedAnswer(raw, services, nowMs)`: undefined for anything that is no answer. None throws.
 

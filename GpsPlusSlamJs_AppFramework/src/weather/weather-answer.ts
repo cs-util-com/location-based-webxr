@@ -79,6 +79,39 @@ function nearest(
   return until <= since ? next : previous;
 }
 
+/**
+ * The hour whose cover counts for one without: the nearest that has one, no
+ * further away than the stamps of a long forecast bridge.
+ */
+function coverSource(
+  hours: readonly WeatherHour[],
+  near: WeatherHour
+): WeatherHour {
+  if (near.cloudCover !== undefined) return near;
+  let best = near;
+  let bestGapMs = Infinity;
+  for (const hour of hours) {
+    const gapMs = Math.abs(hour.atMs - near.atMs);
+    if (hour.cloudCover === undefined || gapMs > MAX_GAP_MS) continue;
+    if (gapMs < bestGapMs) {
+      best = hour;
+      bestGapMs = gapMs;
+    }
+  }
+  return best;
+}
+
+/** The cover and its layers, both of one hour so that they fit together. */
+function skyOf({
+  cloudCover,
+  cloudLayers,
+}: WeatherHour): Pick<WeatherValues, 'cloudCover' | 'cloudLayers'> {
+  return {
+    ...(cloudCover === undefined ? {} : { cloudCover }),
+    ...(cloudLayers === undefined ? {} : { cloudLayers }),
+  };
+}
+
 /** The values that describe the hour before a stamp. */
 function overTheHour(
   hour: WeatherHour | undefined
@@ -95,7 +128,8 @@ function overTheHour(
 /**
  * The weather at an instant: the nearest hour, with the amounts and the
  * sunshine of the hour that covers the instant (the first stamp at or after
- * it). The same answer and pair of stamps give the SAME object, so a caller
+ * it), and with a neighbour's cover where the hour has none: measured hours
+ * often lack it. The same answer and pair of stamps give the SAME object, so a caller
  * tells "still this hour" by reference.
  */
 export function hourAt(
@@ -117,7 +151,11 @@ export function hourAt(
     sunshineShare: _sunshine,
     ...atStamp
   } = near;
-  const hour = { ...atStamp, ...overTheHour(covering) };
+  const hour = {
+    ...atStamp,
+    ...skyOf(coverSource(hours, near)),
+    ...overTheHour(covering),
+  };
   picks.set(key, hour);
   return hour;
 }

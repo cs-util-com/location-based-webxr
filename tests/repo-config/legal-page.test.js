@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '09432819f0aba8c7a21b7e62f1b571a7ffbbf0504405fbf97b7af00e7e75ed3d';
+const PINNED_SHA256 = '49ca17a4e9bc5d24b83c671fefecb894cdb02fbd8c86d52c072b3b313a75a3e5';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -107,8 +107,10 @@ describe('the legal page text', () => {
     const dir = 'GpsPlusSlamJs_AppFramework/src/weather';
     const hosts = readdirSync(join(repoRoot, dir))
       .filter((name) => name.endsWith('.ts') && !name.includes('test'))
-      .flatMap((name) => [...read(`${dir}/${name}`).matchAll(/'https:\/\/(api\.[\w.-]+)\/\w/g)].map((m) => m[1]));
-    expect(hosts.sort()).toEqual(['api.brightsky.dev', 'api.met.no']);
+      .flatMap((name) => [...read(`${dir}/${name}`).matchAll(/https:\/\/([\w.-]+)/g)].map((m) => m[1]))
+      // Links in the credit, opened by a click and never asked by the page.
+      .filter((host) => !['brightsky.dev', 'creativecommons.org'].includes(host));
+    expect([...new Set(hosts)].sort()).toEqual(['api.brightsky.dev', 'api.met.no']);
     const text = visibleText(PAGE);
     const map = text.slice(text.indexOf('Map demo (/osm/)'), text.indexOf('Developer test pages'));
     for (const host of hosts) expect(map).toContain(host);

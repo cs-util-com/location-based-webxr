@@ -261,14 +261,16 @@ Read-only link keys, read once at boot and never written back:
   the same visibility. The weather comes from
   MET Norway (everywhere, from the running hour on) or Bright Sky, the German
   weather service's data (part of Europe, from two days back), up to six days
-  ahead; for any other time the sky is today's fixed one. Each device draws
+  ahead; for any other time the sky is today's fixed one. Past hours exist only
+  where the weather stations reported them: an hour without a cover takes the
+  nearest one within 3 hours, and where there is none the sky is the fixed one. Each device draws
   once which of the two it asks first; the other is asked when the first fails,
   takes longer than 5 s or cannot cover the time. The place goes out rounded to
   0.1 degree, no service is asked for it again before 3 hours have passed, and
   nothing is asked without the key. The answer stays in the browser, so weather loaded once
   needs no network later: rain, fog and visibility for a day, clouds and wind
   for the days the forecast covers. If both fail, the sky stays as it is, the
-  console shows one warning, and the place is asked again after 10 minutes; the
+  console shows one warning, and a service that failed is asked again after 10 minutes; the
   page never waits. The service that answered is named under Credits, with its
   licence. Both allow commercial use; MET Norway asks sites with much traffic to
   go through a server of their own. The wind is seen only with `cloudshadow`

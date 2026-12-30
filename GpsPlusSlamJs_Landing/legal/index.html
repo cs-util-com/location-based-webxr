@@ -529,12 +529,13 @@
             Bright Sky is asked for a fixed window from two days back to six
             days ahead, MET Norway for its whole forecast; the scene's time is
             not sent. Once a service has answered, it is not asked for the same
-            rounded position again for at least 3 hours, unless your browser
-            does not keep the answer; when none answers, the open page tries
-            again after 10 minutes at the earliest. The demo keeps the weather
-            of the last 50 rounded positions and the order of the services in
-            your browser, so that the weather is there without a network and is
-            not asked for more often than needed. Without
+            rounded position again for at least 3 hours, unless the answer is no
+            longer in your browser or two open pages ask at the same moment; a
+            service that gave no usable answer is asked again by the open page
+            after 10 minutes at the earliest. The demo keeps the weather of the
+            last 50 rounded positions and the order of the services in your
+            browser, so that the weather is there without a network and is not
+            asked for more often than needed. Without
             <code>weather=live</code> no weather service is asked.
           </li>
           <li>

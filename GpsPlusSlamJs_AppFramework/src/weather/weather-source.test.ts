@@ -255,6 +255,58 @@ describe('asking', () => {
     expect(urls.map(isMet)).toEqual([true, false]);
   });
 
+  // Why: measured hours often come without a cover; the sky would jump to
+  // the fixed one and back every few hours of a timelapse. Beyond 3 hours
+  // a neighbour's cover says nothing about the hour.
+  it('takes a missing cover from the nearest hour within 3 hours', async () => {
+    const yesterday = NOON - DAY_MS;
+    const withCover = [yesterday, yesterday + 10 * HOUR_MS];
+    const body = brightBody() as { weather: { timestamp: string }[] };
+    const { fetch } = network(() => ({
+      weather: body.weather.map((hour) =>
+        withCover.includes(Date.parse(hour.timestamp))
+          ? { ...hour, cloud_cover: hour === body.weather[36] ? 20 : 80 }
+          : { ...hour, cloud_cover: null }
+      ),
+    }));
+    const { source } = sourceOn(fetch);
+    await loaded(source, PLACE, yesterday);
+    const cover = (hours: number) =>
+      source.at(PLACE, yesterday + hours * HOUR_MS)?.cloudCover;
+    expect([0, 3, 4, 6, 7, 10].map(cover)).toEqual([
+      0.2,
+      0.2,
+      undefined,
+      undefined,
+      0.8,
+      0.8,
+    ]);
+    // The rest of the hour stays its own.
+    const hour = source.at(PLACE, yesterday + 3 * HOUR_MS);
+    expect(hour?.atMs).toBe(yesterday + 3 * HOUR_MS);
+    expect(source.at(PLACE, yesterday + 3 * HOUR_MS)).toBe(hour);
+  });
+
+  // Why: the promise is "the weather there and then"; a caller that asks for
+  // two times in a row, and never again, must get both.
+  it('looks after a time asked for while a request is on its way', async () => {
+    const { urls, fetch } = network();
+    const { source } = sourceOn(fetch);
+    source.load(PLACE, NOON);
+    source.load(PLACE, NOON - DAY_MS);
+    await settle();
+    expect(urls.map(isMet)).toEqual([true, false]);
+    expect(source.at(PLACE, NOON - DAY_MS)?.cloudCover).toBe(0.5);
+
+    const other = network();
+    const next = sourceOn(other.fetch).source;
+    next.load(PLACE, NOON - 30 * DAY_MS);
+    next.load(PLACE, NOON);
+    await settle();
+    expect(other.urls).toHaveLength(1);
+    expect(next.status(PLACE)).toBe('ready');
+  });
+
   // Why: a value that is no place or time must not throw in a frame loop.
   it('ignores a place or a time that is none', async () => {
     const { urls, fetch } = network();
@@ -353,6 +405,20 @@ describe('failing', () => {
     expect(fetch).toHaveBeenCalledTimes(4);
     await loaded(source, FAR);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // Why: a service asked alone (yesterday) and failing says nothing about
+  // the other one, which knows the weather of now.
+  it('rests only the service that failed', async () => {
+    const good = network();
+    const { source } = sourceOn((url, init) =>
+      (isMet(url) ? good : { fetch: offline }).fetch(url, init)
+    );
+    await loaded(source, PLACE, NOON - DAY_MS);
+    expect(source.status(PLACE)).toBe('failed');
+    await loaded(source, PLACE, NOON);
+    expect(good.urls).toHaveLength(1);
+    expect(source.status(PLACE)).toBe('ready');
   });
 });
 
@@ -474,6 +540,27 @@ describe('storing', () => {
     const { urls, fetch } = network();
     await loaded(sourceOn(fetch, store).source);
     expect(urls).toEqual([]);
+  });
+
+  // Why: two open pages are one user to a service: what one page has
+  // fetched, the other takes from the storage.
+  it('takes a newer answer another page stored instead of asking', async () => {
+    const store = mapStore();
+    const mine = network();
+    const { source } = sourceOn(mine.fetch, store);
+    await loaded(source);
+    const other = network();
+    const second = sourceOn(other.fetch, store).source;
+    await loaded(second);
+    nowMs = NOON + 4 * HOUR_MS;
+    await loaded(second);
+    nowMs += 60_000;
+    await loaded(source);
+    expect(other.urls).toHaveLength(1);
+    expect(mine.urls).toHaveLength(1);
+    expect(source.at(PLACE, nowMs)?.origin.fetchedAtMs).toBe(
+      NOON + 4 * HOUR_MS
+    );
   });
 
   // Why: only the rounded place may stay on the device.

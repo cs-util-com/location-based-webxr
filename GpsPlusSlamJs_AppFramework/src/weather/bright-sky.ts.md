@@ -11,6 +11,7 @@ Bright Sky (data of the German weather service, DWD) as a `WeatherService`: meas
 ## Invariants & assumptions
 
 - **Reach:** 36 to 61 north, 10 west to 20 east. Inside it nine cities had complete rain amounts; two cities on other continents had none. The edges themselves are not measured. An answer without amounts is refused by the source in any case.
+- **Past hours have gaps.** They exist only where and as the stations report: of the 50 hours before one evening, one place had 4, another had 50 but a cover in 4 of them, a third a cover about every third hour, others nearly all. The newest hours and the forecast were complete everywhere asked.
 - **Units** (`units=dwd`): wind km/h, visibility m, precipitation mm of the hour before the stamp, sunshine in minutes of that hour.
 - Snow where `condition` is `snow`; sleet, hail, a missing word and every other word count as rain.
 - `sunshineShare` only where the sun was up in the middle of the hour: 0 minutes at night say nothing about the sky.

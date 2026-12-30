@@ -591,6 +591,7 @@ AR and geo type definitions (`DepthPoint`, `DepthSample`, `LatLong`, `KnownGeoAn
 - `createWeatherSource({ fetch, store, random })`: the weather as plain numbers from MET Norway (everywhere) or Bright Sky (part of Europe), whichever answers first in an order drawn once per device. `load(place, atMs)` starts the work and returns; `at`, `range`, `credit` and `status` read from memory; `subscribe` tells of news.
 - Answers stay in the store you pass (`indexedDbKeyValueStore` of `…/storage`, or null), so weather loaded once works without a network: rain, snow, fog and visibility for 24 hours after the request, clouds, wind and temperature to the end of the forecast.
 - A service learns the place rounded to 0.1 degree and is asked again after 3 hours at the earliest. Both allow commercial use and ask for a credit: show `credit(place)` with its two links.
+- Past hours come from Bright Sky only and have gaps where the stations did not report; `at` fills a missing cloud cover from the nearest hour within 3 hours, `range` gives the hours as they are.
 - `weatherState(hour)`: `dry`, `drizzle`, `rain`, `snow`, `fog`, or `unknown` where no amount is known; clouds alone never make rain.
 - Not in the root barrel: import it from `…/weather`.
 

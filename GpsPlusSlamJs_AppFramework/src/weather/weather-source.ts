@@ -31,6 +31,7 @@ import {
   type WeatherHour,
   type WeatherPlace,
   type WeatherService,
+  type WeatherServiceId,
   type WeatherWindow,
 } from './weather-types.js';
 import { within } from './within.js';
@@ -39,7 +40,7 @@ import { within } from './within.js';
 export const SERVICE_TIMEOUT_MS = 5000;
 /** The youngest an answer is asked for again, ms. */
 export const REFRESH_AFTER_MS = 3 * HOUR_MS;
-/** How long a place rests after every service failed for it, ms. */
+/** How long a service that failed for a place is not asked for it again, ms. */
 export const RETRY_AFTER_MS = 600_000;
 
 const SERVICES: readonly WeatherService[] = [MET_NORWAY, BRIGHT_SKY];
@@ -100,7 +101,10 @@ interface PlaceState {
   restored: boolean;
   /** A `load` is at work; others for the same place join it. */
   busy: boolean;
-  failedAtMs?: number;
+  /** The last time asked for while one was at work; looked at after it. */
+  nextAtMs?: number;
+  /** When each service last failed for this place. */
+  readonly failedAtMs: Map<WeatherServiceId, number>;
 }
 
 function placeKey(place: WeatherPlace): string {
@@ -213,11 +217,15 @@ export function createWeatherSource(
     return rounded === undefined ? undefined : places.get(placeKey(rounded));
   };
 
-  /** Puts the stored answer in memory; waits for it only so long. */
+  /**
+   * Puts the stored answer in memory when it is newer than the one there
+   * (another page may have stored it); waits for it only so long.
+   */
   const restore = async (key: string, state: PlaceState): Promise<void> => {
     const stored = memory.read(key, now()).then((answer) => {
       // Also when it comes late, unless a service was faster.
-      if (answer === undefined || state.answer !== undefined) return;
+      const known = state.answer?.fetchedAtMs ?? -Infinity;
+      if (answer === undefined || answer.fetchedAtMs <= known) return;
       state.answer = answer;
       announce();
     });
@@ -238,32 +246,45 @@ export function createWeatherSource(
       try {
         const answer = await askInTime(options.fetch, service, place, now());
         state.answer = answer;
-        delete state.failedAtMs;
+        state.failedAtMs.delete(id);
         void memory.write(placeKey(place), answer);
         return;
       } catch (error) {
+        state.failedAtMs.set(id, now());
         failures.push(
           `${id}: ${error instanceof Error ? error.message : String(error)}`
         );
       }
     }
-    state.failedAtMs = now();
     if (warned) return;
     warned = true;
     warn(`no new weather (${failures.join('; ')})`);
   };
 
-  /** The services to ask now; none while the place rests after a failure. */
+  /** The services to ask now, without those that failed a moment ago. */
   const due = (
     place: WeatherPlace,
     state: PlaceState,
     atMs: number
   ): readonly WeatherService[] => {
     const nowMs = now();
-    const rests =
-      state.failedAtMs !== undefined &&
-      nowMs - state.failedAtMs < RETRY_AFTER_MS;
-    return rests ? [] : worthAsking(place, atMs, nowMs, state.answer);
+    return worthAsking(place, atMs, nowMs, state.answer).filter(
+      ({ id }) =>
+        nowMs - (state.failedAtMs.get(id) ?? -Infinity) >= RETRY_AFTER_MS
+    );
+  };
+
+  /** Sees to one time: the storage first, then the services still due. */
+  const lookAfter = async (
+    place: WeatherPlace,
+    state: PlaceState,
+    atMs: number
+  ): Promise<void> => {
+    if (!state.restored || due(place, state, atMs).length > 0) {
+      await restore(placeKey(place), state);
+    }
+    const services = due(place, state, atMs);
+    if (services.length > 0) await refresh(place, state, services);
   };
 
   const work = async (
@@ -272,9 +293,15 @@ export function createWeatherSource(
     atMs: number
   ): Promise<void> => {
     try {
-      if (!state.restored) await restore(placeKey(place), state);
-      const services = due(place, state, atMs);
-      if (services.length > 0) await refresh(place, state, services);
+      await lookAfter(place, state, atMs);
+      while (state.nextAtMs !== undefined) {
+        const next = state.nextAtMs;
+        delete state.nextAtMs;
+        if (due(place, state, next).length === 0) continue;
+        // The first time's answer does not wait for the second's.
+        announce();
+        await lookAfter(place, state, next);
+      }
     } finally {
       state.busy = false;
     }
@@ -292,9 +319,16 @@ export function createWeatherSource(
       const rounded = roundedPlace(place);
       if (rounded === undefined || !Number.isFinite(atMs)) return;
       const key = placeKey(rounded);
-      const state = places.get(key) ?? { restored: false, busy: false };
+      const state: PlaceState = places.get(key) ?? {
+        restored: false,
+        busy: false,
+        failedAtMs: new Map(),
+      };
       places.set(key, state);
-      if (state.busy) return;
+      if (state.busy) {
+        state.nextAtMs = atMs;
+        return;
+      }
       if (state.restored && due(rounded, state, atMs).length === 0) return;
       state.busy = true;
       void work(rounded, state, atMs);
@@ -316,7 +350,7 @@ export function createWeatherSource(
       if (state === undefined) return 'idle';
       if (state.answer !== undefined) return 'ready';
       if (state.busy) return 'loading';
-      return state.failedAtMs === undefined ? 'idle' : 'failed';
+      return state.failedAtMs.size === 0 ? 'idle' : 'failed';
     },
   };
 }
