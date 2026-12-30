@@ -15,7 +15,7 @@ export interface AreaShape {
 
 const SHAPES: Readonly<Record<number, AreaShape>> = {
   7: { wallM: 1.8 },
-  18: { plateM: 0.6 },
+  17: { plateM: 0.6 },
 };
 
 /** The shape of a look of `areas=`; empty for one flat on the ground. */

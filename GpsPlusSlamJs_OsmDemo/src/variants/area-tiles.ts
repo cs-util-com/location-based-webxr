@@ -46,9 +46,8 @@ export interface AreaTiles {
    */
   readonly field: Float32Array;
   /**
-   * Three numbers per vertex: 1 and -1 by turns at the tile's corners and 0 at
-   * its middle, so that along an edge the value tells how near a corner is;
-   * how good the tile itself is, 0 to 1; and a number of its own, 0 to 1.
+   * Two numbers per vertex: how good the tile itself is, and a number of its
+   * own that says nothing; both 0 to 1.
    */
   readonly own: Float32Array;
 }
@@ -128,12 +127,11 @@ export function buildAreaTiles(
     rimM: number,
     edgeM: number,
     middleM: number,
-    side = 0,
     up = 0,
     riseM = up * wallM,
   ): number => {
     field.push(rimM, edgeM, up, middleM);
-    own.push(side, good, lot);
+    own.push(good, lot);
     return builder.vertex(p.x, heightAt(p) + riseM, p.y, 0, 1, 0);
   };
   const edges = area.outline
@@ -163,9 +161,9 @@ export function buildAreaTiles(
         x: middle.x + (x - middle.x) * part,
         y: middle.y + (y - middle.y) * part,
       }));
-      const top = inset.map((p, i) => put(p, rims[i]!, 0, tileM, 0, 1, plateM));
+      const top = inset.map((p, i) => put(p, rims[i]!, 0, tileM, 1, plateM));
       const foot = inset.map((p, i) =>
-        put(p, rims[i]!, 0, tileM, 0, 0, -PLATE_ROOT_M),
+        put(p, rims[i]!, 0, tileM, 0, -PLATE_ROOT_M),
       );
       top.forEach((to, i) => {
         const next = (i + 1) % top.length;
@@ -176,9 +174,7 @@ export function buildAreaTiles(
       continue;
     }
     const centre = put(middle, rimAt(middle), tileM, 0);
-    const around = corners.map((p, i) =>
-      put(p, rims[i]!, 0, tileM, i % 2 === 0 ? 1 : -1),
-    );
+    const around = corners.map((p, i) => put(p, rims[i]!, 0, tileM));
     corners.forEach((a, i) => {
       const next = (i + 1) % corners.length;
       const [from, to] = [around[i]!, around[next]!];
@@ -197,7 +193,7 @@ export function buildAreaTiles(
   if (wallM > 0) {
     for (const [a, b] of edges) {
       const [a0, b0] = [put(a, 0, 0, 0), put(b, 0, 0, 0)];
-      const [a1, b1] = [put(a, 0, 0, 0, 0, 1), put(b, 0, 0, 0, 0, 1)];
+      const [a1, b1] = [put(a, 0, 0, 0, 1), put(b, 0, 0, 0, 1)];
       builder.triangle(a0, b0, b1);
       builder.triangle(a0, b1, a1);
     }

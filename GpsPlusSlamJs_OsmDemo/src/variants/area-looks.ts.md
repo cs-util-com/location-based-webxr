@@ -1,6 +1,6 @@
 # `area-looks.ts` and `area-walls.ts`
 
-**Purpose:** ways to show a game area, `areas=1` to `areas=18`: a table of
+**Purpose:** ways to show a game area, `areas=1` to `areas=17`: a table of
 shader lines over the tiles of `area-tiles.ts`.
 
 1. the edge of the whole area
@@ -19,12 +19,11 @@ In the rest the single tiles stay readable:
 11. the web, strong at the area's edge and fainter inside, in a glow
 12. plates with a slanting edge, light towards the sun and dark away from it;
     at night all sides glow alike
-13. three short strokes where tiles meet, no closed line
-14. each tile its own ring with a gap, its glow falling to the tile's middle
-15. each tile as full as its own score is good
-16. a faint web in which a few tiles light up slowly, near the camera only
-17. the web near the camera, only the area's outline far away
-18. real low plates with sides and a gap between them
+13. each tile its own ring with a gap, its glow falling to the tile's middle
+14. each tile as full as its own score is good
+15. a faint web in which a few tiles light up slowly, near the camera only
+16. the web near the camera, only the area's outline far away
+17. real low plates with sides and a gap between them
 
 **Public API:** `areaLookObject(look, area, colour, light?)` gives one
 mesh with `userData.regionId`, so a click finds the area as before. RangeError
@@ -42,8 +41,8 @@ must not load three.js.
   sand.
 - No line is thinner than about a pixel, and a pattern fades before it
   flickers in the distance.
-- Looks 8 and 16 ask for a frame every 100 ms, only while an area is on screen and
-  within 160 m of the camera.
+- Looks 8 and 15 ask for a frame every 100 ms, only while an area is on screen and
+  within 160 m (look 8) or 200 m (look 15) of the camera.
 - Lies 0.2 m higher than the shipped sheet, or the streets would cut its lines.
 
 **Tests:** `area-looks.test.ts` for what is around the shaders; a shader itself is

@@ -20,8 +20,8 @@ import type { AreaTiles } from "./area-tiles.js";
 import { areaShape } from "./area-walls.js";
 
 interface AreaLook {
-  /** True for a look that needs the clock (`time`). */
-  readonly moves?: true;
+  /** How near an area has to be to move, metres; absent for a look at rest. */
+  readonly movesWithinM?: number;
   /** True for a look with sides of its own that hide what is behind them. */
   readonly solid?: true;
   /**
@@ -29,8 +29,7 @@ interface AreaLook {
    * and may set `shade` (how much of it is dark) and `gleam` (how much of it is
    * white). It reads `rim` and `tile` (metres to the area's and the tile's
    * edge), `middle` (metres from the tile's middle), `size` (from there to its
-   * edge), `corner` (metres along the edge to the next corner), `good` and
-   * `lot` (the tile's own score and number, 0 to 1), `up` (height in the wall
+   * edge), `good` and `lot` (the tile's own score and number, 0 to 1), `up` (height in the wall
    * or plate), `place` (metres on the ground), `away` (metres to the camera),
    * `time` (seconds), `sun` (the direction to it) and `night` (0 to 1).
    */
@@ -77,7 +76,7 @@ const LOOKS: readonly AreaLook[] = [
   },
   // 8: the edge, and a slow wave that runs inward from it near the camera.
   {
-    moves: true,
+    movesWithinM: 160,
     paint: `float wave = fract(rim / 14.0 - time * 0.12);
       float near = 1.0 - smoothstep(60.0, 160.0, away);
       ink = smoothstep(0.7, 1.0, wave) * (1.0 - rim / 14.0) * 0.7 * near;
@@ -103,47 +102,43 @@ const LOOKS: readonly AreaLook[] = [
     paint: `float slant = band(tile, 0.12, 1.0);
       float lit = dot(-inward(tile), normalize(sun.xz + 1e-4));
       lit = mix(lit, 0.45, night);
-      ink = max(0.16, slant * mix(0.55, 0.85, abs(lit)));
+      ink = max(0.16, slant * mix(0.7, 0.85, abs(lit))) * mix(1.0, 0.6, night);
       gleam = slant * max(lit, 0.0) * 0.55;
-      shade = slant * max(-lit, 0.0) * 0.8;`,
+      float groove = line(tile, 0.08) * fine(0.8) * 0.6;
+      shade = max(slant * max(-lit, 0.0) * 0.8, groove);
+      ink = max(ink, groove);`,
   },
-  // 13: three short strokes where tiles meet, no closed lines.
-  {
-    paint: `float stroke = 1.0 - smoothstep(1.1, 1.3, corner);
-      ${web("0.11", "stroke * 0.95")}
-      ink = max(ink, (1.0 - fine(1.0)) * 0.22);`,
-  },
-  // 14: each tile its own ring, its glow falling towards the tile's middle.
+  // 13: each tile its own ring, its glow falling towards the tile's middle.
   {
     paint: `float inner = tile - 0.8;
-      float ring = line(abs(inner), 0.09);
+      float ring = band(abs(inner), -1.0, max(0.1, areaPixel * 0.6));
       float glow = inner > 0.0 ? exp(-inner * 1.2) * 0.4 : 0.0;
-      ink = mix(0.25, max(ring * 0.9, glow), fine(0.75));`,
+      ink = mix(0.16, max(ring * 0.9, glow), fine(1.1));`,
   },
-  // 15: the better the tile itself, the fuller it is.
+  // 14: the better the tile itself, the fuller it is.
   {
     paint: `float gap = mix(size * 0.72, 0.3, good);
       float full = smoothstep(gap - areaPixel, gap + areaPixel, tile);
       ${web("0.09", "0.45")}
-      ink = max(ink, full * mix(0.55, 0.72, good) * fine(1.4));
+      ink = max(ink, full * mix(0.5, 0.58, good) * fine(1.4));
       ink = max(ink, (1.0 - fine(1.4)) * good * 0.5);
       shade *= 1.0 - full;`,
   },
-  // 16: a faint web in which a few tiles light up slowly, near the camera.
+  // 15: a faint web in which a few tiles light up slowly, near the camera.
   {
-    moves: true,
+    movesWithinM: 200,
     paint: `float turn = fract(lot * 7.0 + time / 9.0 * (0.7 + 0.6 * lot));
       float lit = smoothstep(0.0, 0.12, turn) * (1.0 - smoothstep(0.12, 0.34, turn));
-      lit *= 1.0 - smoothstep(90.0, 150.0, away);
+      lit *= 1.0 - smoothstep(130.0, 200.0, away);
       ${web("0.1", "0.6")}
       ink = max(ink, lit * mix(0.35, 0.85, exp(-tile * 0.7)));`,
   },
-  // 17: the web near the camera, only the area's outline far away.
+  // 16: the web near the camera, only the area's outline far away.
   {
-    paint: `${web("0.13", "(1.0 - smoothstep(70.0, 190.0, away)) * 0.85")}
+    paint: `${web("0.13", "(1.0 - smoothstep(110.0, 240.0, away)) * 0.85")}
       ${outline("0.35")}`,
   },
-  // 18: real low plates with a gap between them.
+  // 17: real low plates with a gap between them.
   {
     solid: true,
     paint: `float lit = max(dot(facing(vAreaSpot), sun), 0.0);
@@ -157,7 +152,7 @@ const HELPERS = `
 varying vec4 vAreaField;
 varying vec2 vAreaPlace;
 varying float vAreaAway;
-varying vec3 vAreaOwn;
+varying vec2 vAreaOwn;
 varying vec3 vAreaSpot;
 uniform float areaTime;
 uniform vec3 areaSun;
@@ -198,9 +193,7 @@ const paintOf = (look: AreaLook) => `
   float up = vAreaField.z, middle = vAreaField.w;
   float away = vAreaAway, time = areaTime;
   float size = tile + middle;
-  // A regular tile's edge is 2 / sqrt(3) of the way from its middle to it.
-  float corner = (1.0 - min(abs(vAreaOwn.x) * size / max(middle, 1e-3), 1.0)) * size * 0.577;
-  float good = vAreaOwn.y, lot = vAreaOwn.z;
+  float good = vAreaOwn.x, lot = vAreaOwn.y;
   vec3 sun = areaSun;
   float night = 1.0 - smoothstep(-0.05, 0.12, sun.y);
   vec2 place = vAreaPlace;
@@ -244,8 +237,8 @@ function areaLookMaterial(
           "#include <common>",
           `#include <common>
           attribute vec4 areaField;
-          attribute vec3 areaOwn;
-          varying vec3 vAreaOwn;
+          attribute vec2 areaOwn;
+          varying vec2 vAreaOwn;
           varying vec3 vAreaSpot;
           varying vec4 vAreaField;
           varying vec2 vAreaPlace;
@@ -276,8 +269,6 @@ function areaLookMaterial(
 const NOON = { value: new THREE.Vector3(0, 1, 0) };
 /** How far a look lies over the shipped sheet's own height, metres. */
 const OVER_STREETS_M = 0.2;
-/** A look that moves does so only within this distance of the camera, metres. */
-const MOVES_WITHIN_M = 160;
 
 /** What a look reads of the view it is drawn in. */
 interface AreaLight {
@@ -305,21 +296,22 @@ export function areaLookObject(
   );
   geometry.setAttribute(
     "areaOwn",
-    new THREE.BufferAttribute(area.tiles.own, 3),
+    new THREE.BufferAttribute(area.tiles.own, 2),
   );
   const object = new THREE.Mesh(geometry, material);
   // OVER THE STREETS TOO, which rise a little over the ground they cross.
   object.position.y = groundLift("areas") + OVER_STREETS_M;
   object.userData["regionId"] = area.id;
   object.renderOrder = RENDER_ORDER.areas;
-  if (LOOKS[look - 1]?.moves === true && keepMoving !== undefined) {
+  const withinM = LOOKS[look - 1]?.movesWithinM;
+  if (withinM !== undefined && keepMoving !== undefined) {
     const eye = new THREE.Vector3();
     object.onBeforeRender = (_renderer, _scene, camera) => {
       time.value = (performance.now() / 1000) % 3600;
       object.worldToLocal(camera.getWorldPosition(eye));
       const ball = geometry.boundingSphere;
       if (ball === null) return;
-      if (ball.distanceToPoint(eye) < MOVES_WITHIN_M) keepMoving();
+      if (ball.distanceToPoint(eye) < withinM) keepMoving();
     };
   }
   return object;

@@ -129,20 +129,19 @@ describe("the tiles of an area", () => {
     }
   });
 
-  // WHY THIS TEST MATTERS: one look draws a tile by its own score and one only
-  // the tiles' corners. A value that is not the tile's own, or corners without
-  // the change of sign, would still draw something, only the wrong thing.
-  it("tells each tile's own score and its corners", () => {
+  // WHY THIS TEST MATTERS: one look draws a tile by its own score. A value that
+  // runs over into the next tile would still draw something, only wrong.
+  it("tells each tile's own score and number", () => {
     const cells = gridDisk(CENTRE, 1);
     const { own } = buildAreaTiles(areaOf(cells), { frame }, {}, (cell) =>
       cell === CENTRE ? 1 : 0.25,
     );
-    const tiles = Array.from({ length: own.length / 3 }, (_, i) =>
-      own.slice(i * 3, i * 3 + 3),
+    const tiles = Array.from({ length: own.length / 2 }, (_, i) =>
+      own.slice(i * 2, i * 2 + 2),
     );
-    const best = tiles.filter(([, good]) => good === 1);
-    expect(best.map(([side]) => side)).toEqual([0, 1, -1, 1, -1, 1, -1]);
-    expect(new Set(tiles.map(([, , lot]) => lot)).size).toBe(cells.length);
+    // The middle and the six corners of the one good tile.
+    expect(tiles.filter(([good]) => good === 1)).toHaveLength(7);
+    expect(new Set(tiles.map(([, lot]) => lot)).size).toBe(cells.length);
   });
 
   // WHY THIS TEST MATTERS: the search is cut off, and the cut has to read as

@@ -69,13 +69,13 @@ describe("the looks of the areas", () => {
       beforeDraw(object, 50);
       return keepMoving.mock.calls.length > 0;
     });
-    expect(asking).toEqual([8, 16]);
+    expect(asking).toEqual([8, 15]);
   });
 
   // WHY THIS TEST MATTERS: the triangles go up with every tile of a park, and
   // the plates are the one look that needs more of them.
   it("keeps the plates under three times the flat tiles", () => {
     const count = (look: number) => objectIn(look).geometry.index!.count;
-    expect(count(18)).toBeLessThan(3 * count(2));
+    expect(count(17)).toBeLessThan(3 * count(2));
   });
 });
