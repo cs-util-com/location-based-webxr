@@ -2365,7 +2365,9 @@ export class BuildingView {
       this.requestFrame();
     } else if (this.waterMoves()) {
       this.keepMoving(WATER_FRAME_MS);
-    } else if (this.atmosphere.castsCloudShadows || this.lookMoves) {
+    } else if (this.atmosphere.castsCloudShadows) {
+      this.keepMoving(CLOUD_FRAME_MS);
+    } else if (this.lookMoves) {
       this.keepMoving(CLOUD_FRAME_MS);
     }
     this.lookMoves = false;
@@ -2643,17 +2645,14 @@ export class BuildingView {
     // THE CITY LOOK DRAWS, so the look mix, the trees' mix, the plates'
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
-    const stats = this.cityLook.draw(
-      city,
-      layers,
-      context && {
-        ...context,
-        sunDirection: this.groundUniforms.uPaintSunDir,
-        keepMoving: () => {
-          this.lookMoves = true;
-        },
+    context = context && {
+      ...context,
+      sunDirection: this.groundUniforms.uPaintSunDir,
+      keepMoving: () => {
+        this.lookMoves = true;
       },
-    );
+    };
+    const stats = this.cityLook.draw(city, layers, context);
     // The lamps stand along the roads, so they go with that layer.
     this.nightStreets?.setCity(
       layers?.roads === false ? NO_CITY : city,
