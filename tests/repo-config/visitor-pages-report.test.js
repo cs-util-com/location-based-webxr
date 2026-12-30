@@ -24,7 +24,6 @@ const TEST_PAGE = 'a test page no app links to: whoever opens it sees the error'
 const SILENT_PAGES = {
   'GpsPlusSlamJs_Landing/legal/index.html': 'text and the switch itself',
   'GpsPlusSlamJs_TourViewer/legal.html': 'only leads to the page above',
-  'GpsPlusSlamJs_TourViewer/splat/old/index.html': 'the older maker, kept to compare with',
   'GpsPlusSlamJs_TourViewer/character-try-out.html': 'a test page; its module starts reports',
   ...Object.fromEntries(
     [
@@ -57,8 +56,6 @@ const LATE_PAGE = 'GpsPlusSlamJs_Landing/index.html';
 const SILENT_WORKERS = {
   'GpsPlusSlamJs_TourViewer/src/checks/feature-match/feature-match-check.ts': TEST_PAGE,
   'GpsPlusSlamJs_TourViewer/src/checks/feature-match/worker-spike.ts': TEST_PAGE,
-  'GpsPlusSlamJs_TourViewer/src/splat-trainer/trainer-worker-spawn.ts':
-    'the trainer of the older maker, whose page is silent too',
 };
 
 /** The folders of the packages the site build runs `vite build` for. */
@@ -129,9 +126,9 @@ const visitorPages = builtPages().filter((page) => !(page in SILENT_PAGES));
 describe('the pages visitors use', () => {
   it('finds the pages the site builds', () => {
     // Why: a changed config or script that matches nothing must fail here.
-    expect(visitorPages.length).toBeGreaterThanOrEqual(14);
+    expect(visitorPages.length).toBeGreaterThanOrEqual(13);
     expect(visitorPages).toEqual(
-      expect.arrayContaining([LATE_PAGE, 'GpsPlusSlamJs_TourViewer/splat/view/index.html']),
+      expect.arrayContaining([LATE_PAGE, 'GpsPlusSlamJs_TourViewer/splat/index.html']),
     );
     for (const page of builtPages()) expect(existsSync(join(repoRoot, page)), page).toBe(true);
   });

@@ -1,5 +1,5 @@
-/* The splat viewer page (viewer-page.ts). Colours follow the splat trainer
-   page: dark by default, light by system setting. The page has a document of
+/* The splat page's ground (live-page.ts; its controls are in live.css): dark by
+   default, light by system setting. The page has a document of
    its own, so its rules are not scoped. */
 :root {
   --ink: #fff;
@@ -9,10 +9,6 @@
   --edge: rgb(255 255 255 / 16%);
   --accent: #f2971f;
   --accent-ink: #f2971f;
-  --good: #52c98f;
-  --weak: #e9c04a;
-  --poor: #ff5a5a;
-  --none: #8b90a2;
   --sky-high: #39415a;
   --sky-low: #8b8f9e;
   --sky-ground: #5f5c55;
@@ -29,10 +25,6 @@
     --panel: rgb(250 249 246 / 96%);
     --edge: rgb(0 0 0 / 16%);
     --accent-ink: #8a4b00;
-    --good: #19784a;
-    --weak: #8a6200;
-    --poor: #c22a2a;
-    --none: #77777f;
     --sky-high: #b9c4d2;
     --sky-low: #ebe8e0;
     --sky-ground: #b5b0a4;
@@ -114,50 +106,6 @@ button {
     var(--paper) 118%
   );
 }
-#ring {
-  position: fixed;
-  width: 76px;
-  height: 76px;
-  margin: -38px 0 0 -38px;
-  border-radius: 50%;
-  border: 3px solid var(--accent);
-  pointer-events: none;
-}
-#ring::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -26px;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
-  border: solid var(--accent);
-  border-width: 3px 0 0 3px;
-  transform: rotate(45deg);
-}
-
-/* The moving thumb's own stick: it stands where the thumb came down. */
-#stick {
-  position: fixed;
-  width: 128px;
-  height: 128px;
-  margin: -64px 0 0 -64px;
-  border-radius: 50%;
-  border: 2px solid rgb(255 255 255 / 70%);
-  background: rgb(0 0 0 / 14%);
-  pointer-events: none;
-}
-#stick i {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 52px;
-  height: 52px;
-  margin: -26px 0 0 -26px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
-}
 #glide {
   position: fixed;
   width: 110px;
@@ -167,50 +115,6 @@ button {
   border: 3px solid var(--accent);
   box-shadow: 0 0 24px rgb(242 151 31 / 60%);
   pointer-events: none;
-}
-
-/* Off the walk and the ways to move there, both at the top. */
-#free,
-#ways {
-  position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
-  left: 50%;
-  translate: -50% 0;
-  border-radius: 999px;
-  background: var(--panel);
-}
-#free {
-  padding: 0 20px;
-  font-weight: 700;
-  transition: opacity 250ms;
-}
-#viewer-root.moving #free {
-  opacity: 0;
-  pointer-events: none;
-}
-#ways {
-  display: flex;
-  padding: 4px;
-}
-#ways button {
-  padding: 0 14px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-#ways button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 700;
-}
-#viewer-root:not([data-phase="view"]) :is(#free, #ways) {
-  display: none;
-}
-
-@media (width <= 380px) {
-  #ways button {
-    padding: 0 10px;
-    font-size: 14px;
-  }
 }
 
 #veil {
@@ -306,303 +210,6 @@ button {
 .main:hover {
   filter: brightness(1.08);
 }
-.text {
-  padding: 0 12px;
-  color: var(--accent-ink);
-  font-weight: 700;
-}
-
-@media (hover: none) {
-  #drop-hint {
-    display: none;
-  }
-}
-
-#hud {
-  position: fixed;
-  inset: auto 0 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding-top: 90px;
-  pointer-events: none;
-}
-#hud > *,
-#row > button,
-#line {
-  pointer-events: auto;
-}
-#viewer-root:not([data-phase="view"]) #hud {
-  display: none;
-}
-#act,
-#say {
-  position: relative;
-  z-index: 1;
-}
-#act {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  box-shadow: 0 4px 18px rgb(0 0 0 / 35%);
-  transition: opacity 250ms;
-}
-#act svg {
-  width: 16px;
-  height: 16px;
-  fill: currentcolor;
-}
-#act.away {
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-#say {
-  max-width: calc(100% - 32px);
-  padding: 8px 16px;
-  border-radius: 14px;
-  background: var(--panel);
-  text-align: center;
-  text-wrap: balance;
-  pointer-events: none;
-  transition: opacity 250ms;
-}
-#say:empty {
-  display: none;
-}
-#foot {
-  width: 100%;
-  padding: 34px var(--side) max(10px, env(safe-area-inset-bottom));
-  margin-top: -34px;
-  background: linear-gradient(
-    transparent,
-    color-mix(in srgb, var(--paper) 88%, transparent) 46%,
-    var(--paper)
-  );
-  pointer-events: none;
-  transition: opacity 350ms;
-}
-#viewer-root.moving #foot {
-  opacity: 0;
-}
-#viewer-root.scrubbing #foot,
-#foot:has(:focus-visible) {
-  opacity: 1 !important;
-}
-/* Off the walk there is no place on the line: the hint, and under it the
-   way back. */
-#viewer-root[data-free]:not([data-free=""]) #foot {
-  display: none;
-}
-#viewer-root[data-free]:not([data-free=""]) #act {
-  order: 1;
-  margin-bottom: calc(28px + env(safe-area-inset-bottom));
-}
-#row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  max-width: 1100px;
-  margin: 0 auto;
-}
-#here {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px 0 0;
-  font-weight: 700;
-}
-#here i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--look);
-}
-#here svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 2;
-}
-#here,
-#metres {
-  white-space: nowrap;
-}
-#here i,
-#here svg {
-  flex: none;
-}
-#metres {
-  font-variant-numeric: tabular-nums;
-}
-#metres b {
-  font-weight: inherit;
-}
-#metres span {
-  color: var(--ink-dim);
-}
-#line {
-  position: relative;
-  max-width: 1100px;
-  height: 48px;
-  margin: 0 auto;
-  touch-action: none;
-  cursor: pointer;
-}
-#stretches {
-  position: absolute;
-  inset: 0 9px;
-  display: flex;
-  align-items: center;
-}
-/* The line itself falls apart as the stretch does: whole, dashed, dotted.
-   So the verdict does not rest on colour alone. Each mark starts where its
-   stretch does (--from, --long: shares of the line), so that a tap finds it;
-   the gap before the next one is taken from its end. */
-.stretch {
-  --gap: min(5px, 0.4 * var(--long));
-
-  position: absolute;
-  left: var(--from);
-  width: max(2px, var(--long) - var(--gap));
-  height: 6px;
-  border-radius: 3px;
-  background: var(--look);
-}
-.stretch:last-child {
-  --gap: 0px;
-}
-.stretch[data-look="weak"] {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--look) 0 14px,
-    transparent 14px 19px
-  );
-}
-.stretch[data-look="poor"] {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--look) 0 5px,
-    transparent 5px 11px
-  );
-}
-.stretch:is([data-look="missing"], [data-look="refused"]) {
-  height: 14px;
-  background: none;
-  border: 2px dotted var(--look);
-  border-radius: 7px;
-}
-.stretch[data-state="waiting"],
-.stretch[data-state="loading"] {
-  opacity: 0.38;
-}
-.stretch[data-state="loading"]::after {
-  content: "";
-  position: absolute;
-  inset: -3px 0;
-  border-radius: 6px;
-  background: linear-gradient(90deg, transparent, var(--ink), transparent) 0 0 /
-    40% 100% no-repeat;
-  animation: viewer-coming 1.4s linear infinite;
-}
-
-@keyframes viewer-coming {
-  from {
-    background-position: -70% 0;
-  }
-  to {
-    background-position: 170% 0;
-  }
-}
-[data-look="good"] {
-  --look: var(--good);
-}
-[data-look="weak"] {
-  --look: var(--weak);
-}
-[data-look="poor"] {
-  --look: var(--poor);
-}
-[data-look="missing"],
-[data-look="refused"] {
-  --look: var(--none);
-}
-#dot {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -2px;
-  border-radius: 50%;
-  border: 3px solid #fff;
-  background: var(--accent);
-  box-shadow: 0 1px 5px rgb(0 0 0 / 55%);
-}
-
-#card {
-  position: fixed;
-  left: var(--side);
-  bottom: calc(118px + env(safe-area-inset-bottom));
-  width: min(360px, calc(100% - 2 * var(--side)));
-  max-height: calc(100% - 140px);
-  overflow: auto;
-  display: grid;
-  gap: 6px;
-  padding: 18px 20px 10px;
-  border-radius: 14px;
-  border: 1px solid var(--edge);
-  background: var(--panel);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
-}
-
-@media (width >= 1164px) {
-  #card {
-    left: calc(50% - 550px);
-  }
-}
-#card h2 {
-  font-size: 18px;
-  padding-right: 40px;
-}
-#card p:empty {
-  display: none;
-}
-#card .text {
-  justify-self: start;
-  padding: 0;
-}
-#card-close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: var(--tap);
-}
-#card-close svg {
-  width: 16px;
-  height: 16px;
-  stroke: currentcolor;
-  stroke-width: 2;
-}
-summary {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  color: var(--ink-dim);
-}
-#card dl {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 16px;
-  font-size: 14px;
-}
-#card dd {
-  font-variant-numeric: tabular-nums;
-}
-
 #drop {
   display: grid;
   place-content: center;
@@ -633,41 +240,12 @@ summary {
     0 0 6px var(--paper),
     0 0 2px var(--paper);
 }
-/* Below the ways to move, which take the whole width of a phone. */
-#viewer-root[data-free]:not([data-free=""]) #log {
-  top: calc(66px + env(safe-area-inset-top));
-}
 #log:hover,
 #log:focus-visible {
   opacity: 1;
 }
 
 @media (height <= 500px) {
-  /* Held sideways there is no height to stack in: words left, the button
-     under the right thumb, the horizon free. */
-  #hud {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: end;
-    gap: 6px 12px;
-  }
-  #act {
-    grid-area: 1 / 2;
-    margin-right: var(--side);
-  }
-  #say {
-    grid-area: 1 / 1;
-    justify-self: start;
-    margin-left: var(--side);
-    max-width: none;
-    text-align: left;
-  }
-  #viewer-root[data-free]:not([data-free=""]) :is(#act, #say) {
-    margin-bottom: calc(16px + env(safe-area-inset-bottom));
-  }
-  #foot {
-    grid-column: 1 / -1;
-  }
   .main {
     min-height: 46px;
   }
@@ -678,16 +256,6 @@ summary {
   .page .main {
     margin-top: 4px;
   }
-  #row {
-    height: 36px;
-  }
-  #line {
-    height: 44px;
-  }
-  #card {
-    bottom: 100px;
-    max-height: calc(100% - 108px);
-  }
 }
 
 @keyframes viewer-breathing {
@@ -697,17 +265,6 @@ summary {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #act,
-  #say,
-  #free,
-  #foot {
-    transition: none;
-  }
-  .stretch[data-state="loading"]::after {
-    animation: none;
-    background-size: 100% 100%;
-    opacity: 0.35;
-  }
   #veil-bar span {
     inset: 0;
     animation: viewer-breathing 2s ease-in-out infinite alternate;

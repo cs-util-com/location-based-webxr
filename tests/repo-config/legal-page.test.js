@@ -61,7 +61,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '0363e5a62f0392888ae17fe8a989e7c1278ae7ff0b8a06d1ab2ac724a3b44f41';
+const PINNED_SHA256 = '17d6d38878d57d079d19abde566d0a13f56e0e1ac3e1043ebad4921c8bdbcd90';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -241,8 +241,6 @@ function packageFolders() {
 const EXTRA_PAGES = [
   'GpsPlusSlamJs_TourViewer/edit.html',
   'GpsPlusSlamJs_TourViewer/splat/index.html',
-  'GpsPlusSlamJs_TourViewer/splat/view/index.html',
-  'GpsPlusSlamJs_TourViewer/splat/old/index.html',
 ];
 
 const LINK = /href="\/legal\/(#[\w-]+)?"/;
@@ -337,8 +335,7 @@ describe("the page's error-report paragraphs match the configuration", () => {
       'qr-tracking-demo': ['the QR-tracking demo (/qr-demo/)', 'apart from error reports , contact no service'],
       'physics-demo': ['the physics demo (/physics/)', 'apart from error reports , contact no service'],
       'wayfinding-demo': ['the wayfinding demo (/wayfinding/)', 'apart from error reports , contact no service'],
-      'splat-maker': ['the Splat Maker (/splat/)', 'Apart from error reports , the Splat Maker and the splat viewer'],
-      'splat-viewer': ['the splat viewer (/splat/view/)', 'Apart from error reports , the Splat Maker and the splat viewer'],
+      'splat-maker': ['the Splat Maker (/splat/)', 'Apart from error reports , the Splat Maker contacts no service'],
       'osm-demo': ['the map demo (/osm/)', 'The map demo sends error reports'],
     };
     const started = trackedFiles('GpsPlusSlamJs_*/src/*.ts', 'GpsPlusSlamJs_*/src/**/*.ts')
@@ -363,7 +360,6 @@ describe("the page's error-report paragraphs match the configuration", () => {
       'GpsPlusSlamJs_TourViewer/edit.html',
       'GpsPlusSlamJs_TourViewer/characters.html',
       'GpsPlusSlamJs_TourViewer/splat/index.html',
-      'GpsPlusSlamJs_TourViewer/splat/view/index.html',
       'GpsPlusSlamJs_Landing/index.html',
       'GpsPlusSlamJs_AnchorStarter/index.html',
       'GpsPlusSlamJs_MinimalExample/index.html',

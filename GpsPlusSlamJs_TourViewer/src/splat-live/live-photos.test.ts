@@ -10,7 +10,7 @@ const camera = {
 
 describe("the photos as the card holds them", () => {
   // Why this test matters: the size decides what fits a phone's memory, and
-  // has to be the one the trainer page would pick.
+  // has to be the one the card check counted with.
   it("shrinks the photos to the memory, never below the library's least", () => {
     expect(trainSize(100, 274, 640)).toEqual({ width: 274, height: 640 });
     const half = trainSize(100, 1000, 2000, (100 * 500 * 1000 * 12) | 0);

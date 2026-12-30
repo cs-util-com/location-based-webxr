@@ -61,7 +61,7 @@ function setup() {
   const heard = new Set<() => void>();
   const moves: boolean[] = [];
   const view = createLiveView({
-    ...{ host: box(), stick: box(), glide: box(), win: window },
+    ...{ host: box(), glide: box(), win: window },
     store: {
       getState: () => store.getState(),
       dispatch: store.dispatch,
@@ -75,7 +75,7 @@ function setup() {
       },
     },
     makeStage: () => stage,
-    colours: () => ({ skyHigh: "", skyLow: "", skyGround: "", accent: "" }),
+    colours: () => ({ skyHigh: "", skyLow: "", skyGround: "" }),
     calm: () => true,
     onLost: () => {},
     onMoving: (moving) => moves.push(moving),

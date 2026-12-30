@@ -14,7 +14,7 @@ The live run's splats as a PLY file, for the view and the package, and back from
 
 - As in Splat.js's export, opacities carry the correction for thin splats and
   invisible ones are left out. With a `keepM`, so are those farther than that from
-  every trained camera, as on the trainer page; `null` keeps the far background, and
+  every trained camera; `null` keeps the far background, and
   the picture then has no holes where the depth readings end.
 - On the way back the correction is taken out of the opacities again, so the frame must
   be the one the file was written with. A splat with a number that is not finite is left

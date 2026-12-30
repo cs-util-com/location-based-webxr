@@ -252,7 +252,7 @@ describe("planWindowJob", () => {
   // trainer: which photos load, which are scored and never trained, how
   // long it trains and what the crop keeps.
   it("lists the window's photos, its test set and its budget", () => {
-    const job = planWindowJob(inputs, planned, 2, TRAINER_DEFAULTS);
+    const job = planWindowJob(inputs, planned, TRAINER_DEFAULTS);
     expect(job.photos.map((p) => [p.entry, p.train])).toEqual([
       ["rec/photo-0.jpg", false],
       ["rec/photo-1.jpg", true],
@@ -265,9 +265,8 @@ describe("planWindowJob", () => {
     expect(new Set(job.photos.map((p) => p.name)).size).toBe(6);
     expect(job.photos.every((p) => p.camera.image === p.name)).toBe(true);
     expect(job.maxIters).toBe(TRAINER_DEFAULTS.minIterations);
-    expect(job.deadlineMs).toBe(TRAINER_DEFAULTS.deadlineS * 1000 * 2);
-    // A second try also gets longer to prepare.
-    expect(job.prepareCapMs).toBe(TRAINER_DEFAULTS.prepareCapS * 1000 * 2);
+    expect(job.deadlineMs).toBe(TRAINER_DEFAULTS.deadlineS * 1000);
+    expect(job.prepareCapMs).toBe(TRAINER_DEFAULTS.prepareCapS * 1000);
     expect(job.keepM).toBeCloseTo(
       TRAINER_DEFAULTS.keepFraction * TRAINER_DEFAULTS.shellDistanceM,
     );
@@ -285,36 +284,28 @@ describe("planWindowJob", () => {
     ]);
   });
 
-  // Why: a time scale that is not a positive number must not give a zero
-  // or NaN deadline that ends training before it starts.
-  it("treats a time scale that is not positive as one", () => {
-    expect(
-      planWindowJob(inputs, planned, Number.NaN, TRAINER_DEFAULTS).deadlineMs,
-    ).toBe(TRAINER_DEFAULTS.deadlineS * 1000);
-  });
-
   // Why: the splat limit reaches the library only through the job, and a
   // computer's job must not carry one, or its results would change.
   it("carries the splat limit only when the settings have one", () => {
     expect(
-      planWindowJob(inputs, planned, 1, {
+      planWindowJob(inputs, planned, {
         ...TRAINER_DEFAULTS,
         maxSplats: 250_000,
       }).maxSplats,
     ).toBe(250_000);
-    expect(
-      planWindowJob(inputs, planned, 1, TRAINER_DEFAULTS),
-    ).not.toHaveProperty("maxSplats");
+    expect(planWindowJob(inputs, planned, TRAINER_DEFAULTS)).not.toHaveProperty(
+      "maxSplats",
+    );
   });
 
   it("carries the memory saving only when the settings ask for it", () => {
     expect(
-      planWindowJob(inputs, planned, 1, { ...TRAINER_DEFAULTS, lowMem: true })
+      planWindowJob(inputs, planned, { ...TRAINER_DEFAULTS, lowMem: true })
         .lowMem,
     ).toBe(true);
-    expect(
-      planWindowJob(inputs, planned, 1, TRAINER_DEFAULTS),
-    ).not.toHaveProperty("lowMem");
+    expect(planWindowJob(inputs, planned, TRAINER_DEFAULTS)).not.toHaveProperty(
+      "lowMem",
+    );
   });
 });
 

@@ -1,8 +1,7 @@
 /**
  * The page's own `LineUp`: the real pose worker and the browser's photo
- * decoder. `splat-main.ts` loads this module only once a sharper version asks
- * for corrected positions, the live page only once a recording has no stored
- * ones, and with it everything behind it.
+ * decoder. The live page loads this module only once a recording has no stored
+ * positions, and with it everything behind it.
  *
  * @see photo-poses-spawn.ts.md
  */
@@ -15,7 +14,7 @@ import { createLineUp, type LineUp } from "./line-up.js";
 export const lineUpPhotos = (handheld: boolean): LineUp =>
   createLineUp({
     ...(handheld ? { maxPixels: HANDHELD_PIXELS } : {}),
-    // From its own address, unlike the training worker: a `blob:` worker takes
+    // From its own address: a `blob:` worker takes
     // the page's policy along, which switches WebAssembly off in it.
     spawn: () =>
       reportWorkerErrors(

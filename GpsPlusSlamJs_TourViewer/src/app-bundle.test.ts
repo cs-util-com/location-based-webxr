@@ -445,7 +445,6 @@ describe("the start of the error reports in the app's bundle", () => {
     theater: "/src/theater/monitor-start.ts",
     characterTryOut: "/src/checks/character-try-out/monitor-start.ts",
     splat: "/src/splat-live/monitor-start.ts",
-    splatView: "/src/splat-viewer/monitor-start.ts",
   };
   const isStart = (id: string): boolean => /\/monitor-start\.ts$/.test(id);
   let chunks: BuiltChunk[];
@@ -539,7 +538,7 @@ describe("the editing in AR in the app's bundle", () => {
 const SPARK = /\/node_modules\/@sparkjsdev\/spark\//;
 
 /** The pages that draw splats: each reaches Spark by `import()` alone. */
-const SPLAT_PAGES = ["splat", "splatView", "splatViewCheck"];
+const SPLAT_PAGES = ["splat", "splatViewCheck"];
 
 describe("the splat renderer in the app's bundle", () => {
   let chunks: BuiltChunk[];

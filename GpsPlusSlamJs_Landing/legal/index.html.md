@@ -19,7 +19,7 @@ landing page.
   the device asks), so it loads the same from every app.
 - `#privacy` has one part per data flow: the hosting (every app), then the error
   reports (`#privacy-reports`, with the switch; what is the same for all apps
-  that send them), then the Tour Viewer, the splat pages (only the older maker, `/splat/old/`, loads Splat.js from jsDelivr), the
+  that send them), then the Tour Viewer, the Splat Maker, the
   Recorder, the anchor starter, the four demos that contact
   nothing else, the map demo, the developer test pages, and the start page
   with the blog; then storage on the device, the rights, and the order of
@@ -35,11 +35,9 @@ landing page.
 - The splat part says that the Splat Maker keeps the photos and the newest splat,
   of a long walk every finished one and the recording while pieces wait,
   until the splat is saved (`GpsPlusSlamJs_TourViewer/src/splat-live/run-keeper.ts`),
-  that a splat of the older page is gone with it unless it is saved, and that the
+  and that the
   calculated photo positions of 20 recordings are kept
-  (`GpsPlusSlamJs_TourViewer/src/splat-trainer/kept-positions.ts`). The older
-  maker's "Look at it" hands it to a second tab over a channel only this site's
-  pages hear (`GpsPlusSlamJs_TourViewer/src/splat-viewer/hand-over.ts`).
+  (`GpsPlusSlamJs_TourViewer/src/splat-trainer/kept-positions.ts`).
 
 ## The operator and the contact address
 

@@ -1,6 +1,6 @@
 /**
- * Test-only: one browser's storage for the kept stretches, or for the live
- * page's kept run (`dirName`), opened by several tabs. A tab goes through the real draft store onto the
+ * Test-only: one browser's storage for the live page's kept run, opened by
+ * several tabs. A tab goes through the real draft store onto the
  * framework's in-memory file system, and every single change it makes there
  * (a file created empty, written, committed, removed) is a step at which it
  * can fail once, die, or be held. Every look at the disk (a file looked up,
@@ -11,11 +11,7 @@
  */
 import { MockOPFSDirectoryHandle } from "gps-plus-slam-app-framework/test-utils/browser-mocks";
 
-import type { FinishedStretch } from "../splat-trainer/kept-job.js";
 import type { KeptNavigator } from "../splat-trainer/kept-lock.js";
-import type { StretchFacts } from "../splat-trainer/kept-records.js";
-import type { WalkedLine } from "../splat-view/splat-package-format.js";
-import { CENSUS, judged } from "./splat-trainer-fixtures.js";
 
 export interface Tab {
   readonly nav: KeptNavigator;
@@ -47,7 +43,6 @@ export interface Tab {
   readonly die: () => void;
 }
 
-const DIR = "splat-trainer";
 const keyOf = (fileName: string): string =>
   decodeURIComponent(fileName.replace(/\.blob$/, ""));
 
@@ -136,7 +131,7 @@ function gated(
   } as unknown as FileSystemDirectoryHandle;
 }
 
-export function keptBed(dirName: string = DIR) {
+export function keptBed(dirName: string) {
   const root = new MockOPFSDirectoryHandle("");
   const held = new Map<string, () => void>();
 
@@ -262,48 +257,3 @@ export function keptBed(dirName: string = DIR) {
     },
   };
 }
-
-/** A recording's content key, as the reader makes one. */
-export const RECORDING = `local-file:${"ab".repeat(16)}`;
-/** The key of the n-th stretch. */
-export const sk = (n: number): string => String(n).padStart(64, "0");
-
-export const facts = (over: Partial<StretchFacts> = {}): StretchFacts => ({
-  index: 0,
-  fromM: 0,
-  toM: 30,
-  frames: 5,
-  trainer: "gpu",
-  attempt: 1,
-  outcome: "finished",
-  metrics: { atCameraDb: 29, heldOutDb: 23, photosUsed: 5 },
-  judgement: judged("poor"),
-  trainingS: 60,
-  decision: null,
-  madeBy: { page: "test", settings: { windowM: 30 } },
-  ...over,
-});
-
-/** A finished stretch whose two files say `what`. */
-export const finishedStretch = (
-  what: string,
-  over: Partial<StretchFacts> = {},
-): FinishedStretch => ({
-  ply: new Blob([`ply of ${what}`]),
-  look: new Blob([`look of ${what}`]),
-  facts: facts(over),
-});
-
-/** A plan of the given stretches, with a line broken once. */
-export const planOf = (...stretches: string[]) => ({
-  name: "walk.zip",
-  census: CENSUS,
-  stretches,
-  line: [
-    [
-      { atM: 0, position: [0, 0, 0], look: [0, 0, -1] },
-      { atM: 1.12, position: [1, 0, 0.5], look: [0.6, 0, -0.8] },
-    ],
-    [{ atM: 7.62, position: [7, 0, 3], look: [1, 0, 0] }],
-  ] as WalkedLine,
-});

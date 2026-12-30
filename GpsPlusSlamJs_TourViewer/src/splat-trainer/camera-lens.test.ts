@@ -12,8 +12,8 @@ import {
 /**
  * Why these tests matter: corrected camera positions only fit photos freed
  * from the bend they were solved with. A lens step off by half a pixel, or one
- * that leaves black borders, makes the sharper version softer than the first
- * without any error to see.
+ * that leaves black borders, makes the splat softer than one on the
+ * recorded positions, without any error to see.
  */
 
 const W = 120;

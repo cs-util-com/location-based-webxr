@@ -9,7 +9,7 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { keptBed, type Tab } from "../test-support/kept-stretches-bed.js";
+import { keptBed, type Tab } from "../test-support/kept-run-bed.js";
 import {
   idle,
   keeperIn,

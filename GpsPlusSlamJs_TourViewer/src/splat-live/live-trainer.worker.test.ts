@@ -42,9 +42,11 @@ function sourceOf(from: string, file: URL): URL | null {
       ? new URL(from.slice(FRAMEWORK.length), frameworkSrc)
       : null;
   if (base === null) return null;
-  const found = [`${base.href}.ts`, `${base.href}/index.ts`].find((href) =>
-    existsSync(fileURLToPath(href)),
-  );
+  // The trainer's own files are JavaScript.
+  const endings = [".ts", "/index.ts", ".js"];
+  const found = endings
+    .map((end) => `${base.href}${end}`)
+    .find((href) => existsSync(fileURLToPath(href)));
   if (found === undefined) throw new Error(`no source for ${from}`);
   return new URL(found);
 }
@@ -71,9 +73,11 @@ const here = (name: string) => new URL(name, import.meta.url);
 describe("the training worker", () => {
   it("loads nothing of the library", () => {
     // The walk has to be able to find it at all.
-    expect(packagesBelow(here("./line-up.ts")).has(LIBRARY)).toBe(true);
     expect(
-      packagesBelow(here("./splat-trainer.worker.ts")).get(LIBRARY),
+      packagesBelow(here("../splat-trainer/line-up.ts")).has(LIBRARY),
+    ).toBe(true);
+    expect(
+      packagesBelow(here("./live-trainer.worker.ts")).get(LIBRARY),
     ).toBeUndefined();
   });
 });

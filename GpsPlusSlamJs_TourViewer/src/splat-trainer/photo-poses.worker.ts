@@ -1,5 +1,5 @@
 /**
- * The pose worker of the splat trainer page: hands the worker's global scope
+ * The pose worker of the splat page: hands the worker's global scope
  * to the framework's `runPhotoPosesWorker` and holds no logic of its own.
  *
  * @see photo-poses.worker.ts.md

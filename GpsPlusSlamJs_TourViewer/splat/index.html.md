@@ -9,10 +9,11 @@ it does and its switches: the package's `README.md`.
 
 ## Head
 
-- Its Content-Security-Policy is the viewer page's plus workers from this site
-  (`worker-src blob: 'self'`), which train and line up the photos, and `blob:`
-  pictures. One other host, in `connect-src`: the one that takes the error reports.
-  The trainer is a copy on this site. A saved splat needs
+- Its Content-Security-Policy lets in what drawing splats needs
+  (`src/splat-view/splat-layer.ts.md`, "Under a content security policy"), workers from
+  this site (`worker-src blob: 'self'`), which train and line up the photos, and `blob:`
+  pictures. One other host, in `connect-src`: the one that takes the error reports. The
+  trainer is a copy on this site. A saved splat needs
   nothing beyond what the live view draws with already.
 - A `description`, the canonical address `https://gps.csutil.com/splat/`, the Open Graph
   tags of a link preview, and no `robots` tag: the page is in the site's sitemap. No

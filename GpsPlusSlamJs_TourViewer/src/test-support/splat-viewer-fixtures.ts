@@ -1,6 +1,6 @@
 /**
  * Test-only: a viewer's state at a given point, with a walk of 30 m
- * stretches, for the tests of its slice, loader and page.
+ * stretches, for the tests of its slice, its loader and the page.
  */
 import { configureStore } from "@reduxjs/toolkit";
 
@@ -37,7 +37,6 @@ export interface WalkSetup {
   /** The line's pieces; one over the whole walk if absent, null for none. */
   readonly pieces?: readonly Span[] | null;
   readonly keep?: number;
-  readonly startAt?: number | null;
   readonly from?: { readonly atM: number; readonly walking: boolean };
   /** The numbers loaded; all if absent. */
   readonly loaded?: readonly number[];
@@ -50,7 +49,6 @@ export function viewerStore({
   stretches = [1, 2, 3].map((n) => walkStretch(n)),
   pieces = [{ fromM: 0, toM: stretches.at(-1)?.toM ?? 0 }],
   keep = 5,
-  startAt = null,
   from,
   loaded = stretches.filter((s) => s.splat !== null).map((s) => s.number),
 }: WalkSetup = {}) {
@@ -58,10 +56,10 @@ export function viewerStore({
     reducer: viewerReducer,
     preloadedState: initialViewerState(keep),
   });
-  store.dispatch(A.opening({ file: FILE, name: "walk-splat.zip" }));
+  store.dispatch(A.opening({ file: FILE }));
   store.dispatch(
     A.opened({
-      ...{ file: FILE, stretches, pieces, lineDamaged: false, startAt },
+      ...{ file: FILE, stretches, pieces, lineDamaged: false },
       ...(from === undefined ? {} : { from }),
     }),
   );

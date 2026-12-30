@@ -5,9 +5,8 @@
 The live page needs changes inside the trainer. This folder holds what it needs of
 Splat.js (https://github.com/arrival-space/splat.js, commit
 `a84620c05f210a304b2d8de1d5c9f19d3657126f`, MIT License, `LICENSE.txt` here; served
-with the site through the package's `NOTICE`). The trainer page keeps loading the
-original. The files keep their authors' layout and comments, so that they can be
-compared with it; Prettier and ESLint leave them alone.
+with the site through the package's `NOTICE`). The files keep their authors' layout and comments, so that they can be
+compared with the original; Prettier and ESLint leave them alone.
 
 ## What is here
 

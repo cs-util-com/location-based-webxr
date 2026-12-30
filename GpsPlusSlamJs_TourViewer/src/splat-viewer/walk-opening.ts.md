@@ -2,14 +2,15 @@
 
 ## Purpose
 
-Opens a splat package into a page's picture and keeps it there. The viewer page and the page
-that makes splats both show a saved splat through it.
+Opens a splat package into the page's picture and keeps it there: a saved splat, or the
+finished pieces of a run.
 
 ## Public API
 
 - `createWalkOpening(deps) -> { open, again, show, close, dispose }`.
   - `open(source)` reads the package `source.read()` gives and shows it, `keep` stretches at
-    once, from `startAt` (a stretch) or `from` (a metre, walking or not). Never rejects: what
+    once, from the start of the walk or `from` a metre, walking or not. `bytes` is null for what
+    the page made itself: then no new log begins. Never rejects: what
     is wrong is `trouble` in the viewer's state.
   - `again()` makes the picture anew after it was lost, at the same place.
   - `show()` is the walk in motion, null while nothing is shown.
@@ -32,9 +33,9 @@ that makes splats both show a saved splat through it.
 
 ## Example
 
-See `viewer-page.ts`.
+See `../splat-live/live-opening.ts`.
 
 ## Tests
 
-`viewer-page.test.ts` and `../splat-live/live-opening.test.ts` (real files through the real
-reader), `playwright-tests/splat-viewer.spec.js`.
+`walk-opening.test.ts` and `../splat-live/live-opening.test.ts` (real files through the real
+reader), `playwright-tests/splat-open-saved.spec.js`.

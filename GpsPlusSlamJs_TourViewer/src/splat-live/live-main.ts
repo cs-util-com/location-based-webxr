@@ -29,7 +29,7 @@ import {
   viewerReducer,
 } from "../splat-viewer/viewer-slice.js";
 import { attachFileDrop } from "../splat-viewer/file-drop.js";
-import { viewerOptions } from "../splat-viewer/viewer-options.js";
+import { keptStretches } from "../splat-viewer/viewer-options.js";
 import {
   createStage,
   hasWebGl2,
@@ -125,7 +125,6 @@ if (root !== null) {
     skyHigh: css("--sky-high"),
     skyLow: css("--sky-low"),
     skyGround: css("--sky-ground"),
-    accent: css("--accent"),
   });
 
   /** What makes splats, once it is there. */
@@ -189,8 +188,8 @@ if (root !== null) {
 
   const touch = window.matchMedia("(pointer: coarse)").matches;
   const opening = createLiveOpening({
-    ...{ win: window, root, store, page, log, touch },
-    keep: viewerOptions(search, touch).keep,
+    ...{ win: window, root, store, page, log },
+    keep: keptStretches(search, touch),
     probe: () => probed,
     run: () => making?.run ?? null,
     make: async () => (await make()).run,

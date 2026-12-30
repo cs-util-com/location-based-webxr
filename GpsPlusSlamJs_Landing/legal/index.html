@@ -273,14 +273,14 @@
           (/wayfinding/), the Tour Viewer (/tour/), its editor (/tour/edit),
           character maker (/tour/characters), character try-out page
           (/tour/character-try-out) or theater (/tour/theater), the Splat Maker
-          (/splat/), the splat viewer (/splat/view/), or the map demo (/osm/)
-          runs into an error or logs a warning, it sends a report to Sentry
-          (Functional Software, Inc.), stored in Sentry's US data region, so
-          that we can fix it. The same error is sent once per page load, and one
-          page load sends at most ten reports. The part of an app that builds
-          the map in the background counts on its own, so an error there can be
-          sent twice. No other page of this website sends reports, and a copy of
-          one of these apps on another website sends none to us.
+          (/splat/) or the map demo (/osm/) runs into an error or logs a
+          warning, it sends a report to Sentry (Functional Software, Inc.),
+          stored in Sentry's US data region, so that we can fix it. The same
+          error is sent once per page load, and one page load sends at most ten
+          reports. The part of an app that builds the map in the background
+          counts on its own, so an error there can be sent twice. No other page
+          of this website sends reports, and a copy of one of these apps on
+          another website sends none to us.
         </p>
         <ul>
           <li>
@@ -425,9 +425,7 @@
           hold pictures with their metadata.
         </p>
 
-        <h3 id="privacy-splat">
-          Splat Maker and splat viewer (/splat/, /splat/view/)
-        </h3>
+        <h3 id="privacy-splat">Splat Maker (/splat/)</h3>
         <ul>
           <li>
             The recording or splat file you open is read on your device, and the
@@ -447,20 +445,9 @@
           </li>
           <li>
             Apart from <a href="#privacy-reports">error reports</a>, the Splat
-            Maker and the splat viewer contact no service other than this
-            website. They send reports in the same way as the Tour Viewer
-            (above), with the same removals. The recording, its photos and the
-            splat are never part of one.
-          </li>
-          <li>
-            The older Splat Maker page (/splat/old/) loads the program part that
-            computes splats (Splat.js) from <b>jsDelivr</b> (cdn.jsdelivr.net),
-            a public delivery service for open-source code. As with any web
-            request, that service receives your IP address and browser type. It
-            does not receive your recording. "Look at it" on that page shows the
-            splat in a second tab of the same browser. That page does not keep
-            the splat: it is gone when you close or reload it, unless you save
-            it yourself.
+            Maker contacts no service other than this website. It sends reports
+            in the same way as the Tour Viewer (above), with the same removals.
+            The recording, its photos and the splat are never part of one.
           </li>
           <li>
             Logs of the last few runs (the size of the file you opened but not

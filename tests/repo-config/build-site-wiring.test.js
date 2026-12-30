@@ -130,8 +130,8 @@ describe('the multi-app site build', () => {
       ).toBe(true);
     }
     // …and every guard names the base its directory was built at: its own, but
-    // for the splat pages, which are moved out of the tour's build and keep
-    // loading their scripts from there.
+    // for the splat page, which is moved out of the tour's build and keeps
+    // loading its scripts from there.
     for (const { dir, base } of guarded) {
       const builtAt = dir === 'splat' ? 'tour' : dir;
       expect(base, `guard for ${dir}/ names base ${base}`).toBe(`/${builtAt}/`);
@@ -173,42 +173,37 @@ describe('the multi-app site build', () => {
     expect(osm).toBeLessThan(check);
   });
 
-  it('puts the splat pages at /splat/, checks them there and requires each', () => {
-    // Why: they are built with the Tour Viewer and served elsewhere. Checked
-    // before the move, the policy check would read a page nobody gets; without
+  it('puts the splat page at /splat/, checks it there and requires it', () => {
+    // Why: it is built with the Tour Viewer and served elsewhere. Checked
+    // before the move, the address check would find nothing to read; without
     // the tree check a page that did not arrive deploys as a 404.
     const tour = SCRIPT.indexOf("'--base=/tour/'");
     const move = SCRIPT.indexOf('moveSplatPages({ siteDir: distSite })');
     const urls = SCRIPT.indexOf("assertNoBareAbsoluteUrlsInDir(join(distSite, 'splat'), '/tour/')");
-    const policy = SCRIPT.indexOf('assertSplatPolicyShipped({');
-    for (const [name, at] of Object.entries({ tour, move, urls, policy })) {
+    for (const [name, at] of Object.entries({ tour, move, urls })) {
       expect(at, `${name} is missing`).toBeGreaterThan(-1);
     }
     expect(tour).toBeLessThan(move);
     expect(move).toBeLessThan(urls);
-    expect(move).toBeLessThan(policy);
     const tree = SCRIPT.slice(
       SCRIPT.indexOf('function assertSiteTree()'),
       SCRIPT.indexOf('const missing', SCRIPT.indexOf('function assertSiteTree()'))
     );
-    for (const file of ['splat/index.html', 'splat/view/index.html', 'splat/old/index.html']) {
-      expect(tree, `assertSiteTree does not require ${file}`).toContain(`'${file}'`);
-    }
+    expect(tree, 'assertSiteTree does not require the page').toContain("'splat/index.html'");
   });
 
-  it('lets search engines show the page that makes splats, and no other splat page', () => {
+  it('lets search engines show the page that makes splats', () => {
     // Why: the sitemap lists every top-level page folder, so /splat/ is in it;
-    // a listed page that says noindex is an error to a crawler. The viewer is
-    // empty without a file, and the older maker would compete with the new one.
-    const page = (/** @type {string[]} */ ...rel) =>
-      readFileSync(join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', ...rel), 'utf-8');
-    const noindex = /<meta\s+name="robots"\s+content="noindex"/;
-    const maker = page('index.html');
-    expect(maker).not.toMatch(noindex);
+    // a listed page that says noindex is an error to a crawler.
+    const maker = readFileSync(
+      join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', 'index.html'),
+      'utf-8'
+    );
+    expect(maker).not.toMatch(/<meta\s+name="robots"\s+content="noindex"/);
     const description = /<meta\s+name="description"\s+content="([^"]+)"/.exec(maker)?.[1] ?? '';
     expect(description.length).toBeGreaterThan(50);
     expect(description.length).toBeLessThan(170);
-    // The legal page says that these pages contact no other service than the
+    // The legal page says that this page contacts no other service than the
     // one that takes the error reports; without it none would arrive.
     const options = readFileSync(
       join(repoRoot, 'GpsPlusSlamJs_AppFramework/src/utils/sentry-options.ts'),
@@ -216,14 +211,10 @@ describe('the multi-app site build', () => {
     );
     const reportsTo = /'https:\/\/\w+@([\w.]+)\/\d+'/.exec(options)?.[1];
     expect(reportsTo).toBeDefined();
-    for (const html of [maker, page('view', 'index.html')]) {
-      expect(html).toMatch(/http-equiv="Content-Security-Policy"/);
-      const policy = /content="(default-src[^"]*)"/.exec(html)?.[1] ?? '';
-      expect(policy).toContain(`connect-src 'self' https://${reportsTo};`);
-      expect(foreignSources(policy)).toEqual([`https://${reportsTo}`]);
-    }
-    expect(page('view', 'index.html')).toMatch(noindex);
-    expect(page('old', 'index.html')).toMatch(noindex);
+    expect(maker).toMatch(/http-equiv="Content-Security-Policy"/);
+    const policy = /content="(default-src[^"]*)"/.exec(maker)?.[1] ?? '';
+    expect(policy).toContain(`connect-src 'self' https://${reportsTo};`);
+    expect(foreignSources(policy)).toEqual([`https://${reportsTo}`]);
   });
 
   it('sees every way in which a policy lets another host in', () => {
