@@ -16,12 +16,8 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { drawInherited } from "../placement/place-scale.js";
-import {
-  createHeldItem,
-  itemIn,
-  shapeOf,
-  type StandsAt,
-} from "./ar-held-item.js";
+import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
+import { itemIn } from "../selection-mark.js";
 
 const RAD = Math.PI / 180;
 /** The odometry's node, somewhere and turned, as an aligned visit has it. */
