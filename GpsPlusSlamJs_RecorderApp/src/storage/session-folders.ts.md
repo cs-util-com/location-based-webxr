@@ -14,8 +14,8 @@ The Recorder's recording folders in OPFS as one list across both layouts, `gps-p
 - `ownSessionLockKeys()`: the keys this page holds.
 - `listSessionFolders(appDir)`: every recording folder, scenarios first, then the flat layout. A folder counts as a recording when it holds `actions/` or `session.json`.
 - `openSessionFolder(appDir, ref)`, `openScenarioFolder(appDir, ref)`: the folder, or null when gone.
-- `countFolderFiles(folder)`: every file under it.
-- `listSessionFiles(folder, onFile?)`: every file under it as `{ relativePath, size, isImage }`, delegating the walk and relative-path mapping to `listDirectoryFiles` in `zip-export.ts`; calls `onFile(filesRead)` after each file's metadata is read.
+- `countFolderFiles(folder)`: how many files under it its zip has to hold: all but the browser's files of unfinished writes, by the same walk as `listSessionFiles`.
+- `listSessionFiles(folder, onFile?)`: the same files as `{ relativePath, size, isImage }`, delegating the walk and relative-path mapping to `listDirectoryFiles` in `zip-export.ts`; calls `onFile(filesRead)` after each file's metadata is read.
 - `measureFolder(folder)`: `{ images, bytes }` under it (images are `.jpg`, `.jpeg`, `.png`, `.webp`), for the unfinished-zips sheet's cards.
 - `deleteSessionFolder(appDir, ref)`: `'deleted'` or `'absent'`; removes `<session>` from its parent with `recursive: true`, then `<session>.zip-only` beside it, and nothing else. The file goes last, also when the folder is gone already, so a delete cut short in between is finished by the next one.
 - `openZipOnlyFile(appDir, ref, { create }?)`, `removeZipOnlyFile(appDir, ref)`: that file, which holds what only the recording's zip has (`zip-only-entries.ts`).
