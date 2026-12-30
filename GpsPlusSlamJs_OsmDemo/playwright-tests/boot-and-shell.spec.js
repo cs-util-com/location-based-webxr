@@ -391,7 +391,7 @@ test.describe("the worker", () => {
     // then never replies to anything. Every pending call hangs forever, and an
     // `error` event carries no request id, so nothing CAN be rejected. The only
     // correct behaviour is an out-of-band report, which is why `onFatal` is a
-    // required parameter of `workerTransport`.
+    // required parameter of `startWorker`.
     //
     // The symptom without it is the worst kind: the demo sits on "Loading the
     // rule table…" indefinitely, which looks exactly like a slow network. So the

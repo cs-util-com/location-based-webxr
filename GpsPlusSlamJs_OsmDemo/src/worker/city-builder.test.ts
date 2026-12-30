@@ -683,6 +683,104 @@ describe("a bridge between two cells", () => {
     expect(world.settle()).not.toContain(own);
   });
 
+  describe("corrected last", () => {
+    /** The user's cell on screen, and `complete` in the test's hand. */
+    const loading = () => {
+      let complete = false;
+      const { all, known } = bridgeCity();
+      const world = cityWorld({ complete: () => complete });
+      world.startUpdate();
+      world.finishUpdate(known);
+      const [far, ...rest] = nearestFirst(world.wanted(), at(edge + 100, 0));
+      return {
+        world,
+        rest,
+        far: far!,
+        arrive: (cell: string) => world.arrive(fileOf(cell, all.slice(2))),
+        setComplete: () => (complete = true),
+      };
+    };
+
+    it("builds every missing cell before it corrects a drawn one", () => {
+      // WHY: a correction moves a deck by a metre or two at a cell's edge, and
+      // costs as much as a whole cell that is still an empty hole.
+      const { world, far, rest, arrive, setComplete } = loading();
+      arrive(far);
+      expect(world.settle()).toEqual([far]);
+      // The page rests until the next cell comes.
+      expect(world.next()).toMatchObject({ owed: 0 });
+      for (const cell of rest) arrive(cell);
+      setComplete();
+      const reply = world.next()!;
+      expect(reply.part?.cell).not.toBe(own);
+      // SAID WITH THE LAST MISSING CELL, or the page would not ask again.
+      const built = [reply.part!.cell, ...world.settle()];
+      expect(built.at(-1)).toBe(own);
+      expect(new Set(built)).toEqual(new Set([own, ...rest]));
+    });
+
+    it("corrects a cell once, when the last neighbour is given up", () => {
+      // WHY: a failed neighbour brings no cell to build, so nothing but the
+      // end of the wait makes the correction due.
+      const { world, far, arrive, setComplete } = loading();
+      arrive(far);
+      world.settle();
+      setComplete();
+      expect(world.settle()).toEqual([own]);
+      expect(world.settle()).toEqual([]);
+    });
+
+    it("corrects again for a neighbour that a later try brings", () => {
+      const { world, far, arrive, setComplete } = loading();
+      setComplete();
+      expect(world.settle()).toEqual([]);
+      arrive(far);
+      expect(world.settle()).toEqual([far, own]);
+    });
+
+    it.each([
+      ["other heights", (world: CityWorld) => world.raiseGround(5)],
+      ["other colours", (world: CityWorld) => world.setScheme("night")],
+      ["another softening", (world: CityWorld) => world.setTagSoftening(0)],
+    ])("does not hold back %s", (_name, change) => {
+      // WHY: a whole city on old heights while a neighbour hangs is no matter
+      // of a deck's end. The cell built for them takes its far bank with it.
+      const { world, far, arrive, setComplete } = loading();
+      arrive(far);
+      world.settle();
+      change(world);
+      world.startUpdate();
+      expect(world.finishUpdate().part?.cell).toBe(own);
+      expect(world.settle()).toEqual([far]);
+      setComplete();
+      expect(world.settle()).toEqual([]);
+    });
+
+    it("leaves nothing uncorrected when the user walks on during the load", () => {
+      // WHY: the new place has neighbours of its own to wait for, and the cell
+      // left behind is no longer the user's.
+      const { all, known } = bridgeCity();
+      const world: CityWorld = cityWorld({
+        complete: () => world.wanted().length === 0,
+      });
+      const today = cityWorld();
+      for (const one of [world, today]) {
+        one.startUpdate();
+        one.finishUpdate(known);
+        const [far] = nearestFirst(one.wanted(), at(edge + 100, 0));
+        one.arrive(fileOf(far!, all));
+        one.settle();
+        one.startUpdate(at(2126, 1147));
+        one.finishUpdate(fileOf(cellUnder(at(2126, 1147)), all));
+        one.settle();
+        for (const cell of one.wanted()) one.arrive(fileOf(cell, all));
+        one.settle();
+      }
+      expect(world.held().parts).toEqual(today.held().parts);
+      expect(roadsOf(world, own).length).toBeGreaterThan(0);
+    });
+  });
+
   it("settles in the far cell too when that one arrives first", () => {
     // WHY: offline the neighbour can come from the cache before the user's own
     // cell, and then the far half is the one that hangs without its bank.

@@ -198,6 +198,8 @@ export function cityWorld({
 
   const world = {
     sources,
+    /** The real ring; undefined with `ring: false`. */
+    ring: cells,
     builder,
     /** The build window and the drawn ground the city must be built with. */
     extent() {
