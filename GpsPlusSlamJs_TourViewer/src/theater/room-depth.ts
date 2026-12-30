@@ -5,6 +5,7 @@
  * Sidecar: `room-depth.ts.md`.
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import {
   getArWorldGroup,
   startDepthCapture,
@@ -88,12 +89,13 @@ const buildFrom = (store: DepthSampleStore): EnvironmentMesh =>
       ...{ radiusM: AROUND_M, occlude: false },
     },
     createWorker: () =>
-      createOccluderMeshWorker(
-        () =>
+      createOccluderMeshWorker(() =>
+        reportWorkerErrors(
           new Worker(
             new URL("../workers/occlusion-mesher.worker.ts", import.meta.url),
             { type: "module" },
           ),
+        ),
       ),
     feed: (grid, sink) =>
       subscribeReplayOccupancy({

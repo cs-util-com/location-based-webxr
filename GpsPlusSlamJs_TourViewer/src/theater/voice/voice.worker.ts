@@ -7,8 +7,11 @@
  * Sidecar: `voice.worker.ts.md`.
  */
 
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import type { VoiceAnswer, VoiceMessage } from "./voice-protocol";
 import { createVoiceService } from "./voice-service";
+
+forwardWorkerErrors();
 
 // `self` is typed as `Window` under the app's DOM lib (no webworker lib).
 const ctx = self as unknown as {

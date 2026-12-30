@@ -26,6 +26,7 @@ import {
   strictSentryOptions,
   wantsTestReport,
 } from './sentry-options';
+import type { ForwardedError, WorkerErrorMessage } from './worker-errors';
 
 const log = createLogger('ErrorReports');
 
@@ -213,4 +214,59 @@ export function startWorkerMonitor(app: MonitoredApp): boolean {
     });
     return true;
   });
+}
+
+/** One error of a worker, as if the page had caught it there. */
+function captureForwarded(forwarded: ForwardedError): void {
+  const { name, message, stack, isRejection } = forwarded;
+  const error = new Error(message);
+  error.name = name;
+  // Never this function's own stack.
+  error.stack = stack ?? `${name}: ${message}`;
+  Sentry.captureException(error, {
+    captureContext: { tags: { thread: 'worker' } },
+    mechanism: {
+      handled: false,
+      type: isRejection ? 'worker.onunhandledrejection' : 'worker.onerror',
+    },
+  });
+}
+
+/** Tells the SDK the worker's debug ids; the page's own win. */
+function addDebugIds(debugIds: Readonly<Record<string, string>>): void {
+  const page = globalThis as { _sentryDebugIds?: Record<string, string> };
+  page._sentryDebugIds = { ...debugIds, ...page._sentryDebugIds };
+}
+
+/**
+ * Reports what a worker hands over with `forwardWorkerErrors`
+ * (`worker-errors.ts`), once and with its stack, under this page's name.
+ * Call it around `new Worker(...)`, before the app adds a handler: the app
+ * then sees none of these messages, and its own `error` handler works as
+ * before. Without running reports it only keeps the messages from the app.
+ *
+ * @returns the same worker
+ */
+export function reportWorkerErrors<W extends Pick<Worker, 'addEventListener'>>(
+  worker: W
+): W {
+  /** Errors reported here whose copy the page has not seen yet. */
+  let reported = 0;
+  worker.addEventListener('message', (event) => {
+    const data = (event as MessageEvent).data as WorkerErrorMessage | null;
+    if (data?.workerErrors !== true) return;
+    event.stopImmediatePropagation();
+    if (!isRunning()) return;
+    if (data.debugIds) addDebugIds(data.debugIds);
+    captureForwarded(data.error);
+    if (!data.error.isRejection) reported += 1;
+  });
+  worker.addEventListener('error', (event) => {
+    // Only a copy of what was reported above is kept from the page. A worker
+    // that did not load, or failed before it could forward, still is.
+    if (reported === 0) return;
+    reported -= 1;
+    event.preventDefault();
+  });
+  return worker;
 }

@@ -7,10 +7,13 @@
  * @see spz.worker.ts.md
  */
 
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import { toEditorFrame } from "../splat-view/editor-frame.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { plyToSpz } from "../splat-view/spz-file.js";
 import { type JoinPart, joinSplats } from "./joined-splat.js";
+
+forwardWorkerErrors();
 
 /** A PLY to make an SPZ of, or pieces to make one PLY for an editor of. */
 export type SplatAsk =

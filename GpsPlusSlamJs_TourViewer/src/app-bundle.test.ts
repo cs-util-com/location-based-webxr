@@ -443,6 +443,8 @@ describe("the start of the error reports in the app's bundle", () => {
     characters: "/src/characters/monitor-start.ts",
     theater: "/src/theater/monitor-start.ts",
     characterTryOut: "/src/checks/character-try-out/monitor-start.ts",
+    splat: "/src/splat-live/monitor-start.ts",
+    splatView: "/src/splat-viewer/monitor-start.ts",
   };
   const isStart = (id: string): boolean => /\/monitor-start\.ts$/.test(id);
   let chunks: BuiltChunk[];

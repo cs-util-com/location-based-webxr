@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
+import { errorReportPlugins } from "../scripts/error-report-plugins.mjs";
 import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 // Landing-page Vite config. The page is dependency-light (three.js +
@@ -8,8 +9,9 @@ import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 // A distinct port keeps it runnable alongside the minimal example (5180)
 // and the anchor starter (5181).
 export default defineConfig({
-  // The licences of the bundled libraries, served with the page.
-  plugins: [thirdPartyLicences()],
+  // The licences of the bundled libraries, served with the page, and the
+  // version of its error reports (src/monitor-start.ts).
+  plugins: [thirdPartyLicences(), ...errorReportPlugins()],
   server: {
     port: 5182,
     // Listen on all interfaces so 127.0.0.1 responds, not just the

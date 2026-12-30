@@ -463,8 +463,8 @@ run('pnpm', [
 ]);
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'osm'), '/osm/');
 
-// The Recorder, the Tour Viewer and the map demo build source maps only to
-// upload them (with SENTRY_AUTH_TOKEN) and delete them afterwards; a failed
+// Every app above builds source maps only to upload them (with
+// SENTRY_AUTH_TOKEN) and delete them afterwards; a failed
 // delete is only logged by the upload plugin, so this is what fails such a
 // build. Without the token there must be none at all.
 assertNoSourceMapsDeployed({ siteDir: distSite });

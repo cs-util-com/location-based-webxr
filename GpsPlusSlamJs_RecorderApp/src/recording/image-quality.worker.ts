@@ -15,6 +15,7 @@
  * @see ./image-quality-protocol.ts
  */
 
+import { forwardWorkerErrors } from 'gps-plus-slam-app-framework/utils/worker-errors';
 import {
   rgbaToGrayscale,
   blurMetricScorer,
@@ -24,6 +25,8 @@ import {
   type QualityFilterConfig,
 } from 'gps-plus-slam-app-framework/ar/image-quality';
 import type { WorkerInbound, WorkerOutbound } from './image-quality-protocol';
+
+forwardWorkerErrors();
 
 /**
  * Long-edge (px) the frame is downscaled to before analysis. Variance-of-

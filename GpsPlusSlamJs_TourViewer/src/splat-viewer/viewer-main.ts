@@ -5,6 +5,7 @@
  * @see viewer-main.ts.md
  */
 
+import "./monitor-start.js";
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 
 import { deviceFacts } from "../checks/device-facts.js";

@@ -6,6 +6,7 @@
  * Sidecar: `voice-workshop.ts.md`.
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import type { VoicePitch } from "./pitch";
 import type { VoiceAnswer, VoiceMessage } from "./voice-protocol";
 import { isUnchanged, soundsLike, type VoiceSettings } from "./voice-settings";
@@ -264,7 +265,9 @@ export function createVoiceWorkshop(
 
 /** The device seam: the real worker (not unit-tested). */
 function spawnVoiceWorker(): VoiceWorker {
-  return new Worker(new URL("./voice.worker.ts", import.meta.url), {
-    type: "module",
-  });
+  return reportWorkerErrors(
+    new Worker(new URL("./voice.worker.ts", import.meta.url), {
+      type: "module",
+    }),
+  );
 }

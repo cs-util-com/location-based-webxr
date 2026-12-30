@@ -7,6 +7,7 @@
  * @see live-making.ts.md
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import {
   downloadBlob,
   ZIP_FILE_TYPE,
@@ -143,9 +144,11 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
       onKept: (kept) => store.dispatch(liveActions.keptChanged(kept)),
     }),
     spawn: () =>
-      new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
-        type: "module",
-      }) as unknown as LiveWorker,
+      reportWorkerErrors(
+        new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      ) as unknown as LiveWorker,
     probe: deps.probe,
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
     takeIn: (file) => inMemory(file),
