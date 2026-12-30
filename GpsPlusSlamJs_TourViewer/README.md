@@ -367,7 +367,8 @@ still saves the newest one it showed; that file says that it has no score.
     next where there is one. It is the main button once
     the page stopped twice without a newer splat in between.
   - "Open another zip file" lets go of it once that is a recording with a splat of its own. A
-    saved splat only covers it: "Back to start" brings it back.
+    saved splat only covers it: "Back to start" brings it back. So does a recording chosen
+    then: the run is shown first, and the next choice opens the recording.
   - A run that was over and never saved comes back with "Save".
 
   One run is kept, for one tab at a time. "Save" deletes it; an export does not. Where the

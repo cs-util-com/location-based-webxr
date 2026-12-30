@@ -448,6 +448,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     const control = controlOf(s);
     // What is finished, while the run is held: the control saves the rest.
     els.now.hidden =
+      s.sorting ||
       isOver(s) ||
       !canSave(s) ||
       s.save === "saving" ||

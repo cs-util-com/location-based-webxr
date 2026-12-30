@@ -413,6 +413,9 @@ describe("a walk of several pieces", () => {
     expect(p.control()).toEqual({ main: "Go on", second: null, wait: null });
     expect(p.shows("now")).toBe(true);
     expect(p.shows("other")).toBe(true);
+    // A save under way would keep a chosen file from opening.
+    p.store.dispatch(A.sortingStarted());
+    expect(p.shows("now")).toBe(false);
     const q = back({ stopped: 2 });
     expect(q.words()).toMatch(/stopped twice at splat 2 of 3/);
     expect(q.control()).toEqual({
