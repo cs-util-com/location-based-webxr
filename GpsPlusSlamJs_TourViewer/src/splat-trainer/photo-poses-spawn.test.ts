@@ -24,7 +24,10 @@ describe("lineUpPhotos", () => {
       { signal: new AbortController().signal, onFraction: () => {} },
     );
     expect(made).not.toHaveBeenCalled();
-    expect(r.said.why).toMatch(/too many/);
+    expect(r).toMatchObject({
+      kind: "recorded",
+      why: expect.stringMatching(/too many/) as string,
+    });
   });
 
   // Why: a worker started from a blob: takes the page's policy along, which
@@ -53,6 +56,9 @@ describe("lineUpPhotos", () => {
     expect(made[0]?.[0]).toMatch(/photo-poses\.worker/);
     expect(made[0]?.[0]).not.toMatch(/^blob:/);
     expect(made[0]?.[1]).toEqual({ type: "module" });
-    expect(r.said.why).toMatch(/no workers here/);
+    expect(r).toMatchObject({
+      kind: "recorded",
+      why: expect.stringMatching(/no workers here/) as string,
+    });
   });
 });

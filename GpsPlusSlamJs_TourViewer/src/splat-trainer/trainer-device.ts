@@ -1,5 +1,5 @@
 /**
- * Whether the splat trainer page runs on a phone, a tablet or a headset. The
+ * Whether the splat page runs on a phone, a tablet or a headset. The
  * trainer takes smaller settings there (`trainer-choice.ts`), since the
  * photos and splats a computer trains with do not fit such a device's memory.
  *

@@ -17,10 +17,10 @@ None.
   splat loads any of it. Where it cannot be fetched the page says so, and the next recording
   tries again.
 - Until it is known whether a run is stored, no file can be chosen.
-- A saved splat is drawn with the viewer page's most pixels, 1.5 per CSS pixel on a phone: it has
+- A saved splat is drawn with more pixels than a run, 1.5 per CSS pixel on a phone: it has
   the card to itself.
 - The screen is kept on by `screen-on.ts`.
-- What a chosen or dropped file opens: `live-opening.ts`. `stretches=N` works as on the viewer page.
+- What a chosen or dropped file opens: `live-opening.ts`. `stretches=N`: `../splat-viewer/viewer-options.ts`.
 
 Only `?beside=ar` loads the session adapter. Its support probe runs before file selection and "Start AR" requests AR directly on a tap.
 

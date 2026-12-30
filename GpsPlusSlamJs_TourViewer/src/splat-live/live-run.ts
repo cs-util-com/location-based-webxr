@@ -210,7 +210,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     readonly first: RunStart["job"]["photos"][number];
   } | null = null;
   /** What the graphics card allows. */
-  let limits: Parameters<typeof jobForCard>[4];
+  let limits: Parameters<typeof jobForCard>[3];
   /** Of a run that came back: what it was begun with. */
   let setupThen: LiveSetup | null = null;
   /** The steps each piece makes. */
@@ -903,7 +903,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     });
     let at = 0;
     const cardOf = (p: PlannedWindow) =>
-      jobForCard(inputs, p, 1, settings, limits);
+      jobForCard(inputs, p, settings, limits);
     let card = cardOf(first);
     // One piece too large for the card is no reason to refuse the others.
     for (const p of pieces.slice(1)) {
@@ -963,7 +963,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const found = await deps.probe();
       limits = "limits" in found ? found.limits : undefined;
     }
-    const card = jobForCard(inputs, planned, 1, its, limits);
+    const card = jobForCard(inputs, planned, its, limits);
     if (card.kind === "too-small") throw new Error(card.detail);
     const { job } = card;
     if (standsAt !== number)

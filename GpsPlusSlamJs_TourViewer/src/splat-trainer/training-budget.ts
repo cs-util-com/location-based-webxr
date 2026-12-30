@@ -1,8 +1,7 @@
 /**
  * How much a training window may hold and how long it trains: the photo
- * memory the adapter allows, the photo size that fits it, the number of
- * training steps, and the live time estimate while it runs. Pure: the
- * caller passes the adapter's limits in.
+ * memory the adapter allows, the photo size that fits it and the number of
+ * training steps. Pure: the caller passes the adapter's limits in.
  *
  * @see training-budget.ts.md
  */
@@ -54,14 +53,12 @@ export function memoryBudgetBytes(
   // whole-byte budget rather than one rounded a byte short.
   const inBudgetBytes = (cardBytes: number): number =>
     (cardBytes * settings.bytesPerPixel) / settings.gpuBytesPerPixel;
-  // The share is taken of the smaller of the two: of the target alone it
-  // would leave a card that allows less than the target as full as before.
   return Math.floor(
     Math.min(
       settings.targetMemoryBytes,
       inBudgetBytes(limits.maxStorageBufferBindingSize / 2),
       inBudgetBytes(limits.maxBufferSize),
-    ) * (settings.photoMemoryShare ?? 1),
+    ),
   );
 }
 
@@ -142,34 +139,4 @@ export function iterationBudget(
     settings.maxIterations,
     Math.max(settings.minIterations, settings.itersPerFrame * trainFrames),
   );
-}
-
-/**
- * The time left (ms) at the rate measured so far. `done` and `elapsedMs`
- * count from a mark the caller takes after warm-up (shader compilation
- * and the first upload), not from the start of training, or the rate
- * would carry that one-off cost; `total` counts from the same mark. Null
- * before `etaMinIterations` steps since the mark (too few for a steady
- * rate) or for a measurement that makes no sense (not finite, negative,
- * or more steps done than planned).
- */
-export function liveEta(
-  progress: {
-    readonly done: number;
-    readonly total: number;
-    readonly elapsedMs: number;
-  },
-  settings: Pick<TrainerSettings, "etaMinIterations">,
-): number | null {
-  const { done, total, elapsedMs } = progress;
-  if (![done, total, elapsedMs].every(Number.isFinite)) return null;
-  if (
-    elapsedMs < 0 ||
-    done <= 0 ||
-    done > total ||
-    done < settings.etaMinIterations
-  ) {
-    return null;
-  }
-  return ((total - done) * elapsedMs) / done;
 }

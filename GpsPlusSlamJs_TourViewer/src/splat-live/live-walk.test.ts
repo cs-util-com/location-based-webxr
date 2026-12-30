@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { PlacePiece } from "../splat-trainer/piece-positions.js";
-import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { keptBed } from "../test-support/kept-run-bed.js";
 import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
 import {
   type LiveVisit,

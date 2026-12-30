@@ -67,9 +67,6 @@ describe("routeRequest", () => {
       ["/splat/live/index.html", "/splat/"],
       ["/splat/live/?steps=500&beside=ar", "/splat/?steps=500&beside=ar"],
       ["/tour/splat/live/?steps=500", "/splat/?steps=500"],
-      ["/tour/splat/view", "/splat/view/"],
-      ["/tour/splat/view/", "/splat/view/"],
-      ["/tour/splat/view/index.html?stretches=3", "/splat/view/?stretches=3"],
     ]) {
       const { env, assetCalls } = envSpy(new Response("asset"));
       const response = await routeRequest(
@@ -84,6 +81,36 @@ describe("routeRequest", () => {
     }
   });
 
+  // Why: these two pages are gone for good and their links are out there. The
+  // switches in them mean nothing on /splat/, or something else (`trainer=`),
+  // so a kept query could change a run nobody asked to change.
+  it("forwards the pages that are gone to /splat/ for good, without their query", async () => {
+    for (const old of [
+      "/splat/view",
+      "/splat/view/",
+      "/splat/view/index.html",
+      "/splat/view/?stretches=3",
+      "/splat/view/?from=0a1b&stretch=2",
+      "/splat/old",
+      "/splat/old/",
+      "/splat/old/index.html",
+      "/splat/old/?trainer=phone&steps=500",
+      "/tour/splat/view",
+      "/tour/splat/view/?stretches=3",
+    ]) {
+      const { env, assetCalls } = envSpy(new Response("asset"));
+      const response = await routeRequest(
+        new Request(`https://preview.example${old}`),
+        env,
+      );
+      expect(response.status, old).toBe(301);
+      expect(response.headers.get("location"), old).toBe(
+        "https://preview.example/splat/",
+      );
+      expect(assetCalls.length, old).toBe(0);
+    }
+  });
+
   it("leaves the neighbours of those addresses to the assets", async () => {
     for (const path of [
       "/tour/splatter/",
@@ -91,8 +118,8 @@ describe("routeRequest", () => {
       "/tour/splat/other",
       "/tour/splat/view/other.js",
       "/splat/",
-      "/splat/old/",
-      "/splat/view/",
+      "/splat/older/",
+      "/splat/view/other.js",
       "/splat/live/other.js",
       "/x/tour/splat/",
     ]) {

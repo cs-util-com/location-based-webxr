@@ -16,4 +16,5 @@ None: a module Worker that hears `ToLive` and posts `FromLive`.
 
 ## Tests
 
-None (needs a graphics card); run in the browser.
+`live-trainer.worker.test.ts`: it loads nothing of the library, whose code and WebAssembly
+would lie in memory beside the training. The rest needs a graphics card: run in the browser.

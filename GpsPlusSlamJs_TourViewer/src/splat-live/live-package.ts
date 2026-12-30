@@ -1,5 +1,5 @@
 /**
- * The zip the live page saves: the trainer page's own package
+ * The zip the live page saves: a splat package
  * (`save-package.ts`) with the pieces of the walk that were trained, the ones
  * left out by name, the photos' poses and the run's log. Pure but for the
  * packing.
@@ -62,13 +62,7 @@ function judged(
       verdict: null,
       reasons: ["training stopped before it was checked"],
     };
-  return judgeGpuRun(
-    {
-      ...{ outcome: "finished", metrics: p.result },
-      ...{ trainingS: 0, ply: null },
-    },
-    settings,
-  );
+  return judgeGpuRun(p.result.heldOutDb, settings);
 }
 
 function stretchOf(
