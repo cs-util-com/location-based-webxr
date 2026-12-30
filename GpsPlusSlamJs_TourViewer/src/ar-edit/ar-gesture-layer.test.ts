@@ -715,6 +715,40 @@ describe("an item pushed into the ground", () => {
     expect(stand.groundM ?? null).toBeNull();
   });
 
+  // Why: "Move to the ring" and Undo move the selected item without a finger,
+  // and the ring reaches farther than the scan. Cut at the height of the floor
+  // it stood on before, the item is cut wrong for every visitor.
+  it.each([
+    ["by the page", [6, 0.8, 2]],
+    ["by an Undo", [2, 0.8, 0.5]],
+  ] as const)(
+    "is not pushed into the ground of where it stood before it was moved %s",
+    (_, there) => {
+      const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => 0);
+      const stand = page.stands.get("free-model")!;
+      page.take("free-model");
+      page.page.surfaceAt = () => null;
+      stand.at = [...there];
+      page.frame();
+      push(page, 700);
+      push(page, 700);
+      expect(stand.groundM ?? null).toBeNull();
+    },
+  );
+
+  // Why: the control. Looking away from a floor that was seen does not unsee
+  // it, or an item could be pushed in only while the scan is on the screen.
+  it("is pushed into a ground that was seen where it still stands", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    page.page.surfaceAt = () => null;
+    for (let i = 0; i < 80; i++) page.frame();
+    push(page, 420);
+    expect(page.stands.get("free-model")!.groundM).toBeGreaterThan(0.1);
+  });
+
   // Why: low things are where that is easiest got wrong: a bench, a step, a
   // picture low on a wall. The hint may not promise it there either.
   it("is not pushed into its own lower edge without a mesh, and is not told to", () => {

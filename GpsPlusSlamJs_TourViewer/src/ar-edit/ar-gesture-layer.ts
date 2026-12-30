@@ -90,6 +90,8 @@ interface AtHand {
   readonly id: string;
   item: ArItem;
   ground: Ground;
+  /** Where it stood when `ground` was found. */
+  seenAt: Spot;
   shape: DrawnShape;
   /** When its ground is looked for next, on the layer's clock. */
   groundDueS: number;
@@ -365,10 +367,6 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     if (outcome === "written") {
       leave();
       now.moved = true;
-      if (edit.kind === "move" && !sameSpot(now.item.foot, edit)) {
-        // What was seen where it stood says nothing about where it stands.
-        now.ground = { ...now.ground, guessed: true };
-      }
       now.item = wanted()?.item ?? now.item;
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
@@ -494,6 +492,8 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
 
   function found(now: AtHand, ground: Ground): void {
     now.ground = ground;
+    // Many small moves must not carry it along.
+    if (!sameSpot(now.seenAt, now.item.foot)) now.seenAt = now.item.foot;
     now.shape = shapeOf(host.rootOf(now.id), now.item.sizeM);
     now.groundDueS = clockS + GROUND_EVERY_S;
     now.search = null;
@@ -502,6 +502,11 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
 
   /** The look at the ground of an item no finger is on. */
   function keepLooking(now: AtHand, from: ArView): void {
+    if (!sameSpot(now.seenAt, now.item.foot)) {
+      // Whoever moved it: what was seen where it stood says nothing about
+      // where it stands.
+      now.ground = { ...now.ground, guessed: true };
+    }
     if (now.moved) {
       lookAround(now, from, now.ground);
       return;
@@ -542,6 +547,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     const taken: AtHand = {
       ...{ id, item, groundDueS: 0 },
       ground: { y: item.foot.y, guessed: false },
+      seenAt: item.foot,
       shape: shapeOf(null, item.sizeM),
       ...{ search: null, moved: false },
     };
