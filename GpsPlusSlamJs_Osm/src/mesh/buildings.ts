@@ -434,19 +434,16 @@ export function buildBuildings(
     // The outline is included even though it is not extruded: it is part of the
     // building's extent, and excluding it would make the base depend on which
     // parts happened to arrive in this tile.
-    const group = groundUnder(
-      [...(outlineByKey.get(outlineKey) ?? []), ...list],
-      options,
-    );
-    const below = [
-      ...(outlineByKey.get(outlineKey) ?? []).filter(isDrawnOutline),
-      ...list,
-    ];
+    const outline = outlineByKey.get(outlineKey) ?? [];
+    const group = groundUnder([...outline, ...list], options);
+    const below = [...outline.filter(isDrawnOutline), ...list];
+    // The outline's tags count for its parts: a deck in a bridge is a bridge.
+    const airIsMeant = outline.some((o) => gapIsMeant(o.feature.tags));
     for (const part of list) {
       volumes.push(
         volumeFor(part.feature, part.polygons, outlineKey, options, group, {
           baseM: bases.get(part),
-          carried: isCarried(part, below, bases),
+          raised: airIsMeant || isCarried(part, below, bases),
         }),
       );
     }
@@ -1337,8 +1334,9 @@ function volumeFor(
   override: {
     readonly heightM?: number;
     readonly baseM?: number | undefined;
-    /** Whether another volume of the building lies under it. */
-    readonly carried?: boolean;
+    /** Whether it goes up with the ground: it lies on another volume of the
+     * building, or the building's own tags mean the air under it. */
+    readonly raised?: boolean;
   } = {},
 ): BuildingVolume {
   const { heightM: overrideHeightM, baseM } = override;
@@ -1371,7 +1369,7 @@ function volumeFor(
   // the highest it would hover above the street on the low side.
   const hangs =
     heights.minHeightM > 0 &&
-    override.carried !== true &&
+    override.raised !== true &&
     !gapIsMeant(feature.tags);
   const baseRise = hangs ? 0 : ground.rise;
   const meshes = polygons.map((rings) =>

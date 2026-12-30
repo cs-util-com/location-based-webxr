@@ -815,6 +815,39 @@ describe("buildBuildings — one base per BUILDING, not per part", () => {
     expect(lowestY(volume.mesh)).toBeCloseTo(10 + 3, 3);
   });
 
+  it("raises a part over the slope where its tags or its outline explain it", () => {
+    // Why this test matters: left on the low side while its top goes up, the
+    // deck of a bridge between two houses is thicker by the whole slope, and a
+    // tower on a drawn building reaches down over its walls.
+    const lowest = (
+      outlineTags: Record<string, string>,
+      partTags: Record<string, string>,
+      part = OUTLINE,
+    ) => {
+      const volume = buildBuildings(
+        [
+          { ...OUTLINE, tags: outlineTags },
+          { ...part, id: 102, tags: { min_height: "5", ...partTags } },
+        ],
+        { frame: FRAME, groundHeightM: SLOPE },
+      ).find((v) => v.feature === "way/102");
+      if (volume === undefined) throw new Error("the part must be built");
+      return lowestY(volume.mesh);
+    };
+    const plain = { "building:part": "yes", height: "9" };
+    expect(
+      lowest({ building: "yes" }, { ...plain, "building:part": "bridge" }),
+    ).toBeCloseTo(30 + 5, 3);
+    expect(lowest({ building: "bridge" }, plain)).toBeCloseTo(30 + 5, 3);
+    // A tower on half of a house that is drawn itself: it stands on the house.
+    expect(lowest({ building: "yes", height: "5" }, plain, TOWER)).toBeCloseTo(
+      30 + 5,
+      3,
+    );
+    // And with no reason to, it stays.
+    expect(lowest({ building: "yes" }, plain)).toBeCloseTo(10 + 5, 3);
+  });
+
   it("uses the minimum under the WHOLE building, including its parts", () => {
     // The base is the minimum over outline AND parts. Sampling the outline alone
     // would be nearly right and would silently drift wherever a part sticks out

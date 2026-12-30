@@ -137,8 +137,8 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     of 100 m2 and more in 13 cities). It counts as carried when another part that
     starts lower, or the outline where that is drawn, lies under at least half of
     it (an 8 x 8 grid over its bounds).
-  - A part whose tags mean the air (`gapIsMeant`: a bridge, an arch, a roof) is
-    raised either way.
+  - A part is raised either way when its tags or its outline's mean the air
+    (`gapIsMeant`: a bridge, an arch, a roof).
   - The price: a tower on open ground with no part mapped below it has its lowest
     block hang down by the rise.
 - **A wall mapped by its outline is no building here**, nor in the plans of the invented roofs, whatever its `building` tag
