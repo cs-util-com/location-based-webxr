@@ -21,15 +21,23 @@ function isUncaught(event: ErrorEvent): boolean {
   );
 }
 
+/** A text without its numbers: "bad index 12" and "bad index 13" are one
+ *  fault, and a loop that counts would use up every place. */
+function withoutNumbers(text: string | undefined): string | undefined {
+  return text?.replace(/\d+/g, '{n}');
+}
+
 /** What makes two reports the same: the group if one is given, else the
- *  error's type, text and place. */
+ *  error's type, text (without its numbers) and place. */
 function keyOf(event: ErrorEvent): string {
   if (event.fingerprint !== undefined) return JSON.stringify(event.fingerprint);
   // The last one is the error itself; its causes come before it.
   const error = event.exception?.values?.at(-1);
-  if (error === undefined) return JSON.stringify([event.message]);
+  if (error === undefined)
+    return JSON.stringify([withoutNumbers(event.message)]);
   const { filename, lineno, colno } = error.stacktrace?.frames?.at(-1) ?? {};
-  return JSON.stringify([error.type, error.value, filename, lineno, colno]);
+  const text = withoutNumbers(error.value);
+  return JSON.stringify([error.type, text, filename, lineno, colno]);
 }
 
 /**

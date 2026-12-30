@@ -274,9 +274,9 @@
           demo (/osm/) runs into an error or logs a warning, it sends a report
           to Sentry (Functional Software, Inc.), stored in Sentry's US data
           region, so that we can fix it. The same error is sent once per page
-          load, and one page load sends at most ten reports, as does each part
-          of the app that builds the map in the background. No other app on this
-          website sends reports.
+          load, and one page load sends at most ten reports. The part of an app
+          that builds the map in the background counts on its own, so an error
+          there can be sent twice. No other app on this website sends reports.
         </p>
         <ul>
           <li>

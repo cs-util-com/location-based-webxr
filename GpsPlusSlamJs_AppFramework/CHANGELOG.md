@@ -12,6 +12,9 @@
   still never throw.
 - **`DraftFileStore.clear` is gone** (`storage/opfs-draft-store`): nothing
   empties a whole draft any more. Remove the keys with `remove`.
+- **`utils/sentry-options`** (deep import) no longer starts the SDK:
+  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting` and
+  `workerSentryOptions` are gone, use `utils/app-monitor`.
 
 ### Added
 
@@ -137,9 +140,6 @@
 
 ### Changed
 
-- **`utils/sentry-options`** (deep import) no longer starts the SDK:
-  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting` and
-  `workerSentryOptions` are gone, use `utils/app-monitor`.
 - **The cloud slab is lit softly** (`cloudMode: 'slab'`,
   `visualization/atmosphere/cloud-slab`): at a low sun its clouds stay bright,
   with a sunny and a shaded side, where they went dull grey; at noon little

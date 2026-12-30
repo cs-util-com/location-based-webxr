@@ -15,7 +15,8 @@ in a frame loop must not use them up.
 
 - The same report goes once. Its key is the `fingerprint` if there is one (the
   logger's groups), else type, text and top frame of the error itself, not of
-  its causes.
+  its causes. Numbers in the text do not count, so a loop that throws "bad
+  index 12", then "bad index 13", takes one place. The report keeps them.
 - Only an uncaught error (`mechanism.handled` is false) may use the last five
   places. Warnings, logged messages and errors that were caught and logged
   share the other five, so they never hide a crash.

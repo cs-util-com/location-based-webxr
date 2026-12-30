@@ -105,7 +105,7 @@ function monitorOptions(
     // An error of the time while off must not use up a place of the limit.
     if (!gate.isOn() || !mayGo(event)) return null;
     const own = app.fixedMessages === true ? withFixedMessages(event) : event;
-    return profile.beforeSend?.(own, hint) ?? null;
+    return profile.beforeSend ? profile.beforeSend(own, hint) : own;
   };
   return {
     ...profile,
@@ -122,7 +122,9 @@ function monitorOptions(
       const { category } = breadcrumb;
       if (app.fixedMessages === true && category === 'log') return null;
       if (app.noClicks === true && category?.startsWith('ui.')) return null;
-      return profile.beforeBreadcrumb?.(breadcrumb, hint) ?? null;
+      return profile.beforeBreadcrumb
+        ? profile.beforeBreadcrumb(breadcrumb, hint)
+        : breadcrumb;
     },
   };
 }

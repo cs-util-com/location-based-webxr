@@ -110,6 +110,23 @@ describe('who sends', () => {
     ]);
   });
 
+  it('sends with a profile that has no hooks of its own', async () => {
+    // Why: hooks are optional in the SDK's options. Without this, such an app
+    // would look switched on and never send anything.
+    startMonitor({
+      ...TOUR,
+      profile: () => ({ dsn: sentryOptions().dsn, defaultIntegrations: false }),
+    });
+    Sentry.addBreadcrumb({ category: 'step', message: 'opened' });
+    Sentry.captureException(new Error('broken'));
+    await settle();
+    expect(sentEvents()).toEqual([
+      expect.objectContaining({
+        breadcrumbs: [expect.objectContaining({ message: 'opened' })],
+      }),
+    ]);
+  });
+
   it('sends nothing from a browser that a program drives', async () => {
     // Why: our own checks open every page after each deploy; their errors
     // would fill the monthly quota and look like a visitor's.
@@ -246,7 +263,8 @@ describe('the limit of one page load', () => {
     // loop of failed requests must not use up the crashes' share either.
     startMonitor(TOUR);
     const log = createLogger('Tour');
-    for (let i = 0; i < 10; i++) log.error('failed', new Error(`caught ${i}`));
+    for (const word of 'abcdefghij')
+      log.error('failed', new Error(`caught ${word}`));
     crash(new Error('the crash'));
     await settle();
     expect(sentEvents()).toHaveLength(6);
@@ -254,7 +272,7 @@ describe('the limit of one page load', () => {
 
   it('ends at ten reports', async () => {
     startMonitor(TOUR);
-    for (let i = 0; i < 12; i++) crash(new Error(`crash ${i}`));
+    for (const word of 'abcdefghijkl') crash(new Error(`crash ${word}`));
     await settle();
     expect(sentEvents()).toHaveLength(10);
   });

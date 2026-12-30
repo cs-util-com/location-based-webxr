@@ -38,6 +38,19 @@ it('tells errors apart by text and by place', () => {
   expect(mayGo(crash('a', 2))).toBe(true);
 });
 
+it('takes a text that differs only in its numbers for the same report', () => {
+  // Why: a loop that throws "bad index 12", then "bad index 13", would use up
+  // every place within a second and hide each later fault.
+  const mayGo = createReportLimit();
+  const loop = Array.from({ length: 20 }, (_, i) =>
+    mayGo(crash(`bad index ${i}`))
+  );
+  expect(loop.filter(Boolean)).toHaveLength(1);
+  expect(mayGo({ type: undefined, message: 'tile 7 is late' })).toBe(true);
+  expect(mayGo({ type: undefined, message: 'tile 8 is late' })).toBe(false);
+  expect(mayGo(crash('another fault'))).toBe(true);
+});
+
 it('looks at the error itself and not at its cause', () => {
   // Why: the SDK puts the causes first; one lost connection causes many
   // different faults.
@@ -61,9 +74,11 @@ it('goes by the group where a report has one', () => {
 it('keeps places for crashes, and none for more than its limit', () => {
   const mayGo = createReportLimit();
   const warnings = Array.from({ length: 20 }, (_, i) =>
-    mayGo({ type: undefined, message: `w${i}` })
+    mayGo({ type: undefined, message: `w${'x'.repeat(i)}` })
   );
-  const crashes = Array.from({ length: 20 }, (_, i) => mayGo(crash(`c${i}`)));
+  const crashes = Array.from({ length: 20 }, (_, i) =>
+    mayGo(crash(`c${'x'.repeat(i)}`))
+  );
   expect(warnings.filter(Boolean)).toHaveLength(MAX_LOGGED_REPORTS);
   expect(crashes.filter(Boolean)).toHaveLength(
     MAX_REPORTS - MAX_LOGGED_REPORTS

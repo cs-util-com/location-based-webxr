@@ -17,7 +17,8 @@ import {
 
 const report = fc.record({
   isCrash: fc.boolean(),
-  text: fc.integer({ min: 0, max: 15 }).map(String),
+  // Letters: numbers in a text do not tell reports apart.
+  text: fc.constantFrom(...'abcdefghijklmnop'),
 });
 
 const eventOf = (r: { isCrash: boolean; text: string }): ErrorEvent => ({

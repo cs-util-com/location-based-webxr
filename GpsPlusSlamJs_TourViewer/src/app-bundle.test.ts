@@ -483,7 +483,7 @@ describe("the start of the error reports in the app's bundle", () => {
       const foreign = [...pulled].filter(
         (id) =>
           !isStart(id) &&
-          !/\/AppFramework\/|GpsPlusSlamJs_AppFramework\/dist\/|\/@sentry\/|^\0/.test(
+          !/AppFramework\/dist\/(?:utils\/(?:app-monitor|report-switch|report-setting)|(?:.*\/)?(?:logger|sentry-options)(?:-[\w-]+)?)\.js$|\/@sentry\/|^\0/.test(
             id,
           ),
       );

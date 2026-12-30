@@ -64,8 +64,8 @@ describe('deploy-site.yml', () => {
   });
 
   it('fails a build without that token, unless the run asks for no source maps', () => {
-    // Why: a secret that was never passed on went unnoticed for weeks, and
-    // every error report of that time is unreadable.
+    // Why: a build without the token looks fine, and every error report of
+    // that version is unreadable for good.
     const check = steps[indexOf('Ask for the source-map token')];
     expect(check.if).toBe("env.BUILD == 'true'");
     expect(indexOf('Ask for the source-map token')).toBeLessThan(indexOf('Install dependencies'));

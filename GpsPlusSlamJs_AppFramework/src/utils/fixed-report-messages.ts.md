@@ -18,8 +18,9 @@ names only inside quotation marks.
 
 - Pure; the input is unchanged. The scrubber still runs after it.
 - The logger's tag and an error's type are taken as code, not as user text.
-- All warnings of one tag become one report per page load, as they no longer
-  differ.
+- The limit (`report-limit.ts`) compares the original texts, so three different
+  warnings of one tag send three reports that read the same. The error service
+  puts them into one group.
 
 ## Example
 
