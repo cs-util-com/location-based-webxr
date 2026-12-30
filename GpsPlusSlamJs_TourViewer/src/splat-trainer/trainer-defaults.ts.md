@@ -18,25 +18,24 @@ it has run.
 - `TRAINER_DEFAULTS` - `WALK_WINDOW_DEFAULTS` and the values below, frozen.
 - `PhoneValues`, `PHONE_VALUES` - the five values the phone's address may
   set (`trainer-choice.ts`) and what they are without it, frozen.
+- `LIBRARY_MAX_SPLATS` - 600,000, the most splats where nobody sets a limit.
 - `phoneSettings(values) -> TrainerSettings` - `TRAINER_DEFAULTS` with what
   a phone changes, below. The values are trusted: `trainer-choice.ts`
   checks them.
 
 ## The values, their swept range, and what would move them
 
-- `maxSplats` absent: Splat.js then grows a window to four times the splats
-  it starts with, at most 600,000 (`src/gs/trainer.js` at the pinned
-  commit).
+- `maxSplats` absent: at most `LIBRARY_MAX_SPLATS` (600,000), as in Splat.js
+  (`src/gs/trainer.js`).
 - `ownRangeM` 40 (20 / 40 / 80): a camera claims the splats it sees within
   this range first.
 - `keepFraction` 0.8 (0.5 / 0.8 / 1.0): a window keeps splats within this
   fraction of the background shell's distance from one of its cameras.
 - `itersPerFrame` 150, measured against 300: the doubled steps gained
   only at the training cameras, held-out quality flat within 0.4 dB.
-  It counts only in a computer's sharper version (`sharper-settings.ts`).
-- `minIterations` and `maxIterations`, both `FIRST_STEPS` (3000): the first
-  version of a stretch, something to look at soon. Provisional; a first version
-  too soft to judge the place by would raise it.
+  It counts only where `minIterations` and `maxIterations` leave room.
+- `minIterations` and `maxIterations`, both 3000. The live page plans a longer run
+  and sets both (`../splat-live/run-plan.ts`).
 - Measured trainer choices outside this block, for the training step that
   reads it: camera pose optimisation off, blur gate off.
 - `targetMemoryBytes` 700e6 bytes (decimal, not 700 MiB) and
@@ -66,7 +65,11 @@ it has run.
   wider). Lowering it cannot make more photos fit, since the library will
   not shrink below its floor; unusable splats near the floor would raise
   it, which is what the knob is for.
-- `etaMinIterations` 200: steps measured before a time estimate shows.
+- `etaMinIterations` 200, `deadlineS`, `prepareCapS` and `lowMem` go into the job and
+  bind nothing: the live page's trainer has no time limit and tells the time by its
+  own measure. They stay because a run stored in the browser has to have them
+  (`../splat-live/kept-run-format.ts`): a page of before, open in another tab, would
+  take a run without them for a damaged one.
 
 The GPU trainer's values below are provisional: they are set from the
 synthetic scene's acceptance run and await field recordings.
@@ -80,16 +83,6 @@ synthetic scene's acceptance run and await field recordings.
   40 m, on every 4th training photo, merged per 1 m cube; it gives sky
   and far facades a start. The shell crop keeps `keepFraction` of
   `shellDistanceM` around the training cameras.
-- `deadlineS` 1200: the longest a first try may train (a retry gets
-  `timeScale` times it); the run then ends as `deadline`.
-- `prepareCapS` 600 (considered 300 / 600 / 900, not measured): the
-  longest loading the trainer library and preparing the graphics card
-  (photo upload, seeding) may take together, one deadline from the
-  worker's start, before the stretch fails in words (two caps one after
-  the other would leave the print stuck for twice it); a retry gets `timeScale` times it.
-  It grows with the photos: 300 s, picked for 100 of them, may cut off a slow
-  integrated card that gets 300; 900 s leaves a stuck picture up for a quarter
-  of an hour. A measured upload time over 600 s on a real card would raise it.
 - `goodHeldOutDb` 20, `weakHeldOutDb` 16: the judge's held-out sharpness
   for good and weak; below weak is poor. Provisional, and laxer than the
   stricter bars the trainer aims for (good at 21 dB held out and 27 dB at the camera with
@@ -103,34 +96,17 @@ All provisional, picked for the first trials on a phone; none is measured
 on a recording. Everything not named here is the computer's value, so the
 two results can be compared.
 
-- `minIterations` and `maxIterations` both `steps` (3000; 500 to 30000 in
+- `minIterations` and `maxIterations` both `steps` (500 to 30000 in
   the address): every stretch trains the same steps, whatever its number
   of photos. A current phone was measured at about 12 steps a second
   (250,000 splats, photos of 411 x 960) after four minutes.
-- `maxSplats` `splats` (250,000; 50,000 to 400,000). **At 3000 steps it only
-  caps the splats a stretch starts with; none are added.** Splat.js adds
-  splats only from step 2500 on and before three quarters of the planned
-  steps (`src/gs/trainer.js` at the pinned commit), and three quarters of
-  3000 is 2250. Growth starts above about 3334 planned steps, a little later
-  when its steps run in large batches (up to about 3420). The log's line at
-  the end of a stretch gives the splats at the start and at the end.
-- `lowMem` true: Splat.js lets go of its copies of the photos once the
-  graphics card has them (`window-run.ts.md`). A computer keeps them.
-- `prepareCapS` 1800, not measured on a phone: up to 100 photos took 18 to
-  39 s to prepare on a laptop, 300 may take three times that, and a phone may
-  be ten times slower (assumed), so up to 1170 s. A phone that needs longer
-  would raise it; a stuck picture standing for half an hour would lower it.
+- `maxSplats` `splats` (250,000; 50,000 to 400,000).
 - `targetMemoryBytes` `photomb` (400e6; 100e6 to 700e6): a phone's graphics
   card shares its memory with everything else. A lost card or a tab that
   dies would lower it, blurry photos in the splat raise it.
 - `windowM` `metres` (`PIECE_M`, as on a computer; 10 to twice that, so that a
   longer piece can be tried).
 - `maxFrames` `photos` (300, as on a computer; 40 to 300).
-- `deadlineS` one second per 3 steps, at least 1200: 3000 steps keep 1200 s,
-  30,000 get 10,000 s. A phone slower than 3 steps a second at more than
-  3600 steps (2.5 at 3000) runs out of time.
-- `photoMemoryShare` 0.5 only on a try with less memory (`sharper-settings.ts`): of
-  what the target and the card allow together.
 - `photos` and `photomb` pull against each other: `photos=300` with
   `photomb=100` leaves about 27,800 pixels a photo, under the 320 px
   Splat.js never goes below (76,800 pixels at 4:3), so
@@ -157,9 +133,8 @@ const plan = planWindows(captures, { ...TRAINER_DEFAULTS, windowM: 15 });
 ## Tests
 
 `trainer-defaults.test.ts`: the phone's settings differ from the computer's
-in the named values only, the same steps for any number of photos, the time
-limit at 3000, 3600, 3601 and 30,000 steps, the reach into the neighbour at
-several lengths, 300 photos made smaller to fit, the preparation's limit and the
-saved memory, the address's values carried,
+in the named values only, the same steps for any number of photos, the reach into the neighbour at
+several lengths, 300 photos made smaller to fit, the values that only a stored run
+needs, the address's values carried,
 and the computer's values. The consumers' property tests draw the
 settings over the swept ranges above.

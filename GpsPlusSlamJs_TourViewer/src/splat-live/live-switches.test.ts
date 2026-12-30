@@ -19,7 +19,7 @@ describe("liveSwitches", () => {
     }
   });
 
-  // Why this test matters: `steps` is also the trainer page's number of steps;
+  // Why this test matters: `steps` is also the number of steps;
   // giving one must not switch the step sizes off.
   it("reads a number of steps as no switch", () => {
     expect(liveSwitches("?trainer=phone&steps=500").steps).toBe(true);

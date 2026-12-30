@@ -17,9 +17,7 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   `globalThis.__NAME__`.
 - `build.rollupOptions.input`: `index.html` (the app); `splat/index.html`,
   the page that makes a splat (`splat/index.html.md`), at `/splat/`;
-  `splat/old/index.html`, the older one that trains every piece of a walk
-  (`splat/old/index.html.md`), at `/splat/old/`; `splat/view/index.html`, the splat viewer page
-  (`splat/view/index.html.md`), at `/splat/view/`; `splat-scene-check.html`, the check page of
+  `splat-scene-check.html`, the check page of
   the splat trainer's reader (`splat-scene-check.html.md`);
   `splat-view-check.html`, a splat package read and drawn
   (`splat-view-check.html.md`);

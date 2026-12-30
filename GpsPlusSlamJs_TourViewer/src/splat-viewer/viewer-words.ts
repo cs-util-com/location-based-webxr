@@ -1,7 +1,6 @@
 /**
- * Every sentence the splat viewer says, in one place: what a stretch is
- * like, what comes next on the walk, and what is wrong with a file or a
- * browser. Pure.
+ * What the page calls a stretch of a saved splat, and every sentence it says
+ * when something is wrong with a file or a browser. Pure.
  *
  * @see viewer-words.ts.md
  */
@@ -13,81 +12,14 @@ import type { PackageStretch } from "../splat-view/splat-package-format.js";
  *  or it is and could not be opened here. */
 export type Look = "good" | "weak" | "poor" | "missing" | "refused";
 
-type Judged = Pick<PackageStretch, "verdict" | "reasons">;
-
-/** `long` goes on from what it is about: this stretch, or the whole walk. */
-const LOOKS: Readonly<Record<Look, { word: string; long: string }>> = {
-  good: { word: "Sharp", long: "turned out well." },
-  weak: { word: "Blurry", long: "came out blurry." },
-  poor: { word: "Foggy", long: "did not turn out: it is mostly fog." },
-  missing: { word: "Missing", long: "is not in the file." },
-  refused: {
-    word: "Not opened",
-    long: "could not be opened on this device.",
-  },
-};
-
-/** The trainer's reasons as somebody would say them; null where the look's
- *  own word says it already. */
-const REASONS = new Map<string, string | null>([
-  ["ran out of time", "the computer ran out of time"],
-  ["no photos to check it on", "too few photos to check it"],
-  ["the trainer stopped", "the computer stopped early"],
-  ["blurry", null],
-  ["a little blurry", null],
-]);
-
-const TIPS = new Map([
-  ["photos far apart", "Walking slower there gives more photos."],
-  [
-    "many blurry photos",
-    "Holding the phone calmer there gives sharper photos.",
-  ],
-  ["ran out of time", "Giving it more time may help."],
-]);
-
 /** A stretch nobody judged counts as weak: it must not pass for good. */
 export function lookOf(
-  s: Judged & Pick<PackageStretch, "splat">,
+  s: Pick<PackageStretch, "verdict" | "splat">,
   canShow: boolean,
 ): Look {
   if (canShow) return s.verdict ?? "weak";
   return s.splat === null ? "missing" : "refused";
 }
-export const wordOf = (look: Look): string => LOOKS[look].word;
-/** A sentence about a stretch, or about the walk when that is all one piece. */
-export const longOf = (look: Look, whole: boolean): string =>
-  `${whole ? "Your walk" : "This stretch"} ${LOOKS[look].long}`;
-
-/** Why it turned out so, or "". */
-export const reasonsOf = (s: Judged): string =>
-  s.reasons
-    .map((r) => (REASONS.has(r) ? REASONS.get(r) : r))
-    .filter((r) => r !== null)
-    .join(", ");
-
-/** What would help the next time, or "". */
-export const tipOf = (s: Judged): string =>
-  s.reasons.map((r) => TIPS.get(r)).find((t) => t !== undefined) ?? "";
-
-/** What is said round the seam into `next`, `metres` before it (behind it
- *  when negative); "" when there is nothing to say. */
-export function seamWords(
-  from: Look,
-  to: { readonly look: Look; readonly stretch: Judged },
-  metres: number,
-): string {
-  if (to.look === "good") {
-    return from !== "good" && metres <= 0 ? "Sharp again from here" : "";
-  }
-  const why = reasonsOf(to.stretch);
-  const tail = why === "" ? "" : `: ${why}`;
-  const word = wordOf(to.look);
-  return metres > 0.5
-    ? `${word} in ${String(Math.ceil(metres))} m${tail}`
-    : `${word} from here${tail}`;
-}
-
 /** What stops the page: a file it cannot show, or a browser that cannot. */
 export type TroubleKind =
   | "not-a-walk"
@@ -98,7 +30,6 @@ export type TroubleKind =
   | "too-large"
   | "unfinished"
   | "no-memory"
-  | "gone"
   | "no-webgl"
   | "lost"
   | "stuck";
@@ -116,8 +47,6 @@ interface TroubleWords {
   readonly text: string;
   /** The main button; null when nothing on this page would help. */
   readonly action: TroubleButton | null;
-  /** A second way on, where there is one. */
-  readonly other?: TroubleButton;
 }
 
 const CHOOSE = { does: "choose", label: "Choose another file" } as const;
@@ -164,12 +93,6 @@ export const TROUBLES: Readonly<Record<TroubleKind, TroubleWords>> = {
     title: "This device has too little memory",
     text: "Your file is fine. Close other tabs and apps and try again, or open it on a computer.",
     action: RELOAD,
-  },
-  gone: {
-    title: "The page that made this walk does not answer",
-    text: "Look whether it is still open and try again. If you saved the walk, you can also open the file here.",
-    action: { does: "reload", label: "Try again" },
-    other: { does: "choose", label: "Open a saved walk" },
   },
   "no-webgl": {
     title: "This browser cannot show your walk",

@@ -4,7 +4,7 @@
  */
 import { expect, it } from "vitest";
 
-import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { keptBed } from "../test-support/kept-run-bed.js";
 import { settled, visit } from "../test-support/live-visit-bed.js";
 import { hasStoredRun, RUN_NAMESPACE } from "./stored-run.js";
 

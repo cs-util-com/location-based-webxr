@@ -25,7 +25,7 @@ Start splats from depth: one flat disc for each place of the measured surface.
 - These values were measured on one indoor recording only. They were better than
   the round start there by about 2 dB after 750 steps and 0.6 dB after 3,000.
 - With a `bend` the cameras are for freed photos and the colours are looked up in
-  the bent one. The readings keep the recorded lens, as the trainer page's do.
+  the bent one. The readings keep the recorded lens.
 
 ## Tests
 

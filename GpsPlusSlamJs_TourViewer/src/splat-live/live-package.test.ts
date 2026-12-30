@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { recordingFoldersOf } from "../tour-read-set.js";
 import { withZipBlobDirectory, zipBlobEntryNames } from "../zip-blob.js";
 import { readSplatPackage } from "../splat-view/read-splat-package.js";
-import { lookOf, reasonsOf } from "../splat-viewer/viewer-words.js";
+import { lookOf } from "../splat-viewer/viewer-words.js";
 import {
   readRecordingPositions,
   readSplatInputs,
@@ -138,7 +138,7 @@ describe("the saved package", () => {
       ...{ verdict: null, marked: true, heldOutDb: null, atCameraDb: null },
     });
     expect(lookOf(stretch, true)).toBe("weak");
-    expect(reasonsOf(stretch)).toMatch(/before it was checked/);
+    expect(stretch.reasons.join()).toMatch(/before it was checked/);
     expect(await read.readStretch(1)).toMatchObject({ kind: "read" });
   });
 

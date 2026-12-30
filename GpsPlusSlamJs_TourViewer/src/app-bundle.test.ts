@@ -558,7 +558,7 @@ describe("the editing in AR in the app's bundle", () => {
 const SPARK = /\/node_modules\/@sparkjsdev\/spark\//;
 
 /** The pages that draw splats: each reaches Spark by `import()` alone. */
-const SPLAT_PAGES = ["splat", "splatView", "splatViewCheck"];
+const SPLAT_PAGES = ["splat", "splatViewCheck"];
 
 describe("the splat renderer in the app's bundle", () => {
   let chunks: BuiltChunk[];

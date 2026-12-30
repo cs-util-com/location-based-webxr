@@ -2,15 +2,14 @@
 
 ## Purpose
 
-Writes the splat viewer's log, in the way of the splat trainer's: plain lines
+Writes what the page's log says of a walk through splats: plain lines
 that a person copies with one tap when something is wrong on their device.
 
 ## Public API
 
 - `createViewerLog(log: RunLog) -> ViewerLog` - `opening` (begins a new log),
-  `walking` (a page's own finished splats: its log goes on),
+  `walking` (the page's own finished splats: its log goes on),
   `opened`, `drawing`, `stretch`, `frame`, `hidden`, `trouble`, `line`.
-- `VIEWER_LOG_KEY` - where the browser keeps it, for `createRunLog`'s `key`.
 - `frameRow()` - frames a second for each half minute.
 
 ## Invariants & assumptions
@@ -29,7 +28,7 @@ that a person copies with one tap when something is wrong on their device.
 
 ```ts
 const viewerLog = createViewerLog(
-  createRunLog({ key: VIEWER_LOG_KEY, storage, now }),
+  createRunLog({ key: "splat-live.run-log", storage, now }),
 );
 viewerLog.opening(file.size);
 ```

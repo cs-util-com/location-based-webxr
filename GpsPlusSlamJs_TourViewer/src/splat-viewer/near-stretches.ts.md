@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Which stretches of a walk a viewer holds at once, in the order they are
+Which stretches of a walk are held at once, in the order they are
 loaded, and how much of each is seen from a place on the walk.
 
 ## Public API
@@ -10,9 +10,10 @@ loaded, and how much of each is seen from a place on the walk.
 - `stretchesToHold(stretches, atM, keep, held?) -> number[]` - at most `keep`
   numbers, the first one to load first. `stretches` are the ones that can be
   shown, in the order of the walk, `held` the numbers loaded now.
-- `opacityAt(stretch, atM, lift) -> 0..1` - for `SplatLayer.setOpacity`.
+- `opacityAt(stretch, atM, off) -> 0..1` - for `SplatLayer.setOpacity`; `off` is how far
+  the view has left the walk.
 - `KEPT_STRETCHES` - the most held at once: 2 on a phone, 5 on a computer, 2
-  for a walk handed over by the trainer page.
+  beside a trainer that is only held (`besideTrainer`).
   The page's address can ask for another number (`?stretches=N`).
 - `SEAM_M` - 2: metres before and after a seam in which both are seen.
 
@@ -23,9 +24,8 @@ loaded, and how much of each is seen from a place on the walk.
   about 38 MB in the page and as much on the graphics card
   (`splat-layer.ts.md`, "Memory"), and no phone was tried. 5 on a computer
   holds a whole walk of the usual length.
-- **2 for a walk that is handed over, on any device:** the trainer page may
-  still be training, with its own stretches on the same graphics card. What
-  both together take was not measured.
+- **2 beside a held trainer, on any device:** it keeps its photos and its model on the
+  same graphics card. What both together take was not measured.
 - **The stretch at a metre is `stretchAt`'s** (`splat-package-format.ts`), as it
   is for where the person stands. Two rules would hold another stretch than the
   one the page waits for.

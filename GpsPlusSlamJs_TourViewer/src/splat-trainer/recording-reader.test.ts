@@ -485,7 +485,7 @@ describe("readSplatInputs leaves out photos of another size", () => {
     );
 
     const photos = planned.flatMap(
-      (p) => planWindowJob(inputs, p, 1, TRAINER_DEFAULTS).photos,
+      (p) => planWindowJob(inputs, p, TRAINER_DEFAULTS).photos,
     );
     const seen = new Set(photos.map((p) => p.entry));
     const indexOf = (entry: string): number => rec.photoEntries.indexOf(entry);

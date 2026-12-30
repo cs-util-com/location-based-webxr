@@ -21,4 +21,4 @@ A file dropped anywhere on a page that opens files.
 
 ## Tests
 
-`file-drop.test.ts`, `viewer-page.test.ts`.
+`file-drop.test.ts`, `../splat-live/live-opening.test.ts`.

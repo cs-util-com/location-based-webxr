@@ -106,7 +106,11 @@ jobs:
           # Subscription-backed token from `claude setup-token`. Swap this line
           # for `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}` to bill
           # per-token on the API instead of the Claude subscription.
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          #
+          # Two subscriptions can be stored at once: the repository variable
+          # CLAUDE_ACCOUNT set to 2 uses the second token, anything else the first.
+          # Without a second token the first is used. Neither token is overwritten.
+          claude_code_oauth_token: ${{ vars.CLAUDE_ACCOUNT == '2' && secrets.CLAUDE_CODE_OAUTH_TOKEN2 || secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
           # The version installed above; the action then installs none itself.
           path_to_claude_code_executable: ${{ runner.temp }}/claude-code/bin/claude

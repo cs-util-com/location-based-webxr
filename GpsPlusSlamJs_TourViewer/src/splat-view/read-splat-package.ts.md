@@ -106,7 +106,7 @@ for (const { number } of read.manifest.stretches) {
 
 ## Tests
 
-`read-splat-package.test.ts`: a package from the trainer page's own writer
+`read-splat-package.test.ts`: a package from the page's own writer
 read back byte for byte; no stretch read before it is asked for; every
 manifest field broken once; every refusal kind; a version 0 file; the line,
 and a damaged one; one bad stretch leaving the next readable; a file that

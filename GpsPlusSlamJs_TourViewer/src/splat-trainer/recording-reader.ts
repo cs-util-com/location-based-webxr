@@ -125,7 +125,7 @@ export type ReadRefusalCode = "no-depth";
 
 /** How the refusal of a zip with several recordings starts; their folders
  *  follow in brackets. The run's log leaves those out. */
-export const SEVERAL_RECORDINGS = "This zip holds more than one recording";
+const SEVERAL_RECORDINGS = "This zip holds more than one recording";
 
 /** A refusal carried out of the reading steps; caught at the boundary. */
 class Refusal extends Error {

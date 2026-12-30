@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Why a splat page cannot go on with this browser, device or recording. One place, so
-that the trainer page and the live page say the same.
+Why the splat page cannot go on with this browser, device or recording.
 
 ## Public API
 
-- `refusalWords(refusal) -> { head, body }`; `body` is a list of paragraphs, plain
+- `refusalWords({ kind, reason, code? }) -> { head, body }`; `kind` is `no-webgpu`,
+  `no-adapter` or `recording`; `body` is a list of paragraphs, plain
   text to be escaped by the caller.
 
 ## Invariants & assumptions
@@ -16,4 +16,4 @@ that the trainer page and the live page say the same.
 
 ## Tests
 
-`trainer-page.test.ts`.
+`../splat-live/live-opening.test.ts` and `../splat-live/live-words.test.ts`.
