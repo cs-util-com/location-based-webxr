@@ -24,7 +24,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
 - What is corrected while a save waits or runs goes with that character, also the way back to the guess. When there is no room for it, the record says `isSkeletonLost` and it stays under the file's key.
 - A save that fails gives the figure with `unsaved`: its request and the reason. Nothing of it is in the library, so the next try leaves one character.
 - The same file opened twice makes two characters.
-- What the cut does not know for a sheet, such as one whose background cannot be taken away, is taken for one figure alone. It says that it is not saved.
+- What the cut does not know for a sheet, such as one whose background cannot be taken away, is taken for one figure alone. It says that it is not saved, also when another figure came after it.
 
 ## Tests
 

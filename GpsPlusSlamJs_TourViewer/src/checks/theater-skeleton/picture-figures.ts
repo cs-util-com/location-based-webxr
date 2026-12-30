@@ -250,7 +250,10 @@ export function createPictureFigures({
         if (unsaved) {
           say(`${name} was not saved: ${unsaved.reason}. Open it again.`, true);
         } else if (libraryId === undefined) {
-          say(`${name} is not shown, as you chose another figure meanwhile.`);
+          say(
+            `${name} is one figure alone, which is not saved. Open it by itself to see it.`,
+            true,
+          );
         } else {
           say(`${news.replace(/\.$/, "")}. You find it in your characters.`);
         }
