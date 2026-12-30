@@ -143,7 +143,7 @@ export interface WorldGlobeOptions {
   readonly coarsePointer: boolean;
   /** The base colour on the city's side; it follows the camera already. */
   readonly groundBase: GroundBase;
-  /** The haze and the town around the city, where the page tries them. */
+  /** The haze around the city, where the page tries them. */
   readonly surroundings?: CitySurroundings | undefined;
   /** The base light at night, whose curve the land takes too, if any. */
   readonly nightBase?: NightBase | undefined;
@@ -385,6 +385,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       reliefGroup.removeFromParent();
     });
     const relief = mountGlobeRelief({ globe, relief: terrain, fill: true });
+    const land = createWorldRelief({ terrain, relief, anchor });
     undo.push(() => {
       relief.dispose();
     });
@@ -479,7 +480,23 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
-      options.surroundings?.matchGlobe(groundBase, nearFromWorld);
+      options.surroundings?.matchGlobe({
+        nearFromWorld,
+        lift: groundBase.lift,
+        exposureRatio: demoExposure / globeExposure,
+        // Until then the land there is a smooth ball far below the hills.
+        landDrawn: relief.share() * land.fullShare(performance.now()),
+        height: (x, z) => {
+          const place = frameAt.toLatLng({ x, y: -z });
+          const heightAt = terrain.plugin.sampleCartographicElevation(
+            place.lat * DEG,
+            place.lng * DEG,
+          );
+          return heightAt === null
+            ? undefined
+            : heightAt - (field?.datum ?? landM);
+        },
+      });
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);
@@ -682,7 +699,6 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       }
     };
 
-    const land = createWorldRelief({ terrain, relief, anchor });
     // `frameCount` is there, but not in the library's types.
     const globeTiles = globe.tiles as typeof globe.tiles & {
       readonly frameCount: number;

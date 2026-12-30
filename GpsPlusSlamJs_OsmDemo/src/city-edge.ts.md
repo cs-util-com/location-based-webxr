@@ -5,7 +5,7 @@
 Where the drawn city ends, as a map of 96 x 96 cells around it: how far a place
 lies beyond the loaded map cells, and whether the houses reach the edge there, so
 that the land beyond would be a town too. `city-surroundings.ts` draws the low
-haze and the far town by it.
+haze by it.
 
 ## Public API
 
