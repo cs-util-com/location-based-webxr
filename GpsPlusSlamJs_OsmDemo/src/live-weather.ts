@@ -22,6 +22,7 @@ import type {
   WeatherSource,
 } from "gps-plus-slam-app-framework/weather";
 import type { AttributionEntry } from "./attribution-view.js";
+import { sunDateOf, viewerToday } from "./sun-clock.js";
 import { weatherLook, type WeatherLook } from "./weather-look.js";
 
 type LiveWeatherStatus = "idle" | "loading" | "ready" | "failed";
@@ -163,14 +164,35 @@ interface WeatherStore {
 
 /**
  * How long ago an hour may be to show the weather of now when its own is not
- * known, ms: from the afternoon sun the page opens in to midnight.
+ * known, ms: from the afternoon sun the page opens in to past midnight.
  */
 const NOW_COUNTS_MS = 12 * 3_600_000;
 
 /**
- * The instant whose weather the scene shows: its own, or now for an hour of
- * the last {@link NOW_COUNTS_MS} that is not known. Sees to it that the
- * source looks after it.
+ * Whether a past hour may show the weather of now: one of the last
+ * {@link NOW_COUNTS_MS}, or of the viewer's today. The page opens on the
+ * viewer's date in the place's sun, which far to the east is longer ago.
+ */
+function nowCounts(
+  place: WeatherPlace,
+  instantMs: number,
+  nowMs: number,
+): boolean {
+  if (instantMs >= nowMs) return false;
+  if (nowMs - instantMs <= NOW_COUNTS_MS) return true;
+  const date = sunDateOf(instantMs, place);
+  const today = viewerToday(new Date(nowMs));
+  return (
+    date.day === today.day &&
+    date.month === today.month &&
+    date.year === today.year
+  );
+}
+
+/**
+ * The instant whose weather the scene shows: its own, or now for a past hour
+ * that is not known and close enough ({@link nowCounts}). Sees to it that
+ * the source looks after it.
  */
 function lookAfter(
   source: WeatherSource,
@@ -178,8 +200,12 @@ function lookAfter(
   nowMs: number,
 ): number {
   source.load(place, instantMs);
-  const isPast = instantMs < nowMs && nowMs - instantMs <= NOW_COUNTS_MS;
-  if (!isPast || source.status(place) === "loading") return instantMs;
+  if (
+    !nowCounts(place, instantMs, nowMs) ||
+    source.status(place) === "loading"
+  ) {
+    return instantMs;
+  }
   // Also when the hour is known: by an answer of days ago, perhaps, which
   // only a question about now can renew where no service has past hours.
   source.load(place, nowMs);

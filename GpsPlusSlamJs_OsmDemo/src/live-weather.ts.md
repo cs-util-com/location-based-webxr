@@ -40,11 +40,13 @@ look through `selectWeatherLook`; `main.ts` wires it only for `weather=live`.
   the sun every frame dispatches only when the picked hour changes.
 - **An answer for a place the scene has left** stays with the source and
   does not reach the store.
-- **An hour of the last 12 hours that is not known shows the weather of
-  now.** The page opens in the afternoon's sun; in the evening that hour is
+- **An hour of the last 12 hours, or of the viewer's today, that is not
+  known shows the weather of now.** The page opens in the afternoon's sun; in the evening that hour is
   past, and outside part of Europe no service has past hours, so the plain
   link would show no weather. It is real weather of that place, of a later
-  hour. Now is asked for even when a stored answer knows the past hour, or an
+  hour. The viewer's today counts as a whole because the page opens on their
+  date in the place's sun: in Tokyo, seen from Europe in the evening, that is
+  more than 12 hours ago. Now is asked for even when a stored answer knows the past hour, or an
   earlier evening's forecast would never be renewed.
 - **No hour known** (a scene weeks away, or yesterday where only the service
   without past hours reaches): `ready` with `hour` null, today's fixed sky,

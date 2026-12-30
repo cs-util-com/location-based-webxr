@@ -248,6 +248,21 @@ describe("followLiveWeather", () => {
       expect(urls).toHaveLength(1);
     });
 
+    // Why this test matters: the page opens on the viewer's date in the
+    // sun of the place. Far to the east that hour is more than 12 hours past
+    // on the viewer's evening, and is still the "today" the page shows.
+    it("counts the viewer's whole day for a place far to the east", async () => {
+      const store = demoStore();
+      const now = new Date(2026, 11, 21, 20, 0).getTime();
+      const tokyo = { lat: 35.68, lng: 139.77 };
+      store.dispatch(sunPlaceMoved(tokyo, Date.parse("2026-12-21T05:10Z")));
+      const { urls } = follow(store, () => met(now, 90), { now });
+      await settle();
+      await settle();
+      expect(urls).toHaveLength(1);
+      expect(selectLiveWeather(store.getState()).hour?.cloudCover).toBe(0.9);
+    });
+
     // Why this test matters: an answer of days ago knows the hour too, and
     // no service can be asked about it any more; without a look at now, each
     // later evening would show a forecast days old and ask nobody.
