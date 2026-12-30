@@ -12,11 +12,13 @@
  * cameras, which tracker jitter biases upward.
  */
 
-import { PlanarPnpSquare, solveLinear } from './planar-pnp.js';
+import { PlanarPnpSquare } from './planar-pnp.js';
 import type { Vector3 } from 'gps-plus-slam-js';
 import { assertAspectRatio, solveQrPose, type Point2 } from './qr-pose.js';
 import type { QrFusedEntry } from './qr-fused-window.js';
 import { interpolatingMedian as median } from '../../utils/median.js';
+import { raysPoint } from '../../utils/rays-point.js';
+import { dot, sub } from '../../utils/vector3.js';
 
 export interface QrParallaxSizeOptions {
   /**
@@ -92,13 +94,6 @@ function centreOf(entry: QrFusedEntry, aspectRatio: number): Vector3 | null {
   return centre;
 }
 
-const sub = (a: Vector3, b: Vector3): Vector3 => [
-  a[0] - b[0],
-  a[1] - b[1],
-  a[2] - b[2],
-];
-const dot = (a: Vector3, b: Vector3): number =>
-  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a: Vector3): number => Math.sqrt(dot(a, a));
 
 function meanEdgePx(c: readonly Point2[]): number {
@@ -125,25 +120,6 @@ function recentOfNewestEpoch(
     if ((e.frameEpoch ?? 0) === epoch) out.push(e);
   }
   return out.reverse();
-}
-
-/** The least-squares point of the rays `cams[i] + t * dirs[i]` (unit dirs). */
-function raysPoint(cams: Vector3[], dirs: Vector3[]): Vector3 | null {
-  const A = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  const b = [0, 0, 0];
-  for (let i = 0; i < cams.length; i++) {
-    const d = dirs[i]!;
-    const c = cams[i]!;
-    for (let r = 0; r < 3; r++) {
-      for (let k = 0; k < 3; k++) {
-        const m = (r === k ? 1 : 0) - d[r]! * d[k]!;
-        A[r * 3 + k]! += m;
-        b[r]! += m * c[k]!;
-      }
-    }
-  }
-  const p = solveLinear(A, b);
-  return p ? [p[0]!, p[1]!, p[2]!] : null;
 }
 
 /** The rms of the camera positions across the mean viewing direction. */
