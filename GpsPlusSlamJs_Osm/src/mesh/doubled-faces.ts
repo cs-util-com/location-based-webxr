@@ -26,7 +26,7 @@ const MIN_OVERLAP_M2 = 0.01;
 const MIN_PIECE_M2 = 1e-4;
 
 /** Who keeps a shared face: the higher tier, then the smaller area. */
-export interface FaceClaim {
+interface FaceClaim {
   /** A part ranks above a building, and a building above a barrier. */
   readonly tier: number;
   /** The ground the volume covers: a smaller one is the more special claim. */

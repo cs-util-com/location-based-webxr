@@ -14,7 +14,7 @@ the camera moves. This draws such a face in one of the two volumes only.
   mesh. Never throws; a triangle without an area shares nothing.
 - `interface DrawnFaces` - `mesh`, `roofVertexRanges` (rewritten for the new
   vertices, as many ranges as it takes) and `claim`.
-- `interface FaceClaim` - who keeps a shared face: the higher `tier`, then the
+- `claim` (`{ tier, areaM2, key }`) - who keeps a shared face: the higher `tier`, then the
   smaller `areaM2`, then the smaller `key`. `buildCity` gives a part 2, a
   building 1 and a barrier 0, and the ground each covers.
 
