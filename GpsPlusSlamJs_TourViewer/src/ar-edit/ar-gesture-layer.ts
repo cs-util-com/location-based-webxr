@@ -364,6 +364,8 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       leave();
       now.moved = true;
       now.item = wanted()?.item ?? now.item;
+      // A second finger may go on from here before the next look.
+      doubtGround(now);
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
     }
@@ -496,13 +498,16 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     now.moved = false;
   }
 
+  /** Whoever moved the item: what was seen where it stood says nothing about
+   *  where it stands. */
+  function doubtGround(now: AtHand): void {
+    if (sameSpot(now.seenAt, now.item.foot)) return;
+    now.ground = { ...now.ground, guessed: true };
+  }
+
   /** The look at the ground of an item no finger is on. */
   function keepLooking(now: AtHand, from: ArView): void {
-    if (!sameSpot(now.seenAt, now.item.foot)) {
-      // Whoever moved it: what was seen where it stood says nothing about
-      // where it stands.
-      now.ground = { ...now.ground, guessed: true };
-    }
+    doubtGround(now);
     if (now.moved) {
       lookAround(now, from, now.ground);
       return;

@@ -167,6 +167,10 @@ function setUp(search = "") {
   const down = (...at: At[]) => {
     at.forEach((p, id) => fire("pointerdown", id, p, timeMs));
   };
+  /** A second finger comes down beside the first. */
+  const join = (at: At) => {
+    fire("pointerdown", 1, at, timeMs);
+  };
   /** The fingers move, and no frame comes. */
   const slide = (...at: At[]) => {
     at.forEach((p, id) => fire("pointermove", id, p, timeMs));
@@ -193,6 +197,7 @@ function setUp(search = "") {
       select,
       frame,
       down,
+      join,
       move,
       slide,
       lift,
@@ -712,6 +717,27 @@ describe("an item pushed into the ground", () => {
     ).toBeGreaterThan(0.1);
     page.frame();
     push(page, 420);
+    expect(stand.groundM ?? null).toBeNull();
+  });
+
+  // Why: a creator moves an item and sets its height in one go, the first
+  // finger never leaving the screen. No look at the ground comes between.
+  it("is not pushed there either when a second finger joins the move", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    page.page.surfaceAt = () => null;
+    const stand = page.stands.get("free-model")!;
+    const before = [...stand.at];
+    page.drag([[160, 600]], [[160, 480]], false);
+    // Past the time in which both fingers count as one gesture's start.
+    for (let i = 0; i < 20; i++) page.frame();
+    page.join([260, 480]);
+    expect(
+      Math.hypot(stand.at[0] - before[0]!, stand.at[2] - before[2]!),
+    ).toBeGreaterThan(0.1);
+    for (let y = 480; y <= 900; y += 42) page.move([160, y], [260, y]);
+    page.up([160, 900], [260, 900]);
     expect(stand.groundM ?? null).toBeNull();
   });
 
