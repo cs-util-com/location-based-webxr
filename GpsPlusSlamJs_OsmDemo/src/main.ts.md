@@ -192,6 +192,12 @@ None. Entry point only, loaded by `index.html`.
   three.js failure reports itself as a 3D-view failure rather than blanking a
   correct map, and cannot stop the next subscriber from running. See
   `refresh-cycle.ts.md` for why the two failure kinds are not interchangeable.
+- **Whatever stands on the ground follows it in `takeGround`:** the forests, the
+  quest marks and the cell grid, whose heights are fixed when it is built.
+  Heights can come long after the snapshot (with the houses, with a neighbour
+  cell, from a better source), and no new snapshot comes with them. Only the
+  city is left to the caller, which draws it in the same turn. Pinned in
+  `map-and-cells.spec.js` ("builds the 3D grid again on heights...").
 - **Mesh counters live here, not in the store.** `volumes` / `triangles` /
   `guessed building heights` are properties of the DRAW, not of the scored data;
   the store holds what was scored. The label says **building** deliberately —

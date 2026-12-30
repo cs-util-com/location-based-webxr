@@ -1814,6 +1814,10 @@ async function main(): Promise<void> {
     // is measured from this field, so replacing it without re-deriving them
     // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
     drawQuestBeacons();
+    // THE CELL GRID TOO: its heights are fixed when it is built. Only a new
+    // snapshot builds it otherwise, and heights can come long after that one.
+    const { snapshot } = selectOsmView(store.getState());
+    if (snapshot !== undefined) drawGrid(snapshot);
   };
   /** Takes a reply's city in, and tells everything that follows the city. */
   const takeCity = (update: CityUpdate): void => {
@@ -3672,7 +3676,7 @@ async function main(): Promise<void> {
    * The grid build, coalesced (W8).
    *
    * Declared here rather than beside the other cycles because it is the only one
-   * whose input is assembled inside `drawScene` — five different triggers rebuild
+   * whose input is assembled inside `drawGrid`: six different triggers rebuild
    * the grid and three of them are a checkbox, so `latestOnly` is what stops an
    * older build landing last and painting a grid the store no longer describes.
    */
@@ -3780,9 +3784,14 @@ async function main(): Promise<void> {
       city = EMPTY_CITY;
       return;
     }
+    drawCity(snapshot);
+    drawGrid(snapshot);
+  }
+
+  /** Builds the cell grid on the ground of now, or takes it away. */
+  function drawGrid(snapshot: DemoSnapshot): void {
     const view = selectOsmView(store.getState());
     const layers = selectLayers(store.getState());
-    drawCity(snapshot);
     // THE GRID IS BUILT IN THE WORKER NOW (W8). It was `buildCellMesh` inline —
     // one `cellToBoundary` per drawn cell, thousands of H3 calls on the thread
     // that also has to stay responsive, on every publish. The builder itself is
