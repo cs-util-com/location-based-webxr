@@ -6,9 +6,9 @@ What the live page's one round control offers in each state.
 
 ## Public API
 
-- `controlOf(state, nextScan?) -> Control | null` - `main` (the one main action, or null), `second`
+- `controlOf(state, nextScan?, opens?) -> Control | null` - `main` (the one main action, or null), `second`
   (the quieter one, for which the control opens) and `wait` (words in place of a
-  button). `nextScan`: a scan of this phone may follow now (`startsScan`). Null hides the control. Never throws.
+  button). `nextScan`: a scan of this phone may follow now (`startsScan`), `opens`: it is on its way already, which keeps the button busy. Null hides the control. Never throws.
 
 Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 

@@ -197,10 +197,11 @@ export function besideScan(
   };
 }
 
-/** Whether the main button starts the scan: once the splat is saved. */
+/** Whether the main button starts the scan, or did so just now: once the splat
+ *  is saved. */
 export const startsScan = (live: LiveState, scan: ScanState): boolean =>
   scan.look === "found" &&
-  scan.busy === null &&
+  (scan.busy === null || scan.busy === "opening") &&
   waitsBeside(live, scan) &&
   canStartNext(live) &&
   canTrain(live);

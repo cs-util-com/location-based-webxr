@@ -55,7 +55,7 @@ progress and a card of words above it.
   first 600 ms after they came or changed.
 - Beside a run that is there the scan is told of in the card. "Start the new scan" is the round
   button once the splat is saved; before, and after a save that is unproven, a quiet way in the card
-  says that it lets the splat go.
+  says that it lets the splat go. That one takes no tap in its first 600 ms either.
 - `scan()` is the state of that scan, `onScan(does)` hears the taps, `clock()` is the time of day.
 - One button opens a recording and a saved splat.
 - A run of an earlier visit comes first: "Scan something new" is only a quiet link in its card,

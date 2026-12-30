@@ -124,6 +124,57 @@ const OVER = {
   ...{ main: "Save", second: "Export splatfor an editor", wait: null },
 };
 
+describe("a scan of this phone beside a splat", () => {
+  const waits: ScanState = { ...noScan, look: "found", id: "a" };
+  const back = (its: ScanState) => {
+    const p = mounted(its);
+    p.store.dispatch(A.probed("ready"));
+    p.store.dispatch(A.earlierRun("opening"));
+    p.store.dispatch(
+      A.cameBack({
+        ...{ step: 8000, until: 8000, over: "itself", result, stopped: 0 },
+      }),
+    );
+    return p;
+  };
+
+  // Why this test matters: the button comes up where "Open another zip file"
+  // or nothing was, and its tap lets a splat go that is in no file.
+  it("takes no tap in the moment the way that lets the splat go comes up", async () => {
+    const p = back(waits);
+    expect(p.shows("instead")).toBe(true);
+    p.el("instead").click();
+    await vi.advanceTimersByTimeAsync(300);
+    p.el("instead").click();
+    expect(p.onScan).not.toHaveBeenCalled();
+    await p.settle();
+    // Behind a saved splat it was not there: it comes up anew.
+    p.store.dispatch(A.sortingStarted());
+    p.store.dispatch(A.sorted("saved"));
+    p.store.dispatch(A.savedClosed());
+    p.el("instead").click();
+    expect(p.onScan).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("instead").click();
+    expect(p.onScan.mock.calls).toEqual([["make"]]);
+  });
+
+  // Why this test matters: reading the copy takes seconds on a phone. "Save
+  // again" under the finger that just started the scan looks like a tap that
+  // did nothing.
+  it("shows that the new scan is on its way after its button was tapped", () => {
+    const p = back({ ...waits, busy: "opening" });
+    p.store.dispatch(A.saveChanged("saving"));
+    p.store.dispatch(A.saveChanged("saved"));
+    expect(p.control()).toEqual({
+      main: "One moment",
+      second: null,
+      wait: null,
+    });
+    expect(p.el("main").disabled).toBe(true);
+  });
+});
+
 describe("a scan of this phone on the start page", () => {
   // Why this test matters: both buttons come up by themselves, where a moment
   // before the page still looked for the scan. A tap that was meant for
