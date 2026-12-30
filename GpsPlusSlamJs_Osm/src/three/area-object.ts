@@ -47,6 +47,8 @@ float areaLine(float d, float m, float pixelM) {
  * counting: a pixel wider than that would make every point part of the line,
  * and the area a filled disc.
  *
+ * THE STRENGTH IT IS HANDED STAYS: a caller fades an area through its alpha.
+ *
  * Notes stand here, not in the text: a comment in it would be shipped.
  */
 const FRAGMENT_BODY = `
@@ -57,6 +59,7 @@ const FRAGMENT_BODY = `
   float wide = areaLine(vAreaEdges.x, 0.65, pixelM) * step(vAreaEdges.x, ${(AREA_RIM_REACH_M - 0.1).toFixed(1)});
   float bright = areaLine(vAreaEdges.x, 0.45, pixelM) * step(vAreaEdges.x, ${(AREA_RIM_REACH_M - 0.1).toFixed(1)});
   float ink = max(tiles, wide * 0.9);
+  ink *= diffuseColor.a;
   if (ink < 0.004) discard;
   vec3 hue = diffuseColor.rgb;
   vec3 light = mix(hue / max(max(hue.r, hue.g), max(hue.b, 0.05)), vec3(1.0), 0.18);

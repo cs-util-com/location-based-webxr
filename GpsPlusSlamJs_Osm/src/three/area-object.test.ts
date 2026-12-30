@@ -73,6 +73,16 @@ describe("areaObject", () => {
     }
   });
 
+  // WHY THIS TEST MATTERS: a caller fades an area through its opacity or a
+  // patch on the alpha before this one. An alpha written over would undo it.
+  it("keeps the strength that it is handed", () => {
+    const { fragmentShader } = compiled(areaObject(TILES, 0x40a060).material);
+    expect(fragmentShader).toContain("ink *= diffuseColor.a;");
+    expect(fragmentShader.indexOf("ink *= diffuseColor.a;")).toBeLessThan(
+      fragmentShader.indexOf("discard"),
+    );
+  });
+
   // WHY THIS TEST MATTERS: the lines are drawn from the two distances. When
   // the attribute is missing or named differently every point reads 0, and
   // the whole area is painted as outline.
