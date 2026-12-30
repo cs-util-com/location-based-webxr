@@ -17,7 +17,9 @@ the globe is wanted or a link will want it for certain.
   satellite clouds (`liveClouds`, `clouds=live`: the globe fetches the picture
   once per page; its credit joins `credits` with the switch; with `savesData`,
   the browser's data saver, at half size), and the clouds' look before
-  (`cloudsBefore`, `clouds3d=before`, to compare).
+  (`cloudsBefore`, `clouds3d=before`, to compare). The fixed clouds start with
+  scattered ones over the place, the same through its day
+  (`fairCloudOffsetRad`), so no hour of a link has an empty sky by chance.
 - `surroundings` ([`city-surroundings.ts`](./city-surroundings.ts.md)), on a page
   that tries them: its layer goes into the globe's haze, its patch onto every
   tile after the hole's, and it gets the ground's gain and the matrix from the
@@ -141,7 +143,8 @@ globe.dispose();
   own cloud shadows take that share times the hand-over's, at the sea and over
   ground 2240 m high, where the two go by different heights.
 - There too: the globe's view borrows the demo's renderer; the relief is a
-  phone's on a phone held sideways and a desktop's on a scaled laptop; a
+  phone's on a phone held sideways and a desktop's on a scaled laptop; the
+  clouds are turned to the fair sky of the page's place and instant; a
   clean-up step that throws is warned about and everything else is freed.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to
   the whole Earth") draws it in a browser, to the whole Earth and back. When its

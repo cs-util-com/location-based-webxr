@@ -302,7 +302,7 @@ export interface TourManifest extends TourDetails {
 
 /** How many of its saves a tour names: the newest. The desktop editor saves by
  *  itself after a change, so a long session makes hundreds; 2000 ids are some
- *  20 kB of the file. */
+ *  40 kB of the file. */
 const TOUR_MAX_SAVES = 2000;
 
 /** What a reader left out without failing the tour: a tour detail

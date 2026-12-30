@@ -43,9 +43,8 @@ input, and the hooks, which fan out to each module's `endVisit` / `reset`.
 ## Crash-safe authoring and the Finish's file
 
 The draft follows the tour document (`ctx.tourDocument.follow`, wired
-once here): every change's writes go through `draft.writeObject`, which
-records the base from the tour as opened (M6 E2p; the rule is in
-`creator-draft.ts.md`).
+once here): every change's writes go through `draft.writeObject` (the rules
+are in `creator-draft.ts.md`).
 
 The on-device draft (second testing session, F13) is `creator-draft.ts`
 since the code book plan's M2 split; its sidecar holds the rules that

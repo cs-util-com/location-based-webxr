@@ -49,6 +49,12 @@ const clouds = vi.hoisted(() => ({
 const relief = vi.hoisted(() => ({ device: "" }));
 /** The renderer the globe's view was lent. */
 const lent = vi.hoisted((): { renderer: unknown } => ({ renderer: null }));
+/** The sky the globe's view was told to turn its clouds to. */
+const sky = vi.hoisted(
+  (): { seedRad: ((sceneMs: number) => number) | undefined } => ({
+    seedRad: undefined,
+  }),
+);
 /** What the globe has freed, in order; the air's clean-up may throw. */
 const freed = vi.hoisted(() => ({
   log: [] as string[],
@@ -73,6 +79,8 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     createGlobeImagery: nothing,
     createGroundCutFollower: () => ({ follow: nothing, dispose: nothing }),
     creditsFor: () => [],
+    fairCloudOffsetRad: (at: { lat: number; lng: number }, ms: number) =>
+      at.lat * 1e6 + at.lng * 1e3 + ms,
     globeViewClouds: (_view: unknown, options: typeof clouds.options) => {
       clouds.options = options;
     },
@@ -89,11 +97,14 @@ vi.mock("gps-plus-slam-globe/view", async () => {
     createGlobeView: ({
       seams,
       borrowedRenderer,
+      cloudSeedRad,
     }: {
       seams: Record<string, (now: number) => void>;
       borrowedRenderer?: unknown;
+      cloudSeedRad?: (sceneMs: number) => number;
     }) => {
       lent.renderer = borrowedRenderer;
+      sky.seedRad = cloudSeedRad;
       const camera = new three.PerspectiveCamera();
       return {
         camera,
@@ -215,13 +226,16 @@ const worldOf = (
   parts: WorldParts,
   coarsePointer = false,
   more: Partial<
-    Pick<Parameters<typeof createWorldGlobe>[0], "cloudsBefore" | "nightBase">
+    Pick<
+      Parameters<typeof createWorldGlobe>[0],
+      "anchor" | "cloudsBefore" | "nightBase"
+    >
   > = {},
 ) =>
   createWorldGlobe({
+    anchor: () => ({ lat: 0, lng: 0 }),
     ...more,
     parts,
-    anchor: () => ({ lat: 0, lng: 0 }),
     sunMs: () => 0,
     coarsePointer,
     groundBase: {
@@ -335,6 +349,20 @@ describe("createWorldGlobe", () => {
       expect(clouds.options?.before).toBe(cloudsBefore === true);
       globe.dispose();
     }
+  });
+
+  // Why this test matters: the choice of a fair sky and the view that turns to
+  // it are each tested alone. Unless this module joins them, with the place the
+  // page stands at now, the sky falls back to one picked by the minute, which
+  // may be overcast at noon.
+  it("turns the clouds to the fair sky of the page's place and instant", () => {
+    let at = { lat: 47, lng: 8 };
+    const { parts } = demo(60, () => undefined);
+    const globe = worldOf(parts, false, { anchor: () => at });
+    expect(sky.seedRad?.(5)).toBe(47_008_005);
+    at = { lat: 50, lng: 14 };
+    expect(sky.seedRad?.(7)).toBe(50_014_007);
+    globe.dispose();
   });
 
   // Why this test matters: the night's sky and the land around the city are

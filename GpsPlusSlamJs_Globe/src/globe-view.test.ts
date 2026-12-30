@@ -490,6 +490,22 @@ describe("createGlobeView: the clouds' drift", () => {
     view.frame();
     expect(view.globe.surfaceUniforms.uCloudLonOffset.value).not.toBe(b);
   });
+
+  // Why: a page about one place names its own first sky; the clock's seed is
+  // another one every minute, with no cloud at all at some.
+  it("starts the clouds where the page says, once", () => {
+    const seen: number[] = [];
+    const { view } = makeView({ cloudDrift: 0.01 }, undefined, undefined, {
+      cloudSeedRad: (ms: number) => {
+        seen.push(ms);
+        return 1.25;
+      },
+    });
+    view.frame();
+    expect(view.state().cloudLonOffsetRad).toBe(1.25);
+    view.frame();
+    expect(seen).toEqual([Date.UTC(2026, 9, 5, 11)]);
+  });
 });
 
 describe("createGlobeView: the live clouds", () => {
