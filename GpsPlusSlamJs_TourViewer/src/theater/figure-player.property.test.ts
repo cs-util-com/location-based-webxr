@@ -143,52 +143,90 @@ describe("a figure with something in its hands", () => {
 // A strike goes on with the drawing of its own, whose mesh differs: small lines
 // at the hand, a sleeve that is wider. It is bent by what the first one does,
 // and must not fold where that one does not.
-it("stays whole when another drawing takes over the movement", () => {
-  const { pixels, layout, sure } = FIGURES.find(
-    ({ id }) => id === "arms-apart",
-  )!;
-  const { width, height } = pixels;
-  const skeleton = guessSkeleton(pixels, layout, sure);
-  const { points, limbs } = skeleton;
-  const [hx, hy] = points.handR;
-  const [cx, cy] = [width / 2 + hx * height, hy * height];
-  const near = drawn(width, height, [
-    rect(cx - 0.03 * height, cy - 0.12 * height, 0.05 * height, 0.1 * height),
-    rect(cx - 0.06 * height, cy + 0.05 * height, 0.05 * height, 6),
-  ]);
-  const data = pixels.data.map((v, i) => Math.max(v, near.data[i]!));
-  const [skin, own] = [pixels, { ...pixels, data }].map((one) =>
-    createSkin(groundOf(one), skeleton),
-  ) as [FigureSkin, FigureSkin];
-  const strength = STRENGTH.most;
-  let limits = limitsOf(skin, limbs, strength);
-  for (const id of ACTS) {
-    const measuring = measureOwn(own, limbs, strength, limits, id);
-    for (;;) {
-      const { done, value } = measuring.next();
-      if (!done) continue;
-      limits = value;
-      break;
-    }
-  }
-  const player = createFigurePlayer(skin, limbs, {
-    ...{ strength, limits, hasMouths: false },
-  });
-  for (const mesh of [skin, own]) {
-    const at = new Float32Array(2 * mesh.count);
-    for (const { id, seconds } of POSES) {
-      if (!(ACTS as readonly string[]).includes(id)) continue;
-      for (const [part, heading] of [...MOMENTS, ...A_LITTLE]) {
-        const { moment } = player(id, part * seconds, heading);
-        bendFigure(mesh, moment, at);
-        const { isFolded, most } = strainOf(mesh, at, isAwayAt(moment));
-        const where = `${id} at ${part}, turned by ${heading}`;
-        expect([where, isFolded]).toEqual([where, false]);
-        expect(most).toBeLessThan(BEARABLE.never.most);
+// In the other row the first drawing has a blade in its right hand, and the
+// second one more at its left: as long as each mesh chose the arm that strikes,
+// the second one was measured with the left arm and torn by the right one.
+it.each([
+  { name: "with nothing in its hands", blade: null, more: null },
+  { name: "with a blade that only the first shows", blade: "R", more: "L" },
+] as const)(
+  "stays whole when another drawing takes over the movement, $name",
+  ({ blade, more }) => {
+    const { pixels, layout, sure } = FIGURES.find(
+      ({ id }) => id === "arms-apart",
+    )!;
+    const { width, height } = pixels;
+    const skeleton = guessSkeleton(pixels, layout, sure);
+    const { points } = skeleton;
+    const { armR, armL } = skeleton.limbs;
+    const limbs = blade
+      ? {
+          ...skeleton.limbs,
+          armR: { ...armR, swings: false },
+          armL: { ...armL, swings: false },
+        }
+      : skeleton.limbs;
+    const inHand = (side: "R" | "L") => {
+      const [hx, hy] = points[`hand${side}`];
+      return [width / 2 + hx * height, hy * height] as const;
+    };
+    const bladeIn = (side: "R" | "L") => {
+      const [cx, cy] = inHand(side);
+      return rect(cx - 0.03 * height, cy, 0.06 * height, 0.3 * height);
+    };
+    const [cx, cy] = inHand("R");
+    const lines = [
+      rect(cx - 0.03 * height, cy - 0.12 * height, 0.05 * height, 0.1 * height),
+      rect(cx - 0.06 * height, cy + 0.05 * height, 0.05 * height, 6),
+    ];
+    // It hangs from the forearm to the body, so that this arm bears little.
+    const cloth = rect(
+      ...([cx + 0.02 * height, cy - 0.1 * height] as const),
+      ...([0.12 * height, 0.05 * height] as const),
+    );
+    const withAll = (shapes: Parameters<typeof drawn>[2]) => {
+      const other = drawn(width, height, shapes);
+      const data = pixels.data.map((v, i) => Math.max(v, other.data[i]!));
+      return { ...pixels, data };
+    };
+    const [skin, own] = [
+      withAll(blade ? [bladeIn(blade)] : []),
+      withAll([...lines, ...(more ? [bladeIn(more), cloth] : [])]),
+    ].map((one) => createSkin(groundOf(one), skeleton)) as [
+      FigureSkin,
+      FigureSkin,
+    ];
+    const strength = STRENGTH.most;
+    let limits = limitsOf(skin, limbs, strength);
+    for (const id of ACTS) {
+      const measuring = measureOwn(own, limbs, strength, limits, id);
+      for (;;) {
+        const { done, value } = measuring.next();
+        if (!done) continue;
+        limits = value;
+        break;
       }
     }
-  }
-}, 30_000);
+    const player = createFigurePlayer(skin, limbs, {
+      ...{ strength, limits, hasMouths: false },
+    });
+    for (const mesh of [skin, own]) {
+      const at = new Float32Array(2 * mesh.count);
+      for (const { id, seconds } of POSES) {
+        if (!(ACTS as readonly string[]).includes(id)) continue;
+        for (const [part, heading] of [...MOMENTS, ...A_LITTLE]) {
+          const { moment } = player(id, part * seconds, heading);
+          bendFigure(mesh, moment, at);
+          const { isFolded, most } = strainOf(mesh, at, isAwayAt(moment));
+          const where = `${id} at ${part}, turned by ${heading}`;
+          expect([where, isFolded]).toEqual([where, false]);
+          expect(most).toBeLessThan(BEARABLE.never.most);
+        }
+      }
+    }
+  },
+  30_000,
+);
 
 // A blade is wider than what counts as held, and a person who looks at the
 // strike sees at once when the empty hand makes it.
