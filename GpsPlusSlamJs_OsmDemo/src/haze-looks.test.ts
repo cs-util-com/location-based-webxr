@@ -158,6 +158,18 @@ describe("HAZE_LOOKS", () => {
     }
   });
 
+  // WHY THIS TEST MATTERS. "land" is the surface of one pixel, with the hard edge of
+  // a mapped river. A bank or a haze that follows it stands on the picture as a
+  // patch cut out in the river's shape.
+  it("lets no mix follow the outline of the water", () => {
+    for (const key of keys) {
+      if (hazeMixOf(key) === undefined) continue;
+      const body = HAZE_LOOKS[key].glsl.split("vec3 atmLayerLook(")[1]!;
+      const code = body.replace(/\/\/.*$/gm, "");
+      expect(code.match(/\bland\b/g), key).toHaveLength(1);
+    }
+  });
+
   // WHY: the clean haze alone was too strong. In a mix it only fills the gaps.
   it("has a weaker clean haze in every mix than alone", () => {
     for (const key of keys) {

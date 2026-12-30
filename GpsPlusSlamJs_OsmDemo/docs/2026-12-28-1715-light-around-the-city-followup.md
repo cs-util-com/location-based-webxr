@@ -11,7 +11,9 @@
   loaded cell: 369,000 more in central Paris. Beyond a few hundred metres the
   crown alone would do.
 - **The bounds of the town share, and the haze's density and height,** were set by
-  eye on three cities and not swept.
+  eye on three cities and not swept. For the mixes (`m1` to `m4`) the banks'
+  strength, height, cover and size and the haze's strength were each tried at three
+  values, by eye on two or fewer places. Their cost on a phone is unmeasured.
 - **The night's correction lifts the haze as well**
   ([`night-base.ts`](../src/night-base.ts.md)): the haze is mixed in before the
   tone curve, so far land in full haze takes the correction for dark colours too,

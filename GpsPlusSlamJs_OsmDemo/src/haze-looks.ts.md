@@ -56,6 +56,9 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
   slope: little haze, no fog.
 - **The hour changes the banks, the weather of the day does not:** the cover
   follows the sun alone, and says nothing about today.
+- **No edge of the map shows in a mix.** Banks gather over water because it is the
+  lowest land on the smooth map of heights. Told by the surface seen, a bank had
+  the outline of the river below it.
 - **A step of the mixes has a closed form:** how much of it lies under the bank's
   top. Points moved per pixel instead left dotted rims on the banks.
 - Every division has a floor, so the level view at the horizon is a number.

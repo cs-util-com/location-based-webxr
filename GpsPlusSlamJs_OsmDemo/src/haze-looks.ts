@@ -259,7 +259,8 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   vec3 below = hazeLandAt(v.at.xz, v.height);
   float over = max(0.0, v.height - below.g);
   float thin = hazeDepth(v, atmLayerAir.x * hazeMix.x * exp(-over / (2.0 * hazeMix.y)), hazeMix.y);
-  float clear = mix(1.0, exp(-thin), 0.35 + 0.65 * land);
+  // Water is as hazy as land here, or its shape shows as a dark patch.
+  float clear = exp(-thin);
   vec3 haze = hazeLight * vec3(0.66, 0.80, 1.0);
   vec3 seen = hazeOver(surface, haze, clear);
   float run = hazeRun(v);
@@ -269,7 +270,10 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   // Banks of one size over a slower noise that drifts another way, so they
   // come and go. The slow one is read once: along a view it hardly changes.
   vec2 slow = mat2(0.80, 0.60, -0.60, 0.80) * (v.at.xz + vec2(-6.0, 9.0) * hazeTime) / (2.7 * hazeMix.w);
-  float gaps = 1.0 - hazeMix.z - 0.12 * (1.0 - land) - 0.25 * texture2D(hazeNoise, slow).r;
+  // Water lies lowest: told by the map of the land, whose heights are smooth. By
+  // the surface seen, a bank would have the outline of the water.
+  float lowest = 1.0 - smoothstep(2.0, 25.0, below.r - below.g);
+  float gaps = 1.0 - hazeMix.z - 0.12 * lowest - 0.25 * texture2D(hazeNoise, slow).r;
   float depth = 0.0;
   float bright = 0.0;
   float from = 0.0;
