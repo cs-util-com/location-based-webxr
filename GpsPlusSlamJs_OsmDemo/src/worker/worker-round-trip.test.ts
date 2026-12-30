@@ -278,7 +278,6 @@ describe("a single city part across the worker boundary", () => {
     expect(lit).toContain(streetLights.buffer);
   });
 
-  // WHY: Venice has four megabytes of water. Copied, the page stops for it.
   // WHY THIS TEST MATTERS: every tap sends the areas, a full circle of them
   // about a megabyte, and a pass that built no city part sends them alone. A
   // buffer left out is copied, which shows in nothing but the time.
@@ -300,6 +299,8 @@ describe("a single city part across the worker boundary", () => {
     ]);
   });
 
+  // WHY: a city of canals has four megabytes of water. Copied, the page stops
+  // for it.
   it("moves the exact water's buffers", () => {
     const surface = {
       positions: new Float32Array(9),
