@@ -122,6 +122,20 @@ async function withLock<T>(
 const isCount = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 const isName = (s: unknown): s is string => typeof s === 'string' && s !== '';
+const COUNTS = [
+  'sizeBytes',
+  'entries',
+  'handedAt',
+  'tries',
+  'writeMs',
+] as const;
+type Fields = Record<(typeof COUNTS)[number], number> & {
+  readonly fileName: string;
+};
+const hasFields = (
+  r: Record<string, unknown>
+): r is Record<string, unknown> & Fields =>
+  isName(r.fileName) && COUNTS.every((name) => isCount(r[name]));
 
 /** Null for anything but a record of `id`, one of a later version included. */
 function parsed(id: string, text: string): HandedScan | null {
@@ -133,10 +147,8 @@ function parsed(id: string, text: string): HandedScan | null {
   }
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
+  if (r.version !== VERSION || r.id !== id || !hasFields(r)) return null;
   const { fileName, sizeBytes, entries, handedAt, tries, writeMs } = r;
-  if (r.version !== VERSION || r.id !== id || !isName(fileName)) return null;
-  if (!isCount(sizeBytes) || !isCount(entries) || !isCount(tries)) return null;
-  if (!isCount(handedAt) || !isCount(writeMs)) return null;
   const replaced = isName(r.replaced) ? r.replaced : null;
   return {
     ...{ id, fileName, sizeBytes, entries, handedAt, tries, writeMs },
@@ -295,6 +307,21 @@ export type HandedOver =
   | { readonly kind: 'kept'; readonly scan: HandedScan }
   | { readonly kind: 'failed'; readonly why: HandoverFailure };
 
+/** What a new scan's record says with regard to the copies that are there. */
+async function besideThose(
+  nav: ScanHandoverNavigator,
+  store: CheckedDraftFileStore,
+  now: number
+): Promise<Pick<HandedScan, 'handedAt' | 'replaced'>> {
+  const before = (await records(store)) ?? [];
+  const inUse = await heldFolderLocks(nav.locks, LOCKS);
+  const unused = before.find((s) => s.tries === 0 && !inUse.has(s.id));
+  return {
+    handedAt: Math.max(now, (before[0]?.handedAt ?? 0) + 1),
+    replaced: unused?.fileName ?? null,
+  };
+}
+
 /** Writes the copy, reads its size and list back, then writes the record. The
  *  copies that were there go once this one is complete, but for one that is in
  *  use. Never rejects. */
@@ -330,16 +357,12 @@ export async function handOverScan(
       const found =
         copy.size === zip.size ? await listing(copy).catch(() => []) : [];
       if (found.join('\n') !== wanted.join('\n')) return giveUp('not-the-same');
-      const before = (await records(store)) ?? [];
-      const inUse = await heldFolderLocks(nav.locks, LOCKS);
+      const { handedAt, replaced } = await besideThose(nav, store, clock.now());
       const scan: HandedScan = {
         ...{ id, fileName, sizeBytes: zip.size, entries: wanted.length },
-        handedAt: Math.max(clock.now(), (before[0]?.handedAt ?? 0) + 1),
-        tries: 0,
+        ...{ handedAt, tries: 0 },
         writeMs: Math.round(clock.timer() - from),
-        replaced:
-          before.find((s) => s.tries === 0 && !inUse.has(s.id))?.fileName ??
-          null,
+        replaced,
       };
       if (!sameRecord(await writeRecord(store, scan), scan))
         return giveUp('no-record');
@@ -382,6 +405,26 @@ export type FoundScan =
    *  one, but the storage did not tell. */
   | { readonly kind: 'none' | 'gone' | 'unreadable' };
 
+/** The record of the copy `asked` for, else of the newest, or why there is none
+ *  to look at. */
+async function wantedRecord(
+  store: CheckedDraftFileStore,
+  asked: string | null
+): Promise<HandedScan | FoundScan> {
+  if (asked !== null) {
+    const its = await readRecord(store, asked);
+    if (its === 'failed') return { kind: 'unreadable' };
+    if (its === 'damaged') return { kind: its, id: asked, fileName: null };
+    if (its !== 'absent') return its;
+  }
+  const all = await records(store);
+  if (all === undefined) return { kind: 'unreadable' };
+  return all[0] ?? noneFor(asked);
+}
+const noneFor = (asked: string | null): FoundScan => ({
+  kind: asked === null ? 'none' : 'gone',
+});
+
 /** The copy `asked` for, else the newest; clears broken ones, and those older
  *  than it. Never rejects. */
 export async function findScan(
@@ -390,16 +433,10 @@ export async function findScan(
 ): Promise<FoundScan> {
   try {
     const store = await open(nav);
-    if (store === undefined) return { kind: asked === null ? 'none' : 'gone' };
+    if (store === undefined) return noneFor(asked);
     await sweep(nav, store);
-    const its = asked === null ? 'absent' : await readRecord(store, asked);
-    if (its === 'failed') return { kind: 'unreadable' };
-    if (its === 'damaged' && asked !== null)
-      return { kind: 'damaged', id: asked, fileName: null };
-    const all = await records(store);
-    if (all === undefined) return { kind: 'unreadable' };
-    const scan = typeof its === 'string' ? all[0] : its;
-    if (scan === undefined) return { kind: asked === null ? 'none' : 'gone' };
+    const scan = await wantedRecord(store, asked);
+    if ('kind' in scan) return scan;
     const zip = await wholeZip(store, scan);
     if (zip === 'failed') return { kind: 'unreadable' };
     const { id, fileName } = scan;

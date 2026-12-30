@@ -367,6 +367,9 @@ function offerScenarios(scenarios: string[]): void {
 function mountSplatSurface(): SplatScanSurface | null {
   const app = document.getElementById('app');
   if (!splatScan || !app) return null;
+  // What a page that died left of a copy for the splat page. The normal
+  // recorder never looks into that folder.
+  void clearBrokenHandOvers(navigator);
   return mountSplatScanSurface({
     store,
     app,
@@ -1307,9 +1310,6 @@ async function main(): Promise<void> {
   // one) or its loss accepted before the next recording; until then Enter
   // AR stays disabled. Each new recording loads the list again.
   wireUnfinishedRecordingsSheet();
-  // What a page that died left of a copy for the splat page. The normal
-  // recorder never looks into that folder.
-  if (splatScan) void clearBrokenHandOvers(navigator);
   // Ask the browser to keep this origin's storage when the disk runs low;
   // the answer is only logged (storage-space.ts logs a refusal).
   void requestPersistentStorage(navigator.storage).then((granted) =>
