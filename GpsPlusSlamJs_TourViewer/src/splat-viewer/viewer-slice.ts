@@ -589,6 +589,7 @@ const viewerSlice = createSlice({
       if (s.pieces === null || s.trouble !== null) return;
       if (goesByItself(s)) return stand(s);
       if (!s.seen) {
+        s.free = null;
         s.walking = true;
         return;
       }

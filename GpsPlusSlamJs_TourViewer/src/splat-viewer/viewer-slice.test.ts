@@ -73,6 +73,23 @@ describe("a page with one button and a slider", () => {
     expect(walks()).toBe(true);
   });
 
+  // Why: the picture can be lost while somebody is off the walk. A tap on the
+  // button before it is back asked for the walk, and got neither: the button
+  // showed that it goes, and nothing moved.
+  it("plays from off the walk also while the picture is made anew", () => {
+    const store = viewerStore();
+    store.dispatch(free);
+    store.dispatch(A.stopped({ file: FILE, kind: "lost" }));
+    store.dispatch(A.resumed());
+    store.dispatch(A.playPressed());
+    expect(store.getState().free).toBeNull();
+    store.dispatch(V.stretchLoading({ file: FILE, number: 1 }));
+    store.dispatch(V.stretchLoaded({ file: FILE, number: 1 }));
+    store.dispatch(A.seen());
+    store.dispatch(A.walkedBy(5));
+    expect(at(store)).toBe(5);
+  });
+
   // Why: a phone holds two stretches. The slider would stop at the end of
   // them, or show an empty place.
   it("slides to a place that is not loaded, behind the cover", () => {
