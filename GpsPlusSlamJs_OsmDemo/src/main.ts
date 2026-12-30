@@ -1810,14 +1810,14 @@ async function main(): Promise<void> {
     buildingView.setTerrain(terrain, centreEnu);
     // The forests stand on the ground: each tile is re-heighted in turn.
     forestLayer.terrainChanged();
+    // THE CELL GRID STANDS ON IT TOO: its heights are fixed when it is built. Only a new
+    // snapshot builds it otherwise, and heights can come long after that one.
+    const { snapshot } = selectOsmView(store.getState());
+    if (snapshot !== undefined) drawGrid(snapshot);
     // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK. Their height
     // is measured from this field, so replacing it without re-deriving them
     // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
     drawQuestBeacons();
-    // THE CELL GRID TOO: its heights are fixed when it is built. Only a new
-    // snapshot builds it otherwise, and heights can come long after that one.
-    const { snapshot } = selectOsmView(store.getState());
-    if (snapshot !== undefined) drawGrid(snapshot);
   };
   /** Takes a reply's city in, and tells everything that follows the city. */
   const takeCity = (update: CityUpdate): void => {
