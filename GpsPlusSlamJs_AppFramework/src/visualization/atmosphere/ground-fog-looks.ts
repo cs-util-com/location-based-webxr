@@ -5,7 +5,7 @@
  *
  * @see ground-fog-looks.ts.md
  */
-import * as THREE from 'three';
+import type * as THREE from 'three';
 
 import { glslFloat } from '../../utils/glsl-float.js';
 import { smoothstep } from '../../utils/smoothstep.js';

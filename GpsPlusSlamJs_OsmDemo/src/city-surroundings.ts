@@ -43,7 +43,7 @@ export function createCitySurroundings(
   key: GroundFogKey,
   { still }: { readonly still?: boolean } = {},
 ): CitySurroundings {
-  const { setEdge, ...fog } = createGroundFog(key, { still });
+  const fog = createGroundFog(key, { still });
   let drawn: readonly unknown[] = [];
   let place: string | undefined;
   let wholeAtMs: number | undefined;
@@ -55,16 +55,16 @@ export function createCitySurroundings(
     },
     wholeAtMs: () => wholeAtMs,
     setCity(city, frame) {
-      const { lat, lng: originLng } = frame.origin;
-      const now = [lat, originLng, ...city.parts.map(({ part }) => part)];
+      const { lat: originLat, lng: originLng } = frame.origin;
+      const now = [originLat, originLng, ...city.parts.map(({ part }) => part)];
       if (now.length === drawn.length && now.every((v, i) => v === drawn[i])) {
         return;
       }
       // Off, and not taken for drawn, should the edge below fail.
       drawn = [];
-      setEdge(undefined);
-      if (place !== `${lat},${originLng}`) fog.placeChanged();
-      place = `${lat},${originLng}`;
+      fog.setEdge(undefined);
+      if (place !== `${originLat},${originLng}`) fog.placeChanged();
+      place = `${originLat},${originLng}`;
       const edge = cityEdgeMap(
         city.parts.map(({ part }): EdgePart =>
           isValidCell(part.cell)
@@ -77,12 +77,12 @@ export function createCitySurroundings(
             : [],
         ),
       );
-      setEdge(edge);
+      fog.setEdge(edge);
       drawn = now;
     },
     clear() {
       drawn = [];
-      setEdge(undefined);
+      fog.setEdge(undefined);
     },
   };
 }
