@@ -198,6 +198,47 @@ describe("a scan and an earlier splat", () => {
     expect(await bed.keys()).toEqual([]);
   });
 
+  // Why: the zip may have gone nowhere at all, so what lies in the browser can
+  // be the only one there is.
+  it("does not take the place of a splat whose file could not be written", async () => {
+    const bed = keptBed(LIVE_DIR);
+    await handOver(bed, "one");
+    const p = await open(bed, ASKS);
+    await p.v.splat(500);
+    await p.v.end();
+    const was = await bed.keys();
+    await handOver(bed, "two", { at: 2000 });
+    await p.scan.lookAgain();
+    p.disk.full = true;
+    await p.tap("main");
+    expect(p.live().save).toBe("unproven");
+    expect(p.text()).toMatch(/file could not be written/);
+    expect(p.ref("main").textContent).toBe("Save again");
+    expect(await bed.keys()).toEqual(was);
+    expect(await copies(bed)).toEqual(expect.arrayContaining(BOTH));
+    expect(p.ref("instead").textContent).toMatch(/let this splat go/);
+    p.disk.full = false;
+    await p.tap("main");
+    expect(await bed.keys()).toEqual([]);
+    expect(p.ref("main").textContent).toBe("Start the new scan");
+    expect(p.shows("instead")).toBe(false);
+  });
+
+  it("takes its place then only at the tap that lets it go", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const p = await open(bed);
+    await p.v.open("walk.zip");
+    await p.v.end();
+    const was = await bed.keys();
+    await handOver(bed, "one");
+    await p.scan.lookAgain();
+    p.disk.full = true;
+    await p.tap("main");
+    await p.tap("instead");
+    expect(p.live()).toMatchObject({ phase: "preparing", scan: "one" });
+    expect(await bed.keys()).toEqual(expect.arrayContaining(was));
+  });
+
   it("takes the splat's place at a tap that says so, once it has one itself", async () => {
     const bed = await withRun("old");
     const was = await bed.keys();

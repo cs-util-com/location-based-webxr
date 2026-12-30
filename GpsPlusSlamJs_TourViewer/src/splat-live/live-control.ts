@@ -168,7 +168,7 @@ function whenOver(s: LiveState, nextScan: boolean): Control {
         ? main("new-scan", "play", "Start the new scan")
         : s.save === "saved"
           ? main("save", "check", "Save again", { strong: false })
-          : main("save", "save", "Save"),
+          : main("save", "save", s.save === "unproven" ? "Save again" : "Save"),
     ),
     second: {
       ...{ does: "export", icon: "file" },

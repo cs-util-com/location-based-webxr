@@ -10,7 +10,7 @@ positions, the stored run and the files it hands over.
 - `startMaking(deps) -> { run, repaint(), home(), save(), exportFiles(), exportAs(kind) }`. It
   looks for a run of an earlier visit at once. `save` and the two exports are those of
   `live-page.ts`: false when the person closed the browser's dialog, a rejection when it did not
-  work.
+  work. `save` is `save-run.ts`.
 
 ## Invariants & assumptions
 

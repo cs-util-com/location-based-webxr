@@ -43,7 +43,7 @@ type Event =
   | { readonly does: "visit"; readonly asks: boolean; readonly blind: boolean }
   /** One of the buttons that are there. */
   | { readonly does: "tap"; readonly nth: number }
-  | { readonly does: "splat" | "end" | "file" | "back" }
+  | { readonly does: "splat" | "end" | "file" | "back" | "disk" }
   /** The page dies so many steps of the storage from now. */
   | { readonly does: "die"; readonly after: number }
   /** One step of the storage from now fails. */
@@ -72,7 +72,7 @@ const event: fc.Arbitrary<Event> = fc.oneof(
   {
     weight: 6,
     arbitrary: fc
-      .constantFrom("splat" as const, "end", "end", "file", "back")
+      .constantFrom("splat" as const, "end", "end", "file", "back", "disk")
       .map((does) => ({ does })),
   },
   {
@@ -93,6 +93,14 @@ const before = fc.constantFrom<readonly Event[]>(
   [scan, visit, { does: "splat" }, scan, visit],
   [scan, visit, { does: "end" }, scan, visit],
   [scan, visit, { does: "splat" }, { ...visit, blind: true }],
+  // Saved into a file that could not be written; then the next scan's way is
+  // taken, whichever the page has.
+  [
+    ...[scan, visit, { does: "splat" } as const, { does: "end" } as const],
+    { does: "disk" },
+    ...[scan, { does: "back" } as const, { does: "tap", nth: 0 } as const],
+    ...[{ does: "tap", nth: 0 } as const, { does: "splat" } as const],
+  ],
   [
     ...[{ ...scan, long: true }, visit, { does: "tap", nth: 0 } as const],
     { does: "end" },
@@ -148,7 +156,8 @@ async function play(events: readonly Event[]): Promise<void> {
     const label = p.ref(on).textContent;
     const { phase, scan, goal, finished, leftOut } = p.live();
     const run = await runNow();
-    const saves = on === "main" && /^Save/.test(label);
+    // One whose file could not be written may be in none.
+    const saves = on === "main" && /^Save/.test(label) && !p.disk.full;
     const whole =
       saves &&
       (phase === "ended" ||
@@ -235,6 +244,10 @@ async function play(events: readonly Event[]): Promise<void> {
         break;
       case "back":
         await page?.scan.lookAgain();
+        break;
+      // The place the person saves to fills up, or has room again.
+      case "disk":
+        if (page !== null) page.disk.full = !page.disk.full;
         break;
       case "die":
         if (page !== null) page.v.tab.dieAt = page.v.tab.steps.length + e.after;

@@ -37,6 +37,7 @@ import {
   wordsOf,
   wordsOfSaved,
 } from "./live-words.js";
+import type { SaveOutcome } from "./save-run.js";
 import type { ScanState } from "./scan-slice.js";
 import {
   besideScan,
@@ -162,11 +163,12 @@ export interface LivePageDeps {
   /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
-   *  browser's dialog. Rejects when it did not work. */
-  readonly onSave: () => Promise<boolean>;
+   *  browser's dialog, `unproven` when the file they chose could not be
+   *  written. Rejects when it did not work. */
+  readonly onSave: () => Promise<SaveOutcome>;
   /** Makes the files of the splat alone and says how large they are. */
   readonly onExportFiles: () => Promise<FileSizes>;
-  /** Hands one of them over, with the answers of `onSave`. */
+  /** Hands one of them over: false and a rejection as with `onSave`. */
   readonly onExport: (kind: SplatFileKind) => Promise<boolean>;
   readonly onCopyLog: (button: HTMLButtonElement) => void;
 }
@@ -233,7 +235,12 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const save = (): void => {
     store.dispatch(A.saveChanged("saving"));
     deps.onSave().then(
-      (done) => store.dispatch(A.saveChanged(done ? "saved" : "idle")),
+      (done) =>
+        store.dispatch(
+          A.saveChanged(
+            done === "unproven" ? done : done === true ? "saved" : "idle",
+          ),
+        ),
       () => store.dispatch(A.saveChanged("failed")),
     );
   };

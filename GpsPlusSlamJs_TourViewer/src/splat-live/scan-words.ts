@@ -6,7 +6,7 @@
  */
 
 import {
-  canReplace,
+  canLetGo,
   canStartNext,
   canTrain,
   type LiveState,
@@ -184,8 +184,10 @@ export function besideScan(
     const line = has ? waits : `${waits} Reload the page to open it.`;
     return { ...words, line: `${words.line} ${line}` };
   }
-  if (live.save !== "idle" || live.export.status !== "closed") return words;
-  if (live.phase === "failed")
+  const unproven = live.save === "unproven";
+  if ((live.save !== "idle" && !unproven) || live.export.status !== "closed")
+    return words;
+  if (live.phase === "failed" || unproven)
     return { ...words, line: `${words.line} ${waits}` };
   return {
     head: "Save this splat first",
@@ -207,7 +209,7 @@ export const insteadText = (live: LiveState, scan: ScanState): string | null =>
   scan.look === "found" &&
   scan.busy === null &&
   waitsBeside(live, scan) &&
-  canReplace(live) &&
+  canLetGo(live) &&
   !live.sorting &&
   canTrain(live)
     ? "Use the new scan, and let this splat go"

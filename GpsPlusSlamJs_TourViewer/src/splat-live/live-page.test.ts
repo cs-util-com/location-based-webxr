@@ -8,6 +8,7 @@ import { type FileSizes, liveActions as A, liveReducer } from "./live-slice.js";
 import { scanReducer, type ScanState } from "./scan-slice.js";
 import { initialViewerState } from "../splat-viewer/viewer-slice.js";
 import type { RunResult } from "./live-trainer.js";
+import type { SaveOutcome } from "./save-run.js";
 
 const result: RunResult = {
   ...{ step: 8000, splats: 10, heldOutDb: 21, atCameraDb: 25, photosUsed: 20 },
@@ -29,7 +30,7 @@ function mounted(itsScan: ScanState = noScan) {
   document.body.replaceChildren();
   const root = document.createElement("div");
   document.body.append(root);
-  let end: { resolve(done: boolean): void; reject(err: Error): void } = {
+  let end: { resolve(done: never): void; reject(err: Error): void } = {
     resolve() {},
     reject() {},
   };
@@ -40,7 +41,9 @@ function mounted(itsScan: ScanState = noScan) {
   const deps = {
     onSave: vi.fn(
       () =>
-        new Promise<boolean>((resolve, reject) => (end = { resolve, reject })),
+        new Promise<SaveOutcome>(
+          (resolve, reject) => (end = { resolve, reject }),
+        ),
     ),
     onPause: vi.fn(() => void store.dispatch(A.paused())),
     onContinue: vi.fn(() => void store.dispatch(A.continued())),
@@ -100,9 +103,9 @@ function mounted(itsScan: ScanState = noScan) {
   const settle = () => vi.advanceTimersByTimeAsync(1000);
   return {
     ...{ store, ...deps, page, el, shows, control, prepare, train, settle },
-    saveEnds: async (how: boolean | Error) => {
+    saveEnds: async (how: SaveOutcome | Error) => {
       if (how instanceof Error) end.reject(how);
-      else end.resolve(how);
+      else end.resolve(how as never);
       await vi.advanceTimersByTimeAsync(0);
     },
     filesMade: async (how: FileSizes | Error) => {
@@ -628,6 +631,22 @@ describe("saving", () => {
     await p.saveEnds(new Error("no room"));
     expect(p.words()).toMatch(/did not work/);
     expect(p.control().main).toBe("Save");
+    p.el("main").click();
+    await p.saveEnds(true);
+    expect(p.words()).toMatch(/^Saved/);
+  });
+
+  // Why this test matters: nobody knows what became of the download, so the page
+  // must not say "Saved", and another try stays what it waits for.
+  it("says that the chosen file was not written, and offers to save again", async () => {
+    const p = ended();
+    p.el("main").click();
+    await p.saveEnds("unproven");
+    expect(p.words()).toMatch(
+      /^The chosen file could not be written .*download was started instead/,
+    );
+    expect(p.control().main).toBe("Save again");
+    expect(p.el("main").classList.contains("strong")).toBe(true);
     p.el("main").click();
     await p.saveEnds(true);
     expect(p.words()).toMatch(/^Saved/);

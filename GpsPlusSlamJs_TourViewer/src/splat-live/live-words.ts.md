@@ -22,6 +22,7 @@ What the live page says, from its state alone.
 - A walk through the finished pieces that could not be shown is told of before anything else,
   with the word that the splat is fine.
 - A file that was chosen beside a run that came back and cannot be opened is told of first.
+- Where the chosen file could not be written the card says so, and that a download was started instead.
 - Wherever another recording would replace an unsaved splat, the words say so.
 - An early stop is told with its reason, and that a reload goes on once the disk has
   confirmed a splat of this run; "can still be saved" only where that is true.

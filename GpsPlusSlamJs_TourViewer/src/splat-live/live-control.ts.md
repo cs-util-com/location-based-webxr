@@ -21,7 +21,8 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
   Lining up: none, "first look" with its minutes. Training:
   Pause with the minutes left. Paused: Continue, and Good enough beside it.
   Finishing: none. Over: Save, then Saving, then Save again, because the browser does
-  not say whether the file arrived; "Export splat" beside it. With `nextScan` "Start the new
+  not say whether the file arrived; where the chosen file could not be written that is the filled
+  main action. "Export splat" is beside it. With `nextScan` "Start the new
   scan" takes the place of Save again.
 - The export opened: a moment's wait, then SPZ (main) and PLY with their real sizes, or
   the PLY alone where no SPZ could be made, then Exporting, then Save again as before. Nothing to save: no control.

@@ -10,6 +10,7 @@ import { createLiveOpening } from "../splat-live/live-opening.js";
 import { mountLivePage } from "../splat-live/live-page.js";
 import { createLiveScan } from "../splat-live/live-scan.js";
 import { liveActions as A } from "../splat-live/live-slice.js";
+import { saveRun } from "../splat-live/save-run.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { keptBed } from "./kept-run-bed.js";
 import { idle } from "./live-run-bed.js";
@@ -92,6 +93,9 @@ export function scanVisit(
       return tab;
     },
   };
+  /** Where the person saves: while it is full a chosen file is not written,
+   *  and the zip goes to the downloads instead. */
+  const disk = { full: false };
   const v = visit(visiting, {
     ...{ gpu, ...over },
     scanDone: (id) => scan.splatSaved(id),
@@ -121,11 +125,11 @@ export function scanVisit(
       onGoOn: () => void v.run.resume(),
       onEnough: () => v.run.goodEnough(),
     },
-    onSave: async () => {
-      if ((await v.run.pack()) === null) throw new Error("nothing to save");
-      v.run.saved();
-      return true;
-    },
+    onSave: () =>
+      saveRun(v.run, v.log, (_blob, _name, _type, onWriteFailed) => {
+        if (disk.full) onWriteFailed?.();
+        return Promise.resolve(true);
+      }),
     onExportFiles: () => Promise.reject(new Error("not here")),
     onExport: () => Promise.resolve(true),
   });
@@ -176,7 +180,7 @@ export function scanVisit(
     );
   let left = false;
   return {
-    ...{ v, page, scan, opening, files, address, ref, shows, settle },
+    ...{ v, page, scan, opening, files, address, ref, shows, settle, disk },
     live: () => store.getState().live,
     waiting: () => store.getState().scan,
     /** All that can be read on the page. */

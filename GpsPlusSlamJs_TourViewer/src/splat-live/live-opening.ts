@@ -33,7 +33,7 @@ import type { LiveRun } from "./live-run.js";
 import {
   canOpen,
   canSave,
-  canStartNext,
+  canTakeScan,
   canWalk,
   isOver,
   liveActions as A,
@@ -243,7 +243,7 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
 
   return {
     async choose(file, its) {
-      if (!canOpen(live()) && (its === undefined || !canStartNext(live())))
+      if (!canOpen(live()) && (its === undefined || !canTakeScan(live())))
         return;
       if (live().sorting) return;
       store.dispatch(A.sortingStarted(its && "scan"));

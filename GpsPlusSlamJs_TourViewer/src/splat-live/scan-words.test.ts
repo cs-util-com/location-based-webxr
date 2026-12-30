@@ -166,6 +166,16 @@ describe("a scan beside a splat that is not saved", () => {
     expect(insteadText(l, scan())).toBeNull();
   });
 
+  // Why: the splat may be in no file, whatever the browser started instead.
+  it("lets the splat stay after a save whose file could not be written", () => {
+    for (const back of ["over", null] as const) {
+      const l = live({ ...over, back, save: "unproven" });
+      expect(words(l).line).toMatch(/download was started.*scan is waiting/);
+      expect(startsScan(l, scan())).toBe(false);
+      expect(insteadText(l, scan())).toMatch(/let this splat go/);
+    }
+  });
+
   it("is not spoken of where it is the splat's own", () => {
     const l = live({ ...over, scan: "one" });
     expect(words(l)).toEqual(wordsOf(l));

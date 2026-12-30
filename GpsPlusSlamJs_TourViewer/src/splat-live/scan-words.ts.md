@@ -19,6 +19,8 @@ Example: `scanCard(live, scan, Date.now())?.main?.text === "Make the splat"`.
 ## Invariants & assumptions
 
 - Pure. Nothing here judges the scan.
+- A splat whose chosen file could not be written counts as unsaved: the scan is offered only by the
+  way that lets the splat go.
 - **A button that lets an unsaved splat go says so.** Where one of an earlier visit is known but not in
   the picture, "Make the splat" becomes "Make the splat instead of the old one".
 - Every offer to remove the copy names the file that stays.

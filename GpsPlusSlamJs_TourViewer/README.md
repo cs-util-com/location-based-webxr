@@ -309,7 +309,8 @@ person's own file (`storage/scan-handover` of the framework).
 - It starts by itself once: only for this address, only at the first try, and only where no
   splat of an earlier visit is there or may be there. Every other time it waits for "Make the splat".
 - **A splat that was never saved comes first.** The card says that a new scan waits; it starts at a tap
-  once the splat is saved, or at a tap that says it lets the splat go.
+  once the splat is saved, or at a tap that says it lets the splat go. Where the chosen file could
+  not be written the splat counts as not saved, although a download was started instead.
 - A visit without the address finds the scan too, also days later, with "Remove this scan". A
   browser that cannot make splats offers "Share the recording" instead.
 - Where the copy is missing or damaged the page opens the person's own file again, by itself where the
