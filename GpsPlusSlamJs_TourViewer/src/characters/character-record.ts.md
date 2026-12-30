@@ -10,7 +10,7 @@
 - `ActionSizes`: the same as `BottomSizes` for the eight drawings below the lower row (strike to defeated face down), against half the scale of the first pose (`sheet-align.ts`). Read by the same rules: `actions` that do not read are none.
 - `BottomSizes`, `bottomSizesOf(v)`: the lower row, one entry for back, step, raised and hurt: how large the figure is in its cell against the first pose (`SMALLEST_SIZE` 0.1 up to 1, `isBottomSize`; `sheet-align.ts`), or `null` for a drawing that was left out. `undefined` for anything else and for four `null`s: then `recordOf` gives the record without it, for the four poses are a character by themselves.
 - `recordOf(input: unknown): CharacterRecord | null`: the record when every field is well formed (`libraryId` matches `/^c[0-9a-z]+$/`, `createdAtIso` is an ISO date, the name is 1 to 40 characters after trimming), else `null`.
-- `ImportedRecord` and `importedRecordOf(input)`: what an exchange file's record says: `ok` with its fields, `newer` when its `format` is above ours, or `unreadable`.
+- `ImportedRecord` and `importedRecordOf(input)`: what an exchange file's record says: `ok` with its fields, `newer` when its `format` is above ours, or `unreadable`. `skeleton` is among its fields when `versionedIn` of `theater/kept-skeleton.ts` takes it; one that is broken or of another version is none, and the character is read all the same. `CharacterRecord` has none: on the device it is kept elsewhere (`character-library.ts.md`).
 - `nameProblem(name)`: the words to show when a name cannot be used, or `null`.
 - `cappedName(name)`: trimmed, inner whitespace collapsed, cut to 40 characters.
 - `nextGuideName(taken)`: "Guide 1", "Guide 2", ..., the first not taken.
@@ -31,4 +31,4 @@
 
 ## Tests
 
-`character-record.test.ts` (each field's validation, a newer format, naming and the id pattern).
+`character-record.test.ts` (each field's validation, a skeleton that reads and those that do not, a newer format, naming and the id pattern).

@@ -15,7 +15,11 @@ import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 
 import { exchangeBytes, exchangeFileName } from "./character-exchange.js";
-import { createImportFlow } from "./character-import.js";
+import {
+  afterImport,
+  createImportFlow,
+  saveRequestOf,
+} from "./character-import.js";
 import {
   actionSizes,
   type CharacterAction,
@@ -388,7 +392,7 @@ async function giveFile(
   lib: CharacterLibrary,
   id: string,
 ): Promise<{ how: "shared" | "saved" | "cancelled"; isRowLost: boolean }> {
-  const { record, frames, bottom } = await lib.files(id);
+  const { record, frames, bottom, skeleton } = await lib.files(id);
   const isRowLost = record.bottomRow !== undefined && !bottom;
   const actions: (CharacterAction | null)[] = [];
   for (const i of (record.actions ?? []).keys()) {
@@ -401,10 +405,11 @@ async function giveFile(
     bottom || drawn.actions
       ? await stackRows(frames, bottom?.picture, drawn.actions && actions)
       : frames;
-  const bytes = exchangeBytes(new Uint8Array(await picture.arrayBuffer()), {
-    ...told,
-    ...drawn,
-  });
+  const bytes = exchangeBytes(
+    new Uint8Array(await picture.arrayBuffer()),
+    { ...told, ...drawn },
+    skeleton,
+  );
   const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
     type: "image/png",
   });
@@ -461,19 +466,9 @@ async function importIntoLibrary(file: File): Promise<void> {
   if (!r) return;
   await busy(importBtn, "Saving to this device...", async () => {
     try {
-      const rec = await (
-        await library()
-      ).save({
-        name: r.name,
-        steady: r.steady,
-        describedAs: r.describedAs,
-        frames: r.framesBlob,
-        image: r.imageBlob,
-        ...(r.bottom && { bottom: r.bottom }),
-        ...(r.actions && { actions: r.actions }),
-      });
+      const rec = await (await library()).save(saveRequestOf(r));
       justMade.add(rec.libraryId);
-      toast(`Imported ${rec.name} onto this device${r.note && `. ${r.note}`}`);
+      toast(`Imported ${rec.name} onto this device${afterImport(r, rec)}`);
     } catch (e) {
       toast(`Saving did not work: ${reason(e)}`, true);
     }

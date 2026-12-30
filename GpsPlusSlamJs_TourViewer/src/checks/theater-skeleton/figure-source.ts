@@ -16,6 +16,7 @@ import {
   pixelsOf,
   planSheet,
 } from "../../theater/library-sheet";
+import { savedFigure } from "../../theater/kept-skeleton";
 import { makePicture, readFigure } from "../../theater/own-picture";
 import { createSavedCharacters } from "../../theater/saved-characters";
 import type { FigureSheet } from "../../theater/sheet-paint";
@@ -84,7 +85,7 @@ export async function savedFigures(
     name,
     load: async () => {
       const figure = await figureOfSaved(library, id);
-      return { key: `saved:${id}`, name, ...figure };
+      return { key: savedFigure(id), name, ...figure };
     },
   }));
 }

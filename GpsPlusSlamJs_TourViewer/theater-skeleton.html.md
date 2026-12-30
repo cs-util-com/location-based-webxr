@@ -14,7 +14,7 @@ A page on which a person puts the points of a figure's rough skeleton where they
 - "How far it moves" goes from calm to wild. "More" has the way back to the guess, the first arrangement of the copies, and the skeleton as JSON.
 - "Open a picture file" takes a sheet of the character maker (4, 8 or 16 drawings) or a picture of one figure. A saved character comes with its drawings, too. They lie small beside the copies, each with its name.
 - The copies of strike, cast and guard show the drawing of that name while their arms are up or the weapon comes down: bent by the skeleton where it stands as the first drawing does, or as it is, which is said there.
-- The skeleton is kept on this device for each figure, and the places of the copies for all.
+- The skeleton is kept on this device for each figure, and the places of the copies for all. That of a saved character goes with its file ("Save as file" of `characters.html`) and is removed with it.
 
 ## Code and tests
 
