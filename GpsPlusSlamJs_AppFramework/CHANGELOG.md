@@ -28,9 +28,13 @@
 - **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
   (`visualization/occluder-sink`): a hand-written handle (a test double) must
   add it.
-- **The `subscribe` option of `createMeshSurface` must return a feed with
-  `reset()`** (`ar/mesh-surface`), as `subscribeReplayOccupancy` now does: a
-  hand-written one (a test double) that returns a plain function must add it.
+- **`writeAction` and `writeFrame` resolve to the bytes they wrote**
+  (`storage/opfs-storage`, a deep import; was: nothing). Code that passes or
+  returns them where a `Promise<void>` is expected, such as a hand-written
+  `StorageBackend`, must await them instead.
+- **`groundBaseColour` in `GROUND_BASE_GLSL` takes nine arguments**
+  (`visualization/ground-base-colour`, a deep import; was six), and `gain` is a
+  `vec3`: a shader that calls it must pass the new ones.
 - **`PerfTimeline` has a new required field `unjudgedIntervals`**
   (`utils/perf-recorder`): code that builds a timeline for `summarizeFrames`
   or `buildPerfReport` by hand must set it, to 0 when the governor judged every
@@ -118,7 +122,8 @@
   density along the line of sight instead of the density at the camera's
   height, so land seen from high up keeps its haze.
   `AtmosphereHaze.setAlongView` switches it, and throws on a haze made without
-  the option. Off by default.
+  the option. Its colour comes from the light along the line of sight, for which
+  it samples two more textures. Off by default.
 - **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
@@ -171,12 +176,9 @@
   changes. It reads at most 8 more columns of the noise a pixel, usually 4.
   `setCloudSoftLight(false)` keeps the light before. Dome and sheet clouds are
   unchanged.
-- **A haze with `alongView` takes its colour from the light along the line of
-  sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
-  at the camera's height, whose thin blue air turned land seen from 10 km up
-  as blue as water. It samples two more textures, and the sky's own only
-  while `setAlongView(false)` switches it off. A haze without the option is
-  unchanged.
+- **The feed that the `subscribe` option of `createMeshSurface` returns may
+  carry `reset()`** (`ar/mesh-surface`): `MeshSurface.reset()` then calls it. A
+  plain function still works.
 - **The physics demo's mesh is filled through the occluder sink**, so its
   `OcclusionMesh.getAabbs()` is always empty: that list comes only from
   `OcclusionMesh.update`. Take the boxes from the mesher
@@ -184,6 +186,9 @@
 
 ### Fixed
 
+- **`raycastPointer` aims through the pointer in a running AR session**
+  (`visualization`): three.js leaves the camera's inverse projection stale there,
+  so a ray missed the pointer the more, the closer it was to the screen's edge.
 - **Clouds near the horizon have clean edges** (`cloudMode: 'slab'`,
   `visualization/atmosphere/cloud-slab`): against a bright evening sky they were
   jagged like a comb. The march places its samples alike in every pixel, and a
