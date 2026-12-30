@@ -175,6 +175,12 @@ export interface GlobeViewOptions {
    */
   readonly liveClouds?: LiveCloudsOptions;
   /**
+   * Where the fixed clouds start, for the scene's instant (radians east):
+   * asked once, at the first frame. Absent: the clock's seed
+   * (`cloudLonOffsetRad`), another sky every minute.
+   */
+  readonly cloudSeedRad?: (sceneMs: number) => number;
+  /**
    * While true, the full cloud map's four large pictures wait and the
    * small preview shows: for a page whose own data needs the line first.
    */
@@ -465,7 +471,7 @@ export function createGlobeView(options: GlobeViewOptions): GlobeView {
     });
     cloudDrift.offset =
       cloudDrift.offset === null
-        ? cloudLonOffsetRad(t, p.cloudDrift)
+        ? (options.cloudSeedRad?.(t) ?? cloudLonOffsetRad(t, p.cloudDrift))
         : advanceCloudLonOffsetRad(
             cloudDrift.offset,
             (t - cloudDrift.atMs) / 1000,

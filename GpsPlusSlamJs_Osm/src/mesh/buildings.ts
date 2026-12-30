@@ -419,6 +419,8 @@ export function buildBuildings(
     outlineByKey.set(featureKey(outline.feature), [outline]);
   }
 
+  const isDrawnOutline = ({ feature }: Footprint) =>
+    !claimed.has(featureKey(feature));
   for (const [outlineKey, list] of partsByOutline) {
     // ONE GROUND FOR THE WHOLE BUILDING, sampled over the outline AND every
     // part, and handed to each of them unchanged.
@@ -432,14 +434,26 @@ export function buildBuildings(
     // The outline is included even though it is not extruded: it is part of the
     // building's extent, and excluding it would make the base depend on which
     // parts happened to arrive in this tile.
-    const group = groundUnder(
-      [...(outlineByKey.get(outlineKey) ?? []), ...list],
-      options,
+    const outline = outlineByKey.get(outlineKey) ?? [];
+    const group = groundUnder([...outline, ...list], options);
+    const below = [...outline.filter(isDrawnOutline), ...list].map(
+      (volume) => ({
+        volume,
+        baseM:
+          bases.get(volume) ?? resolveHeights(volume.feature.tags).minHeightM,
+        rings: volume.polygons.map((p) => {
+          const ring = p[0] ?? [];
+          return { ring, bounds: ringBounds(ring) };
+        }),
+      }),
     );
+    // The outline's tags count for its parts: a deck in a bridge is a bridge.
+    const airIsMeant = outline.some((o) => gapIsMeant(o.feature.tags));
     for (const part of list) {
       volumes.push(
         volumeFor(part.feature, part.polygons, outlineKey, options, group, {
           baseM: bases.get(part),
+          raised: airIsMeant || isCarried(part, below),
         }),
       );
     }
@@ -1330,6 +1344,9 @@ function volumeFor(
   override: {
     readonly heightM?: number;
     readonly baseM?: number | undefined;
+    /** Whether it goes up with the ground: it lies on another volume of the
+     * building, or the building's own tags mean the air under it. */
+    readonly raised?: boolean;
   } = {},
 ): BuildingVolume {
   const { heightM: overrideHeightM, baseM } = override;
@@ -1358,8 +1375,15 @@ function volumeFor(
   // things (a building without a wall around its plot), and it would lose its
   // walls.
   const omitWalls = isBuildingPart(feature) && feature.tags["wall"] === "no";
+  // WITH NOTHING UNDER IT a part keeps its height over the lowest ground: over
+  // the highest it would hover above the street on the low side.
+  const hangs =
+    heights.minHeightM > 0 &&
+    override.raised !== true &&
+    !gapIsMeant(feature.tags);
+  const baseRise = hangs ? 0 : ground.rise;
   const meshes = polygons.map((rings) =>
-    extrudeOne(rings, heights, ground, omitWalls),
+    extrudeOne(rings, heights, ground, omitWalls, baseRise),
   );
   return assembleVolume(feature, polygons, parentFeature, heights, meshes, {
     ground,
@@ -1374,13 +1398,12 @@ function openRoof(
   heights: BuildingHeights,
   ground: { lowest: number; rise: number },
 ): BuildingVolume {
-  const slab = { ...heights, minHeightM: heights.minHeightM + ground.rise };
   const meshes = polygons.map((rings): ExtrudedBuilding => {
-    const roof = extrudeOne(rings, slab, ground);
+    const roof = extrudeOne(rings, heights, ground);
     const posts = roofPosts(
       rings[0] ?? [],
       ground.lowest,
-      ground.lowest + slab.minHeightM,
+      ground.lowest + ground.rise + heights.minHeightM,
     );
     // The posts come last, so the roof's vertex range stays where it is.
     return { ...roof, ...mergeMeshes([roof, posts]) };
@@ -1595,10 +1618,14 @@ function extrudeOne(
   heights: BuildingHeights,
   ground: { lowest: number; rise: number },
   omitWalls = false,
+  baseRise = ground.rise,
 ): ExtrudedBuilding {
   return extrudeBuilding(rings, {
     omitWalls,
-    minHeightM: heights.minHeightM,
+    // A PART THAT STARTS HIGHER UP IS RAISED AS THE ROOFS ARE: left at its
+    // height over the lowest ground it reached down over the wall of the part
+    // below, by the whole rise, and the two walls flickered in one plane.
+    minHeightM: heights.minHeightM + (heights.minHeightM > 0 ? baseRise : 0),
     // THE WALLS RUN DOWN TO THE LOWEST GROUND, THE ROOF STAYS ABOVE THE HIGHEST.
     // Both halves are needed and neither alone is right: basing at the minimum
     // without lengthening the walls drops the roof below its tagged height on the
@@ -1669,4 +1696,57 @@ function representativePoint(ring: readonly PlanarPoint[]): PlanarPoint {
   // building parts. A concave part whose centroid falls outside is assigned to
   // no outline and extruded standalone — visible, and not wrong.
   return { x: x / ring.length, y: y / ring.length };
+}
+
+/** Whether another volume of the building lies under most of `part`. */
+function isCarried(
+  part: Footprint,
+  volumes: readonly {
+    readonly volume: Footprint;
+    readonly baseM: number;
+    readonly rings: readonly {
+      readonly ring: readonly PlanarPoint[];
+      readonly bounds: RingBounds;
+    }[];
+  }[],
+): boolean {
+  const own = volumes.find(({ volume }) => volume === part);
+  if (own === undefined || own.baseM <= 0) return false;
+  // Only what can lie under it: a building of 1500 parts asks this 1500 times.
+  const under = volumes
+    .filter((o) => o !== own && o.baseM < own.baseM)
+    .flatMap((o) => o.rings)
+    .filter(({ bounds: u }) =>
+      own.rings.some(
+        ({ bounds: b }) =>
+          u.minX <= b.maxX &&
+          u.maxX >= b.minX &&
+          u.minY <= b.maxY &&
+          u.maxY >= b.minY,
+      ),
+    );
+  let inside = 0;
+  let held = 0;
+  for (const polygon of part.polygons) {
+    const ring = polygon[0] ?? [];
+    const b = ringBounds(ring);
+    for (let i = 0; i < 8; i += 1) {
+      for (let j = 0; j < 8; j += 1) {
+        const p = {
+          x: b.minX + ((i + 0.5) / 8) * (b.maxX - b.minX),
+          y: b.minY + ((j + 0.5) / 8) * (b.maxY - b.minY),
+        };
+        if (!containsPoint(ring, p)) continue;
+        inside += 1;
+        if (
+          under.some(
+            (u) => withinBounds(u.bounds, p) && containsPoint(u.ring, p),
+          )
+        ) {
+          held += 1;
+        }
+      }
+    }
+  }
+  return held * 2 >= inside;
 }
