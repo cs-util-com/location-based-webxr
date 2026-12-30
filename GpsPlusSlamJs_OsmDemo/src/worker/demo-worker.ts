@@ -113,6 +113,7 @@ import {
   type WorkerCalls,
   type WorkerNotice,
 } from "./protocol.js";
+import { WORKER_STARTED } from "./worker-start.js";
 import { startWorkerErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 
 // The worker starts its own error reporting: the page's does not reach this
@@ -1162,3 +1163,7 @@ self.addEventListener("message", (event: MessageEvent) => {
       inFlight.delete(id);
     });
 });
+
+// THE PAGE WAITS FOR THIS before it posts anything, and asks for this file once
+// more when it does not come.
+postToMain(WORKER_STARTED);

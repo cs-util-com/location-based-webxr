@@ -219,37 +219,3 @@ export function createRpcClient(
     },
   };
 }
-
-/**
- * Wraps a real `Worker` as a {@link Transport}.
- *
- * `onFatal` receives a worker-level failure — a syntax error in its module graph,
- * an OOM, a `self.close()`. These fire `error` and then the worker never replies
- * to anything, so **every pending call hangs**. There is no id to correlate it to,
- * so it cannot reject one call; the caller has to surface it some other way. It is
- * a required parameter rather than an optional one precisely because the default
- * anybody would reach for is silence, and silence here is a demo that stops with
- * no explanation — indistinguishable from a slow fetch, which is the hardest thing
- * to diagnose in this app.
- */
-export function workerTransport(
-  worker: Worker,
-  onFatal: (message: string) => void,
-): Transport {
-  return {
-    post: (message) => {
-      worker.postMessage(message);
-    },
-    listen: (handler) => {
-      worker.addEventListener("message", (event: MessageEvent) => {
-        handler(event.data);
-      });
-      worker.addEventListener("error", (event: ErrorEvent) => {
-        onFatal(event.message);
-      });
-    },
-    terminate: () => {
-      worker.terminate();
-    },
-  };
-}

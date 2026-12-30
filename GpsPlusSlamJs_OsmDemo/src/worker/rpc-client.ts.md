@@ -23,10 +23,8 @@ cancellation that reaches the worker, and cleanup.
   - `fail(message)` — records a fatal worker failure. Rejects every pending call
     **and every later one** with `message`, without terminating the transport.
     This is the method the app's failure path depends on: `main.ts` wires it to
-    `workerTransport`'s `onFatal`.
+    `startWorker`'s `onFatal` ([`worker-start.ts`](worker-start.ts.md)).
   - `dispose()` — rejects every pending call, then terminates the transport.
-- `workerTransport(worker, onFatal): Transport` — adapts a real `Worker`.
-  `onFatal` is **required**, not optional.
 - `RpcAbortError` — so a caller can distinguish "superseded" from "failed".
 - `Transport` — `{ post, listen, terminate }`. The seam that makes all of this
   testable without a worker.
@@ -70,7 +68,10 @@ cancellation that reaches the worker, and cleanup.
 
 ```ts
 const client = createRpcClient(
-  workerTransport(new Worker(url, { type: "module" }), (m) => report(m)),
+  startWorker(
+    () => new Worker(url, { type: "module" }),
+    (m) => report(m),
+  ),
 );
 const { snapshot, mesh } = await client.call("update", { position, category });
 ```

@@ -366,12 +366,16 @@ Read-only link keys, read once at boot and never written back:
   - The city is built cell by cell, the one under the user first. An arriving
     cell costs its own build in the worker, one repaint of the ground over all
     cells there are and, once no other cell is waiting, the pedestrian squares
-    that reach over a cell's edge. Nothing already drawn is built again; the
-    map, the status dot and the error message do not change for it. A refused
-    cell costs no build.
+    that reach over a cell's edge. The map, the status dot and the error message
+    do not change for it. A refused cell costs no build.
+  - A drawn cell whose bridges a neighbour knows more of is built once more, after
+    all missing cells and once no neighbour is due. Until then a deck at a cell's
+    edge can lie wrong by up to about 2 m.
   - In midtown Manhattan with all seven cells the repaint takes 0.5 s and the
     squares 0.3 s, together 0.8 s beside a longest worker block of 2.3 s
     (painted ground, measured in Node on a desktop computer).
+  - A start that takes more than 10 s says so over the 3D view. If the worker's file
+    has not come by then, it is asked for once more.
   - A tap comes first and waits for at most one such step: one cell's build with
     its repaint, and the squares if it was the last. The old city stays on
     screen until each cell's new part replaces it, which a move, better heights
