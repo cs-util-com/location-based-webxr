@@ -58,7 +58,7 @@ function hexFor(score: number, scale: HeatScale): string {
  * The style for one region's outline, filled or not.
  *
  * The colour comes from `heatColour` — the SAME function the cells, the legend
- * and the 3D slabs use. A region cannot read as "good" in one place and "poor"
+ * and the 3D areas use. A region cannot read as "good" in one place and "poor"
  * in another, which is the cross-view disagreement the store exists to prevent.
  *
  * `className` differs between the two states so an e2e can count what is

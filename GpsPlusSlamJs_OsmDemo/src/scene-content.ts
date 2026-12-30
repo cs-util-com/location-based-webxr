@@ -29,7 +29,7 @@
  * WHAT LIVES HERE, and the boundary is deliberate:
  *
  * - **In:** the drawn mesh layers, and the res-13 cell mesh with its outlines:
- *   buildings, region slabs, the heat grid, POI markers, trees.
+ *   buildings, scored areas, the heat grid, POI markers, trees.
  * - **Out:** lights, the ground plane, the sun rig, the route line, the NPC
  *   agent, **and the underground diagnostic lines.** AR supplies its own
  *   lighting from the framework's scene, hides the ground plane by design, and

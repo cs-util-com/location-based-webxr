@@ -3606,7 +3606,7 @@ async function main(): Promise<void> {
     // DERIVED FROM THE WHOLE SNAPSHOT, not from what this view happens to draw
     // (W12). The cells handed to the map are filtered by the layer switch, and
     // deriving the scale from them made switching `cells` off collapse the legend
-    // to "1 to 1" and colour the 2D regions on an empty ramp while the 3D slabs
+    // to "1 to 1" and colour the 2D regions on an empty ramp while the 3D areas
     // used a different one.
     // EVERYTHING DRAWN COMES FROM ONE SNAPSHOT (raised in review on #254).
     // `heatMax` is computed for `snapshot.category`, so colouring by
@@ -3631,7 +3631,7 @@ async function main(): Promise<void> {
       snapshot.threshold,
       scale,
       view.showBelowThreshold,
-      // W15: the same switch that draws the 3D slabs. One claim, both views.
+      // The same switch that draws the 3D areas. One claim, both views.
       isLayerEnabled(layers, "areas"),
     );
     // The excluded features, so a reader can judge WHICH 13 % vanished rather
@@ -3891,7 +3891,7 @@ async function main(): Promise<void> {
       mesh === undefined || mesh.roadTriangles === 0
         ? ""
         : `${mesh.roads} roads (${mesh.roadTriangles} tri)`,
-      mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} area slabs`,
+      mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} areas`,
       // What the last terrain cost to draw, as a number.
       `ground ${terrainCost.mode} ${terrainCost.ms} ms`,
       // WHICH LOOK IS ACTIVE. Reported for the same reason the ground mode

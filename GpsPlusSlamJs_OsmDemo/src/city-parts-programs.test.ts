@@ -159,7 +159,7 @@ function drawnCity(...layers: (keyof MeshLayers)[]) {
   return { root, city, programs, draw };
 }
 
-describe("the program of the area slabs", () => {
+describe("the program of the areas", () => {
   // WHY: this is every arriving cell and every layer switch.
   it("is linked once over many redraws", () => {
     const { programs, draw } = drawnCity("areas");
@@ -231,7 +231,7 @@ describe("the program of the area slabs", () => {
   });
 });
 
-describe("a material that several slabs share", () => {
+describe("a material that several areas share", () => {
   const drawLayers = vi.mocked(drawMeshLayers);
   const drawAsUsual = drawLayers.getMockImplementation()!;
   afterEach(() => {

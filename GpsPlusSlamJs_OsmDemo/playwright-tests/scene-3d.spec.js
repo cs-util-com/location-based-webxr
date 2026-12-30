@@ -406,7 +406,7 @@ test.describe("the 3D view", () => {
     });
   });
 
-  test("draws regions, slabs, roads and POIs, cycles the tile presets, picks a grid cell on real terrain, and shows the buildings from beneath", async ({
+  test("draws regions, areas, roads and POIs, cycles the tile presets, picks a grid cell on real terrain, and shows the buildings from beneath", async ({
     page,
   }) => {
     // ONE DESKTOP BOOT FOR ALL BUT THE LAST STEP (a boot costs about 6 s
@@ -468,7 +468,7 @@ test.describe("the 3D view", () => {
       await expect(fills).toHaveCount(0);
     });
 
-    await test.step("draws merged regions as slabs, in the map's own colours", async () => {
+    await test.step("draws merged regions as areas, in the map's own colours", async () => {
       // BUILT IS NOT VISIBLE — the lesson the plates layer taught by being counted
       // and reported for ten work items while nothing was drawn. Every geometry
       // layer since gets a pixel assertion, not only a counter one.
@@ -476,7 +476,7 @@ test.describe("the 3D view", () => {
       // The fixture has one region in the displayed category, and it is coloured
       // through the SAME
       // heatColour/fixedScale pair the 2D map paints with. That sharing is the point
-      // of W14: a region reading as "good" in one pane and "poor" in the other is
+      // here: a region reading as "good" in one pane and "poor" in the other is
       // the cross-view disagreement the store exists to prevent.
 
       // The affordance grid paints highest at 55 % opacity and would tint every
@@ -506,16 +506,16 @@ test.describe("the 3D view", () => {
       // claim never depended on which colours were involved.
       await installFrameProbe(page);
 
-      // Off first: W9 draws the slabs by default, so the stashed frame has to be
+      // Off first: the areas are drawn by default, so the stashed frame has to be
       // one without them or the difference this measures is zero.
       await setting(page, "#layer-areas", (c) => c.uncheck());
-      await expect(page.locator("#status")).not.toContainText(/\d+ area slabs/);
+      await expect(page.locator("#status")).not.toContainText(/\d+ areas/);
       await stashStableFrame(page);
 
       const changed = async () => (await diffFromStash(page, 24)).differing;
 
       await setting(page, "#layer-areas", (c) => c.check());
-      await expect(page.locator("#status")).toContainText(/\d+ area slabs/);
+      await expect(page.locator("#status")).toContainText(/\d+ areas/);
       // ~178 000 pixels of slab were measured when this counted a colour band, and
       // a difference count sees at least as many. 20 000 is a floor with a wide
       // margin, and what it guards against produces ZERO.
@@ -1105,7 +1105,7 @@ async function underTheWorldSteps(page) {
     // EVERY GROUND-HUGGING LAYER OFF, so what is left is the question actually
     // being asked. The affordance grid is DoubleSide and traces the terrain, so
     // it is the one thing that DOES look like ground from below — and since W9
-    // the plates, the roads and the region slabs are on by default and lie flat
+    // the plates, the roads and the areas are on by default and lie flat
     // on the same surface, which is the same problem three more times over.
     // THE FORESTS TOO: their invented trees stand on the ground and are not
     // what this step asks about; with them on, the rotation's settle poll

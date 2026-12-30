@@ -18,7 +18,12 @@ import { describe, expect, it } from "vitest";
 
 import type { AreaTiles } from "osm-h3";
 
-import { AREA_LIFT_M, RENDER_ORDER, groundLift } from "./layer-order.js";
+import {
+  AREA_LIFT_M,
+  RENDER_ORDER,
+  ROUTE_LIFT_M,
+  groundLift,
+} from "./layer-order.js";
 import { ALL_LAYERS, type LayerKind } from "./layers.js";
 import {
   MESH_LAYERS,
@@ -191,7 +196,7 @@ describe("MESH_LAYERS — the table itself", () => {
     // than set to `true` everywhere — a field that can only hold one value is a
     // field that can only ever be wrong.
     const { objects } = drawMeshLayers(fullMesh());
-    // Buildings, plates, roads, one area slab, one instanced tree mesh, one
+    // Buildings, plates, roads, one area, one instanced tree mesh, one
     // instanced lamp mesh, one instanced POI mesh.
     expect(objects).toHaveLength(7);
   });
@@ -200,7 +205,7 @@ describe("MESH_LAYERS — the table itself", () => {
 describe("drawMeshLayers — what reaches the scene", () => {
   it("draws every layer that is on", () => {
     const { objects } = drawMeshLayers(fullMesh(), ALL_ON);
-    // Buildings, plates, roads, one area slab, one tree, one lamp mesh, one
+    // Buildings, plates, roads, one area, one tree, one lamp mesh, one
     // POI marker.
     expect(objects).toHaveLength(7);
     for (const object of objects) expect(object).toBeInstanceOf(THREE.Object3D);
@@ -1008,6 +1013,21 @@ describe("the transparent layers composite deterministically", () => {
     // takes the rung it was given.
     expect(objects[0]?.renderOrder).toBeGreaterThan(0);
   });
+
+  // WHY THIS TEST MATTERS: an area lies higher than the grid and the route. It
+  // stays under them on screen only while it is drawn earlier AND leaves no
+  // depth behind; with depth written, it would cut holes into both.
+  it("hides neither the grid nor the route, though an area lies over them", () => {
+    const area = drawMeshLayers(fullMesh(), ALL_ON).objects.find(
+      (object) => object.userData["regionId"] !== undefined,
+    ) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    expect(area.position.y).toBeGreaterThan(ROUTE_LIFT_M);
+    expect(area.position.y).toBeGreaterThan(groundLift("cells"));
+    expect(area.material.transparent).toBe(true);
+    expect(area.material.depthWrite).toBe(false);
+    expect(area.renderOrder).toBeLessThan(RENDER_ORDER.cells);
+    expect(area.renderOrder).toBeLessThan(RENDER_ORDER.route);
+  });
 });
 
 /**
@@ -1016,7 +1036,7 @@ describe("the transparent layers composite deterministically", () => {
  * key BOTH to decide the object is raycastable and to name what was hit, so a
  * missing id makes the slab silently unselectable rather than throwing.
  */
-describe("region slabs carry their identity into the scene", () => {
+describe("areas carry their identity into the scene", () => {
   it("puts the region id on the drawn object", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
@@ -1118,7 +1138,7 @@ describe("applySurfaceGain - the noon brightening", () => {
   // (measured: the June noon's DEC-R4-5 margin unchanged at x1.6, while an
   // exposure lift to the same brightness broke it). Models get it too, or a
   // statue is the one dark thing among lit houses. The ground, plates, trees
-  // and area slabs keep their colour.
+  // and areas keep their colour.
   const materialsOf = (root: THREE.Object3D) => {
     const out: THREE.MeshStandardMaterial[] = [];
     root.traverse((object) => {
