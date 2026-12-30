@@ -100,7 +100,7 @@ for (const w of plan.windows) train(w.train, w.holdouts);
   (as many stretches as a sparse one, evenly spread, hold-outs untouched,
   nothing changed for a walk that is not dense); the order and the parts of a
   piece's photos.
-- The Tour Viewer's `splat-trainer.worker.test.ts` holds that the training worker
+- The Tour Viewer's `live-trainer.worker.test.ts` holds that the training worker
   loads nothing of the library.
 - `walk-windows.property.test.ts` - over random walks (turns, jumps,
   untimed frames) and settings over the swept ranges: every frame of a

@@ -1,5 +1,5 @@
 /**
- * Why these properties matter: hands, keys, a walk by itself and a loader
+ * Why these properties matter: hands, a slider, a walk by itself and a loader
  * that lets stretches come and go all act on one place at once. In whatever
  * order, a person must stand where somebody walked and where something can
  * be shown, and must get over a gap by a leap only.
@@ -14,11 +14,10 @@ import {
   walkStretch,
 } from "../test-support/splat-viewer-fixtures.js";
 import {
-  beyond,
+  goesByItself,
   heldAt,
   hereOf,
-  isComing,
-  mainActionOf,
+  isAtEnd,
   phaseOf,
   runsOf,
   viewerActions as A,
@@ -32,28 +31,19 @@ const viewAt = (x: number) => ({
   ...{ position: [x, 1.5, -x] as const, yaw: x, pitch: 0 },
 });
 const stepArb = fc.oneof(
-  metres.map((m) => A.movedBy(m)),
   metres.map((m) => A.walkedBy(Math.abs(m))),
   metres.map((m) => A.steppedOn(Math.abs(m))),
-  place.map((m) => A.draggedTo(m)),
   place.map((m) => A.slidTo(m)),
-  fc.tuple(place, fc.boolean()).map(([atM, leaps]) => A.wentTo({ atM, leaps })),
-  metres.map((yaw) => A.turnedBy({ yaw, pitch: -yaw / 3 })),
-  metres.map((side) => A.steppedAside(side)),
-  metres.map((lift) => A.rose(lift)),
-  metres.map((m) => A.cameNearer(Math.abs(m))),
   metres.map((x) => A.freed({ view: viewAt(x), pivotM: 2 })),
   metres.map((x) => A.movedFreely({ view: viewAt(x) })),
   place.map((m) => A.strayedTo(m)),
   fc
-    .constantFrom(...(["thumbs", "glide", "turn"] as const))
+    .constantFrom(...(["glide", "turn"] as const))
     .map((way) => A.wayChosen({ way, pivotM: 2 })),
   fc.constantFrom(
-    ...[A.walkStarted(), A.walkStopped(), A.mainActionTaken(), A.seen()],
-    A.playPressed(),
-    ...[A.leapCovered(), A.leapEnded(), A.cameBack(), A.resumed()],
-    ...[A.wentBack(), A.wayLearnt()],
-    ...[A.cardShown(true), A.stopped({ file: FILE, kind: "lost" })],
+    ...[A.playPressed(), A.seen(), A.wentBack()],
+    ...[A.leapCovered(), A.leapEnded(), A.resumed()],
+    A.stopped({ file: FILE, kind: "lost" }),
   ),
   number.map((n) => V.stretchLoading({ file: FILE, number: n })),
   number.map((n) => V.stretchLoaded({ file: FILE, number: n })),
@@ -110,21 +100,16 @@ function wrongAfter(
     now.atM === before.atM;
   const stayed =
     run !== undefined && now.atM >= run.fromM && now.atM <= run.toM;
-  const { side, pitch } = now.aside;
   const rules: [string, boolean][] = [
     ["stands off the walk", !usable || runOf(now) !== undefined],
     ["stands in no stretch", !usable || hereOf(now) !== undefined],
     ["crossed a gap without a leap", mayLeave || stayed],
-    ["is more than a step aside", Math.abs(side) <= 0.7],
-    ["looks too far up or down", Math.abs(pitch) <= 0.75],
-    ["rose too far", now.lift >= 0 && now.lift <= 1],
     // Both at once would fight over the place.
     ["walks during a leap", !(now.walking && now.leap !== null)],
     ["walks without a line", !(now.walking && now.pieces === null)],
     [
       "moves on the walk while off it",
-      now.free === null ||
-        (!now.walking && now.leap === null && now.lift === 0),
+      now.free === null || (!now.walking && now.leap === null),
     ],
   ];
   return rules.flatMap(([what, right]) => (right ? [] : [what]));
@@ -148,37 +133,33 @@ describe("the viewer's state, for any order of steps", () => {
     );
   });
 
-  // Why: a place from which a push changes nothing, though the walk goes on
-  // there and nothing more is on its way, holds the person for ever.
-  it("lets a hand push on from any place, wherever the walk goes on", () => {
+  // Why: a place where the walk stands still, though it goes on there and
+  // nothing more is on its way, holds the person for ever.
+  it("walks on from any place, wherever the walk goes on", () => {
     fc.assert(
       fc.property(
         setupArb,
         fc.array(stepArb, { maxLength: 40, size: "max" }),
-        fc.constantFrom(1, -1),
-        (setup, steps, direction) => {
+        (setup, steps) => {
           const store = viewerStore(setup);
           for (const step of steps) store.dispatch(step);
           store.dispatch(A.wentBack());
           store.dispatch(A.leapCovered());
           store.dispatch(A.leapEnded());
           const s = store.getState();
-          const runs = runsOf(s);
-          const run = runOf(s);
-          const more = runs.some((r) =>
-            direction === 1 ? r.toM > s.atM + 0.02 : r.fromM < s.atM - 0.02,
+          const more = runsOf(s).some((r) => r.toM > s.atM + 0.02);
+          // A stretch that is on its way is waited for.
+          const loads = heldAt(s).some(
+            (n) =>
+              s.view.stretches.find((x) => x.number === n)?.status !== "loaded",
           );
-          fc.pre(phaseOf(s) === "view" && s.pieces !== null && more);
-          const next = run && beyond(s, direction === 1 ? 1 : -1);
-          const atEnd =
-            run !== undefined &&
-            Math.abs((direction === 1 ? run.toM : run.fromM) - s.atM) < 0.02;
-          // Those wait for a word of the person, or for a stretch.
-          fc.pre(!(atEnd && (next?.missingM ?? 0) > 0));
-          fc.pre(!isComing(s, direction === 1 ? 1 : -1));
-          store.dispatch(A.movedBy(direction));
+          fc.pre(phaseOf(s) === "view" && s.pieces !== null && more && !loads);
+          if (!goesByItself(s)) store.dispatch(A.playPressed());
+          store.dispatch(A.walkedBy(1));
           store.dispatch(A.leapCovered());
-          expect((store.getState().atM - s.atM) * direction).toBeGreaterThan(0);
+          const { atM } = store.getState();
+          // At its end the walk begins again.
+          expect(atM > s.atM || isAtEnd(s)).toBe(true);
         },
       ),
     );
@@ -217,33 +198,9 @@ describe("the viewer's state, for any order of steps", () => {
             expect(heldAt(s)[0]).toBe(hereOf(s)?.number);
           };
           isFirst();
-          store.dispatch(A.wentTo({ atM: share * end, leaps: true }));
+          store.dispatch(A.slidTo(share * end));
           store.dispatch(A.leapCovered());
           isFirst();
-        },
-      ),
-    );
-  });
-
-  // Why: being lost with no way back in one action must never happen.
-  it("always gets back to a level view by its one action or by Escape", () => {
-    fc.assert(
-      fc.property(
-        setupArb,
-        fc.array(stepArb, { maxLength: 30, size: "max" }),
-        (setup, steps) => {
-          const store = viewerStore(setup);
-          for (const step of steps) store.dispatch(step);
-          const { aside } = store.getState();
-          const action = mainActionOf(store.getState());
-          expect(
-            Math.abs(aside.yaw) <= 1 ||
-              action === "ahead" ||
-              action === "back" ||
-              action === "whole",
-          ).toBe(true);
-          store.dispatch(A.cameBack());
-          expect(store.getState().aside).toEqual({ yaw: 0, pitch: 0, side: 0 });
         },
       ),
     );

@@ -33,8 +33,7 @@ The page carries what a page with Spark needs, tried in Chromium: beside
 Without the first the page says that a stretch could not be drawn; without
 the second a stretch stays loading for ever. No other host and no
 `'unsafe-eval'` is needed. `style-src 'unsafe-inline'` is for this page's own
-styles, not for Spark. The splat trainer page's policy has the workers but
-not `'wasm-unsafe-eval'`, so it cannot draw a splat with Spark as it is.
+styles, not for Spark.
 
 ## Code and tests
 

@@ -88,7 +88,7 @@ async function renamed(zip: Blob, from: string, to: string): Promise<Blob> {
   return new Blob([bytes]);
 }
 
-describe("reading a package the trainer page saved", () => {
+describe("reading a saved package", () => {
   // Why: the writer and the reader are two modules; this is the one test
   // that passes a real saved file from one to the other.
   it("returns the manifest, and each stretch's PLY byte for byte", async () => {
@@ -448,7 +448,7 @@ describe("a package that was never packed", () => {
     splats: new Map(splats.map(([n, ply]) => [n, new Blob([ply])])),
   });
 
-  // Why: the trainer page has the stretches already. Packing them for a look
+  // Why: the page has the stretches of its run already. Packing them for a look
   // would hold a walk of 300 MB twice; the rules of a file still apply.
   it("reads like the file", async () => {
     const pkg = openSplatParts(

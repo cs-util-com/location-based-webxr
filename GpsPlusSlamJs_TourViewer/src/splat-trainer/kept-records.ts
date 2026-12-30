@@ -1,80 +1,9 @@
 /**
- * The two records that say what is kept of a recording's training: the
- * job's (the recording and how its walk was cut into stretches) and a
- * finished stretch's (its files, numbers and verdict); and the judgement of
- * a record read back, which decides whether it may be used, replaced or
- * must be left alone. Pure.
+ * The checks a record is read back with, and the judgement of one, which
+ * decides whether it may be used, replaced or must be left alone. Pure.
  *
  * @see kept-records.ts.md
  */
-
-import {
-  isWalkedLine,
-  type WalkedLine,
-} from "../splat-view/splat-package-format.js";
-import type {
-  TrainerAdapter,
-  TrainOutcome,
-  WindowJudgement,
-  WindowMetrics,
-} from "./trainer-adapter.js";
-import type { TrainerPageState, WindowState } from "./trainer-page-slice.js";
-
-/**
- * The version both records are written in. RAISE IT when a field changes
- * its meaning or a new one is required, and keep a reader for the version
- * left behind ({@link Readers}). The field is called `version` and stands
- * at the top of the record in every version, or an older page could not
- * tell a newer record from a damaged one.
- */
-export const RECORD_VERSION = 1;
-
-type Census = NonNullable<NonNullable<TrainerPageState["recording"]>["census"]>;
-
-/** One way the walk was cut into stretches. */
-export interface KeptPlan {
-  readonly id: string;
-  /** The stretches' keys, along the walk. */
-  readonly stretches: readonly string[];
-  /** When its training last started (epoch ms). */
-  readonly startedAt: number;
-  readonly line: WalkedLine | null;
-}
-
-export interface JobRecord {
-  readonly version: number;
-  /** The recording's file name. */
-  readonly name: string;
-  readonly census: Census;
-  readonly plans: readonly KeptPlan[];
-}
-
-/** What is known of a finished stretch, beside its two files. */
-export interface StretchFacts {
-  readonly index: number;
-  readonly fromM: number;
-  readonly toM: number;
-  readonly frames: number;
-  readonly trainer: TrainerAdapter["kind"];
-  readonly attempt: number;
-  /** A failed or cancelled run has no splat to keep. */
-  readonly outcome: Exclude<TrainOutcome, "failed" | "cancelled">;
-  readonly metrics: WindowMetrics | null;
-  readonly judgement: WindowJudgement;
-  readonly trainingS: number | null;
-  readonly decision: WindowState["decision"];
-  /** What made it, for the log: never compared. */
-  readonly madeBy: { readonly page: string; readonly settings: object };
-}
-
-export interface StretchRecord extends StretchFacts {
-  readonly version: number;
-  /** File names within the stretch's own folder, with the sizes written. */
-  readonly ply: string;
-  readonly plyBytes: number;
-  readonly look: string | null;
-  readonly lookBytes: number | null;
-}
 
 export type Json = Readonly<Record<string, unknown>>;
 
@@ -127,80 +56,6 @@ export const shaped =
       check(v[name]),
     );
 
-const isJob = shaped<JobRecord>({
-  version: isNumber,
-  name: isText,
-  census: shaped<Census>({
-    frames: isNumber,
-    skippedFrames: isNumber,
-    otherSizeFrames: isNumber,
-    pathM: isNumber,
-    medianSpacingM: orNull(isNumber),
-    frameWidth: isNumber,
-    frameHeight: isNumber,
-    depthSamples: isNumber,
-  }),
-  plans: listOf(
-    shaped<KeptPlan>({
-      id: isText,
-      stretches: listOf(isText),
-      startedAt: isNumber,
-      line: orNull(isWalkedLine),
-    }),
-  ),
-});
-
-const isStretch = shaped<StretchRecord>({
-  version: isNumber,
-  ply: fileOf(".ply"),
-  plyBytes: isPositive,
-  look: orNull(fileOf(".jpg")),
-  lookBytes: orNull(isNumber),
-  index: isNumber,
-  fromM: isNumber,
-  toM: isNumber,
-  frames: isNumber,
-  trainer: oneOf("gpu", "practice"),
-  attempt: isNumber,
-  outcome: oneOf("finished", "deadline", "gpu-lost"),
-  metrics: orNull(
-    shaped<WindowMetrics>({
-      atCameraDb: isNumber,
-      heldOutDb: orNull(isNumber),
-      photosUsed: isNumber,
-      positions: oneOf(undefined, "recorded", "corrected"),
-    }),
-  ),
-  judgement: shaped<WindowJudgement>({
-    verdict: oneOf("good", "weak", "poor"),
-    reasons: listOf(isText),
-    say: isText,
-    retryHelps: (v) => v === undefined || isFlag(v),
-  }),
-  trainingS: orNull(isNumber),
-  decision: oneOf("keep", "discard", null),
-  madeBy: shaped<StretchFacts["madeBy"]>({ page: isText, settings: isObject }),
-});
-
-/** A job kept without the count of photos of another size reads as 0. */
-const withSizeCount = (raw: Json): Json =>
-  isObject(raw.census)
-    ? { ...raw, census: { otherSizeFrames: 0, ...raw.census } }
-    : raw;
-
-/** The readers of the job's record, by version. */
-export const JOB_READERS: Readers<JobRecord> = {
-  1: (raw) => {
-    const job = withSizeCount(raw);
-    return isJob(job) ? (job as unknown as JobRecord) : null;
-  },
-};
-
-/** The readers of a stretch's record, by version. */
-export const STRETCH_READERS: Readers<StretchRecord> = {
-  1: (raw) => (isStretch(raw) ? (raw as unknown as StretchRecord) : null),
-};
-
 function parse(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -218,7 +73,7 @@ function parse(text: string): unknown {
 export function judgeRecord<T>(
   text: string,
   readers: Readers<T>,
-  own: number = RECORD_VERSION,
+  own: number,
 ): Judged<T> {
   const raw = parse(text);
   const version = isObject(raw) ? raw["version"] : undefined;

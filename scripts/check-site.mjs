@@ -18,8 +18,6 @@ import { createPageDiagnostics } from './e2e/page-diagnostics.mjs';
 export const PATHS = [
   ['/tour/edit', 200],
   ['/tour/theater/', 200],
-  ['/splat/view/', 200],
-  ['/splat/old/', 200],
   ['/lookdev/', 200],
   ['/llms.txt', 200],
   ['/no-such-page', 404],
@@ -37,7 +35,6 @@ export const PAGES = [
   { path: '/tour/edit?start=example', shows: '#tree-body [data-station]' },
   { path: '/osm/' },
   { path: '/splat/' },
-  { path: '/splat/view/' },
 ];
 
 const TRIES = 3;

@@ -1,5 +1,5 @@
 /**
- * The run log of the splat pages: plain lines with the time since the run
+ * The run log of the splat page: plain lines with the time since the run
  * began, copied by hand after a trial on a device nobody can look into. A
  * tab that dies takes its memory along, so every change is also written to
  * the browser's storage, where each open page has a log of its own that its
@@ -9,8 +9,6 @@
  * @see run-log.ts.md
  */
 
-/** The trainer page's storage key. */
-export const RUN_LOG_KEY = "splat-trainer.run-log";
 /** The most lines a log keeps; past it the oldest go, but never a fact
  *  nor a line that is to be kept. */
 export const RUN_LOG_LINES = 200;
@@ -31,12 +29,11 @@ export interface LogLine {
 }
 
 export interface RunLog {
-  /** A line about the page or the device: every run's log holds it, after the
-   *  run's header. */
+  /** A line about the page or the device: every run's log begins with it. */
   fact(text: string): void;
-  /** Starts this page's log with this run's header and the shared facts.
-   *  The stored logs of other pages stay. */
-  begin(header?: readonly string[]): void;
+  /** Starts this page's log with the shared facts. The stored logs of other
+   *  tabs stay. */
+  begin(): void;
   /** Goes on with the log of a run that an earlier visit left: its lines, then
    *  the facts that are not in them yet. Time starts at 0:00 again. */
   resume(earlier: string): void;
@@ -48,9 +45,8 @@ export interface RunLog {
   text(): string;
   /** What a page's "Copy log" gives: this page's log once a run has begun,
    *  then each of `kept` under a heading of its own. Null when there is
-   *  neither, so nothing to offer. `withoutRun`: this page's lines come along
-   *  before a run too, for a device on which none can begin. */
-  copyText(withoutRun?: boolean): string | null;
+   *  neither, so nothing to offer. */
+  copyText(): string | null;
   /** All stored logs, as they were then, the last one written first: of
    *  earlier visits and of other tabs. */
   readonly kept: readonly string[];
@@ -103,12 +99,12 @@ interface StoredLine {
 export function createRunLog(deps: {
   /** Null where the page has no storage. */
   readonly storage: LogStorage | null;
-  /** Where in it; each page that keeps a log has a key of its own. */
-  readonly key?: string;
+  /** Where in it. */
+  readonly key: string;
   /** A clock in ms. */
   readonly now: () => number;
 }): RunLog {
-  const { key = RUN_LOG_KEY } = deps;
+  const { key } = deps;
   const facts: string[] = [];
   let lines: StoredLine[] = [];
   let startedAt = deps.now();
@@ -165,13 +161,12 @@ export function createRunLog(deps: {
 
   return {
     kept,
-    copyText(withoutRun = false) {
+    copyText() {
       const earlier = kept.map(
         (log, i) =>
           `--- an earlier log, ${String(i + 1)} of ${String(kept.length)} ---\n${log}`,
       );
-      const own = begun || (withoutRun && lines.length > 0);
-      const logs = own ? [whole(), ...earlier] : earlier;
+      const logs = begun ? [whole(), ...earlier] : earlier;
       return logs.length === 0 ? null : logs.join("\n\n");
     },
     fact(text) {
@@ -179,11 +174,10 @@ export function createRunLog(deps: {
       push(text, true);
       store();
     },
-    begin(header = []) {
+    begin() {
       startedAt = deps.now();
       begun = true;
       lines = [];
-      for (const line of header) push(line, true);
       for (const f of facts) push(f, true);
       if (storage === null) pushNoCopy();
       store();
