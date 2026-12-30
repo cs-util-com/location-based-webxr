@@ -45,6 +45,9 @@ bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
   - A long thin wall that is mapped as a building counts as one here, though the city
     draws it as a barrier.
 
+- `variants` (`variants/choice.ts`) puts pieces on the markers that a look on
+  trial draws and adds `roofDetails`; without it neither exists.
+
 ## Examples
 
 ```ts
