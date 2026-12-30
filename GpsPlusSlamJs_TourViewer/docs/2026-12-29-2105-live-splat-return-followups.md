@@ -30,8 +30,8 @@ The live splat page keeps its run in the browser and goes on with it after a cra
   much on the card at 400,000 splats (`src/splat-view/splat-layer.ts.md`), beside a trainer that
   has the photos there too. How much of that a phone has was not measured, so the picture goes
   on to the next one. A way: after the end, when no trainer runs, show those the phone can hold.
-- **Joined exports were not compared by eye.** How the seams look, and whether 35 degrees and
-  cubes of 1 m (`src/splat-live/joined-splat.ts.md`) are right, needs a real walk of two pieces.
+- **The seams of a joined export:** see "The joined export is softer" below. Whether 35 degrees
+  and cubes of 1 m (`src/splat-live/joined-splat.ts.md`) are the best choice is open.
 - **The words after a stop offer a reload "to go on" also where the recording could not be
   stored.** The finished splats are there after it, the others are not made. The keeper knows
   whether the recording is stored, the page's state does not. Rare: the storage has to be too
