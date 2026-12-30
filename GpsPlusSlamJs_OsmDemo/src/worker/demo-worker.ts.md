@@ -253,9 +253,11 @@ reply dropped on the way (an aborted pass) is built again.
   `update`.
 - **`cityPart` builds one more cell** and answers `built`, or `busy` while an
   `update` runs. It scores nothing and fetches nothing. Between two of them
-  the worker answers whatever else came, so a tap waits for at most one such
-  reply.
-- One cell is still one uninterrupted build: `abort` cannot stop it half way.
+  the worker answers whatever else came.
+- **A build rests** every 40 ms ([`in-pieces.ts`](in-pieces.ts.md)): waiting
+  messages are answered, and an aborted build ends there. The ground paint, the
+  water and the details near the camera are one step each, so a tap waits for at
+  most one of those.
 
 The land-use ground tint is left out when the request sends
 `groundTint: false`, which the page does while AR runs: AR draws no ground

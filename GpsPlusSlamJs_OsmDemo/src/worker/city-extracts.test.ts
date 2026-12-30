@@ -5,6 +5,7 @@ import {
   buildCity,
   enuFrameAt,
   featureKey,
+  runSteps,
   parseOverpassJson,
   TERRAIN_EXTENT_M,
   type CityGround,
@@ -324,9 +325,9 @@ describe("the roads, areas and squares of a real quarter", () => {
       groundTint: false,
       drawn: drawnKeys(held),
     });
-    held = applyCityUpdate(held, builder.forUpdate(request()));
+    held = applyCityUpdate(held, runSteps(builder.forUpdate(request())));
     for (const _cell of drawnCells) {
-      held = applyCityUpdate(held, builder.forNextCell(request())!);
+      held = applyCityUpdate(held, runSteps(builder.forNextCell(request()))!);
     }
     expect(held.owed).toBe(0);
     expect(held.squares!.roads.length).toBeGreaterThan(0);

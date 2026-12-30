@@ -23,27 +23,41 @@ export interface UpdatePass {
   readonly groundIsDue: boolean;
   /** Resolves when they stand; rejects when the user has left the place. */
   readonly groundStands: () => Promise<void>;
-  /** The areas on that ground. */
-  readonly scene: () => UpdateScene;
+  /**
+   * The city's cells and heights before anything is built. Called before
+   * `areas`, because it levels the ground they stand on.
+   */
+  readonly look: () => CityUpdate;
+  /** The areas and the below-surface outlines on the ground as it is now. */
+  readonly areas: () => Omit<UpdateScene, "city">;
+  /** Moves with every height of that ground. */
+  readonly groundVersion: () => number;
   /** Whether the city is built with this pass ({@link buildsWithThisPass}). */
   readonly buildsNow: boolean;
-  /** Builds the user's cell and whatever else is due: seconds. */
-  readonly build: () => CityUpdate;
+  /** Builds the user's cell and whatever else is due: seconds, with rests. */
+  readonly build: () => Promise<CityUpdate>;
 }
 
 /**
  * Sends each thing as soon as it is there, and returns what is left for the
- * reply. NOTHING IS SENT TWICE, and nothing is sent ahead that the reply would
+ * reply. NOTHING IS SENT TWICE while the ground stays as it is, and nothing is sent ahead that the reply would
  * bring at the same moment: a pass that waits for nothing has no steps.
  */
 export async function publishPass(pass: UpdatePass): Promise<PassReply> {
   const { snapshot } = pass;
   if (pass.groundIsDue) pass.send({ snapshot });
   await pass.groundStands();
-  const scene = pass.scene();
+  const city = pass.look();
+  const standsOn = pass.groundVersion();
+  const scene = { city, ...pass.areas() };
   if (!pass.buildsNow) return scene;
   pass.send(pass.groundIsDue ? { scene } : { snapshot, scene });
-  return { city: pass.build() };
+  const built = { city: await pass.build() };
+  // OTHER HEIGHTS CAN COME WHILE THE BUILD RESTS, and nothing else would put
+  // the areas on them: the cells are built again for it, the areas are not.
+  return pass.groundVersion() === standsOn
+    ? built
+    : { ...built, ...pass.areas() };
 }
 
 /**

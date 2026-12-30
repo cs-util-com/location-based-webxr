@@ -1,0 +1,26 @@
+# `worker/in-pieces.ts`
+
+**Purpose.** Lets a tap go before a build that is under way: the build rests
+every 40 ms, and one that is no longer wanted ends there.
+
+## Public API
+
+- `inPieces(steps, { signal, rest, now }): Promise<T>`: runs the steps
+  (`Steps` of `osm-h3`). When a piece has lasted `PIECE_MS`, it awaits `rest()`
+  and then rejects with the signal's reason when that is aborted. An error of
+  the build rejects too.
+
+## Invariants & assumptions
+
+- `rest()` must give way to a **macrotask**: messages are not handled between
+  two microtasks.
+- **An aborted build runs no further step.** The builders behind it keep state
+  ([`city-builder.ts`](city-builder.ts.md)), and the request that replaced it
+  uses them next.
+- A step longer than `PIECE_MS` is not cut: the wait of a tap is at most the
+  longest step.
+
+## Tests
+
+`in-pieces.test.ts`: rests by the clock, a message is handled in a rest, no step
+after an abort, errors come out.

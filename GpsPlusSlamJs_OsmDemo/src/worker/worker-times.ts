@@ -27,11 +27,18 @@ export class WorkerTimesLog {
 
   constructor(private readonly now: () => number) {}
 
-  /** Runs `run` and keeps its time; a step that throws leaves none. */
-  time<T>(step: "cell" | "paint" | "water" | "near", run: () => T): T {
+  /**
+   * Starts a step's clock; the function it returns keeps the time. One that
+   * fails never calls it and leaves none.
+   */
+  start(step: "cell" | "paint" | "water" | "near"): () => void {
     const start = this.now();
-    const result = run();
-    const ms = Math.max(0, this.now() - start);
+    return () => {
+      this.keep(step, Math.max(0, this.now() - start));
+    };
+  }
+
+  private keep(step: "cell" | "paint" | "water" | "near", ms: number): void {
     if (step === "paint") {
       this.paintMs = ms;
     } else if (step === "water") {
@@ -42,7 +49,6 @@ export class WorkerTimesLog {
       this.cellsBuilt += 1;
       this.cellMs = [...this.cellMs, ms].slice(-CELL_TIMES_KEPT);
     }
-    return result;
   }
 
   /** A terrain load whose grid the worker now holds. */

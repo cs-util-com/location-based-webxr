@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildCity,
   featureKey,
+  runSteps,
   TERRAIN_EXTENT_M,
   type buildCityGroundTint,
   type GroundTint,
@@ -15,6 +16,7 @@ import { fetchedWindow, tileBounds } from "../fetch-extent.js";
 import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
+import { createCityBuilder } from "./city-builder.js";
 import { buildCityPart } from "./city-part.js";
 import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
@@ -307,6 +309,64 @@ describe("a look at the city before anything is built", () => {
     expect(builder.look({ ...world.request(), drawn })).not.toHaveProperty(
       "heights",
     );
+  });
+});
+
+describe("what happens while a build rests", () => {
+  /**
+   * WHY THESE TESTS MATTER. The worker answers other messages between two steps
+   * of a build, so the map and the ground can change under it. The page asks
+   * again only when a reply says that something is owed: a neighbour or better
+   * heights that came in a rest would never be drawn.
+   */
+  function resting(during: (world: CityWorld) => void) {
+    const world = cityWorld();
+    const city = smallCity();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city), { dropped: true });
+    const steps = world.inSteps.forNextCell(world.request());
+    steps.next();
+    during(world);
+    return { world, city, reply: runSteps(steps)! };
+  }
+
+  it("owes nothing more when nothing came", () => {
+    expect(resting(() => undefined).reply.owed).toBe(0);
+  });
+
+  it("owes one more question for a neighbour that came", () => {
+    const { reply } = resting((world) => {
+      const [next] = world.wanted();
+      world.arrive(fileOf(next!, smallCity()));
+    });
+    expect(reply.part?.cell).toBe(own);
+    // The plan is from before: its cells do not name the neighbour yet.
+    expect(reply.cells).toEqual([own]);
+    expect(reply.owed).toBe(1);
+  });
+
+  it("owes one more question for other heights, and keeps the part's own zero", () => {
+    let referenceHeightM = 50;
+    const { world, reply } = resting((it) => {
+      it.raiseGround(5);
+    });
+    expect(reply.owed).toBe(1);
+    // The part's key is that of the ground it began on, so it is built again.
+    expect(world.next()?.part).toBeDefined();
+
+    const builder = createCityBuilder({
+      ...world.sources,
+      placement: (frameOrigin) => ({ frameOrigin, referenceHeightM }),
+    });
+    const steps = builder.forNextCell({
+      ...world.request(),
+      drawn: { parts: {} },
+    });
+    // Into the build itself, past the plan.
+    steps.next();
+    steps.next();
+    referenceHeightM = 70;
+    expect(runSteps(steps)?.part?.referenceHeightM).toBe(50);
   });
 });
 
@@ -1515,11 +1575,9 @@ describe("the times of the steps", () => {
         steps.push("painting");
         return {} as GroundTint;
       },
-      timed: (step, run) => {
+      timed: (step) => {
         steps.push(step);
-        const result = run();
-        steps.push(`${step} done`);
-        return result;
+        return () => steps.push(`${step} done`);
       },
     });
     const city = smallCity();

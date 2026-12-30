@@ -21,14 +21,14 @@ runs. A cell is owed while the page does not draw the build it should.
 - **At most one call is out.** The worker builds one cell per call, so it can
   answer a tap between two.
 - **A refresh comes first.** Its start aborts the call in flight. The worker
-  finishes a build it has begun, and its reply is dropped; the next question
-  names what the page draws, so that cell is offered again.
+  drops the build at its next rest; the next question names what the page draws,
+  so that cell is offered again.
 - **Every refresh is followed by one question**, also when its last reply owed
   nothing: a dropped reply and heights that came during the last pass show up
   only by asking. An answer that owes nothing builds nothing.
 - The last answer's `owed` decides whether to go on. A notice that came while
-  the call was out is not counted on top: the worker answers in order, so the
-  answer already knew it.
+  the call was out is not counted on top: what comes
+  while a cell is built is counted in that answer's `owed`.
 - `busy` from the worker, though this page runs no refresh, means that a pass
   the page gave up has not ended there. The loop asks again after 500 ms.
 - After a failed call the loop rests until `wanted()` or the next refresh, so a

@@ -27,7 +27,10 @@ async function play(options: {
   readonly groundIsDue: boolean;
   readonly buildsNow: boolean;
   readonly ground?: () => Promise<void>;
+  /** Better heights come while the houses are built. */
+  readonly groundMoves?: boolean;
 }) {
+  let ground = 1;
   const events: string[] = [];
   const steps: UpdateStep[] = [];
   const run = publishPass({
@@ -41,13 +44,20 @@ async function play(options: {
       await options.ground?.();
       events.push("ground");
     },
-    scene() {
-      events.push("areas");
-      return scene;
+    look() {
+      events.push("look");
+      return scene.city;
     },
+    areas() {
+      events.push("areas");
+      const { slabs, underground } = scene;
+      return { slabs, underground };
+    },
+    groundVersion: () => ground,
     build() {
       events.push("houses");
-      return houses;
+      if (options.groundMoves === true) ground += 1;
+      return Promise.resolve(houses);
     },
   });
   const reply = await run.catch((error: unknown) => error);
@@ -62,6 +72,7 @@ describe("publishPass", () => {
     });
     expect(events).toEqual([
       "ground",
+      "look",
       "areas",
       "send snapshot+scene",
       "houses",
@@ -81,11 +92,26 @@ describe("publishPass", () => {
     expect(events).toEqual([
       "send snapshot",
       "ground",
+      "look",
       "areas",
       "send scene",
       "houses",
     ]);
     expect(steps).toEqual([{ snapshot }, { scene }]);
+  });
+
+  it("puts the areas on better heights that came while it built", async () => {
+    // WHY: a pass in flight keeps the page from asking for a new one, and the
+    // cells are built again for other heights, the areas only with a pass.
+    // They would hang over the new ground, or lie under it, until the next tap.
+    const { events, reply } = await play({
+      groundIsDue: false,
+      buildsNow: true,
+      groundMoves: true,
+    });
+    expect(events.slice(-2)).toEqual(["houses", "areas"]);
+    const { slabs, underground } = scene;
+    expect(reply).toEqual({ city: houses, slabs, underground });
   });
 
   it("answers in one piece when it builds nothing", async () => {
@@ -95,7 +121,7 @@ describe("publishPass", () => {
       groundIsDue: false,
       buildsNow: false,
     });
-    expect(events).toEqual(["ground", "areas"]);
+    expect(events).toEqual(["ground", "look", "areas"]);
     expect(reply).toEqual(scene);
   });
 

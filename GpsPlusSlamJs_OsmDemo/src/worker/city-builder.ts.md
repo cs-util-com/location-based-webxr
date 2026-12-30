@@ -3,9 +3,8 @@
 ## Purpose
 
 Decides which map cell of the city is built next, builds it, and says how many
-the page still has to ask for. One cell per call, so the worker can answer
-something else in between and a tap waits for at most one cell, the
-repaint of the ground and the squares at the cells' edges.
+the page still has to ask for. One cell per call and each call in steps, so the
+worker can answer something else in between.
 
 ## Public API
 
@@ -18,6 +17,12 @@ repaint of the ground and the squares at the cells' edges.
     tries them again.
   - `forNextCell(request)`: builds the next owed cell, the user's first, then
     the nearest. `undefined` while a full pass runs.
+  - Both are `Steps` (`osm-h3`): run them with `runSteps`, or in pieces with
+    [`in-pieces.ts`](in-pieces.ts.md). **One at a time:** a caller that takes up
+    another request in a rest never runs the first one on.
+  - **What comes in a rest is owed:** a download, other heights or the end of the
+    ring's wait adds one to `owed`, so the page asks again. A part keeps the
+    placement and the ground it began on.
   - Both answer with a `CityUpdate` (`protocol.ts`): at most one part or one
     failure, the planned cells in order, how many are still owed, and the
     ground paint, the border squares and the exact water when the page has others.
@@ -154,7 +159,7 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
 - `city-builder.test.ts`: when the details come (the user's cell, all cells), the order of the builds (user, nearest, a late
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
   when a cell is built again and when not; a look builds nothing and levels the
-  water first; the window; cells and paint that
+  water first; a neighbour and other heights that come in a rest; the window; cells and paint that
   fail, and that a failed cell's old part does not speak for the whole city
   after a scheme switch; what a cell leaves to an earlier one, also with files of different age
   and with a building whose parts are spread over two files; the squares over
