@@ -1551,3 +1551,56 @@ describe('the mean density along the view (the option)', () => {
     expect(fragmentShader).not.toMatch(/atmHazeMeanExtinction\((\w+), \1\)/);
   });
 });
+
+describe('the drawn sky for a material that mirrors it', () => {
+  // Why this test matters: the baked environment has neither the veil nor,
+  // under a globe, the sky on screen. Water that mirrored it was dark below a
+  // pale horizon. The other materials keep their program text.
+  it('is declared for a material that asked, and for no other', () => {
+    const plain = new THREE.MeshStandardMaterial();
+    const mirror = new THREE.MeshStandardMaterial();
+    mirror.userData['atmosphereHazeSky'] = true;
+    const h = haze();
+    h.apply(plain);
+    h.apply(mirror);
+    const asked = hazeGlsl(mirror).fragmentShader;
+    expect(hazeGlsl(plain).fragmentShader).not.toContain('atmHazeDrawnSky');
+    expect(asked).toContain('#define ATM_HAZE_DRAWN_SKY');
+    // Declared after the uniforms and the functions it reads.
+    const at = asked.indexOf('vec3 atmHazeDrawnSky(vec3 dir)');
+    expect(at).toBeGreaterThan(asked.indexOf('uniform float atmHazeVeilRise'));
+    expect(at).toBeGreaterThan(asked.indexOf('float atmHorizonVeilWeight('));
+    expect(at).toBeGreaterThan(asked.indexOf('vec3 atmHorizonClampedDir('));
+  });
+
+  // Why this test matters: painted water far out is dark under a low, bright sky,
+  // while the waves in front of it mirror that sky. Under the haze, or the haze
+  // itself would be mirrored over.
+  it('is mirrored by the painted water of a material that names it', () => {
+    const plain = new THREE.MeshStandardMaterial();
+    const mirror = new THREE.MeshStandardMaterial();
+    mirror.userData['atmosphereHazeSky'] = true;
+    const h = haze();
+    h.apply(plain);
+    h.apply(mirror);
+    const { fragmentShader } = hazeGlsl(mirror);
+    const at = fragmentShader.indexOf('defined(ATM_HAZE_WATER)');
+    expect(at).toBeGreaterThan(fragmentShader.indexOf('vec3 atmHazeDrawnSky'));
+    expect(at).toBeLessThan(fragmentShader.indexOf('vec3 atmHazeKeep'));
+    expect(hazeGlsl(plain).fragmentShader).not.toContain('ATM_HAZE_WATER');
+  });
+
+  // Why this test matters: a program shared by both would lack the function,
+  // or carry it where nobody reads it, by the order of the first draws.
+  it('has a program of its own', () => {
+    const plain = new THREE.MeshStandardMaterial();
+    const mirror = new THREE.MeshStandardMaterial();
+    mirror.userData['atmosphereHazeSky'] = true;
+    const h = haze();
+    h.apply(plain);
+    h.apply(mirror);
+    expect(mirror.customProgramCacheKey()).not.toBe(
+      plain.customProgramCacheKey()
+    );
+  });
+});

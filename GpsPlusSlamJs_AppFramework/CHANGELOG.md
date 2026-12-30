@@ -22,13 +22,23 @@
   the ground beyond an edge that a map of distances gives, for a drawn city that
   ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
   shader is unchanged.
-- **`visualization/atmosphere/water-surface-material`** (deep import):
-  `WaterSurface` can be drawn near the camera only and with waves by size: `near`
-  fades the surface out over a range of distances, `sized` reads from the
-  geometry how large the waves are, so that one mesh can hold a harbour and a
-  pond.
+- **`visualization/atmosphere/open-water-surface`** (deep import):
+  `OpenWaterSurface`, the open water of a map in one mesh, from a pond to the sea.
+  Patches of noise float with the current, so no pattern repeats from any distance.
+  Foam lies at banks, behind pillars and on steep waves. It stands in the scene's own
+  light, cloud shadows and haze and fades out over a range of distances. It mirrors
+  the sky that is drawn: `AtmosphereHaze` gives that to a material with
+  `userData.atmosphereHazeSky`, and lays it over the painted water that such a
+  material names with the macro `ATM_HAZE_WATER`. The geometry says how long the waves are, where the
+  bank is and how the water flows.
 - **`visualization/fountain-spray`** (deep import): the jets of all fountains in
   one draw.
+- **`utils/within`** (deep import): a time limit for a promise that may never
+  settle, which a blocked thread does not use up.
+- **`weather`** (new entry `gps-plus-slam-app-framework/weather`):
+  `createWeatherSource` gives the weather of a place and an hour as plain numbers
+  from MET Norway or Bright Sky and keeps it on the device for use without a
+  network; `weatherState` names an hour in one word.
 - **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the
   marched clouds, scattered many times and shaded by the clouds toward the sun,
   as TypeScript and as a GLSL chunk, for a page that marches its own clouds.

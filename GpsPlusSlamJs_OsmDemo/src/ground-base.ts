@@ -263,7 +263,10 @@ if ( baseOn > 0.0 ) {
   vec3 base = groundBaseHere( 0.0 );
 #endif
   diffuseColor.rgb = base * baseLift;
-}`;
+}
+#ifdef GROUND_FAR_WATER
+#define ATM_HAZE_WATER groundFarWater
+#endif`;
 
 /** The ground's own edge: there the houses leave first. */
 const CITY = `
@@ -411,6 +414,9 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     chainShaderPatch(material, patch, `ground-base-${name}`);
   };
   install(lit, "lit", LIT);
+  // Asks the haze for the sky it fades towards: the painted water beyond the
+  // waves mirrors it (`ATM_HAZE_WATER`), or it is a dark strip at a low sun.
+  lit.userData["atmosphereHazeSky"] = true;
   install(ramp, "ramp", RAMP);
   const colour = new THREE.Color();
   const painted = new WeakSet<THREE.Material>();

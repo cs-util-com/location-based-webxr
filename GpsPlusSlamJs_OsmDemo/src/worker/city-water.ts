@@ -13,6 +13,7 @@ import {
   type FountainJet,
   type HeightfieldData,
   type OsmFeature,
+  type WaterPillar,
   type WaterSurfaceMesh,
 } from "osm-h3";
 
@@ -28,6 +29,8 @@ export interface CityWaterJob {
   readonly grid: HeightfieldData | undefined;
   /** The painted ground: beyond it no map is held. */
   readonly window: Bounds;
+  /** Those that are drawn in the water, for the wakes behind them. */
+  readonly pillars?: readonly WaterPillar[];
 }
 
 /** What `OpenWater.built` carries. */
@@ -48,6 +51,7 @@ export function buildCityWater({
   ground,
   grid,
   window,
+  pillars = [],
 }: CityWaterJob): CityWater {
   const { frame, groundHeightM } = ground;
   const painted = groundTintBox(window, frame);
@@ -68,5 +72,6 @@ export function buildCityWater({
       jet.y >= box.minY &&
       jet.y <= box.maxY,
   );
-  return { surface: buildWaterSurface(features, { frame, grid, box }), jets };
+  const surface = buildWaterSurface(features, { frame, grid, box, pillars });
+  return { surface, jets };
 }

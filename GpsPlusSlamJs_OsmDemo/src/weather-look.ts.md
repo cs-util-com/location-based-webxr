@@ -2,26 +2,28 @@
 
 ## Purpose
 
-One hour of weather (`open-meteo.ts`) as the city's sky takes it: the cover,
-the haze's visibility, the clouds' drift and how much of the sun's light
-comes from the sky. Pure. `AtmosphereRig.setWeather` applies it and keeps
-today's value for every field the look leaves out.
+One hour of weather (`WeatherHour` of `gps-plus-slam-app-framework/weather`)
+as the city's sky takes it: the cover, the haze's visibility, the clouds'
+drift and how much of the sun's light comes from the sky. Pure.
+`AtmosphereRig.setWeather` applies it and keeps today's value for every field
+the look leaves out.
 
 ## Public API
 
 - `WEATHER_LIGHT` - the mapping's knobs (below, with why each is what it is).
-- `WeatherLook` - `{cloudCover?, visibilityKm?, wind?, diffuseShare?}`; a
-  field the hour lacked is absent.
+- `WeatherLook` - `{cloudCover?, visibilityKm?, wind?, diffuseShare?,
+sunshineShare?}`; a field the hour lacked is absent.
 - `weatherLook(hour)` - the look of one hour.
-- `directSunShare(diffuseShare, sunElevationRad)` - how much of the direct
-  sun the weather leaves, 0 to 1.
+- `directSunShare(look, sunElevationRad)` - how much of the direct sun the
+  weather leaves, 0 to 1; 1 for a null look.
+
+None throws.
 
 ## The mapping, and why each value is what it is
 
-- **Cover = `cloud_cover` / 100.** The sky's `cloudCover` knob is already
-  the share of the sky clouded, so the service's total cover goes in
-  unchanged: no new cloud model, no tuning. The cover by height is not used:
-  the sky has one cloud layer and no knob for its height.
+- **Cover = the hour's total cover.** The sky's `cloudCover` knob is already
+  the share of the sky clouded, so it goes in unchanged. The cover by height
+  is not used here: the sky has one cloud layer and no knob for its height.
 - **Visibility, clamped to 9 to 60 km** (`WEATHER_LIGHT.visibilityKm`), the
   light dialog's own range (`LIGHT_SETTING_RANGES.hazeVisibilityKm`; a test
   holds the two equal, without an import that would make a cycle). The
@@ -30,82 +32,84 @@ today's value for every field the look leaves out.
   as the dialog's own looks do, because a new visibility rebuilds every sky
   table (31 ms against 17 on the measured phone), and a timelapse through
   hours of slightly different air should rebuild them only when the step
-  moves. Below 9 km is fog, which this look does not draw; above 60 km the city at the 2.4 km far plane keeps nearly all
-  its light, so a clear 70 km day and 60 km look the same.
-- **Wind: the 850 hPa wind, m/s to km/s one to one, capped at 40 m/s**
-  (`maxWindMs`). 850 hPa is about 1.5 km up, where the low clouds that
-  dominate a grey day drift. One to one keeps today's drift for today's
-  wind: the fixed sky drifts at 0.01 km/s, the same as a 10 m/s wind. The
-  cap only stops a jet-level outlier from making the clouds race. The
-  direction is the bearing the wind comes from; the cloud offset moves
+  moves. Below 9 km is fog, which this look does not draw; above 60 km the
+  city at the 2.4 km far plane keeps nearly all its light, so a clear 70 km
+  day and 60 km look the same. MET Norway gives no visibility: the haze then
+  stays today's.
+- **Wind: the ground wind's direction, the usual speed** (`driftKmPerS`
+  0.01, held equal to the rig's by a test). The wind at the ground is slower
+  than the one the clouds ride on, and no service gives that one. Below
+  1 m/s (`minWindMs`) the direction says nothing and the usual drift stays.
+  The direction is the bearing the wind comes from; the cloud offset moves
   toward it, so the clouds move with the wind (scene x east, z south:
   `along = (sin, -cos)` of the bearing).
-- **The diffuse share softens the sun.** `diffuseShare = diffuse / (direct +
-diffuse)`, read only when the hour had at least 5 W/m² (`minLightWm2`):
-  below that, around sunrise and sunset, the hourly mean says nothing about
-  the sky. `directSunShare` is 1 up to a clear sky's share at the sun's
-  height, 0 when all the light is diffuse, linear between, and 1 with the sun at or below the horizon (the night keeps its
-  own floor light). The rig then:
-  - keeps `sunFloor` (0.15) of the sun light plus the rest times that share,
-    so a closed deck still lets the faces toward the sun read a little
-    brighter and the city's shadows do not vanish whole;
-  - returns `skyShare` (0.5) of the sun light it took as an even ambient sky
-    light, about the mean cosine a lit face sees, so a grey day is about as
-    bright overall, only flat;
-  - multiplies the cloud shadows' strength by the share, so they fade out
-    under a closed deck (where the light is diffuse) and stay under broken
-    cloud with sun between.
 
-- **The clear share depends on the sun's height.** The service's direct
-  light is measured on a flat surface: the light on a surface facing the
-  sun times the sine of the sun's height. Under a clear sky it therefore
-  shrinks toward the horizon while the diffuse light does not, and the
-  diffuse share climbs to 0.5 at 5 degrees with no cloud at all. Read
-  against one fixed clear share, a clear evening would lose a third of its
-  sun and its cloud shadows would fade. The clear share at height e is
-  `max(clearDiffuseShare, k / (k + sin e))` with `k` =
-  `clearDiffuseToNormal` 0.1 (a clear sky's diffuse over its direct light
-  facing the sun: about 40 over 400 W/m² near sunset, 60 over 700 at a
-  winter noon): 0.2 from about 24 degrees up, 0.37 at 10, 0.53 at 5. An
-  overcast low sun still has almost no direct light, so it is still
-  softened.
-- **The radiation is the hour that covers the scene's time**, not the
-  nearest stamp: the service's radiation is the mean over the hour before
-  its stamp, so the nearest stamp could describe an hour centred up to an
-  hour away (around sunset, partly darkness). `hourAt` takes it from the
-  first stamp at or after the scene's time.
+### The sun under cloud
+
+No service gives the direct and the diffuse light, so the cover stands in:
+
+- **The hiding cover** `c`: where the layers are known,
+  `1 - (1 - low)(1 - mid)(1 - high / 3)`, the layers as if they overlapped at
+  random, high cloud by a third (`highCloudWeight`, an estimate) because thin
+  high cloud lets the sun through. Without layers the total cover.
+- **The curve**: `diffuseShare = 0.2 + 0.8 c²`. A clear sky has a clear sky's
+  share (`clearDiffuseShare`), which leaves the sun whole; a closed one has
+  share 1. The square is the shape measured for the diffuse share against
+  the cover (Kasten and Czeplak, Solar Energy 24, 1980: 0.3 + 0.7 c²): few
+  clouds mostly stand beside the sun, and an observer counts their sides
+  too. The start is 0.2 rather than 0.3, which only moves the share itself:
+  the sun kept is `1 - c²` with either.
+- **`directSunShare`** is then 1 at the clear share, 0 when all the light is
+  diffuse, linear between: `1 - c²`, so 94 % at a cover of 0.25, 75 % at
+  0.5, 19 % at 0.9 and none at 1. The sun's height does not enter: a closed
+  deck takes a sun at 3 degrees as it takes one at 30, and a clear evening
+  keeps its sun. 1 with the sun at or below the horizon (the night keeps
+  its own floor light).
+- **The hour's sunshine decides instead** where it is known and the sun
+  stands at 10 degrees or higher (`sunshineFromRad`): it says whether the
+  clouds stood before the sun. Lower, a sunshine instrument can read 0 under
+  a clear sky, because it has a threshold, so the cover decides.
+
+The rig then:
+
+- keeps `sunFloor` (0.15) of the sun light plus the rest times that share,
+  so a closed deck still lets the faces toward the sun read a little
+  brighter and the city's shadows do not vanish whole;
+- returns `skyShare` (0.5) of the sun light it took as an even ambient sky
+  light, about the mean cosine a lit face sees, so a grey day is about as
+  bright overall, only flat;
+- multiplies the cloud shadows' strength by the share, so they fade out
+  under a closed deck and stay under broken cloud with sun between.
 
 ### Which value would change the verdict
 
-- `clearDiffuseToNormal` 0.1: the winter noon's 0.09 would dim a clear
-  sun at 10 degrees a little (to about 97 %); 0.2 or more would let a thin
-  grey sky at a low sun read as clear.
+- **The curve's power**: 1 (linear) leaves half the sun at half cover, 3
+  leaves 88 %. All agree at 0 and 1.
+- `highCloudWeight` 1 would make a sky of thin high cloud as grey as rain
+  cloud; 0 would leave it the full sun. At 1/3 it keeps 89 %.
+- `sunshineFromRad`: at 5 degrees a clear evening could go grey for up to
+  half an hour; at 20 a winter day would never use the sunshine.
 - `sunFloor` 0 would make a closed deck shadowless and every face equal;
   0.3 or more would make an overcast noon look sunny.
 - `skyShare` 1 would make a grey day brighter than a clear one; below about
   0.3 an overcast city goes darker than the eye expects.
-- The real call this was checked with: a winter morning hour at 100 % cover,
-  19.4 km visibility, 850 hPa wind 10.8 m/s from 243 degrees, 0.3 W/m² direct
-  and 5.8 W/m² diffuse (share 0.95; at a 3 degree sun the clear share is
-  0.66 and the sun keeps 0.15 + 0.85 x 0.15 = 27 % of its light); the next
-  hour 92 % cover, 6.3 direct and 33.8 diffuse (share 0.84; at 10 degrees
-  the clear share is 0.37 and the sun keeps 36 %).
 
 ## Invariants & assumptions
 
 - Only the fields the hour carries are set; no default is invented here.
-- `weatherLook` never imports the rig or the light dialog (they import
-  this), so it holds its own copy of the visibility range.
+- The hour's values are in range (the weather source checks each).
+- This module never imports the rig or the light dialog (they import it), so
+  it holds its own copy of the visibility range and of the usual drift.
 
 ## Examples
 
 ```ts
-const look = weatherLook(hourAt(forecast, sceneMs)!);
-atmosphere.setWeather(look);
+atmosphere.setWeather(weatherLook(source.at(place, sceneMs)!));
 ```
 
 ## Tests
 
-`weather-look.test.ts`: a clear hour, a broken deck, a closed deck, the
-night, the visibility clamp (and its range equal to the dialog's), the wind
-direction in the scene frame, the light threshold, missing fields left out.
+`weather-look.test.ts`: a clear hour, a closed deck (sun heights 1 to 60
+degrees), the curve, the layers, the sunshine against the cover, the night,
+the visibility clamp and step, the wind's direction and usual speed, still
+air, missing fields left out.

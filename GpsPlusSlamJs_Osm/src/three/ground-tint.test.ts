@@ -13,6 +13,7 @@ import {
 import type { OsmFeature } from "../model/osm-feature.js";
 import {
   applyGroundTint,
+  GROUND_FAR_WATER_FADE_M,
   GROUND_TINT_FADE_M,
   groundClassTexture,
   groundPaletteTexture,
@@ -419,6 +420,29 @@ describe("a tint with a shore", () => {
     handle.setShore(undefined);
     expect(value.x).toBeGreaterThanOrEqual(value.y);
     expect(() => handle.setShore({ fromM: 5, toM: 5 })).toThrow(RangeError);
+  });
+
+  // WHY: a patch that lets far water mirror the sky must leave the shore alone
+  // where it is drawn as land, and all of it where the paint is the only water.
+  it("says where its water lies beyond the surface over it", () => {
+    for (const of of [shored(), shored({ lookPalettes: [palette] })]) {
+      const { fragmentShader } = applied(of).program;
+      const at = fragmentShader.indexOf("float groundFarWater = ");
+      expect(fragmentShader).toContain("#define GROUND_FAR_WATER");
+      expect(at).toBeGreaterThan(fragmentShader.indexOf("float groundInside"));
+      expect(fragmentShader.slice(at)).toMatch(
+        /^float groundFarWater = groundShore\.x < groundShore\.y \? .*\(1\.0 - groundShoreNear\(\)\).* : 0\.0;/,
+      );
+    }
+    // The sky's mirror is far brighter than the paint: over the paint's own
+    // short fade it would end in a hard line on the open sea.
+    expect(GROUND_FAR_WATER_FADE_M).toBeGreaterThan(20 * GROUND_TINT_FADE_M);
+    expect(applied(shored()).program.fragmentShader).toContain(
+      `* smoothstep(0.0, ${GROUND_FAR_WATER_FADE_M.toFixed(1)}, min(groundEdge.x, groundEdge.y)) * groundOn`,
+    );
+    expect(applied(tint()).program.fragmentShader).not.toContain(
+      "GROUND_FAR_WATER",
+    );
   });
 
   // WHY: the ground without marks must keep the very program it had.

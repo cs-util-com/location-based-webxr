@@ -381,6 +381,23 @@ describe("the pillars of a bridge", () => {
       expect(inWater([bridge(), river(-20, 20)], -20, 20)).toHaveLength(2);
     });
 
+    // WHY: the water draws a wake behind each of these. One it does not hear of
+    // stands in a river that flows through it, one on land foams on the grass.
+    it("name those that stand in the water, and no other", () => {
+      const all = [bridge(), river(-25, 25)];
+      const ground = withBridgeDecks({ frame, groundHeightM: valley(10) }, all);
+      const named = buildBridgePillars(all, ground).flatMap((p) => p.inWater);
+      const drawn = pillarsOf(all).filter(({ x }) => Math.abs(x) < 25);
+      expect(named.map(({ x }) => Math.round(x))).toEqual(
+        drawn.map(({ x }) => Math.round(x)),
+      );
+      expect(named.length).toBeGreaterThan(0);
+      const [one] = named;
+      expect(Math.abs(one!.along.x)).toBeCloseTo(1, 3);
+      expect(one!.alongM).toBeCloseTo(drawn[0]!.along, 1);
+      expect(one!.acrossM).toBeCloseTo(drawn[0]!.across, 1);
+    });
+
     it("stand in water up to 60 m wide, and in none that is wider", () => {
       // WIDER, one of the great bridges over the Seine gets a comb of posts;
       // from 40 m on up to there, city canals keep the pillars they have.

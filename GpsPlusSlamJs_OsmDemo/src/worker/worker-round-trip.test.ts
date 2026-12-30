@@ -283,6 +283,10 @@ describe("a single city part across the worker boundary", () => {
     const surface = {
       positions: new Float32Array(9),
       waves: new Float32Array(3),
+      shoreM: new Float32Array(3),
+      surf: new Float32Array(3),
+      flow: new Float32Array(6),
+      wake: new Float32Array(3),
       indices: new Uint32Array(3),
       blocks: new Float32Array(4),
     };

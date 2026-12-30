@@ -87,14 +87,15 @@ export const WATER_LIFT_M = STEP_M / 2;
 
 /**
  * How the painted ground is drawn: a little farther from the camera than it is,
- * by its depth slope over one pixel, so that far out it does not flicker through
- * the water 2 cm over it. THE GROUND GOES BACK, the water does not come forward:
+ * so that far out it does not flicker through the water 2 cm over it: by its
+ * depth slope over one pixel, and by four steps of the depth buffer. Straight
+ * down there is no slope, and from 1,000 m one step is 12 cm. THE GROUND GOES BACK, the water does not come forward:
  * at a flat angle that beats the few centimetres to the bridges over it.
  */
 export const GROUND_OFFSET = Object.freeze({
   polygonOffset: true,
   polygonOffsetFactor: 1,
-  polygonOffsetUnits: 1,
+  polygonOffsetUnits: 4,
 });
 
 /**

@@ -33,6 +33,13 @@ import { enuPolygons } from "./ground-tint.js";
 import { isRailTrack } from "./rail-tracks.js";
 import { isRoad, roadWidthM } from "./roads.js";
 import { waterCrossings, type Crossing } from "./water-crossings.js";
+import type { WaterPillar } from "./water-wakes.js";
+
+/** The pillars of one bridge way. */
+export interface BridgePillars extends BridgeSurface {
+  /** Where those of them stand that are in open water. */
+  readonly inWater: readonly WaterPillar[];
+}
 
 type Way = Extract<OsmFeature, { type: "way" }>;
 
@@ -248,6 +255,8 @@ function spotsOn(
 interface WaterRule {
   /** Where the mapped supports in open water stand, metres along the deck. */
   readonly mapped: readonly number[];
+  /** Whether a spot is over open water. */
+  readonly isWater: (spot: Spot) => boolean;
   /** Whether an invented one may stand at a spot; always on land. */
   readonly mayStand: (spot: Spot) => boolean;
 }
@@ -304,6 +313,7 @@ function waterRule(
       });
     return {
       mapped,
+      isWater: (spot) => inWater(spot) !== undefined,
       mayStand(spot) {
         const crossing = inWater(spot);
         if (crossing === undefined) return true;
@@ -405,7 +415,7 @@ export function buildBridgePillars(
   features: Iterable<OsmFeature>,
   ground: GroundHeights & { readonly frame: EnuFrame },
   beyond: Iterable<OsmFeature> = [],
-): BridgeSurface[] {
+): BridgePillars[] {
   const { groundHeightM } = ground;
   if (groundHeightM === undefined) return [];
   const land: Ground = { ...ground, groundHeightM };
@@ -427,14 +437,15 @@ export function buildBridgePillars(
     readonly across: number;
     readonly isBuilt: boolean;
   }[] = [];
-  return decks.flatMap((deck): BridgeSurface[] => {
+  return decks.flatMap((deck): BridgePillars[] => {
     const across = acrossOf(deck);
     const spots = spotsOn(deck, land);
     const { length, at } = spots;
-    const { mapped, mayStand } = ruleFor(deck, spots);
+    const { mapped, mayStand, isWater } = ruleFor(deck, spots);
     const spacing = Math.max(SPACING_M, 2 * at(length / 2).air);
     const count = Math.round(length / spacing);
     const walls: DeckCorner[][] = [];
+    const inWater: WaterPillar[] = [];
     /** NOWHERE BESIDE UNKNOWN GROUND either: one such corner breaks the mesh. */
     const isKnown = (spot: Spot): boolean =>
       Number.isFinite(spot.air) &&
@@ -473,7 +484,11 @@ export function buildBridgePillars(
       );
     const stand = (spot: Spot, isBuilt: boolean): void => {
       standing.push({ p: spot.p, across, isBuilt });
-      if (isBuilt) walls.push(...pillarAt(spot, across, land));
+      if (!isBuilt) return;
+      walls.push(...pillarAt(spot, across, land));
+      if (!isWater(spot)) return;
+      const { p, along } = spot;
+      inWater.push({ ...p, along, alongM: THICK_M, acrossM: across });
     };
     for (const spot of mapped.map(at)) {
       if (isFree(spot) && !isHeld(spot, true)) stand(spot, true);
@@ -490,6 +505,6 @@ export function buildBridgePillars(
     }
     return walls.length === 0
       ? []
-      : [{ feature: featureKey(deck), mesh: wallMesh(walls) }];
+      : [{ feature: featureKey(deck), mesh: wallMesh(walls), inWater }];
   });
 }

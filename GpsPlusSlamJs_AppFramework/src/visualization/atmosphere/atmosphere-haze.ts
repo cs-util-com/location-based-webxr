@@ -555,6 +555,39 @@ const FRAGMENT_HAZE_ALONG_VIEW = FRAGMENT_HAZE.replace(
   .replace(`${SKY_COVER}\n`, '')
   .replace(KEEP_AT_CAMERA, KEEP_ALONG_VIEW);
 
+/**
+ * For a material that mirrors the sky (`userData.atmosphereHazeSky`): the sky
+ * that is drawn, in a direction, with its veil and without its clouds and the
+ * sun's disc. Read from the haze's uniforms, so it is the sky of the frame,
+ * also while another one stands in. A rise of 0 is a veil on the ground alone.
+ */
+const DRAWN_SKY = /* glsl */ `
+#ifdef USE_FOG
+#define ATM_HAZE_DRAWN_SKY
+vec3 atmHazeDrawnSky(vec3 dir) {
+  vec3 sky = texture2D(atmHazeSkyView, atmSkyViewUv(atmObserverRadius, atmHorizonClampedDir(dir), atmSunDirection)).rgb
+    * atmRadianceToScene;
+  float veil = atmHorizonVeilWeight(dir.y, atmHazeVeilRise);
+  return sky * atmHazeSkyBalance * (1.0 - atmHazeVeilOn * veil) + atmHazeVeil * veil;
+}
+#endif`;
+
+/**
+ * The same sky in painted water that names itself with `ATM_HAZE_WATER` (0 to
+ * 1), under the haze. As much of it as waves too far away to be drawn mirror:
+ * they tilt the water, so seen flat it is half a mirror and shows the sky some
+ * 8 degrees up.
+ */
+const MIRROR_IN_PAINT = /* glsl */ `#if defined(USE_FOG) && defined(ATM_HAZE_WATER)
+if (atmHazeMode > 0.5 && ATM_HAZE_WATER > 0.0) {
+  vec3 atmMirrorDir = normalize((vec4(vAtmViewPosition, 0.0) * viewMatrix).xyz);
+  float atmMirrorUp = sqrt(atmMirrorDir.y * atmMirrorDir.y + 0.02);
+  float atmMirrorShare = 0.02 + 0.98 * pow(1.0 - min(atmMirrorUp, 1.0), 5.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmHazeDrawnSky(normalize(vec3(atmMirrorDir.x, atmMirrorUp, atmMirrorDir.z))), atmMirrorShare * ATM_HAZE_WATER);
+}
+#endif
+`;
+
 /** The haze's last line: what is kept of the surface under the haze. */
 const HAZE_MIX = '  gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep';
 
@@ -1028,15 +1061,33 @@ export class AtmosphereHaze {
     if (along !== undefined) along.value = this.densityScale;
   }
 
-  /** The fragment's declarations and its haze, with the options compiled in. */
-  private fragment(): { readonly pars: string; readonly haze: string } {
-    const { pars, haze } = this.alongView
+  /** The program key's part for what is compiled in. */
+  private keySuffix(mirrors: boolean): string {
+    return [
+      'atmosphere-haze',
+      ...(this.alongView ? ['along-view'] : []),
+      ...(this.groundLayer === undefined ? [] : ['ground-layer']),
+      ...(mirrors ? ['drawn-sky'] : []),
+    ].join('-');
+  }
+
+  /**
+   * The fragment's declarations and its haze, with the options compiled in, and
+   * the drawn sky for a material that `mirrors` it.
+   */
+  private fragment(mirrors: boolean): {
+    readonly pars: string;
+    readonly haze: string;
+  } {
+    const option = this.alongView
       ? { pars: FRAGMENT_PARS_ALONG_VIEW, haze: FRAGMENT_HAZE_ALONG_VIEW }
       : { pars: FRAGMENT_PARS, haze: FRAGMENT_HAZE };
-    if (this.groundLayer === undefined) return { pars, haze };
+    const pars = mirrors ? `${option.pars}${DRAWN_SKY}` : option.pars;
+    const own = mirrors ? `${MIRROR_IN_PAINT}${option.haze}` : option.haze;
+    if (this.groundLayer === undefined) return { pars, haze: own };
     return {
       pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
-      haze: haze.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+      haze: own.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
     };
   }
 
@@ -1057,7 +1108,8 @@ export class AtmosphereHaze {
     if (patch !== undefined && material.onBeforeCompile === patch.hook) return;
     const uniforms = this.uniforms;
     const layer = this.groundLayer;
-    const { pars: fragmentPars, haze: fragmentHaze } = this.fragment();
+    const mirrors = material.userData['atmosphereHazeSky'] === true;
+    const { pars: fragmentPars, haze: fragmentHaze } = this.fragment(mirrors);
     const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
@@ -1095,7 +1147,7 @@ export class AtmosphereHaze {
     const { hook, key } = chainShaderPatch(
       material,
       hazePatch,
-      `atmosphere-haze${this.alongView ? '-along-view' : ''}${layer === undefined ? '' : '-ground-layer'}`,
+      this.keySuffix(mirrors),
       { staleKey: patch?.key }
     );
     OWNER.set(material, { haze: this, hook, key });

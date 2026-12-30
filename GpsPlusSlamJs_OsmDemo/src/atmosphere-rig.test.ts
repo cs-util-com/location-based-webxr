@@ -1472,7 +1472,26 @@ describe("AtmosphereRig.setWeather (the live weather, weather=live)", () => {
     expect(sun.intensity).toBeCloseTo(plain.sun.intensity * sunFloor, 12);
   });
 
-  // WHY: at night the hour's radiation is zero and says nothing; the night
+  // WHY: the hour's sunshine reaches the light too, and only by day: at a
+  // low sun its instrument reads 0 under a clear sky.
+  it("takes the hour's sunshine at a high sun, the cover's share at a low one", () => {
+    const plain = rig();
+    const { view, sun } = rig();
+    view.setWeather({ diffuseShare: 0.2, sunshineShare: 0.5 });
+    for (const [elevation, direct] of [
+      [32, 0.5],
+      [3, 1],
+    ] as const) {
+      plain.view.setSun(sunAt(elevation));
+      view.setSun(sunAt(elevation));
+      expect(sun.intensity).toBeCloseTo(
+        plain.sun.intensity * (sunFloor + (1 - sunFloor) * direct),
+        12,
+      );
+    }
+  });
+
+  // WHY: at night the hour has no sun to take away; the night
   // floor is the city's light then, and the weather must not touch it.
   it("leaves the night alone", () => {
     const { view, scene, sun } = rig();
@@ -1510,6 +1529,7 @@ describe("AtmosphereRig.setWeather (the live weather, weather=live)", () => {
       { visibilityKm: 0 },
       { visibilityKm: Number.POSITIVE_INFINITY },
       { diffuseShare: Number.NaN },
+      { sunshineShare: 1.5 },
       { wind: { kmPerS: Number.NaN, along: [1, 0] as const } },
       { wind: { kmPerS: 0.01, along: [Number.NaN, 0] as const } },
     ]) {

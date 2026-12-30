@@ -55,6 +55,10 @@ the patch goes after (`common` and `begin_vertex` in the vertex shader,
   weight; water has a narrower edge than land. Without land use
   (the layer off, or no tint built) the ground is the bare base, which is the
   neutral near the ground.
+- **The painted water beyond the waves mirrors the sky** (`ATM_HAZE_WATER` of the haze,
+  `groundFarWater` of the tint), as the waves in front of it do. Without it a low sun
+  leaves a dark strip before the horizon. Only while the exact water is drawn, and only
+  the painted map's water: what the heights and the globe draw farther out does not.
 - **Outside the painted map the heights draw the water** (`groundWater` in the
   framework), as on the globe, in the painted water's colour. The painted map
   only adds water: where its data has not loaded it says land.

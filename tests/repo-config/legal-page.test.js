@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '2182933e6452f2fe5c12203f8771bfc71c6a7dd0a802d2121f5c01b733a4e3db';
+const PINNED_SHA256 = '49ca17a4e9bc5d24b83c671fefecb894cdb02fbd8c86d52c072b3b313a75a3e5';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -98,6 +98,24 @@ describe('the legal page text', () => {
     const recorder = text.slice(text.indexOf('Recorder (/recorder/)'), text.indexOf('Anchor starter (/starter/)'));
     for (const host of hosts) expect(recorder).toContain(host);
     expect(recorder).toMatch(/your IP address, the address of this website and the box/);
+  });
+
+  it('names every weather service the map demo can ask, and what stays on the device', () => {
+    // Why: with ?weather=live the demo tells a weather service roughly where
+    // the scene is. The hosts are read from the framework's services, so a
+    // further one fails here until the page has it.
+    const dir = 'GpsPlusSlamJs_AppFramework/src/weather';
+    const hosts = readdirSync(join(repoRoot, dir))
+      .filter((name) => name.endsWith('.ts') && !name.includes('test'))
+      .flatMap((name) => [...read(`${dir}/${name}`).matchAll(/https:\/\/([\w.-]+)/g)].map((m) => m[1]))
+      // Links in the credit, opened by a click and never asked by the page.
+      .filter((host) => !['brightsky.dev', 'creativecommons.org'].includes(host));
+    expect([...new Set(hosts)].sort()).toEqual(['api.brightsky.dev', 'api.met.no']);
+    const text = visibleText(PAGE);
+    const map = text.slice(text.indexOf('Map demo (/osm/)'), text.indexOf('Developer test pages'));
+    for (const host of hosts) expect(map).toContain(host);
+    expect(map).toMatch(/keeps the weather of the last 50 rounded positions/);
+    expect(read(`${dir}/weather-memory.ts`)).toContain('MAX_PLACES = 50;');
   });
 
   it('keeps a ready usage-statistics paragraph in a comment, marked not in effect, and out of the visible text', () => {

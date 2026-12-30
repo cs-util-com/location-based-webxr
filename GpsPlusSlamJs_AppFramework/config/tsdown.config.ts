@@ -217,6 +217,9 @@ const entryFiles = [
   // licensing/
   'src/licensing/index.ts',
 
+  // weather/ - reached through its barrel only (no wildcard export)
+  'src/weather/index.ts',
+
   // geo/
   // osm-bridge/ — wires the optional osm-h3 peer to OPFS
   'src/osm-bridge/index.ts',
@@ -597,6 +600,8 @@ const entryFiles = [
   // The JSON type guards those parsers share (one copy per
   // package) - under the `./utils/*` wildcard, so per-file.
   'src/utils/json-guards.ts',
+  // A time limit a blocked thread does not use up.
+  'src/utils/within.ts',
   // Hex/SHA-256, base58btc and did:key for archive integrity and signing.
   'src/utils/sha256-hex.ts',
   // Tasks in order per key (moved from the Tour Viewer with the save group).
@@ -663,7 +668,7 @@ const entryFiles = [
   'src/visualization/atmosphere/map-look.ts',
   // The open water near the camera and the fountains' jets, deep-imported by
   // the map demo.
-  'src/visualization/atmosphere/water-surface-material.ts',
+  'src/visualization/atmosphere/open-water-surface.ts',
   'src/visualization/fountain-spray.ts',
   'src/visualization/alignment-lerper.ts',
   // AR shadows on the room mesh, deep-imported by the PhysicsDemo via

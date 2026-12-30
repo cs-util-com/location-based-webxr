@@ -44,7 +44,7 @@ import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
 import { NearView } from "./near-view.js";
-import { OpenWaterView, WATER_NEAR } from "./open-water.js";
+import { OpenWaterView, WATER_NEAR, type PlacedWater } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
   type GroundPaintKnobs,
@@ -2404,17 +2404,17 @@ export class BuildingView {
   }
 
   /**
-   * Draws the exact water and the jets of the city, moved by `shift` into the
+   * Draws the exact water and the jets of the city where `placed` says, in the
    * frame of now; undefined draws none. Nothing with painted water alone.
    * `withModels`: whether the fountains mapped as points are drawn.
    */
   renderWater(
     built: CityWater | undefined,
-    shift: PartShift | undefined,
+    placed: PlacedWater | undefined,
     withModels: boolean,
   ): void {
     if (this.openWater === undefined) return;
-    this.openWater.show(built, shift, withModels);
+    this.openWater.show(built, placed, withModels);
     this.requestFrame();
   }
 

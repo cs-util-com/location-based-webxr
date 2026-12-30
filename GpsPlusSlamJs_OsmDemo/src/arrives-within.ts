@@ -5,23 +5,17 @@
  * @see arrives-within.ts.md
  */
 
+import { within } from "gps-plus-slam-app-framework/utils/within";
+
 /**
  * What `arriving` settles to, or a rejection once `limitMs` have passed. The
  * request itself goes on; its late answer is dropped.
  */
-export async function arrivesWithin<T>(
+export function arrivesWithin<T>(
   arriving: Promise<T>,
   limitMs: number,
 ): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`nothing arrived within ${String(limitMs / 1000)} s`));
-    }, limitMs);
+  return within(arriving, limitMs, () => {
+    throw new Error(`nothing arrived within ${String(limitMs / 1000)} s`);
   });
-  try {
-    return await Promise.race([arriving, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
 }

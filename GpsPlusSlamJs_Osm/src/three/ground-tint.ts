@@ -20,6 +20,13 @@ import { insertAfterAnchor } from "./shader-anchor.js";
 /** O2's fade to the plain ground at the window's edge, metres. */
 export const GROUND_TINT_FADE_M = 40;
 
+/**
+ * Over how many metres from the window's edge the far water's mirror comes in.
+ * A low sun's sky is far brighter than the paint, so the short fade above would
+ * draw a hard line on the open sea.
+ */
+export const GROUND_FAR_WATER_FADE_M = 1500;
+
 /** What `applyGroundTint` returns: the switch and the cleanup. */
 export interface AppliedGroundTint {
   /** Turns the tint on or off without recompiling (a uniform). */
@@ -402,7 +409,10 @@ function pointUniformsAt(
  *
  * A later patch can weigh the paint anew after `<color_fragment>`: the
  * define `GROUND_TINT` says it is there, `groundPaint` holds its linear
- * colour and `groundLand` is 1 on land and 0 on water.
+ * colour and `groundLand` is 1 on land and 0 on water. With a shore that is set
+ * the define `GROUND_FAR_WATER` says that `groundFarWater` is there: 1 on the
+ * water beyond the shore's range, 0 near the camera, on land and at the
+ * window's edge ({@link GROUND_FAR_WATER_FADE_M}).
  */
 export function applyGroundTint(
   material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial,
@@ -498,6 +508,12 @@ export function applyGroundTint(
           : LOOKS_PAINT),
         "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
         "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
+        ...(hasShore
+          ? [
+              "#define GROUND_FAR_WATER",
+              `float groundFarWater = groundShore.x < groundShore.y ? (1.0 - groundLand) * (1.0 - groundShoreNear()) * smoothstep(0.0, ${GROUND_FAR_WATER_FADE_M.toFixed(1)}, min(groundEdge.x, groundEdge.y)) * groundOn : 0.0;`,
+            ]
+          : []),
         "diffuseColor.rgb *= mix(groundNeutral, groundPaint, groundInside);",
       ].join("\n"),
       inFragment,
