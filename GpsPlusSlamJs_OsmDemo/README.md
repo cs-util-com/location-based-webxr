@@ -380,7 +380,7 @@ Read-only link keys, read once at boot and never written back:
   - The scored areas are drawn as soon as they are there, on the flat map and
     then in 3D once the ground stands; the houses of the cell follow. They wait
     for the wider rings of areas too, unless one of those needs a download.
-  - A tap comes first: a build gives way every 40 ms, but for the ground paint,
+  - A tap comes first: a build gives way every 250 ms, but for the ground paint,
     the water and the details near the camera, which are one step each (up to
     about a second in a big city in a browser on a desktop). The old city stays on
     screen until each cell's new part replaces it, which a move, better heights

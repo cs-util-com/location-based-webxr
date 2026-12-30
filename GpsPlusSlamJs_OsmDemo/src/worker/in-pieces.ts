@@ -11,10 +11,13 @@
 import type { Steps } from "osm-h3";
 
 /**
- * How long a piece may last before the next rest, ms. A tap is answered within
- * a tenth of a second when no single step is longer than that.
+ * How long a piece may last before the next rest, ms. A RESTED BUILD RUNS
+ * SLOWER, and by more than its rests last: in Chromium on a desktop the seven
+ * cells of a big city took a tenth longer with a rest every 40 ms, and at this
+ * value about as long as without any. The longest single steps are of this
+ * order too, so a shorter piece would answer a tap hardly sooner.
  */
-export const PIECE_MS = 40;
+export const PIECE_MS = 250;
 
 export async function inPieces<T>(
   steps: Steps<T>,
