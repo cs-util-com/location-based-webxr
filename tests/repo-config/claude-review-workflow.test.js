@@ -196,4 +196,12 @@ describe('claude-code-review.yml cost controls', () => {
     expect(trigger?.paths).toBeUndefined(); // GitHub rejects paths together with paths-ignore
     expect(trigger?.['paths-ignore']).toEqual(['**/public/prototypes/**']);
   });
+
+  // Why this test matters: with two subscriptions stored, a dropped fallback
+  // would leave the bot without a token, and every review would fail.
+  it('picks the token by CLAUDE_ACCOUNT and falls back to the first', () => {
+    expect(steps()[reviewStepIndex()].with.claude_code_oauth_token).toBe(
+      "${{ vars.CLAUDE_ACCOUNT == '2' && secrets.CLAUDE_CODE_OAUTH_TOKEN2 || secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
+    );
+  });
 });
