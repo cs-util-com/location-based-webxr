@@ -33,7 +33,8 @@ cells end.
 
 - `main.ts` makes it and gives it the city; `building-view.ts` calls `drift` and
   `follow` before each draw; `world-globe.ts` calls `matchLand` in each frame that
-  draws the globe, and `landChanged` when a tile has loaded.
+  draws the globe, and `landChanged` when a tile of the relief has
+  loaded: the globe's own tiles bring no heights.
 - **Without the globe there is no fog:** with `world=off`, over the camera picture,
   or when the globe failed, nothing calls `matchLand`.
 

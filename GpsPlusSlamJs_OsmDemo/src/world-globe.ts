@@ -421,13 +421,14 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     // After every listener that gives a tile its material.
     const hole = createWorldHole();
-    const onTile = [
-      hole.onLoad,
-      options.surroundings?.landChanged,
-      options.nightBase?.onTile,
-    ];
-    for (const tiles of [terrain.tiles, globe.tiles]) {
-      for (const listener of onTile) {
+    const onTile = [hole.onLoad, options.nightBase?.onTile];
+    // The heights come from the relief alone: the globe's own tiles bring none.
+    const onRelief = [...onTile, options.surroundings?.landChanged];
+    for (const [tiles, listeners] of [
+      [terrain.tiles, onRelief],
+      [globe.tiles, onTile],
+    ] as const) {
+      for (const listener of listeners) {
         if (listener === undefined) continue;
         tiles.addEventListener("load-model", listener);
         undo.push(() => {
