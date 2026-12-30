@@ -154,4 +154,20 @@ describe("repackInstancesFor", () => {
     expect(repackInstancesFor(scene, camera)).toBe(0);
     expect(foreign.count).toBe(2);
   });
+
+  // A consumer's own near meshes are packed in the same walk; what the library
+  // knows itself must not be handed over, or it would be packed twice.
+  it("asks a consumer's repack for every other instanced mesh", () => {
+    const { scene, camera } = setUp();
+    const own = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshBasicMaterial(),
+      2,
+    );
+    scene.add(own, ...streetFurnitureObjects([lamp(1)]));
+    const asked: THREE.Object3D[] = [];
+    const also = (object: THREE.Object3D) => asked.push(object) > 0;
+    expect(repackInstancesFor(scene, camera, also)).toBe(2);
+    expect(asked).toEqual([own]);
+  });
 });

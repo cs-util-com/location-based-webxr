@@ -300,7 +300,7 @@ describe("pickQueryKnobs", () => {
           "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2" +
           "&cityShadows=all&cityhaze=1&fartown=0.5&streetlight=2&nightbase=1&clouds=live&clouds3d=before&weather=live&roofs=off" +
           "&markings=off&water=still&cityground=both&details=off&graves=on&lanelines=1&parktrees=1&furniture=off&lookWeights=1&paintevening=1&tagsoft=0.5" +
-          "&timelapse=60&tiles=off&damping=off&date=2026-06-21&time=21:30",
+          "&timelapse=60&tiles=off&damping=off&signs=2&date=2026-06-21&time=21:30",
       ),
     ).toEqual({
       woodsauto: null,
@@ -351,6 +351,9 @@ describe("pickQueryKnobs", () => {
       timelapse: "60",
       tiles: "off",
       damping: "off",
+      statues: null,
+      signs: "2",
+      roofdetails: null,
     });
   });
 });

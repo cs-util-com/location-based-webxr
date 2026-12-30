@@ -282,6 +282,7 @@ import {
 import { parsePaintedEvening } from "./painted-evening.js";
 import { attachColourSchemeSwitch } from "./colour-scheme-switch.js";
 import { attachBuildChoiceSwitch } from "./build-choice-switch.js";
+import { variantsAtBoot } from "./variants/choice.js";
 import { attachInventedRoofsSwitch } from "./invented-roofs-switch.js";
 import {
   createRefreshCycle,
@@ -535,9 +536,12 @@ async function main(): Promise<void> {
   ).forestDensityPerHa;
   const cityDetail = cityDetailAtBoot(window.location.search);
   if (worldShown) fetchGlobeAhead();
+  // THE LOOKS ON TRIAL (?statues=, ?signs=, ?roofdetails=).
+  const variants = variantsAtBoot(window.location.search);
   const start = parseStartPosition(window.location.search);
   const firstAnswer = worker.call("init", {
     startAt: start,
+    variants,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     parkTrees: cityDetail.parkTrees,

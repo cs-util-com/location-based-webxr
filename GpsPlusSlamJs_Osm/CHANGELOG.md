@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **`repackBeforeRender` and `repackInstancesFor` take a consumer's own repack**
+  (`three`), an optional last argument: an app's instanced meshes that draw what is
+  near the camera are packed in the same walk, before three uploads them.
 - **The top of a wall follows the ground** (`mesh`), along each segment and for a
   wall mapped by its outline. That one is filled and no longer among
   `buildBuildings`' volumes when it is tagged as a building too: a city wall up a

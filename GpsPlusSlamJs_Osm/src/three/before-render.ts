@@ -21,21 +21,29 @@ function isInstanced(object: THREE.Object3D): object is THREE.InstancedMesh {
   return object instanceof THREE.InstancedMesh;
 }
 
+/** A consumer's own repack: whether `object` was one of its and repacked. */
+export type RepackForCamera = (
+  object: THREE.InstancedMesh,
+  camera: THREE.Camera,
+) => boolean;
+
 /**
- * Repacks the visible trunk-form trees and street furniture under `root` for
- * `camera`, whose world matrices and `root`'s must be up to date. Returns how
+ * Repacks the visible trunk-form trees and street furniture under `root`, and
+ * what `also` knows, for `camera`, whose world matrices and `root`'s must be up to date. Returns how
  * many repacks ran; 0 for a camera that has not moved far enough.
  */
 export function repackInstancesFor(
   root: THREE.Object3D,
   camera: THREE.Camera,
+  also?: RepackForCamera,
 ): number {
   let repacked = 0;
   root.traverseVisible((object) => {
     if (!isInstanced(object)) return;
     if (
       repackTreeLodForCamera(object, camera) ||
-      repackFurnitureForCamera(object, camera)
+      repackFurnitureForCamera(object, camera) ||
+      also?.(object, camera) === true
     ) {
       repacked++;
     }
@@ -47,8 +55,11 @@ export function repackInstancesFor(
  * Has `scene` do `repackInstancesFor` before each of its renders, through its
  * `onBeforeRender` (which it replaces). One call per scene, for good.
  */
-export function repackBeforeRender(scene: THREE.Scene): void {
+export function repackBeforeRender(
+  scene: THREE.Scene,
+  also?: RepackForCamera,
+): void {
   scene.onBeforeRender = (_renderer, _scene, camera) => {
-    repackInstancesFor(scene, camera);
+    repackInstancesFor(scene, camera, also);
   };
 }

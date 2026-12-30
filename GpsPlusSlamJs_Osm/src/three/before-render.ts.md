@@ -6,8 +6,8 @@ Has a scene repack its trunk-form trees and street furniture before three upload
 
 ## Public API
 
-- `repackBeforeRender(scene)`: sets the scene's `onBeforeRender` to `repackInstancesFor(scene, camera)`. It replaces a hook the scene already has. Call it once per scene; objects added later are covered.
-- `repackInstancesFor(root, camera)`: repacks every visible trunk-form tree mesh and street furniture mesh under `root`, each in its own frame. Returns the number of repacks (the four meshes of a tree form count once). For a consumer that needs the scene's hook for something else.
+- `repackBeforeRender(scene, also?)`: sets the scene's `onBeforeRender` to `repackInstancesFor(scene, camera, also)`. It replaces a hook the scene already has. Call it once per scene; objects added later are covered.
+- `repackInstancesFor(root, camera, also?)`: repacks every visible trunk-form tree mesh and street furniture mesh under `root`, each in its own frame. Returns the number of repacks (the four meshes of a tree form count once). For a consumer that needs the scene's hook for something else. `also(object, camera)` is asked for every other visible instanced mesh: a consumer's own meshes that draw what is near join the same walk, and it returns whether it repacked one.
 
 ## Invariants & assumptions
 
