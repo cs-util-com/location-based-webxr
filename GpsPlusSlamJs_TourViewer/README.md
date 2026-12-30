@@ -163,7 +163,8 @@ that step.
        - Drag the sheet by its upper edge to see more of it or of the scene.
          "×" closes it, and so does letting it go at the lower edge.
      - **"More"** has "Move to the ring" - for a photo, a sign or a model as
-       well as a pin, which keeps facing the way it faced - and "Delete".
+       well as a pin, which keeps facing the way it faced - and "Delete". What
+       hangs keeps its height over the ground; what stands is put on it.
      - "×" on the card, or a tap on nothing, goes back to placing.
    - **Changing a station:** the line above the buttons names the station you
      stand in. A tap on it opens the same sheet with the station's name,
@@ -293,6 +294,12 @@ is built with this package and moved to its address by the site build
 (`scripts/splat-pages-deploy.mjs`); the dev server has it at the same path, and the site
 forwards the page's older addresses to it. In this package's docs it
 is "the live page".
+
+**The start page begins with the scan.** On a device with AR its main way is "Start scanning",
+which opens the Recorder as a scan for a splat (`/recorder/?for=splat`) in the same tab;
+"I have a recording or a splat" beside it opens a file. A phone that can scan but not
+make the splat is told so before the scan. Without AR the main way is "Open a zip file", and
+the page says where one can scan. A splat of an earlier visit that waits to be saved comes before all of this.
 
 It is one 3D view from the first moment: it opens on the recording's first photo, then shows the start splats, then the splat as it gets
 sharper, and one can look round in it all the time; after a double tap on a thing one finger

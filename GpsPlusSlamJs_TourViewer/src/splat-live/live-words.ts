@@ -101,6 +101,29 @@ const EARLIER: Readonly<Record<LiveState["earlier"], string>> = {
 /** On the start page: what became of a splat of an earlier visit. */
 export const earlierLine = (s: LiveState): string => EARLIER[s.earlier];
 
+/** What the start page says large, as long as nothing was refused. */
+export interface StartWords {
+  readonly head: string;
+  readonly body: readonly string[];
+}
+const start = (...body: readonly string[]): StartWords => ({
+  ...{ head: "Scan something and get it in 3D", body },
+});
+const SCAN = start(
+  "1 Scan it with the camera.",
+  "2 Your phone makes the splat, about 12 minutes.",
+);
+const SCAN_ONLY = start(
+  "This phone can scan, but not make the splat. Open the recording on a computer.",
+);
+const ELSEWHERE = start(
+  "To scan, open gps.csutil.com/splat in Chrome on an Android phone with AR.",
+);
+export function startWords(s: Pick<LiveState, "scans" | "gpu">): StartWords {
+  if (s.scans === "elsewhere") return ELSEWHERE;
+  return s.scans === "here" && !canTrain(s) ? SCAN_ONLY : SCAN;
+}
+
 /** While a file is opened, before there is a picture. */
 export const readingLine = (s: LiveState): string =>
   s.sorting

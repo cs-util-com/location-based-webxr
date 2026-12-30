@@ -141,21 +141,6 @@
             role="status"
             class="hidden w-fit max-w-[90%] text-center text-sm text-white bg-black/70 rounded-lg py-1.5 px-3 shadow-lg"
           ></div>
-          <!-- Opens the measuring mode (measuring/wire-measuring.ts), which
-               shows it only while a recording runs. -->
-          <button
-            id="btn-measure"
-            type="button"
-            class="hidden"
-            title="Measure lengths and areas"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M3.5 16 16 3.5 20.5 8 8 20.5zM7 12.5l2 2M10 9.5l3 3M13 6.5l2 2"
-              />
-            </svg>
-            Measure
-          </button>
           <!-- Left side: Recording controls -->
           <div class="controls-record flex gap-2 items-center">
             <button
@@ -179,23 +164,42 @@
             ></span>
           </div>
 
-          <div class="controls-marks flex gap-1 items-center">
+          <div
+            class="controls-marks flex flex-wrap justify-end gap-2 items-center"
+          >
+            <!-- Opens the measuring mode (measuring/wire-measuring.ts), which
+                 shows it only while a recording runs. -->
             <button
-              id="btn-ref-point"
-              class="bg-blue-600 hover:bg-blue-700 focus:ring-2 focus:ring-blue-400 focus:outline-none text-white font-bold py-3 px-4 rounded-full shadow-lg transition-all hidden"
-              title="Mark Reference Point"
-              aria-label="Mark Reference Point"
+              id="btn-measure"
+              type="button"
+              class="hidden"
+              title="Measure lengths and areas"
             >
-              📍 Mark Point
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M3.5 16 16 3.5 20.5 8 8 20.5zM7 12.5l2 2M10 9.5l3 3M13 6.5l2 2"
+                />
+              </svg>
+              Measure
             </button>
-            <button
-              id="btn-new-ref-point"
-              class="bg-green-600 hover:bg-green-700 focus:ring-2 focus:ring-green-400 focus:outline-none text-white text-xs p-2 rounded-lg shadow-lg transition-all hidden"
-              title="Add new ref point at current location"
-              aria-label="Add new ref point"
-            >
-              ➕
-            </button>
+            <div class="flex gap-1 items-center">
+              <button
+                id="btn-ref-point"
+                class="bg-blue-600 hover:bg-blue-700 focus:ring-2 focus:ring-blue-400 focus:outline-none text-white font-bold py-3 px-4 rounded-full shadow-lg transition-all hidden"
+                title="Mark Reference Point"
+                aria-label="Mark Reference Point"
+              >
+                📍 Mark Point
+              </button>
+              <button
+                id="btn-new-ref-point"
+                class="bg-green-600 hover:bg-green-700 focus:ring-2 focus:ring-green-400 focus:outline-none text-white text-xs p-2 rounded-lg shadow-lg transition-all hidden"
+                title="Add new ref point at current location"
+                aria-label="Add new ref point"
+              >
+                ➕
+              </button>
+            </div>
           </div>
           <!-- Map control pill: +, −, 🗺️ stacked vertically -->
           <div

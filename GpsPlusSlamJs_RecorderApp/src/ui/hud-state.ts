@@ -37,6 +37,9 @@ export interface HudCachedElements {
   recordingIndicator: HTMLElement;
 }
 
+/** What the Stop button says unless `initUI()` is given another word. */
+export const STOP_BUTTON_IDLE_LABEL = '⏹ Stop';
+
 export const hudState: {
   /** Host callbacks; set by `initUI()`, null before init / in tests. */
   callbacks: UICallbacks | null;
@@ -48,6 +51,8 @@ export const hudState: {
    *  its first load answers (so a page whose sheet never loads stays
    *  closed), `undecided` while a zip needs a decision; null when clear. */
   unfinishedBlock: 'checking' | 'undecided' | null;
+  /** The Stop button's label while a recording runs. */
+  stopLabel: string;
   /** Cached references to required UI elements, set during `initUI()`. */
   cachedElements: HudCachedElements | null;
 } = {
@@ -55,5 +60,6 @@ export const hudState: {
   permissionsReady: false,
   saveLocationSelected: false,
   unfinishedBlock: 'checking',
+  stopLabel: STOP_BUTTON_IDLE_LABEL,
   cachedElements: null,
 };

@@ -74,6 +74,7 @@ function setUp({
   ctx.reticle = {
     isVisible: () => page.visible,
     // The ring lies in the group: `ring` is its place in odometry.
+    getWorldNormal: (v: Vector3) => v.set(0, 1, 0),
     getWorldPosition: (v: Vector3) =>
       group.localToWorld(v.set(page.ring.north, 0.2, page.ring.east)),
   } as never;
