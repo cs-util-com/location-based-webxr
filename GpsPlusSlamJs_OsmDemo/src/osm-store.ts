@@ -141,7 +141,7 @@ export interface DemoRootState {
   readonly paintedEvening: PaintedEvening;
   /**
    * The live weather (`weather=live`, `live-weather.ts`): its status and
-   * the forecast's hour for the scene. Idle without the link's switch.
+   * the hour's weather for the scene. Idle without the link's switch.
    */
   readonly weather: LiveWeatherState;
   /**

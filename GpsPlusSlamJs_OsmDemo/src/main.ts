@@ -81,8 +81,11 @@ import {
 } from "./url-state.js";
 import { cityDetailAtBoot, NO_CITY_DETAIL } from "./city-detail.js";
 import { createLightDialog } from "./light-dialog.js";
-import { followLiveWeather, selectWeatherLook } from "./live-weather.js";
-import { OPEN_METEO_CREDIT } from "./open-meteo.js";
+import {
+  followLiveWeather,
+  selectWeatherLook,
+  weatherCreditEntries,
+} from "./live-weather.js";
 import {
   applyLightOrFallback,
   describeLightCopy,
@@ -341,6 +344,8 @@ import { ringFlower } from "./worker/cell-order.js";
 import type { RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
+import { indexedDbKeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
+import { createWeatherSource } from "gps-plus-slam-app-framework/weather";
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 
 // Error reporting starts in this module's first statement (production builds
@@ -1023,14 +1028,23 @@ async function main(): Promise<void> {
   // turn a tier that failed off.
   followCityShadows(store, shadowDevice, buildingView);
   // THE LIVE WEATHER (`weather=live`, `live-weather.ts`): off, nothing is
-  // asked of the service and the sky is today's. On, the service's credit
-  // joins the map's Credits view, the store follows the scene's place and
-  // hour, and the view takes each new look; the page never waits for it.
+  // asked of a service and the sky is today's. On, the store follows the
+  // scene's place and hour, the map's Credits view names the service that
+  // answered, and the view takes each new look; the page never waits for it.
   if (liveWeatherAtBoot(window.location.search)) {
-    mapView.setWeatherAttribution([OPEN_METEO_CREDIT]);
     followLiveWeather(store, {
       enabled: true,
-      fetch: (url, init) => fetch(url, init),
+      source: createWeatherSource({
+        fetch: (url, init) => fetch(url, init),
+        store: indexedDbKeyValueStore(
+          globalThis.indexedDB,
+          "weather",
+          "answers",
+        ),
+        random: Math.random,
+      }),
+      showCredit: (credit) =>
+        mapView.setWeatherAttribution(weatherCreditEntries(credit)),
     });
     let weatherShown = selectWeatherLook(store.getState());
     store.subscribe(() => {

@@ -217,6 +217,9 @@ const entryFiles = [
   // licensing/
   'src/licensing/index.ts',
 
+  // weather/ - reached through its barrel only (no wildcard export)
+  'src/weather/index.ts',
+
   // geo/
   // osm-bridge/ — wires the optional osm-h3 peer to OPFS
   'src/osm-bridge/index.ts',

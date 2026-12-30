@@ -255,18 +255,23 @@ Read-only link keys, read once at boot and never written back:
   system asks for less motion nothing moves, whatever the link says. In AR water
   is not drawn.
 - `weather=live` puts the hour's weather on the city's sky: the cloud cover,
-  the haze's visibility (9 to 60 km), the clouds' drift with the wind at about
-  1.5 km height, and under a grey sky a softer sun with more light from the
+  the haze's visibility (9 to 60 km, where the service gives one), the
+  direction of the clouds' drift, and under a grey sky a softer sun with more light from the
   sky and fainter cloud shadows. The globe's sky and land take
-  the same visibility. The data comes from the Open-Meteo forecast
-  API for the scene's place and hour (from the day before yesterday to the
-  end of tomorrow, in UTC; outside that, today's fixed sky). The place goes out rounded to 0.1 degree,
-  each rounded place is asked once per page load, and nothing is asked
-  without the key. If the service fails or takes longer than 5 s, the sky
-  stays as it is and the console shows one warning; the page never waits for
-  it. While the key is on, "Weather data by Open-Meteo.com" is listed under
-  Credits. Open-Meteo's free API is for non-commercial use only; commercial
-  use needs one of its paid plans. The wind is seen only with `cloudshadow`
+  the same visibility. The weather comes from
+  MET Norway (everywhere, from the running hour on) or Bright Sky, the German
+  weather service's data (part of Europe, from two days back), up to six days
+  ahead; for any other time the sky is today's fixed one. Each device draws
+  once which of the two it asks first; the other is asked when the first fails,
+  takes longer than 5 s or cannot cover the time. The place goes out rounded to
+  0.1 degree, no service is asked for it again before 3 hours have passed, and
+  nothing is asked without the key. The answer stays in the browser, so weather loaded once
+  needs no network later: rain, fog and visibility for a day, clouds and wind
+  for the days the forecast covers. If both fail, the sky stays as it is, the
+  console shows one warning, and the place is asked again after 10 minutes; the
+  page never waits. The service that answered is named under Credits, with its
+  licence. Both allow commercial use; MET Norway asks sites with much traffic to
+  go through a server of their own. The wind is seen only with `cloudshadow`
   (without it the sky stands still); not in AR. The weather follows the
   scene's time, so `date=` and `time=` pick its hour.
 - **The whole Earth is always there**, without a key: the city stands in the
@@ -446,7 +451,7 @@ OSM data is ODbL. Both the basemap and the derived grid are shown here, so the
 The map has one footer line at its bottom right, "© OpenStreetMap | Credits |
 Legal": the OSM credit always visible and linked to its copyright page,
 "Credits" opening every source's credit (the elevation tiles included, and
-"Weather data by Open-Meteo.com" while `weather=live` is on), each linked,
+the weather service's while `weather=live` shows its data), each linked,
 and "Legal" the site's legal notice and privacy page. What each
 provider requires is in `src/attribution-view.ts.md`.
 
@@ -467,9 +472,9 @@ cells a step of the user changes
 example cells by default. When cells are still missing, the last line after any failed requests
 counts cells left unasked by `--max`. A full backlog can also leave a requested cell missing.
 
-With `weather=live` the page also asks `api.open-meteo.com` for the
-forecast, once per place rounded to 0.1 degree; without the key it never
-does.
+With `weather=live` the page also asks `api.met.no` or `api.brightsky.dev` for
+the weather, at most every 3 hours per place rounded to 0.1 degree while they
+answer; without the key it never does.
 
 When the map servers refuse the cell the target lies in, the page asks for it
 again by itself: 30 s after the refusal, then after 1, 2, 4 and every further 5
