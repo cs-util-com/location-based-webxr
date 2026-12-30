@@ -156,7 +156,7 @@ describe('groundFogGlsl', () => {
       body.indexOf('fogLandAt')
     );
     expect(GROUND_FOG_STEPS.light).toBeLessThan(GROUND_FOG_STEPS.full);
-    expect(code(2)).toContain('i < 2.5');
-    expect(code(3)).toContain('i < 3.5');
+    expect(code(1)).toMatch(/i < 1\.50*; i/);
+    expect(code(3)).toMatch(/i < 3\.50*; i/);
   });
 });

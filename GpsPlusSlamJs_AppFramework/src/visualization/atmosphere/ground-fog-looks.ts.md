@@ -16,7 +16,8 @@ their hour, and the shader function that draws them.
   a little brighter from a flat sun, and dark at night.
 - `groundFogCoverAt(cover, { sunUp, sunEast })`: a look's cover at an hour: 1.3
   times in the morning, 0.6 times under a high summer sun. By the sun alone.
-- `GROUND_FOG_STEPS`: `full` takes three steps through the banks, `light` two.
+- `GROUND_FOG_STEPS`: `full` takes three steps through the banks, `light` one.
+  No page uses `light` yet: it is for a phone that turns out too slow.
 - `groundFogGlsl(steps)`: `vec3 atmGroundLayer(surface, eye, dir, way)` with its
   uniforms, for `HazeGroundLayer.glsl`.
 
@@ -30,8 +31,8 @@ their hour, and the shader function that draws them.
 - **Water has banks too,** told by the map of the heights: by the water that is
   painted, a bank would have the river's outline.
 - **Lookups per pixel:** none with the fog off, one inside the city, two where the
-  view stays over the highest bank, and at most 8 in a bank with `full` (1 edge, 3
-  land, 4 noise), 6 with `light`.
+  view stays over the highest bank, and in a bank at most 8 with `full` (1 edge, 3
+  land, 4 noise), 6 where the view goes down steeply, and 4 with `light`.
 
 ## Tests
 

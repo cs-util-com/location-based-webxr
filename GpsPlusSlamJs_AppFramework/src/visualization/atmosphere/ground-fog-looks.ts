@@ -125,15 +125,20 @@ export function groundFogCoverAt(
 }
 
 /**
- * How finely the banks are drawn. `light` takes two steps through them in place
- * of three: fewer lookups, and a bank seen from the side is flatter.
+ * How finely the banks are drawn. `light` takes one step through them in place of
+ * three: half the lookups, and from low down their rims lie a little elsewhere.
  */
 export type GroundFogQuality = 'full' | 'light';
 export const GROUND_FOG_STEPS: Readonly<Record<GroundFogQuality, number>> =
-  Object.freeze({ full: 3, light: 2 });
+  Object.freeze({ full: 3, light: 1 });
 
 /** Below this many scale heights the mean density is that of one height. */
 const LEVEL_SHARE = 1e-3;
+/**
+ * Over a way shorter than this in the banks, metres, the land under it is read
+ * once: the map's cells are 210 m wide, and the steps' places lie closer.
+ */
+const ONE_LAND_M = 700;
 /** Twice the Earth's radius, metres: for its drop under the flat frame. */
 const EARTH_M = 12_742_000;
 
@@ -217,7 +222,7 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
     float to = i * i / ${glslFloat(steps * steps)};
     vec3 at = seen - along * run * 0.5 * (from + to);
     float stands = fogHeight(at);
-    vec3 ground = i < 1.5 ? below : fogLandAt(at.xz, min(stands, height));
+    vec3 ground = i < 1.5 || run < ${glslFloat(ONE_LAND_M)} ? below : fogLandAt(at.xz, min(stands, height));
     float deep = smoothstep(10.0, 150.0, ground.b - ground.g);
     // How deep in the heart of a bank.
     float heart = 0.75 * fogNoiseAt((at.xz + vec2(4.0, 1.5) * fogTime) / fogMix.w) + 0.1 * deep - gaps;
