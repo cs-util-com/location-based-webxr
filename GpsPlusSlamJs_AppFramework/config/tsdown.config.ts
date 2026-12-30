@@ -350,6 +350,10 @@ const entryFiles = [
   // picked-file handles): deep imports through the ./storage/* wildcard,
   // so per-file entries.
   'src/storage/folder-locks.ts',
+  // The hand-over of a scan between the recorder and the splat page, and the
+  // file handles that both keep - deep-imported by apps.
+  'src/storage/scan-handover.ts',
+  'src/storage/kept-file-handles.ts',
   'src/storage/orphan-session-metadata.ts',
   'src/storage/repair-session-folder.ts',
   'src/storage/key-value-db.ts',
@@ -357,6 +361,7 @@ const entryFiles = [
 
   // test-utils/ (advertised in `exports`; consumed by RecorderApp tests)
   'src/test-utils/browser-mocks.ts',
+  'src/test-utils/stepped-storage.ts',
   'src/test-utils/zip-round-trip-helpers.ts',
   'src/test-utils/pointer-gestures.ts',
   // Synthetic depth samples at exact world points — consumed by the OsmDemo's
