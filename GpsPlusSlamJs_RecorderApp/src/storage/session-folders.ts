@@ -216,19 +216,12 @@ export async function openScenarioFolder(
   return parentOf(appDir, ref);
 }
 
-/** Every file under a folder, counted (the delete's last check). */
+/** The files under a folder that its zip has to hold, counted (the delete's
+ *  last check): the zip writer's own walk, so both leave out the same. */
 export async function countFolderFiles(
   folder: FileSystemDirectoryHandle
 ): Promise<number> {
-  let count = 0;
-  for await (const handle of folder.values()) {
-    if (handle.kind === 'file') count += 1;
-    else
-      count += await countFolderFiles(
-        await folder.getDirectoryHandle(handle.name)
-      );
-  }
-  return count;
+  return (await listDirectoryFiles(folder)).length;
 }
 
 const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
@@ -241,10 +234,10 @@ export interface SessionFileEntry {
 }
 
 /**
- * Every file under `folder`, using the framework zip writer's
- * {@link listDirectoryFiles} walk so relative paths stay identical to what
- * `zip-export.ts` writes into a session zip, with each file's byte size and
- * whether it is an image. When `onFile` is given, it is called after each
+ * Every file under `folder` except the browser's files of unfinished writes,
+ * using the framework zip writer's {@link listDirectoryFiles} walk so relative
+ * paths stay identical to what `zip-export.ts` writes into a session zip, with
+ * each file's byte size and whether it is an image. When `onFile` is given, it is called after each
  * file's metadata is read.
  */
 export async function listSessionFiles(
