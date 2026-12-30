@@ -263,6 +263,21 @@ describe("a point that is corrected while its sheet is saved again", () => {
     expect(all.skeletonOf((await saving).libraryId)).toEqual(corrected(-0.1));
   });
 
+  // Why: whoever waits may open the file once more. That fails too, and the
+  // save that still waits is of the same sheet.
+  it("goes with a save that waits while its file is opened again", async () => {
+    const all = await failed();
+    let isFree!: () => void;
+    const room = new Promise<void>((done) => (isFree = done));
+    const { saveAgain, keep } = all.figures;
+    const saving = saveAgain(KEY, all.request, corrected(), room);
+    keep(KEY, corrected(-0.1));
+    all.store.failNextWriteOf("image.png");
+    expect((await all.open())!.unsaved).toBeDefined();
+    isFree();
+    expect(all.skeletonOf((await saving).libraryId)).toEqual(corrected(-0.1));
+  });
+
   it("stays where it was when there is no room for it with the character", async () => {
     const all = await failed();
     duringSave(all, () => {

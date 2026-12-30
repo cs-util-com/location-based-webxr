@@ -141,25 +141,20 @@ export function createPictureFigures({
     return own;
   }
 
-  /** What was corrected since a save was asked for, `null` for the guess, by
-   *  the key of the file. */
+  /** The last skeleton of what is being saved, `null` for the guess, by the
+   *  key of the file. It can change until the save is over. */
   const newest = new Map<string, Skeleton | null>();
-  const newestOf = (key: string, other: Skeleton | null): Skeleton | null =>
-    newest.has(key) ? newest.get(key)! : other;
+  const newestOf = (key: string): Skeleton | null => newest.get(key) ?? null;
 
-  async function save(
-    key: string,
-    request: SaveRequest,
-    given: Skeleton | null,
-  ): Promise<SavedRecord> {
-    const skeleton = newestOf(key, given);
+  async function save(key: string, request: SaveRequest): Promise<SavedRecord> {
+    const skeleton = newestOf(key);
     const { skeleton: _other, ...rest } = request;
     const lib = await library();
     const { isSkeletonLost, ...rec } = await lib.save({
       ...rest,
       ...(skeleton && { skeleton }),
     });
-    const now = newestOf(key, skeleton);
+    const now = newestOf(key);
     const isThere =
       now === skeleton
         ? isSkeletonLost === undefined
@@ -182,14 +177,13 @@ export function createPictureFigures({
     // Before the save: what cannot be shown does not become a character.
     const figure = await figureOf(request);
     const key = sheetKey(file);
-    newest.delete(key);
-    const before = keptSkeleton(key, storage) ?? request.skeleton ?? null;
+    newest.set(key, keptSkeleton(key, storage) ?? request.skeleton ?? null);
     try {
-      const rec = await save(key, request, before);
+      const rec = await save(key, request);
       const { libraryId, name } = rec;
       return {
         ...{ ...figure, key: savedFigure(libraryId), name, libraryId },
-        ...{ skeleton: newestOf(key, before), news: news(rec) },
+        ...{ skeleton: newestOf(key), news: news(rec) },
       };
     } catch (e) {
       const reason = reasonOf(e);
@@ -201,7 +195,7 @@ export function createPictureFigures({
       const unsaved = { request, reason, isInVain };
       return {
         ...{ ...figure, key, name, unsaved },
-        skeleton: newestOf(key, before),
+        skeleton: newestOf(key),
       };
     }
   }
@@ -295,9 +289,9 @@ export function createPictureFigures({
       ),
     take: (file) => choice(file, (tell) => fromCharacter(file, tell)),
     async saveAgain(key, request, skeleton, room) {
-      newest.delete(key);
+      newest.set(key, skeleton);
       await room;
-      return inTurn(() => save(key, request, skeleton));
+      return inTurn(() => save(key, request));
     },
   };
 }
