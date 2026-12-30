@@ -79,6 +79,23 @@ describe("the times of the others beside a take with the script", () => {
     expect(timesBeside(partsOf("ovov"), own, [other])).toEqual([]);
   });
 
+  // Why this test matters: an own line that cuts into another one can end in
+  // the same moment as that. If the last digit decides then who is answered,
+  // the play changes each time it is opened.
+  it("stay the same where an own line and the voice it cut into end at once", () => {
+    const own = take("o", 0, 11.450000000000001, [
+      ...[said("0", 0, 3.7), said("1", 3.7, 6.7)],
+      said("4", 10.950000000000001, 11.450000000000001),
+    ]);
+    const others = [
+      take("v", 0.3, 4.62, [said("2", 0.3, 2.3), said("3", 2.32, 4.32)]),
+      take("w", 0.02, 2.04, [said("5", 0.02, 2.02)]),
+    ];
+    const parts = partsOf("oovvowo");
+    const after = applied(others, timesBeside(parts, own, others));
+    expect(timesBeside(parts, own, after)).toEqual([]);
+  });
+
   // Why this test matters: nobody knows what is said in an improvised take, so
   // there is no moment to which it belongs.
   it("leave a take without lines alone", () => {
