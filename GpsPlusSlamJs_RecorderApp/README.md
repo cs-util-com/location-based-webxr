@@ -420,6 +420,7 @@ The dev server and the deployed site also serve test pages that nothing links to
 
 - [`ar-hittest-test.html`](ar-hittest-test.html.md): bisects WebXR hit-test problems without the framework
 - [`ar-anchors-check.html`](ar-anchors-check.html.md): what a WebXR anchor does when ARCore's world jumps
+- [`camera-to-ar-check.html`](camera-to-ar-check.html.md): how long the change from an ordinary camera picture to AR takes, and whether AR starts at all
 - [`zip-write-check.html`](zip-write-check.html.md): whether a zip stays whole when Chrome is closed while it is written
 - [`alignment-timing.html`](alignment-timing.html.md): how long one GPS fix costs on this device
 - [`experimental-burst-photo-lab.html`](experimental-burst-photo-lab.html.md): burst photo experiments
@@ -514,6 +515,7 @@ GpsPlusSlamJs_RecorderApp/
     workers/           occlusion mesher, revisit correction
     timing/            alignment-timing.html
     anchors-check/     ar-anchors-check.html
+    camera-to-ar-check/  camera-to-ar-check.html
     zip-write-check/   zip-write-check.html
     experimental-burst-lab/  experimental-burst-photo-lab.html
 ```

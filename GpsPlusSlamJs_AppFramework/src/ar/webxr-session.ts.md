@@ -101,7 +101,7 @@ These exports are internal implementation whose contracts are pinned directly by
 
 - `buildSessionOptions(rootElement, isolationOptions?, sessionFeatures?) => XRSessionInit`
   - Builds the session-negotiation options (throws on null root; `requestHitTest` adds `hit-test` as an _optional_ feature; `requestDepthOcclusion` requests `depth-sensing` (cpu-optimized) independently of `enableDepthSensingFeature` — both coexist on the same stream).
-  - Production code reaches it exclusively through `initAR`; the export lets tests pin the full flag matrix without renderer/`navigator.xr` mocks.
+  - Apps start AR through `initAR`; the one direct caller is the Recorder's `camera-to-ar-check.html`, which must control the moment of `requestSession` itself and asks for the recorder's features. The export also lets tests pin the full flag matrix without renderer/`navigator.xr` mocks.
 - `extractPoseFromViewer(pose, capturedAt?) => ARPose | null`: pure pose extraction used by `onXRFrame`; with `capturedAt` the pose is dated where it is built (one pose object per frame), without it the pose has no `capturedAt` key.
 - `extractResetTransformData(event) => ResetTransformData | null | undefined` — pure reset-transform extraction (property missing → `undefined`, null → `null`, present → data) used by the XR reference-space `reset` listener.
 - `isXRCameraLike(value) => value is XRCameraLike` — runtime guard for `XRView.camera` candidates; accepts only finite, positive `width`/`height`.

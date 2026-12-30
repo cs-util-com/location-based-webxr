@@ -46,6 +46,11 @@ export default defineConfig({
         arAnchorsCheck: fileURLToPath(
           new URL('../ar-anchors-check.html', import.meta.url)
         ),
+        // On-phone check of the change from a camera picture to AR, linked from
+        // nothing (see `camera-to-ar-check.html.md`); an entry so it is deployed.
+        cameraToArCheck: fileURLToPath(
+          new URL('../camera-to-ar-check.html', import.meta.url)
+        ),
         // On-phone check of a zip append that is cut off, linked from nothing
         // (see `zip-write-check.html.md`); an entry so it is deployed.
         zipWriteCheck: fileURLToPath(

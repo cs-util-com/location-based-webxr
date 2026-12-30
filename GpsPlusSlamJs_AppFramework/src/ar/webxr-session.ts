@@ -784,12 +784,12 @@ export interface SessionFeatureOptions {
  * Build XR session init options.
  * Extracted as a pure function for testability.
  *
- * Exported for unit testing only (surface reduction, following the 2026-07-10
- * code-health precedent): production code reaches this exclusively through
- * {@link initAR}; the export exists so `webxr-session.test.ts` can pin the full
- * session-negotiation matrix (isolation flags × session features) without
- * mocking a renderer and `navigator.xr` for every combination. Not re-exported
- * by the ar/ barrel.
+ * Apps start AR through {@link initAR}, which calls this. It is exported so
+ * `webxr-session.test.ts` can pin the full session-negotiation matrix
+ * (isolation flags × session features) without mocking a renderer and
+ * `navigator.xr` for every combination, and so a check page that must control
+ * the moment of `requestSession` itself asks for the same features as the
+ * recorder. Not re-exported by the ar/ barrel.
  *
  * @param rootElement - The DOM element for DOM overlay
  * @param isolationOptions - Crash-isolation diagnostic flags (DOM overlay,
