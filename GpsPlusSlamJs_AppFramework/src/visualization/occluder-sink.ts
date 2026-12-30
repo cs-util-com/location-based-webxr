@@ -30,6 +30,7 @@ import type { Object3D } from 'three';
 
 import type { OccupancyGrid } from '../ar/occupancy-grid';
 import type { MeshMode } from '../ar/occupancy-mesher';
+import type { CellLevel } from './coverage-lines';
 import { OcclusionMesh, type OccluderDebugStyle } from './occlusion-mesh';
 import { createLogger } from '../utils/logger';
 import { OccluderMeshDriver } from './occluder-mesh-driver';
@@ -51,6 +52,9 @@ export interface OccluderSinkOptions {
    *  keeps the mesh only as a hidden pick target (the Tour Viewer's mesh
    *  cursor, polish round M5) - the raycaster hits a hidden mesh too. */
   readonly occlude?: boolean;
+  /** How far a cell is, 0 to 1, for the `'view-coverage'` style. With it every
+   *  surface is built with the cell of each vertex (`'smooth'` mode only). */
+  readonly cellLevel?: CellLevel;
 }
 
 /** The off-thread mesher (`createOccluderMeshWorker`). */
@@ -124,6 +128,7 @@ export function createOccluderSink(
   // so the mesh's shape can be judged on-device/on-replay. No effect on
   // occlusion (additive skins).
   mesh.setDebugStyle(options.debugStyle);
+  if (options.cellLevel) mesh.setCellLevel(options.cellLevel);
   // After the debug style, which re-adds its skins as visible.
   if (options.occlude === false) mesh.setVisible(false);
   // Mesh off the main thread so a large-grid re-mesh (100s of ms at hundreds
@@ -156,11 +161,16 @@ export function createOccluderSink(
         g.cellSizeM,
         mode,
         (cell) => g.getCellPoint(cell),
-        (positions, indices) => {
+        (positions, indices, vertexCells) => {
           if (!disposed && requestedIn === epoch) {
-            mesh.applyMeshData(positions, indices);
+            mesh.applyMeshData(
+              positions,
+              indices,
+              ...(vertexCells ? [vertexCells] : [])
+            );
           }
-        }
+        },
+        options.cellLevel !== undefined
       );
     },
     clear: (): void => {
