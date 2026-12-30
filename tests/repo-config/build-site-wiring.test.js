@@ -43,6 +43,18 @@ function basesInOrder() {
   }));
 }
 
+/**
+ * The sources of a content security policy that are not this site, one of the
+ * quoted keywords or a file the page made itself.
+ *
+ * @param {string} policy
+ */
+const foreignSources = (policy) =>
+  policy
+    .split(';')
+    .flatMap((directive) => directive.trim().split(/\s+/).slice(1))
+    .filter((source) => !/^('[^']*'|data:|blob:)$/.test(source));
+
 describe('the multi-app site build', () => {
   it('builds the landing app FIRST, into the dist-site root', () => {
     // ORDER IS LOAD-BEARING and the script says so: the landing app builds into
@@ -198,9 +210,30 @@ describe('the multi-app site build', () => {
     expect(description.length).toBeLessThan(170);
     // The legal page says that this page contacts no other service.
     expect(maker).toMatch(/http-equiv="Content-Security-Policy"/);
-    expect(/content="(default-src[^"]*)"/.exec(maker)?.[1]).not.toMatch(/https?:/);
+    const policy = /content="(default-src[^"]*)"/.exec(maker)?.[1] ?? '';
+    expect(policy).toMatch(/connect-src 'self'/);
+    expect(foreignSources(policy)).toEqual([]);
     expect(page('view', 'index.html')).toMatch(noindex);
     expect(page('old', 'index.html')).toMatch(noindex);
+  });
+
+  it('sees every way in which a policy lets another host in', () => {
+    // Why: a policy names a host without a scheme too, or all of them by a
+    // star. A check that only looks for "https:" would pass each of these.
+    for (const open of [
+      '*',
+      'example.com',
+      '*.example.com',
+      'https:',
+      'wss://a.example',
+      'https://a.example/x',
+    ])
+      expect(foreignSources(`default-src 'self'; connect-src 'self' ${open}`), open).toEqual([
+        open,
+      ]);
+    expect(foreignSources("default-src 'self'; worker-src blob: 'self'; img-src data:")).toEqual(
+      []
+    );
   });
 
   it('writes the site sitemap after the last build and requires the crawler files', () => {

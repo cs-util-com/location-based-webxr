@@ -20,7 +20,9 @@ import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   AR_PARTS,
   canReplace,
+  canSave,
   type FileSizes,
+  isOver,
   liveActions as A,
   type LiveState,
   progressOf,
@@ -60,7 +62,7 @@ const HTML = `
   <button class="main" data-ref="choose" type="button">Open a recording</button>
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a recording" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
-  <p class="quiet" data-ref="long">Of a long walk only the first part becomes a splat here. <a href="old/">The older page trains every piece.</a></p>
+  <p class="quiet" data-ref="long">A long walk becomes several splats, one after the other, in one file. <a href="old/">The older page is still here.</a></p>
   <p class="quiet" data-ref="saved"><a href="${VIEWER}">Look at a splat you saved</a></p>
 </main>
 <div data-ref="overlay" class="ar-overlay" hidden>
@@ -69,6 +71,7 @@ const HTML = `
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
     <button class="live-other" data-ref="other" type="button" hidden>Open another recording</button>
     <a class="live-look" data-ref="look" href="${VIEWER}" target="_blank" rel="noopener" hidden>Look at it in the viewer</a>
     <div data-ref="results" class="ar-results" hidden></div>
@@ -107,6 +110,8 @@ export interface LivePageDeps {
   readonly onAr: () => void;
   readonly onPause: () => void;
   readonly onContinue: () => void;
+  /** A walk of several pieces: which are made. */
+  readonly onChoose: (pieces: "all" | "first") => void;
   /** Goes on with the run of an earlier visit. */
   readonly onGoOn: () => void;
   readonly onEnough: () => void;
@@ -155,6 +160,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     main: ref<HTMLButtonElement>("main"),
     second: ref<HTMLButtonElement>("second"),
     other: ref<HTMLButtonElement>("other"),
+    now: ref<HTMLButtonElement>("now"),
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
@@ -193,6 +199,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ pause: deps.onPause, continue: deps.onContinue, save },
     ...{ enough: deps.onEnough, ar: deps.onAr, export: openExport },
     "go-on": deps.onGoOn,
+    ...{ all: () => deps.onChoose("all"), first: () => deps.onChoose("first") },
     ...{ spz: exportAs("spz"), ply: exportAs("ply") },
   };
   /** What each button does, and since when a tap on it counts as meant. */
@@ -204,7 +211,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
    *  came back put another action under the finger, at once or in between. */
   let settled = -Infinity;
   const weighs = (action: ControlAction | null): boolean =>
-    action !== null && ["spz", "ply", "go-on", "enough"].includes(action);
+    action !== null &&
+    ["spz", "ply", "go-on", "enough", "all"].includes(action);
   /** Notes what a button does now. The main one goes from Pause to Continue
    *  and back at once: only what cannot be taken back waits for a tap of its
    *  own. */
@@ -226,6 +234,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (s.phase === "returned") settled = now + OPENING_MS;
     does[button.does]();
   };
+  els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
   els.second.addEventListener("click", tap("second"));
@@ -251,7 +260,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         );
     }
     // The older page needs the same graphics card and the same recordings.
-    els.long.hidden = s.refusal !== null;
+    // Left while a recording is read, the reading would be lost.
+    els.long.hidden = s.refusal !== null || s.phase !== "start";
     els.saved.hidden = s.phase !== "start";
     els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
     els.choose.hidden =
@@ -384,9 +394,16 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     setText(els.words, head);
     setText(els.line, line);
     els.other.hidden = !canReplace(s);
+    const control = controlOf(s);
+    // What is finished, while the run is held: the control saves the rest.
+    els.now.hidden =
+      isOver(s) ||
+      !canSave(s) ||
+      s.save === "saving" ||
+      control?.main?.does === "save";
     els.look.hidden = s.save !== "saved";
     renderAr(s);
-    renderControl(controlOf(s), progressOf(s));
+    renderControl(control, progressOf(s));
     if (said === head + line) return showSay();
     said = head + line;
     wake(READ_MS);

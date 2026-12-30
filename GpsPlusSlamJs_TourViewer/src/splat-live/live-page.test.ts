@@ -42,6 +42,9 @@ function mounted() {
     onContinue: vi.fn(() => void store.dispatch(A.continued())),
     onEnough: vi.fn(() => void store.dispatch(A.goodEnough())),
     onAr: vi.fn(),
+    onChoose: vi.fn((which: "all" | "first") => {
+      store.dispatch(A.chosen(which));
+    }),
     onExportFiles: vi.fn(
       () =>
         new Promise<FileSizes>(
@@ -122,13 +125,13 @@ describe("the start page", () => {
     expect(link?.getAttribute("href")).toBe("/recorder/");
   });
 
-  // Why this test matters: whoever has a long walk must know before the
-  // minutes of work that only its start is trained, and where all of it is.
-  it("says that a long walk is trained in its first part, with the way to the older page", () => {
+  // Why this test matters: whoever has a long walk must know before opening it
+  // that all of it is made, in one file, and the older page must stay in reach.
+  it("says what becomes of a long walk, with the way to the older page", () => {
     const p = mounted();
     expect(p.shows("long")).toBe(true);
     expect(p.el("long").textContent).toMatch(
-      /first part.*The older page trains every piece\./s,
+      /several splats, .* in one file\. The older page/s,
     );
     expect(p.el("long").querySelector("a")?.getAttribute("href")).toBe("old/");
   });
@@ -147,10 +150,11 @@ describe("the start page", () => {
   });
 
   // Why this test matters: a tap on it would throw away the reading.
-  it("takes the way to the viewer away while it reads", () => {
+  it("takes the ways to the other pages away while it reads", () => {
     const p = mounted();
     p.store.dispatch(A.opening());
     expect(p.shows("saved")).toBe(false);
+    expect(p.shows("long")).toBe(false);
   });
 });
 
@@ -267,6 +271,160 @@ describe("the control in each state", () => {
     expect(p.shows("overlay")).toBe(false);
     expect(p.el("results").textContent).toMatch(/30\.0 pictures a second/);
     expect(p.control()).toMatchObject({ main: "Pause", second: null });
+  });
+});
+
+describe("a walk of several pieces", () => {
+  const asked = (measured = true) => {
+    const p = mounted();
+    p.store.dispatch(A.opening());
+    p.store.dispatch(A.opened({ pieces: 4 }));
+    p.store.dispatch(A.photoShown());
+    p.store.dispatch(A.asked({ minutes: 45, first: 12, measured }));
+    return p;
+  };
+  const step = (n: number) => A.stepped({ step: n, from: 0, until: 8000 });
+
+  // Why this test matters: this one tap decides about an hour. Both ways must
+  // be there with what they cost, "Make all" as the one that stands out, and no
+  // tap meant for something else may take it.
+  it("asks which are made, on the same card and control", async () => {
+    const p = asked();
+    expect(p.words()).toBe(
+      "This walk makes 4\u00a0splats, about 45 minutes / One after the other, by themselves. Keep this page open and in front.",
+    );
+    expect(p.control()).toEqual({
+      ...{ main: "Make all", second: "Only the firstabout 12 min", wait: null },
+    });
+    expect(p.el("main").classList.contains("strong")).toBe(true);
+    expect(p.shows("now")).toBe(false);
+    p.el("main").click();
+    p.el("second").click();
+    expect(p.onChoose).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onChoose.mock.calls).toEqual([["all"]]);
+    p.store.dispatch(A.minutesLeft(44));
+    expect(p.control()).toEqual({
+      ...{ main: null, second: null, wait: "44 min\nin all" },
+    });
+    expect(p.words()).toMatch(/^Getting your photos ready \/ Splat 1 of 4\./);
+    const q = asked(false);
+    expect(q.words()).toMatch(/guess/);
+    await q.settle();
+    q.el("second").click();
+    expect(q.onChoose.mock.calls).toEqual([["first"]]);
+    expect(q.words()).toMatch(/only its first part/);
+  });
+
+  // Why this test matters: somebody comes back after twenty minutes. The card
+  // must say which splat it is at, that the picture went on, and which is
+  // missing.
+  it("says which splat it is at, and what is missing so far", () => {
+    const p = asked();
+    p.store.dispatch(A.chosen("all"));
+    p.store.dispatch(step(100));
+    expect(p.words()).toMatch(/^Getting sharper by itself \/ Splat 1 of 4\./);
+    p.store.dispatch(A.leftOut("no memory"));
+    p.store.dispatch(A.photoShown());
+    expect(p.words()).toMatch(
+      /Splat 2 of 4, now in the picture\. Splat 1 could not be made and is left out\./,
+    );
+    p.store.dispatch(A.ended(result));
+    p.store.dispatch(A.leftOut("no memory"));
+    p.store.dispatch(A.ended(result));
+    expect(p.words()).toMatch(
+      /^2 of 4 splats are ready \/ Splats 1 and 3 could not be made and are left out\. Save puts all of it into one file\./,
+    );
+    expect(p.control()).toEqual(OVER);
+  });
+
+  // Why this test matters: whoever has to leave needs what is finished as a
+  // file, and must see that the run is not over with it.
+  it("offers Save now while it is held, once a splat is finished", async () => {
+    const p = asked();
+    p.store.dispatch(A.chosen("all"));
+    p.store.dispatch(step(100));
+    p.store.dispatch(A.paused());
+    expect(p.shows("now")).toBe(false);
+    p.store.dispatch(A.continued());
+    p.store.dispatch(A.ended(result));
+    p.store.dispatch(step(100));
+    expect(p.shows("now")).toBe(false);
+    p.store.dispatch(A.paused());
+    expect(p.shows("now")).toBe(true);
+    expect(p.words()).toMatch(/Save now gives you splat 1/);
+    expect(p.control()).toEqual({
+      ...{ main: "Continue", second: "Good enoughthen comes splat 3" },
+      wait: null,
+    });
+    p.el("now").click();
+    expect(p.onSave).toHaveBeenCalledOnce();
+    expect(p.control()).toMatchObject({ main: "Saving", second: null });
+    expect(p.shows("now")).toBe(false);
+    await p.saveEnds(true);
+    expect(p.words()).toMatch(
+      /^Saved \/ Splat 1 is in your downloads.*others can still be made/,
+    );
+    expect(p.control().main).toBe("Continue");
+    await p.settle();
+    p.el("main").click();
+    expect(p.words()).toMatch(/^Getting sharper/);
+    expect(p.shows("look")).toBe(false);
+  });
+
+  // Why this test matters: a failed save in the pause must be told of, like one
+  // at the end; and Continue must still be there.
+  it("says when Save now did not work", async () => {
+    const p = asked();
+    p.store.dispatch(A.chosen("all"));
+    p.store.dispatch(A.ended(result));
+    p.store.dispatch(step(100));
+    p.store.dispatch(A.paused());
+    p.el("now").click();
+    await p.saveEnds(new Error("no room"));
+    expect(p.words()).toMatch(/^Saving did not work/);
+    expect(p.shows("now")).toBe(true);
+  });
+
+  // Why this test matters: between two splats there is none to end, and where
+  // going on killed the page twice, saving comes first.
+  it("comes back between two splats with what can be done there", () => {
+    const back = (over: object) => {
+      const p = mounted();
+      p.store.dispatch(A.earlierRun("opening"));
+      p.store.dispatch(
+        A.cameBack({
+          ...{ step: 8000, until: 8000, over: "itself", result, stopped: 1 },
+          ...{ goal: 3, piece: 1, finished: [1], leftOut: [], ...over },
+        }),
+      );
+      return p;
+    };
+    const p = back({});
+    expect(p.words()).toMatch(
+      /still here \/ Go on with splat 2 of 3\. Save now gives you splat 1/,
+    );
+    expect(p.control()).toEqual({ main: "Go on", second: null, wait: null });
+    expect(p.shows("now")).toBe(true);
+    expect(p.shows("other")).toBe(true);
+    const q = back({ stopped: 2 });
+    expect(q.words()).toMatch(/stopped twice at splat 2 of 3/);
+    expect(q.control()).toEqual({
+      ...{ main: "Save now", second: "Go ontries again", wait: null },
+    });
+    expect(q.shows("now")).toBe(false);
+  });
+
+  // Why this test matters: a zip where one file was expected looks like the
+  // wrong button.
+  it("says when the export is a file for each splat", () => {
+    const p = asked();
+    p.store.dispatch(A.chosen("all"));
+    for (let i = 0; i < 4; i++) p.store.dispatch(A.ended(result));
+    p.store.dispatch(A.exportOpened());
+    p.store.dispatch(A.exportOffered({ spz: 2e6, ply: 9e8, zipped: true }));
+    expect(p.words()).toMatch(/One file for each splat, together in a zip/);
   });
 });
 

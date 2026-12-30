@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { keptBed } from "../test-support/kept-stretches-bed.js";
+import { startFile } from "./kept-run-format.js";
 import {
   idle,
   keeperIn,
@@ -58,7 +59,9 @@ describe("what an earlier visit left", () => {
     const found = await keeperIn(bed.tab()).look();
     if (found.kind !== "found") throw new Error(found.kind);
     const { run } = found;
-    const { photos: blobs, ...rest } = run.start;
+    const [part] = run.parts;
+    if (part === undefined) throw new Error("no piece");
+    const { photos: blobs, ...rest } = part.start;
     const { photos: were, ...sent } = start;
     // Its text knows no -0.
     const was: unknown = JSON.parse(JSON.stringify(sent));
@@ -67,8 +70,8 @@ describe("what an earlier visit left", () => {
     expect(await Promise.all(blobs.map((b) => b.text()))).toEqual(
       await Promise.all(were.map((b) => b.text())),
     );
-    expect(run.splat).toMatchObject({ step: 3000, carry, over: null });
-    expect(await run.splat.ply.text()).toBe("splat 3000");
+    expect(part.splat).toMatchObject({ step: 3000, carry, over: null });
+    expect(await part.splat.ply.text()).toBe("splat 3000");
     expect(run.log).toMatch(/stored 3 photos.*\n?.*/);
     expect(await bed.keys()).toHaveLength(3);
   });
@@ -91,7 +94,10 @@ describe("what an earlier visit left", () => {
     tab.die();
     const found = await keeperIn(again.tab()).look();
     expect(found).toMatchObject({
-      run: { splat: { over: "itself", result: RESULT }, stopped: 0 },
+      run: {
+        parts: [{ splat: { over: "itself", result: RESULT } }],
+        stopped: 0,
+      },
     });
   }, 10_000);
 
@@ -316,7 +322,7 @@ describe("what cannot be used", () => {
   // what the newer page stores.
   it("leaves a newer page's record and all files alone", async () => {
     const bed = await left();
-    await change(bed, () => ({ version: 2, what: "ever" }));
+    await change(bed, () => ({ version: 3, what: "ever" }));
     await bed.write("something-new", "x");
     const keys = await bed.keys();
     const keeper = keeperIn(bed.tab());
@@ -332,18 +338,23 @@ describe("what cannot be used", () => {
   // Why this test matters: what comes back is untrusted. A torn or edited file
   // must be told of, not shown or trained on; and it may be replaced.
   it("tells a damaged run, and lets a new one take its place", async () => {
-    const splatOf = (r: Record<string, unknown>) => String(r["splat"]);
-    const startOf = (r: Record<string, unknown>) => String(r["start"]);
+    type Part = Record<string, unknown>;
+    const partOf = (r: Record<string, unknown>) =>
+      (r["parts"] as Part[])[0] ?? {};
+    const splatOf = (r: Record<string, unknown>) => String(partOf(r)["splat"]);
+    const startOf = (r: Record<string, unknown>) => String(partOf(r)["start"]);
+    const changePart = (bed: ReturnType<typeof keptBed>, over: Part) =>
+      change(bed, (r) => ({ ...r, parts: [{ ...partOf(r), ...over }] }));
     const damages: ((bed: ReturnType<typeof keptBed>) => Promise<void>)[] = [
       (bed) => bed.write("record", "{ not json"),
-      (bed) => change(bed, (r) => ({ ...r, step: "500" })),
-      (bed) => change(bed, (r) => ({ ...r, splat: "gone.ply" })),
-      (bed) => change(bed, (r) => ({ ...r, splatBytes: 3 })),
-      (bed) =>
-        change(bed, (r) => ({ ...r, carry: { radius: 0, lastRefine: 0 } })),
-      (bed) =>
-        change(bed, (r) => ({ ...r, carry: { radius: 1, lastRefine: 501 } })),
-      (bed) => change(bed, (r) => ({ ...r, textBytes: 20 })),
+      (bed) => changePart(bed, { step: "500" }),
+      (bed) => changePart(bed, { splat: "gone.ply" }),
+      (bed) => changePart(bed, { splatBytes: 3 }),
+      (bed) => changePart(bed, { carry: { radius: 0, lastRefine: 0 } }),
+      (bed) => changePart(bed, { carry: { radius: 1, lastRefine: 501 } }),
+      (bed) => changePart(bed, { textBytes: 20 }),
+      (bed) => changePart(bed, { number: 2 }),
+      (bed) => change(bed, (r) => ({ ...r, parts: "none" })),
       async (bed) => {
         const r = JSON.parse((await bed.text("record")) ?? "") as Record<
           string,
@@ -536,6 +547,34 @@ describe("a storage that does not do it", () => {
     expect(full.kept.at(-1)).toBe(true);
   });
 
+  // Why this test matters: ten finished splats are 620 MB to read. Given up
+  // after five seconds, an hour's work could never be reached, at any visit.
+  it("is waited for longer once a run is known to lie there", async () => {
+    const bed = await left();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let go: () => void = () => {};
+    const slow = new Promise<void>((resolve) => (go = resolve));
+    const real = Blob.prototype.arrayBuffer;
+    const read = vi
+      .spyOn(Blob.prototype, "arrayBuffer")
+      .mockImplementation(async function (this: Blob) {
+        await slow;
+        return real.call(this);
+      });
+    try {
+      const onRun = vi.fn();
+      const looked = keeperIn(bed.tab()).look(onRun);
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      expect(onRun).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(60_000);
+      go();
+      expect((await looked).kind).toBe("found");
+    } finally {
+      read.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   // Why this test matters: a storage that never answers must not hold up the
   // page's opening, nor the tap on "Go on".
   it("is not waited for when it is silent", async () => {
@@ -611,4 +650,348 @@ describe("a saved run", () => {
     expect(await foundIn(bed)).toBe("old.zip splat 500 null 1");
     expect(await bed.keys()).toHaveLength(3);
   });
+});
+
+const ZIP = new Blob(["the zip"]);
+
+describe("a run of several pieces", () => {
+  const over = { over: "itself", result: RESULT } as const;
+  /** A browser in which piece 1 of 3 is finished and piece 2 is on its way. */
+  async function onItsWay() {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 3), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    keeper.splat(runSplat(8000, over), "now");
+    keeper.next(runStart("walk.zip", 2, 3));
+    await idle();
+    keeper.splat(runSplat(1000));
+    await idle();
+    tab.die();
+    return bed;
+  }
+  const ONE = "1: splat 8000 itself";
+
+  // Why this test matters: this is the promise for a long walk. What is
+  // finished is there, what was running goes on, and what was not begun can be.
+  it("comes back with every piece, and the recording for the rest", async () => {
+    const bed = await onItsWay();
+    expect(await foundIn(bed)).toBe(
+      `walk.zip ${ONE}, 2: splat 1000 null, the zip 1`,
+    );
+    // The record, the recording, and two files for each piece.
+    expect(await bed.keys()).toHaveLength(6);
+  });
+
+  // Why this test matters: between two pieces there is no splat of the next.
+  // The run must not pass for one that is over.
+  it("still waits when it stopped before the next piece had a splat", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 2), ZIP);
+    keeper.splat(runSplat(8000, over), "now");
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe(`walk.zip ${ONE}, the zip 1`);
+  });
+
+  // Why this test matters: the photos of a piece and the recording are most of
+  // what is stored. Kept for nothing, they take the place of later splats.
+  it("lets go of photos and recording once nothing needs them", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 2), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    expect((await bed.keys()).filter((k) => k.endsWith(".zip"))).toHaveLength(
+      1,
+    );
+    keeper.splat(runSplat(8000, over), "now");
+    keeper.next(runStart("walk.zip", 2, 2));
+    keeper.splat(runSplat(1000));
+    await idle();
+    expect((await bed.keys()).filter((k) => k.endsWith(".zip"))).toEqual([]);
+    keeper.splat(runSplat(9000, over), "now");
+    await idle();
+    tab.die();
+    const look = await keeperIn(bed.tab()).look();
+    expect(await told(look)).toBe(`walk.zip ${ONE}, 2: splat 9000 itself 0`);
+    const photos =
+      look.kind === "found" && look.run.parts.map((p) => p.start.photos.length);
+    expect(photos).toEqual([1, 1]);
+  });
+
+  // Why this test matters: a piece that failed must not come back as one that
+  // can go on, and must not take the others with it, not even as the first.
+  it.each([1, 2])("goes on without piece %i", async (gone) => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 3), ZIP);
+    for (const number of [1, 2]) {
+      if (number > 1) keeper.next(runStart("walk.zip", number, 3));
+      keeper.splat(runSplat(500));
+      if (number === gone) keeper.leaveOut({ number, why: "no memory" });
+      else keeper.splat(runSplat(8000, over), "now");
+      await idle();
+    }
+    tab.die();
+    expect(await foundIn(bed)).toBe(
+      `walk.zip ${String(3 - gone)}: splat 8000 itself, without ${String(gone)}, the zip 1`,
+    );
+  });
+
+  // Why this test matters: a run whose only piece so far was left out has
+  // nothing to show. It must neither stand in the way of another recording nor
+  // leave its files behind.
+  it("is nothing while no piece has a splat", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 2), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    keeper.leaveOut({ number: 1, why: "no memory" });
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe("none");
+    expect(await bed.keys()).toEqual([]);
+  });
+
+  // Why this test matters: going on after a crash must take up the piece that
+  // was running with its photos, and finish the walk as if nothing had been.
+  it("goes on where it was, and is whole in the end", async () => {
+    const bed = await onItsWay();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    const look = await keeper.look();
+    if (look.kind !== "found") throw new Error(look.kind);
+    await keeper.goOn();
+    keeper.next(runStart("walk.zip", 2, 3));
+    keeper.splat(runSplat(9000, over), "now");
+    keeper.next(runStart("walk.zip", 3, 3));
+    keeper.splat(runSplat(7000, over), "now");
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe(
+      `walk.zip ${ONE}, 2: splat 9000 itself, 3: splat 7000 itself 0`,
+    );
+    expect(await bed.keys()).toHaveLength(7);
+  });
+
+  // Why this test matters: "Good enough" on a piece that came back ends it for
+  // good, and the next visit must begin with the next piece.
+  it("notes that a piece that came back was good enough", async () => {
+    const bed = await onItsWay();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    keeper.enough();
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe(
+      `walk.zip ${ONE}, 2: splat 1000 enough, the zip 1`,
+    );
+  });
+
+  // Why this test matters: a splat is stored once a minute at most, so a piece
+  // that ends because its trainer failed mostly has a newer one than the disk.
+  // Told as over with the older one, it could never be made better again.
+  it("stores the splat a piece ends with, not the one before", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 2), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    keeper.splat(runSplat(3000));
+    keeper.enough();
+    keeper.next(runStart("walk.zip", 2, 2));
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip 1: splat 3000 enough, the zip 1");
+  });
+
+  // Why this test matters: a torn file of one piece says nothing about the
+  // others, which are three quarters of an hour of work.
+  it("comes back without a piece that is damaged", async () => {
+    const bed = await onItsWay();
+    const text = (await bed.text("record")) ?? "";
+    const record = JSON.parse(text) as { parts: { splat: string }[] };
+    await bed.write(record.parts[0]?.splat ?? "", "torn");
+    expect(await foundIn(bed)).toBe("walk.zip 2: splat 1000 null, the zip 1");
+  });
+
+  // Why this test matters: whatever the moment something goes wrong, no piece
+  // that was finished before may be touched. Every single step fails in turn.
+  it.each(["dieAt", "failAt"] as const)(
+    "leaves the finished pieces whole at each step (%s)",
+    async (fault) => {
+      const acts: ((k: ReturnType<typeof keeperIn>) => void)[] = [
+        (k) => k.splat(runSplat(2000), "now"),
+        (k) => k.splat(runSplat(8000, over), "now"),
+        (k) => k.enough(),
+        (k) => k.leaveOut({ number: 2, why: "no memory" }),
+        (k) => {
+          k.splat(runSplat(8000, over), "now");
+          k.next(runStart("walk.zip", 3, 3));
+          k.splat(runSplat(500));
+        },
+      ];
+      for (const act of acts)
+        await eachStep(
+          onItsWay,
+          act,
+          async (bed) => {
+            const found = await foundIn(bed);
+            expect(found).toContain(`walk.zip ${ONE}, `);
+            expect(found).toMatch(/2: splat \d+|without 2/);
+          },
+          fault,
+        );
+    },
+  );
+});
+
+describe("a storage too small for all pieces", () => {
+  const over = { over: "itself", result: RESULT } as const;
+  // Why this test matters: the pieces that fit must stay, the person must hear
+  // that one does not, and it is stored after all once there is room.
+  it("keeps those that fit, and says that one is missing until it is not", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 3));
+    keeper.splat(runSplat(8000, over), "now");
+    await idle();
+    tab.failOf = /^write .*ply$/;
+    keeper.next(runStart("walk.zip", 2, 3));
+    keeper.splat(runSplat(8000, over), "now");
+    await idle();
+    expect(keeper.kept.at(-1)).toBe(false);
+    tab.failOf = null;
+    keeper.next(runStart("walk.zip", 3, 3));
+    keeper.splat(runSplat(500));
+    await idle();
+    expect(keeper.kept.at(-1)).toBe(true);
+    tab.die();
+    expect(await foundIn(bed)).toBe(
+      "walk.zip 1: splat 8000 itself, 2: splat 8000 itself, 3: splat 500 null 1",
+    );
+  });
+
+  // Why this test matters: a splat is a quarter of an hour of work, the
+  // recording can be opened again. Where both do not fit, it has to give way.
+  it("gives the recording's room to a splat", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 3), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    tab.failAt = tab.steps.length + 1;
+    keeper.splat(runSplat(1000), "now");
+    await idle();
+    expect(keeper.kept.at(-1)).toBe(true);
+    expect(keeper.lines.join()).toMatch(/recording made room/);
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip 1: splat 1000 null 1");
+  });
+
+  // Why this test matters: one large piece that never fits must not keep the
+  // smaller ones after it from being stored.
+  it("stores the pieces after one that does not fit", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 3));
+    keeper.splat(runSplat(8000, over), "now");
+    keeper.next(runStart("walk.zip", 2, 3));
+    await idle();
+    tab.failOf = /^write .*ply$/;
+    keeper.splat(runSplat(8000, over), "now");
+    await idle();
+    tab.failOf = null;
+    keeper.next(runStart("walk.zip", 3, 3));
+    await idle();
+    tab.failAt = tab.steps.length;
+    keeper.splat(runSplat(500));
+    await idle();
+    expect(keeper.kept.at(-1)).toBe(false);
+    tab.die();
+    expect(await foundIn(bed)).toBe(
+      "walk.zip 1: splat 8000 itself, 3: splat 500 null 1",
+    );
+  });
+
+  // Why this test matters: after a crash the pieces that wait are read from
+  // the stored recording. Deleted under them, the walk would end there.
+  it("does not give up a recording that is read from the disk", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const first = bed.tab();
+    const before = keeperIn(first);
+    before.begin(runStart("walk.zip", 1, 3), ZIP);
+    before.splat(runSplat(500));
+    await idle();
+    first.die();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    tab.failAt = tab.steps.length + 1;
+    keeper.splat(runSplat(1000), "now");
+    await idle();
+    expect(keeper.kept.at(-1)).toBe(false);
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip 1: splat 500 null, the zip 1");
+  });
+
+  // Why this test matters: a recording that cannot be stored must cost no more
+  // than going on by itself after a crash.
+  it("goes on without the recording where that does not fit", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    tab.failOf = /zip$/;
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 3), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    expect(keeper.kept).toEqual([true]);
+    expect(keeper.lines.join()).toMatch(/recording is not stored/);
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip 1: splat 500 null 1");
+  });
+});
+
+// Why this test matters: a page that is updated under a stored run would
+// otherwise tell its owner that the splat is damaged, or never show it.
+it("a run stored by the version before comes back, and goes on", async () => {
+  const bed = keptBed(LIVE_DIR);
+  const { plan: _, ...start } = runStart();
+  const { file, textBytes } = startFile(start);
+  await bed.write("a.start", await file.text());
+  await bed.write("b.ply", "splat 3000");
+  await bed.write(
+    "record",
+    JSON.stringify({
+      ...{ version: 1, start: "a.start", startBytes: file.size, textBytes },
+      ...{ splat: "b.ply", splatBytes: 10, step: 3000, tries: 1, log: "old" },
+      ...{ carry: { radius: 3, lastRefine: 0 }, over: null, result: null },
+    }),
+  );
+  const tab = bed.tab();
+  const keeper = keeperIn(tab);
+  const look = await keeper.look();
+  expect(look).toMatchObject({
+    run: { parts: [{ number: 1, splat: { step: 3000 } }], stopped: 2 },
+  });
+  await keeper.goOn();
+  keeper.splat(runSplat(3500));
+  await idle();
+  tab.die();
+  expect(await foundIn(bed)).toBe("walk.zip 1: splat 3500 null 1");
+  expect(await bed.keys()).toHaveLength(3);
 });

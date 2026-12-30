@@ -15,11 +15,15 @@ What the live page says, from its state alone.
 - Pure. While it works by itself the card says that the page must stay open.
 - That no copy is kept is said while it trains, in the card that fades.
 - Wherever another recording would replace an unsaved splat, the words say so.
-- An early stop is told with its reason, and that a reload goes on where it is stored; "can still be saved" only where that is true.
+- An early stop is told with its reason, and that a reload goes on once the disk has
+  confirmed a splat of this run; "can still be saved" only where that is true.
 - What became of an export, then of a save, comes before everything else once the run is
   over. After an export alone the card says what Save is still for.
-- A long recording is said to be trained in its first part only: while the photos are
-  prepared, as training starts, at the end, and after a save or an export.
+- Of several pieces the card says which one is made ("Splat 2 of 4"), that the picture went on
+  to it, and which are left out, so far and in the end.
+- Where only the first of several is made, that is said while the photos are prepared, as
+  training starts, at the end, and after a save or an export.
+- A time that rests on a guess is called one.
 
 ## Tests
 

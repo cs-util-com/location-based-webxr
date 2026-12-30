@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveState } from "./live-slice.js";
 import { keepScreenOn, WAITS_MS } from "./screen-on.js";
 
-type Seen = Pick<LiveState, "phase" | "kept" | "save" | "export">;
+type Seen = Pick<LiveState, "phase" | "kept" | "finished" | "save" | "export">;
 
 function setup() {
   let state: Seen = {
     phase: "start",
     kept: null,
+    finished: [],
     save: "idle",
     export: { status: "closed" },
   };
@@ -65,6 +66,20 @@ describe("keepScreenOn", () => {
     expect(t.lines).toEqual(["the screen is kept on"]);
   });
 
+  // Why this test matters: a long walk takes a while to be read. A screen that
+  // went dark just as the question comes would hide it; one that nobody answers
+  // must not burn all night.
+  it("keeps it on while it asks, for a while", () => {
+    const t = setup();
+    t.set({ phase: "reading" });
+    t.set({ phase: "asking" });
+    expect(t.on()).toBe(1);
+    vi.advanceTimersByTime(WAITS_MS + 1);
+    expect(t.on()).toBe(0);
+    t.set({ phase: "preparing" });
+    expect(t.on()).toBe(1);
+  });
+
   it("keeps it on for a splat that waits to be saved, and no longer", () => {
     const t = setup();
     t.set({ phase: "training", kept: KEPT });
@@ -83,6 +98,20 @@ describe("keepScreenOn", () => {
       t.set({ phase: "failed" });
       expect(t.on()).toBe(1);
       t.set(file);
+      expect(t.on()).toBe(0);
+    },
+  );
+
+  // Why this test matters: the last piece of a long walk can fail before it has
+  // a splat. The hour of the others is not saved yet all the same.
+  it.each(["ended", "failed"] as const)(
+    "keeps it on for finished pieces when the last one gave none: %s",
+    (phase) => {
+      const t = setup();
+      t.set({ phase: "preparing", finished: [1, 2] });
+      t.set({ phase });
+      expect(t.on()).toBe(1);
+      t.set({ save: "saved" });
       expect(t.on()).toBe(0);
     },
   );

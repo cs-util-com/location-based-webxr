@@ -2,12 +2,13 @@
 
 ## Purpose
 
-The module worker round `src/splat-view/spz-file.ts`. Gets a PLY's `ArrayBuffer`, answers
-once with an `SpzAnswer`: `{ spz }` or `{ error }`.
+The module worker round `src/splat-view/spz-file.ts` and `joined-splat.ts`. Gets a PLY's
+`ArrayBuffer` and makes an SPZ of it, or gets `{ parts, line }` and makes one PLY of the pieces,
+turned for editors (`src/splat-view/editor-frame.ts`). Answers once: `{ file }` or `{ error }`.
 
 ## Public API
 
-- `SpzAnswer` (type). It never throws to the page.
+- `SplatAsk`, `SplatAnswer` (types). It never throws to the page.
 
 ## Invariants & assumptions
 
@@ -21,5 +22,6 @@ once with an `SpzAnswer`: `{ spz }` or `{ error }`.
 
 ## Tests
 
-None of its own; the work is tested in `spz-file.property.test.ts`, the start in
+None of its own; the work is tested in `spz-file.property.test.ts` and
+`joined-splat.test.ts`, the start in
 `spz-spawn.test.ts`.

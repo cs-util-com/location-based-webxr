@@ -1,8 +1,8 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { splatCamera } from "../splat-trainer/splat-inputs.js";
 import { trainerCamera } from "./live-photos.js";
-import { posesFile } from "./poses-file.js";
+import { joinPoses, posesFile } from "./poses-file.js";
 
 interface Photo {
   readonly name: string;
@@ -91,4 +91,48 @@ it("says how each photo was used, and its lens where it has one", () => {
     ...{ name: "walk/images/frame-1.jpg", position: "recorded" },
   });
   expect(plain).not.toHaveProperty("distortion");
+});
+
+describe("the poses of several pieces", () => {
+  const photo = (name: string) => ({
+    ...{ entry: name, train: true },
+    camera: splatCamera(
+      name,
+      { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
+      { fx: 50, fy: 50, cx: 24, cy: 40 },
+      48,
+      80,
+    ),
+  });
+  const file = (name: string) =>
+    posesFile({ photos: [photo(name)], folder: "", positions: "recorded" });
+
+  // Why this test matters: neighbours share photos, each with a place of its
+  // own. Another program must know which belongs to which splat.
+  it("are one list that says to which splat each belongs", () => {
+    const all = JSON.parse(
+      joinPoses([
+        { number: 1, text: file("a") },
+        { number: 3, text: file("a") },
+      ]) ?? "",
+    ) as { photos: { name: string; stretch: number }[] };
+    expect(all).toMatchObject({ format: "splat-poses", version: 1 });
+    expect(all.photos.map((p) => [p.name, p.stretch])).toEqual([
+      ["a", 1],
+      ["a", 3],
+    ]);
+  });
+
+  // Why this test matters: of one piece the file stays what it was, and a
+  // stored text that is damaged must not cost the save.
+  it("are that of the one piece alone, and never a reason to fail", () => {
+    const text = file("a");
+    expect(joinPoses([{ number: 1, text }])).toBe(text);
+    const some = joinPoses([
+      { number: 1, text: "{ half" },
+      { number: 2, text },
+    ]);
+    expect(JSON.parse(some ?? "")).toMatchObject({ photos: [{ stretch: 2 }] });
+    expect(joinPoses([])).toBeNull();
+  });
 });

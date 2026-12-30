@@ -38,6 +38,8 @@ export const PART_SECONDS = 90;
 export interface FileSizes {
   readonly spz: number | null;
   readonly ply: number;
+  /** One file for each splat, in a zip. */
+  readonly zipped?: boolean;
 }
 /** The splat as one file. `choosing`: the control offers its kinds. */
 export type LiveExport =
@@ -66,14 +68,17 @@ export interface LiveState {
     readonly since: number;
     readonly results: readonly ArResult[];
   };
-  /** `returned`: a run of an earlier visit is in the picture and waits for a
-   *  word; `paused`: held until "Continue"; `finishing`: the last steps after
+  /** `asking`: the walk has several pieces, and nothing calculates until it is
+   *  said which are made; `returned`: a run of an earlier visit is in the
+   *  picture and waits for a word; `preparing`, `training` and `finishing`: of
+   *  the piece in progress; `paused`: held until "Continue"; `finishing`: the last steps after
    *  "Good enough"; `ended`: over for good, with a score unless it was ended
    *  as it came back. */
   readonly phase:
     | "start"
     | "returned"
     | "reading"
+    | "asking"
     | "preparing"
     | "training"
     | "paused"
@@ -99,6 +104,8 @@ export interface LiveState {
   readonly stopped: number;
   /** Nothing of this run can be stored just now. */
   readonly unkept: boolean;
+  /** A splat of this run is on the disk for sure. */
+  readonly stored: boolean;
   readonly gpu: "probing" | GpuProbe["kind"];
   readonly refusal: Refusal | null;
   /** 0 to 1 of the recording's text entries. */
@@ -118,10 +125,29 @@ export interface LiveState {
   readonly enough: boolean;
   /** What the picture holds: nothing, the first photo, or a splat. */
   readonly shows: "nothing" | "photo" | "splat";
-  /** Pieces the recording's walk has; only the first is trained. */
+  /** Pieces the recording's walk has. */
   readonly pieces: number;
-  /** The splat that can be saved: the newest one the picture showed, without
-   *  a result, and at the end the scored one. */
+  /** So many of them are made, from the first on: all, or one. */
+  readonly goal: number;
+  /** The number of the one in progress, from 1. */
+  readonly piece: number;
+  /** The numbers of those that are over and have a splat. */
+  readonly finished: readonly number[];
+  /** The numbers of those that gave none; the others go on. */
+  readonly leftOut: readonly number[];
+  /** The piece in progress is over, and the next one waits for a word. */
+  readonly between: boolean;
+  /** What it is asked with: minutes for all pieces and for the first alone. */
+  readonly ask: {
+    readonly minutes: number;
+    readonly first: number;
+    /** From times of this device, not from a guess. */
+    readonly measured: boolean;
+  } | null;
+  /** The ring when the piece was good enough: its finish goes on from there. */
+  readonly enoughAt: number;
+  /** The splat of the piece in progress: the newest one the picture showed,
+   *  without a result, and at the end the scored one. */
   readonly kept: {
     readonly step: number;
     readonly result: RunResult | null;
@@ -135,7 +161,8 @@ export interface LiveState {
 const initialLiveState: LiveState = {
   ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
-  ...{ earlier: "none", back: null, stopped: 0, unkept: false },
+  ...{ earlier: "none", back: null, stopped: 0 },
+  ...{ unkept: false, stored: false },
   gpu: "probing",
   refusal: null,
   read: 0,
@@ -148,7 +175,8 @@ const initialLiveState: LiveState = {
   turning: false,
   enough: false,
   shows: "nothing",
-  pieces: 0,
+  ...{ pieces: 0, goal: 1, piece: 1, finished: [], leftOut: [] },
+  ...{ between: false, ask: null, enoughAt: 0 },
   kept: null,
   failure: null,
   save: "idle",
@@ -232,6 +260,12 @@ const liveSlice = createSlice({
         result: RunResult | null;
         stopped: number;
         pieces?: number | undefined;
+        /** Without them it is a run of one piece. */
+        goal?: number;
+        piece?: number;
+        /** The one in the picture among them where it is over. */
+        finished?: readonly number[];
+        leftOut?: readonly number[];
       }>,
     ) {
       if (s.phase !== "start" || s.earlier !== "opening") return;
@@ -242,14 +276,23 @@ const liveSlice = createSlice({
       s.kept = { step, result };
       s.until = Math.max(step, until);
       s.stopped = stopped;
+      s.stored = true;
       s.pieces = a.payload.pieces ?? 1;
+      s.goal = a.payload.goal ?? 1;
+      s.piece = a.payload.piece ?? 1;
+      s.finished = [...(a.payload.finished ?? (over === null ? [] : [1]))];
+      s.leftOut = [...(a.payload.leftOut ?? [])];
       s.enough = over === "enough";
-      s.back = over === null ? "stopped" : "over";
-      s.phase = over === null ? "returned" : "ended";
+      const waits = over === null || nextPiece(s) !== null;
+      s.between = waits && over !== null;
+      s.back = waits ? "stopped" : "over";
+      s.phase = waits ? "returned" : "ended";
     },
     /** "Go on": the photos and the card are made ready again. */
     wentOn(s) {
-      if (s.phase !== "returned" || !canTrain(s)) return;
+      if (s.phase !== "returned" || !canTrain(s) || s.save === "saving") return;
+      if (s.between) return turnToNext(s);
+      s.save = "idle";
       s.phase = "preparing";
       s.stage = "photos";
       s.stageDone = 0;
@@ -257,6 +300,7 @@ const liveSlice = createSlice({
     /** Whether the newest stored splat outlives a crash. */
     keptChanged(s, a: PayloadAction<boolean>) {
       s.unkept = !a.payload;
+      s.stored ||= a.payload;
     },
     /** A recording was chosen. */
     opening(s) {
@@ -284,7 +328,19 @@ const liveSlice = createSlice({
     opened(s, a: PayloadAction<{ pieces: number }>) {
       if (s.phase !== "reading") return;
       s.phase = "preparing";
-      s.pieces = a.payload.pieces;
+      s.pieces = s.goal = a.payload.pieces;
+    },
+    /** The walk was read: how many of its pieces are made is asked for. */
+    asked(s, a: PayloadAction<NonNullable<LiveState["ask"]>>) {
+      if (s.phase !== "preparing" || s.pieces < 2) return;
+      s.phase = "asking";
+      s.ask = a.payload;
+    },
+    chosen(s, a: PayloadAction<"all" | "first">) {
+      if (s.phase !== "asking") return;
+      s.phase = "preparing";
+      s.ask = null;
+      s.goal = a.payload === "all" ? s.pieces : 1;
     },
     stageReached(
       s,
@@ -296,7 +352,7 @@ const liveSlice = createSlice({
       s.stageDone = share(a.payload.done);
     },
     photoShown(s) {
-      if (s.shows === "nothing") s.shows = "photo";
+      if (s.shows === "nothing" || s.phase === "preparing") s.shows = "photo";
     },
     /** The splat of `step` is in the picture; the start splats have step 0. */
     splatShown(s, a: PayloadAction<number>) {
@@ -333,37 +389,56 @@ const liveSlice = createSlice({
       s.phase = "paused";
     },
     continued(s) {
-      if (s.phase === "paused") s.phase = "training";
+      // A file on its way must not be told of as one of a later moment.
+      if (s.phase !== "paused" || s.save === "saving") return;
+      if (s.between) return turnToNext(s);
+      s.save = "idle";
+      s.phase = "training";
     },
-    /** "Good enough": only once it is paused, and for good. A run that came
+    /** "Good enough": only once it is paused, and for good. A piece that came
      *  back ends as it is: calculating may be what had stopped it. */
     goodEnough(s) {
+      if (s.save === "saving" || s.between) return;
       if (s.phase === "returned") {
-        s.phase = "ended";
+        s.finished.push(s.piece);
         s.enough = true;
+        if (nextPiece(s) !== null && canTrain(s)) return turnToNext(s);
+        s.phase = "ended";
+        s.save = "idle";
       }
       if (s.phase !== "paused") return;
+      s.enoughAt = ofPiece(s);
+      s.save = "idle";
       s.phase = "finishing";
       s.enough = true;
       s.minutes = null;
       s.from = s.step;
-      s.until = s.step + FINISH_STEPS;
+      // Never past the plan's end; a run without one (AR is measured) is past
+      // it already.
+      const end = s.until >= s.step ? s.until : Infinity;
+      s.until = Math.min(end, s.step + FINISH_STEPS);
     },
-    /** The run is over, by itself or after the finish. */
+    /** The piece is over, by itself or after the finish. */
     ended(s, a: PayloadAction<RunResult>) {
-      if (
-        s.phase !== "training" &&
-        // One that came back past the end of its plan makes no step.
-        s.phase !== "preparing" &&
-        // It ended by itself just as the person paused it.
-        s.phase !== "paused" &&
-        s.phase !== "finishing"
-      )
-        return;
-      s.phase = "ended";
+      if (!works(s)) return;
+      s.finished.push(s.piece);
       s.kept = { step: a.payload.step, result: a.payload };
-      s.save = "idle";
-      s.export = { status: "closed" };
+      afterPiece(s);
+    },
+    /** The piece stopped; of a run of several the others go on. What it had to
+     *  show stays as it is. */
+    leftOut(s, a: PayloadAction<string>) {
+      if (!works(s)) return;
+      if (s.kept !== null) {
+        s.finished.push(s.piece);
+        return afterPiece(s);
+      }
+      s.leftOut.push(s.piece);
+      s.kept = null;
+      afterPiece(s);
+      if (s.phase !== "ended" || s.finished.length > 0) return;
+      s.phase = "failed";
+      s.failure = a.payload;
     },
     /** The run is over for good; what was kept can still be saved. */
     failed(s, a: PayloadAction<string>) {
@@ -372,6 +447,8 @@ const liveSlice = createSlice({
     },
     saveChanged(s, a: PayloadAction<LiveState["save"]>) {
       if (!canSave(s)) return;
+      // What a save came to is news only of the one that still runs.
+      if (a.payload !== "saving" && s.save !== "saving") return;
       if (a.payload === "saving") {
         if (busyExport(s)) return;
         s.export = { status: "closed" };
@@ -380,7 +457,8 @@ const liveSlice = createSlice({
     },
     /** "Export splat": its files are made, for their sizes. */
     exportOpened(s) {
-      if (!canSave(s) || s.save === "saving" || busyExport(s)) return;
+      if (!isOver(s) || !canSave(s) || s.save === "saving") return;
+      if (busyExport(s)) return;
       s.export = { status: "preparing" };
     },
     exportOffered(s, a: PayloadAction<FileSizes>) {
@@ -409,6 +487,42 @@ const liveSlice = createSlice({
   },
 });
 
+type Draft = { -readonly [K in keyof LiveState]: LiveState[K] } & {
+  finished: number[];
+  leftOut: number[];
+};
+
+/** Whether a worker may be busy with the piece in progress. */
+const works = (s: Pick<LiveState, "phase" | "between">): boolean =>
+  !s.between &&
+  // One that came back past the end of its plan makes no step, and one can end
+  // by itself just as the person pauses it.
+  ["preparing", "training", "paused", "finishing"].includes(s.phase);
+
+/** The next piece begins: nothing of the one before is left in the state but
+ *  its number. */
+function turnToNext(s: Draft): void {
+  const next = nextPiece(s);
+  if (next === null) return;
+  s.piece = next;
+  Object.assign(s, {
+    ...{ phase: "preparing", stage: "photos", stageDone: 0 },
+    ...{ step: 0, from: 0, until: 0, kept: null, enough: false },
+    ...{ between: false, save: "idle", export: { status: "closed" } },
+  });
+}
+
+/** What follows a piece that is over: the next one, once nobody holds it, or
+ *  the end. */
+function afterPiece(s: Draft): void {
+  if (nextPiece(s) === null) {
+    s.phase = "ended";
+    s.save = "idle";
+    s.export = { status: "closed" };
+  } else if (s.phase === "paused") s.between = true;
+  else turnToNext(s);
+}
+
 function refuse(
   s: {
     phase: LiveState["phase"];
@@ -425,6 +539,15 @@ function refuse(
 export const liveActions = liveSlice.actions;
 export const liveReducer = liveSlice.reducer;
 
+/** The number of the next piece to make, or null once all are over. */
+export function nextPiece(
+  s: Pick<LiveState, "goal" | "finished" | "leftOut">,
+): number | null {
+  for (let n = 1; n <= s.goal; n++)
+    if (!s.finished.includes(n) && !s.leftOut.includes(n)) return n;
+  return null;
+}
+
 /** Whether the browser has a graphics card for the training, as far as is
  *  known. */
 export const canTrain = (s: Pick<LiveState, "gpu">): boolean =>
@@ -436,7 +559,7 @@ export const canReplace = (
   s: Pick<LiveState, "phase" | "back" | "save" | "export" | "refusal">,
 ): boolean =>
   (s.refusal === null || s.refusal.again) &&
-  (s.phase === "returned" ||
+  ((s.phase === "returned" && s.save !== "saving") ||
     (s.phase === "ended" &&
       s.back === "over" &&
       (s.save === "idle" || s.save === "failed") &&
@@ -446,9 +569,18 @@ export const canReplace = (
 export const busyAr = (s: Pick<LiveState, "ar">): boolean =>
   s.ar.status === "starting" || s.ar.status === "running";
 
-/** Whether there is something to save, and the run is over. */
-export const canSave = (s: Pick<LiveState, "kept" | "phase">): boolean =>
-  s.kept !== null && (s.phase === "ended" || s.phase === "failed");
+/** Whether the run is over. */
+export const isOver = (s: Pick<LiveState, "phase">): boolean =>
+  s.phase === "ended" || s.phase === "failed";
+
+/** Whether there is something to save: all of it once the run is over, and
+ *  while it is held the pieces that are finished. */
+export const canSave = (
+  s: Pick<LiveState, "kept" | "phase" | "finished">,
+): boolean =>
+  isOver(s)
+    ? s.kept !== null || s.finished.length > 0
+    : (s.phase === "paused" || s.phase === "returned") && s.finished.length > 0;
 
 /** Whether the export has the control: a save must not start beside it. */
 const busyExport = (s: Pick<LiveState, "export">): boolean =>
@@ -465,15 +597,33 @@ const STAGES: Readonly<Record<LiveState["stage"], readonly [number, number]>> =
     card: [0.95, 1],
   };
 
-/** 0 to 1 of the ring: the whole run, and the finish by itself. */
-export function progressOf(s: LiveState): number {
-  if (s.phase === "ended") return 1;
-  if (s.phase === "finishing")
-    return s.until > s.from ? share((s.step - s.from) / (s.until - s.from)) : 1;
-  if (s.step > 0) return PREPARED + (1 - PREPARED) * share(s.step / s.until);
+/** 0 to 1 of what comes before the piece's first step. */
+export function preparedOf(
+  s: Pick<LiveState, "phase" | "stage" | "stageDone">,
+): number {
   if (s.phase !== "preparing") return 0;
   // The recording is still being read: the photos' own stage begins later.
   if (s.stage === "photos" && s.stageDone === 0) return 0;
   const [from, to] = STAGES[s.stage];
-  return PREPARED * (from + (to - from) * s.stageDone);
+  return from + (to - from) * s.stageDone;
+}
+
+/** 0 to 1 of the piece in progress. */
+function ofPiece(s: LiveState): number {
+  if (s.phase === "finishing") {
+    const done =
+      s.until > s.from ? share((s.step - s.from) / (s.until - s.from)) : 1;
+    // Of one piece alone the finish has the ring to itself.
+    const from = s.goal > 1 ? s.enoughAt : 0;
+    return from + (1 - from) * done;
+  }
+  if (s.step > 0) return PREPARED + (1 - PREPARED) * share(s.step / s.until);
+  return PREPARED * preparedOf(s);
+}
+
+/** 0 to 1 of the ring: all pieces that are made. */
+export function progressOf(s: LiveState): number {
+  if (s.phase === "ended") return 1;
+  const over = s.finished.length + s.leftOut.length;
+  return share((over + (s.between ? 0 : ofPiece(s))) / s.goal);
 }

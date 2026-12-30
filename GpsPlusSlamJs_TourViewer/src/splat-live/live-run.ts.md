@@ -2,52 +2,75 @@
 
 ## Purpose
 
-One run, from the chosen file to its end, or from where an earlier visit left it.
+One run, from the chosen file to the end of its last piece, or from where an earlier visit
+left it.
 
 ## Public API
 
-- `createLiveRun(deps) -> { open(file), name(), resume(), pause(), goOn(), goodEnough(),
-hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }`. `pack()` and `files()` are null before the
-  first renewal.
+- `createLiveRun(deps) -> { open(file), choose(pieces), name(), resume(), pause(), goOn(), goodEnough(),
+hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }`. `pack()` is null while there is nothing to
+  save, `files()` until the run is over.
 
 ## Invariants & assumptions
 
 - Takes the file into memory (`file-in-memory.ts`) and reads only that copy.
-- Reads the recording, takes the first piece, shows its first photo before the
-  others are read, and hands the job to the worker.
+- Reads the recording and shows the first piece's first photo before the others are read. A
+  walk of one piece goes on by itself. One of several waits for `choose("all" | "first")`, and
+  until then nothing is calculated: no positions, no training.
+- **The pieces have their turn one after the other,** each with its own whole plan, positions,
+  photos and score.
+  - **Never two trainers:** a worker is ended before the next one is made, and a word of one
+    that was let go is not heard. An early worker that stopped before it had a piece is
+    replaced and costs none.
+  - The next piece begins once the finished splat was in the picture, so not under a moving
+    finger, and not while the run is paused.
+  - **A piece that fails is left out:** too large for the card, photos that cannot be read, no
+    memory. One that had a splat to show ends with it, without a score. The others go on. The
+    only piece of a run, a lost picture and a failure during AR end the run instead.
+  - **What would meet every piece ends the run too,** with all that is stored left for a
+    reload: a trainer whose script does not load (each piece has a new worker, an hour after
+    the page came), a card that is gone, a stored recording that gives no answer or is refused (it was read before it was stored). Taken as the
+    piece's fault it would write off one after the other. A piece at which the run stopped
+    twice before is left out all the same, so that it cannot bar the way to the others.
+  - The recording stays in memory, or where it lies, until the last piece was begun.
+- **The view goes on to the next piece;** finished ones do not stay in it. How many splats a
+  phone can draw beside a trainer was not measured, and each takes about 38 MB on the page and
+  as much on the card.
 - **With a `keeper`** (`run-keeper.ts`) it first looks for a run of an earlier visit. One
   that is there is shown at its first photo's place, and nothing starts on the graphics
   card by itself, not even the early programs: the card may be what the page died of.
   - `resume()` ("Go on") notes the try, then hands the worker the stored job, photos and
-    splat. The recording is not read. The run keeps its own switches; only `beside=ar` is
-    this visit's.
-  - `goodEnough()` ends such a run as it is, without the worker.
+    splat. The recording is not read for that. The run keeps its own switches and number of
+    steps, for the pieces after it too; only `beside=ar`, and whether positions are corrected,
+    are this visit's.
+  - The pieces that were not begun are made from the stored recording, read and cut again. If
+    it is not cut as it was, or was never stored, they are left out.
+  - `goodEnough()` ends such a piece as it is, without the worker, and goes on with the next.
   - `open()` lets it go; on the disk it stays until the new run has a splat.
   - The log is one log: the stored one, a line with the date and the step it came back
     at, and what follows.
   - One that cannot be shown stays on the disk, and the start page says so.
 - **Stored are** the start as the worker gets it, then each splat once the picture showed
   it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
-  failure and at the end. `saved()` ends that. Without a `keeper` nothing is stored.
-- What can be saved is the newest splat the picture showed, from the first renewal on,
-  and at the end the scored one. During AR nothing is shown; the newest splat is shown,
+  failure and at the end of each piece. `saved()` ends that, but it does nothing while
+  pieces are still to be made: after a save from the pause, or after a stop. Without a `keeper` nothing is stored.
+- What can be saved are the finished pieces, while the run is held; and once it is over also
+  the newest splat the picture showed of the piece in progress. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.
 - Pause, Continue and Good enough reach the worker and the log only where the state
   takes them.
-- The time left is read from the steps, over time that leaves out Pause and the finger's
-  rests; while the photos are lined up, over all time. None with `beside=ar`, whose run
-  has no end of its own.
+- The time left of one piece is read from the steps, over time that leaves out Pause and the
+  finger's rests; while the photos are lined up, over all time. Of several pieces it is that of
+  the whole walk (`walk-time.ts`), and each piece's times are kept for the next walk, but for
+  one during which the page was out of sight: it may have been held for hours. None
+  with `beside=ar`, whose run has no end of its own.
 - With `place` (`piece-positions.ts`) it trains on corrected positions: those of the
   recording, those kept in the browser, or calculated before the training starts. Only
   the calculation shows its stage. Where all fail the recorded ones are used, and the
   log says why. Without `place` nothing stored is looked at.
-- `files()` gives the splat alone for an editor (`forEditor`, `../splat-view/editor-frame.ts`),
-  as PLY and as SPZ (`toSpz`); the splat in the zip is not turned. **A save never fails
-  because of the SPZ:** where none can be made, `spz` is null, `pack()` takes the PLY, and
-  the log says why. Each of the two SPZs is made once per splat.
-- `pack()` always adds `poses.json`, the cameras of the photos the worker got.
-- `pack()` adds the positions as `photo-positions/1.json` when the splat was trained
-  on corrected ones.
+- `files()` and `pack()`: `live-files.ts`. `pack()` always adds `poses.json`, the cameras of the
+  photos the worker got, and the positions as `photo-positions/1.json` when a splat was
+  trained on corrected ones.
 - A failure, a lost picture among them, ends the worker, and so does the end of the run:
   the card's memory goes back.
 
@@ -57,7 +80,9 @@ the session.
 
 ## Tests
 
-`live-return.test.ts`: a run that came back, on a storage in memory. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
+`live-walk.test.ts`: several pieces, on a storage in memory: the question, their turns, a
+failed one, a fault that is no piece's, Save now, a crash in and between them, a full storage, the time, the export.
+`live-return.test.ts`: a run of one piece that came back. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
 after a failure and at the end, the three taps, the time left, the course from the file
 to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, what goes into
 the package, and the AR course. The rules it uses are tested in `live-slice`,

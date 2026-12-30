@@ -20,7 +20,11 @@ import type { KeptPositions } from "./kept-positions.js";
 import type { CalculatedPiece, LineUp } from "./line-up.js";
 import type { SplatInputs } from "./recording-reader.js";
 import type { WindowJob } from "./splat-inputs.js";
-import { type RecordedPhoto, storedPiece } from "./stored-positions.js";
+import {
+  joinPositions,
+  type RecordedPhoto,
+  storedPiece,
+} from "./stored-positions.js";
 import type { PlannedWindow } from "./window-plan.js";
 
 export interface PiecePositionsDeps {
@@ -136,6 +140,8 @@ export function createPiecePositions(deps: PiecePositionsDeps): PlacePiece {
     const { recording, inputs, job, photos } = ask;
     const key = inputs.fingerprint.contentKey;
     const recorded = photosOf(ask);
+    /** What the browser has of this recording, of other pieces too. */
+    let before: string | null = null;
 
     const places = [
       {
@@ -144,7 +150,7 @@ export function createPiecePositions(deps: PiecePositionsDeps): PlacePiece {
         what: "the positions in the recording",
       },
       {
-        read: () => deps.kept.recall(key),
+        read: async () => (before = await deps.kept.recall(key)),
         used: "positions kept from an earlier run",
         what: "the positions kept in the browser",
       },
@@ -181,7 +187,7 @@ export function createPiecePositions(deps: PiecePositionsDeps): PlacePiece {
       let file: string | null = null;
       try {
         file = fileOf(calculatedPiece(result, recorded.part), deps.library());
-        await deps.kept.keep(key, file);
+        await deps.kept.keep(key, joinPositions([file, before]) ?? file);
       } catch (err) {
         say(
           `the positions could not be kept in the browser: ${errorText(err)}`,

@@ -19,16 +19,24 @@ import { within } from "../splat-viewer/time-limit.js";
 import {
   findRun,
   type Found,
+  type FoundRun,
   type KeepOutcome,
   type KeptSplat,
   noteRun,
   removeRun,
   type StoredStart,
   sweep,
+  writeRecording,
   writeSplat,
   writeStart,
 } from "./kept-run.js";
-import type { RunOver, RunStart } from "./kept-run-format.js";
+import {
+  type LeftOut,
+  numberOf,
+  plannedNumbers,
+  type RunStart,
+  withoutPhotos,
+} from "./kept-run-format.js";
 
 const NAMESPACE = "splat-live";
 /** One run is kept, so there is one lock. */
@@ -41,6 +49,9 @@ const SILENT_MS = 60_000;
 /** The page waits no longer than this for what it asks at its opening and
  *  before it goes on, ms. */
 const ANSWER_MS = 5000;
+/** The same once a run is known to lie there: every finished splat is read, 620
+ *  MB for ten pieces, and nothing else brings an hour's work back. */
+const RESTORE_MS = 180_000;
 /** A page that reloads can find its own old lock for a moment: so many looks,
  *  so far apart, ms. */
 const LOOKS = 5;
@@ -52,7 +63,7 @@ export interface RunKeeperDeps {
   readonly log: (line: string) => void;
   /** The run's log so far. */
   readonly logText: () => string;
-  /** Whether a crash would leave the newest stored splat, or lose the run. */
+  /** Whether a crash would leave all splats as they are, or lose one. */
   readonly onKept: (kept: boolean) => void;
 }
 
@@ -60,20 +71,26 @@ export interface RunKeeperDeps {
 export type Look = Found | { readonly kind: "held" | "unavailable" };
 
 export interface RunKeeper {
-  /** What an earlier visit left. A run that is found stays taken by this tab. */
-  look(): Promise<Look>;
-  /** A new run trains from now on. The one found stays on the disk until this
-   *  one's first splat is there; one that was not found here is not replaced. */
-  begin(start: RunStart): void;
+  /** What an earlier visit left. A run that is found stays taken by this tab.
+   *  `onRun`: one lies there, and is read now. */
+  look(onRun?: () => void): Promise<Look>;
+  /** A new run trains its first piece from now on. The one found stays on the
+   *  disk until this one's first splat is there; one that was not found here is
+   *  not replaced. `recording`: for the pieces that come after. */
+  begin(start: RunStart, recording?: Blob): void;
+  /** The run goes on with this piece, a new one or one that was found. */
+  next(start: RunStart): void;
+  /** The run goes on without this piece; what is stored of it goes. */
+  leaveOut(piece: LeftOut): void;
   /** The run that was found goes on; resolves once that is noted, or cannot
    *  be. */
   goOn(): Promise<void>;
-  /** The run that was found ends with the splat it has. */
+  /** The piece that was found ends with the splat it has. */
   enough(): void;
-  /** The newest splat; stored at once when it is the first or `now` is asked,
+  /** The piece's newest splat; stored at once when it is the first or `now` is asked,
    *  else when the last one is a minute old. */
   splat(splat: KeptSplat, now?: "now"): void;
-  /** Stores the newest splat if it is not yet. */
+  /** Stores every splat that is not yet. */
   flush(): void;
   /** The run was saved as a file: it goes from here for good. */
   saved(): Promise<void>;
@@ -89,24 +106,66 @@ const WHY: Readonly<Record<Exclude<KeepOutcome, "kept">, string>> = {
   "another-run": "another run that was not saved lies here",
 };
 
+/** One piece of the run, in memory and on the disk. */
+interface Piece {
+  readonly number: number;
+  /** Until it is on the disk. */
+  start: RunStart | null;
+  /** What takes its place once the piece is over; null when it has. */
+  small: RunStart | null;
+  stored: StoredStart | null;
+  newest: KeptSplat | null;
+  /** The one of them that is on the disk. */
+  onDisk: KeptSplat | null;
+}
+
+interface Run {
+  readonly id: string;
+  /** The numbers of all pieces it makes. */
+  readonly plan: readonly number[];
+  readonly pieces: Map<number, Piece>;
+  readonly leftOut: LeftOut[];
+  /** For the pieces that wait: not stored yet, on the disk, or given up. */
+  recording: Blob | "stored" | null;
+  /** The pieces that wait are read from the disk, so it must stay there. */
+  readonly readsDisk: boolean;
+}
+
+const pieceOf = (start: RunStart): Piece => ({
+  ...{ number: numberOf(start), start, small: withoutPhotos(start) },
+  ...{ stored: null, newest: null, onDisk: null },
+});
+
+/** The run that was found, as it lies on the disk. */
+const runOf = ({ id, parts, leftOut, recording }: FoundRun): Run => ({
+  id,
+  plan: parts[0] === undefined ? [] : plannedNumbers(parts[0].start),
+  pieces: new Map(
+    parts.map(({ number, start, stored, splat }) => [
+      number,
+      {
+        ...{ number, start: null, stored, newest: splat, onDisk: splat },
+        small: splat.over === null ? withoutPhotos(start) : null,
+      },
+    ]),
+  ),
+  leftOut: [...leftOut],
+  ...{ recording: recording && "stored", readsDisk: recording !== null },
+});
+
 export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
   const { nav, now, log } = deps;
   const chain = createKeyedChain();
   let taken: Extract<TakenJob, { kind: "taken" }> | null = null;
-  /** The run's start until it is on the disk, then where it lies. */
-  let start: RunStart | null = null;
-  let stored: StoredStart | null = null;
-  /** The start of the run this tab was shown or stored: only that one may be
-   *  replaced.
+  let run: Run | null = null;
+  /** The piece that trains, or comes back. */
+  let current: Piece | null = null;
+  /** The run this tab was shown or stored: only that one may be replaced.
    *  Another tab can have left one since, that nobody here has seen. */
   let seen: string | null = null;
-  let newest: KeptSplat | null = null;
-  /** The one of them that is on the disk. */
-  let onDisk: KeptSplat | null = null;
   let askedAt = -Infinity;
-  /** A write of the newest splat waits for its turn. */
+  /** A write of the newest splats waits for its turn. */
   let waiting = false;
-  let over = false;
 
   let told: string | null = null;
   function lost(why: string): void {
@@ -147,65 +206,150 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     await had?.letGo();
   }
 
-  async function lookOnce(): Promise<Look> {
+  async function lookOnce(onRun: () => void): Promise<Look> {
     const store = await take();
     if (store === "held") return { kind: "held" };
     if (store === "none") return { kind: "unavailable" };
     // What a crash left half done goes, before anything new is written.
     await sweep(store);
-    const found = await findRun(store);
+    const found = await findRun(store, onRun);
     if (found.kind !== "found") await letGo();
     return found;
   }
 
-  /** The store with this run's start in it, or null. */
-  async function ready(): Promise<CheckedDraftFileStore | null> {
+  /** The store, or null where there is none to write to. */
+  async function open(): Promise<CheckedDraftFileStore | null> {
     const store = await take();
-    if (typeof store === "string") {
-      lost(
-        store === "held"
-          ? "another tab keeps its run"
-          : "this browser has no storage or no locks for it",
-      );
-      return null;
-    }
-    if (stored !== null) return store;
-    if (start === null) return null;
-    const from = now();
-    stored = await writeStart(store, start);
-    if (stored === null) {
-      lost(WHY["storage-failed"]);
-      return null;
-    }
-    log(
-      `stored ${String(start.photos.length)} photos, ${megabytes(stored.startBytes)} in ${took(from)}`,
+    if (typeof store !== "string") return store;
+    lost(
+      store === "held"
+        ? "another tab keeps its run"
+        : "this browser has no storage or no locks for it",
     );
-    start = null;
-    return store;
+    return null;
+  }
+  const kept = (r: Run) => [...r.pieces.values()];
+  /** The starts that no record may name yet. */
+  const spared = (r: Run): string[] =>
+    kept(r).flatMap(({ stored }) => (stored === null ? [] : [stored.start]));
+  const unstored = (r: Run) =>
+    kept(r).filter(({ newest, onDisk }) => newest !== onDisk);
+  /** Whether a piece has no splat on the disk but for `but`, so that only the
+   *  recording could bring it back. */
+  const waits = (r: Run, but?: number): boolean =>
+    r.plan.some(
+      (n) =>
+        n !== but &&
+        !r.leftOut.some((l) => l.number === n) &&
+        (r.pieces.get(n)?.onDisk ?? null) === null,
+    );
+
+  /** The piece's start on the disk, the small one for a piece that is over;
+   *  null when it could not be written. */
+  async function startOf(
+    store: CheckedDraftFileStore,
+    piece: Piece,
+    over: boolean,
+  ): Promise<StoredStart | null> {
+    if (over && piece.small !== null) {
+      const small = await writeStart(store, piece.small);
+      if (small !== null) {
+        ({ start: piece.start, small: piece.small } = {
+          start: null,
+          small: null,
+        });
+        // The one with the photos stays named until the record is written.
+        return (piece.stored = small);
+      }
+    }
+    if (piece.stored !== null || piece.start === null) return piece.stored;
+    const from = now();
+    piece.stored = await writeStart(store, piece.start);
+    if (piece.stored === null) return null;
+    log(
+      `stored ${String(piece.start.photos.length)} photos, ${megabytes(piece.stored.startBytes)} in ${took(from)}`,
+    );
+    piece.start = null;
+    return piece.stored;
+  }
+
+  /** Stores the piece's newest splat; why not, or null. */
+  async function write(
+    store: CheckedDraftFileStore,
+    r: Run,
+    piece: Piece,
+  ): Promise<string | null> {
+    const splat = piece.newest;
+    if (splat === null) return null;
+    const start = await startOf(store, piece, splat.over !== null);
+    if (start === null) return WHY["storage-failed"];
+    const from = now();
+    const outcome = await writeSplat(store, {
+      ...{ id: r.id, number: piece.number, start, splat, leftOut: r.leftOut },
+      ...{ more: waits(r, piece.number), log: deps.logText() },
+      ...{ replaces: seen, spared: spared(r) },
+    });
+    if (outcome !== "kept") return WHY[outcome];
+    piece.onDisk = splat;
+    seen = r.id;
+    log(
+      `stored the splat of step ${String(splat.step)}, ${megabytes(splat.ply.size)} in ${took(from)}`,
+    );
+    return null;
+  }
+
+  /** Gives the recording's place to a splat; false when it has none to give. */
+  async function makeRoom(
+    store: CheckedDraftFileStore,
+    r: Run,
+  ): Promise<boolean> {
+    if (r.recording !== "stored" || r.readsDisk) return false;
+    r.recording = null;
+    log("the recording made room, so a crash would end the walk early");
+    const outcome = await noteRun(
+      store,
+      r.id,
+      () => ({ recording: null }),
+      spared(r),
+    );
+    return outcome === "kept";
+  }
+
+  async function keepRecording(
+    store: CheckedDraftFileStore,
+    r: Run,
+  ): Promise<void> {
+    const { recording } = r;
+    if (!(recording instanceof Blob) || !waits(r)) return;
+    const from = now();
+    const outcome = await writeRecording(store, r.id, recording, spared(r));
+    // Asked once: it is large, and only the pieces that wait need it.
+    r.recording = outcome === "kept" ? "stored" : null;
+    log(
+      outcome === "kept"
+        ? `stored the recording, ${megabytes(recording.size)} in ${took(from)}`
+        : `the recording is not stored: ${WHY[outcome]}`,
+    );
   }
 
   async function writeNewest(): Promise<void> {
     waiting = false;
-    const splat = newest;
-    if (splat === null || splat === onDisk || over) return;
-    const store = await ready();
-    if (store === null || stored === null) return;
-    const from = now();
-    const outcome = await writeSplat(
-      store,
-      stored,
-      splat,
-      deps.logText(),
-      seen,
-    );
-    if (outcome !== "kept") return lost(WHY[outcome]);
-    onDisk = splat;
-    seen = stored.start;
+    const r = run;
+    if (r === null || (unstored(r).length === 0 && seen !== r.id)) return;
+    const store = await open();
+    if (store === null) return;
+    let why: string | null = null;
+    // One that does not fit must not keep a smaller one out.
+    for (const piece of unstored(r)) {
+      let failed = await write(store, r, piece);
+      if (failed === WHY["storage-failed"] && (await makeRoom(store, r)))
+        failed = await write(store, r, piece);
+      why ??= failed;
+    }
+    if (why !== null) return lost(why);
     told = null;
-    log(
-      `stored the splat of step ${String(splat.step)}, ${megabytes(splat.ply.size)} in ${took(from)}`,
-    );
     deps.onKept(true);
+    await keepRecording(store, r);
   }
   function ask(): void {
     askedAt = now();
@@ -214,64 +358,140 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     void queued(undefined, writeNewest);
   }
 
-  const note = (change: Parameters<typeof noteRun>[2]): Promise<void> =>
-    queued(undefined, async () => {
-      if (taken === null || stored === null) return;
-      const outcome = await noteRun(taken.store, stored, change);
+  /** Changes what is noted of the run, where it is on the disk. */
+  const note = (
+    change: (
+      r: Run,
+      store: CheckedDraftFileStore,
+    ) => Promise<Parameters<typeof noteRun>[2]>,
+  ): Promise<void> => {
+    const r = run;
+    return queued(undefined, async () => {
+      if (taken === null || r === null || seen !== r.id) return;
+      const { store } = taken;
+      const outcome = await noteRun(
+        store,
+        r.id,
+        await change(r, store),
+        spared(r),
+      );
       if (outcome !== "kept") lost(WHY[outcome]);
     });
+  };
   const inTime = <T>(work: Promise<T>): Promise<T | "late"> =>
     within(work, ANSWER_MS, () => false);
 
+  /** Puts the start of the current piece on the disk ahead of its splat. */
+  const putStart = (r: Run, piece: Piece): Promise<void> =>
+    queued(undefined, async () => {
+      if (r.pieces.get(piece.number) !== piece) return;
+      const place = await open();
+      if (place === null) return;
+      if ((await startOf(place, piece, false)) === null)
+        lost(WHY["storage-failed"]);
+    });
+  function turnTo(r: Run, start: RunStart): void {
+    const had = r.pieces.get(numberOf(start));
+    current = had ?? pieceOf(start);
+    askedAt = -Infinity;
+    if (had !== undefined) return;
+    r.pieces.set(current.number, current);
+    void putStart(r, current);
+  }
+
   return {
-    async look() {
+    async look(onRun) {
+      let there = false;
+      const named = (): void => {
+        there = true;
+        onRun?.();
+      };
       for (let i = 1; ; i++) {
-        const found = await inTime(
-          queued<Look>({ kind: "unreadable" }, lookOnce),
+        const work = queued<Look>({ kind: "unreadable" }, () =>
+          lookOnce(named),
         );
+        let found = await inTime(work);
+        if (found === "late" && there)
+          found = await within(work, RESTORE_MS, () => false);
         if (found === "late") return { kind: "unreadable" };
         if (found.kind === "found") {
-          ({ stored } = found.run);
-          seen = stored.start;
-          newest = onDisk = found.run.splat;
+          run = runOf(found.run);
+          seen = run.id;
+          current =
+            kept(run).find((p) => p.onDisk?.over === null) ??
+            kept(run).at(-1) ??
+            null;
         }
-        if (found.kind === "damaged") seen = found.start;
+        if (found.kind === "damaged") seen = found.id;
         if (found.kind !== "held" || i === LOOKS) return found;
         await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
       }
     },
-    begin(next) {
-      over = false;
-      newest = onDisk = null;
-      askedAt = -Infinity;
-      void queued(undefined, async () => {
-        start = next;
-        stored = null;
-        await ready();
+    begin(start, recording) {
+      run = {
+        ...{ id: crypto.randomUUID(), plan: plannedNumbers(start) },
+        ...{ pieces: new Map(), leftOut: [] },
+        ...{ recording: recording ?? null, readsDisk: false },
+      };
+      turnTo(run, start);
+    },
+    next(start) {
+      if (run !== null) turnTo(run, start);
+    },
+    leaveOut(piece) {
+      if (run === null) return;
+      run.pieces.delete(piece.number);
+      run.leftOut.push(piece);
+      void note((r) => {
+        const leftOut = [...r.leftOut];
+        const more = waits(r);
+        return Promise.resolve((was) => ({
+          ...{ leftOut, recording: more ? was.recording : null },
+          parts: was.parts.filter((p) => p.number !== piece.number),
+        }));
       });
+      // It may have been the one that did not fit.
+      if (told !== null) ask();
     },
     async goOn() {
-      await inTime(note((was) => ({ tries: was.tries + 1 })));
+      await inTime(
+        note(() => Promise.resolve((was) => ({ tries: was.tries + 1 }))),
+      );
     },
     enough() {
-      const ended: RunOver = "enough";
-      void note(() => ({ over: ended, log: deps.logText() }));
+      const piece = current;
+      if (piece?.newest == null) return;
+      const isStored = piece.onDisk === piece.newest;
+      piece.newest = { ...piece.newest, over: "enough" };
+      // The disk has an older one or none, which must not pass for the last.
+      if (!isStored) return ask();
+      piece.onDisk = piece.newest;
+      void note(async (_, place) => {
+        const start = await startOf(place, piece, true);
+        return ({ parts }) => ({
+          log: deps.logText(),
+          parts: parts.map((p) =>
+            p.number === piece.number ? { ...p, ...start, over: "enough" } : p,
+          ),
+        });
+      });
     },
     splat(splat, at) {
-      if (over) return;
-      newest = splat;
+      if (current === null) return;
+      current.newest = splat;
       if (at === "now" || now() - askedAt >= APART_MS) ask();
     },
     flush() {
-      if (newest !== onDisk) ask();
+      if (run !== null && unstored(run).length > 0) ask();
     },
     async saved() {
-      over = true;
+      const r = run;
+      run = current = null;
       await queued(undefined, async () => {
         const gone =
-          taken === null ||
-          stored === null ||
-          (await removeRun(taken.store, stored));
+          taken === null || r === null || (await removeRun(taken.store, r.id));
+        if (gone && taken !== null && r !== null)
+          for (const key of spared(r)) await taken.store.remove(key);
         log(
           gone
             ? "saved, so nothing of it is stored any more"

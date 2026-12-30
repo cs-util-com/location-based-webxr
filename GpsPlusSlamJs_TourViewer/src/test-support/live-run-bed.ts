@@ -23,8 +23,14 @@ const SOURCE: RunSource = {
   ...{ positions: "corrected", file: "{}", poses: "poses" },
 };
 
-/** A run of three photos of the recording `name`. */
-export function runStart(name = "walk.zip"): RunStart {
+const stretchOf = (number: number) => ({
+  ...{ id: `w${String(number - 1)}`, index: number - 1 },
+  ...{ fromM: (number - 1) * 4, toM: number * 4, frames: 3 },
+});
+
+/** Piece `number` of a run of `of` pieces of the recording `name`, with three
+ *  photos. */
+export function runStart(name = "walk.zip", number = 1, of = 1): RunStart {
   const pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] } as const;
   const lens = { fx: 50, fy: 50, cx: 24, cy: 40 };
   return {
@@ -44,8 +50,9 @@ export function runStart(name = "walk.zip"): RunStart {
     },
     bend: { k: 0.1, k2: 0 },
     photos: ["a", "bb", "ccc"].map((t) => new Blob([`${t} of ${name}`])),
-    source: SOURCE,
+    source: { ...SOURCE, stretch: stretchOf(number) },
     pieces: 3,
+    plan: Array.from({ length: of }, (_, i) => stretchOf(i + 1)),
   };
 }
 
@@ -78,12 +85,25 @@ export const idle = async (): Promise<void> => {
     await new Promise((resolve) => setImmediate(resolve));
 };
 
-/** The step and the bytes of what was found, or why there is nothing. */
+/** The recording's name, each piece's splat with how it ended, and how often it
+ *  stopped; or why there is nothing. A run of several pieces says their
+ *  numbers, those left out, and whether the recording is there. */
 export async function told(look: Look) {
   if (look.kind !== "found") return look.kind;
-  const { start, splat, stopped } = look.run;
-  const texts = await Promise.all(start.photos.map((p) => p.text()));
-  if (texts.some((t) => !t.endsWith(` of ${start.name}`)))
-    throw new Error("the photos are not the run's own");
-  return `${start.name} ${await splat.ply.text()} ${String(splat.over)} ${String(stopped)}`;
+  const { parts, leftOut, stopped, recording } = look.run;
+  const said: string[] = [];
+  for (const { number, start, splat } of parts) {
+    const texts = await Promise.all(start.photos.map((p) => p.text()));
+    // One that is over needs the first only, and lets go of the others when it
+    // can.
+    if (texts.length !== 3 && (splat.over === null || texts.length !== 1))
+      throw new Error("a piece has not the photos it needs");
+    if (texts.some((t) => !t.endsWith(` of ${start.name}`)))
+      throw new Error("the photos are not the run's own");
+    const at = start.plan?.length === 1 ? "" : `${String(number)}: `;
+    said.push(`${at}${await splat.ply.text()} ${String(splat.over)}`);
+  }
+  for (const { number } of leftOut) said.push(`without ${String(number)}`);
+  if (recording !== null) said.push(await recording.text());
+  return `${parts[0]?.start.name ?? ""} ${said.join(", ")} ${String(stopped)}`;
 }

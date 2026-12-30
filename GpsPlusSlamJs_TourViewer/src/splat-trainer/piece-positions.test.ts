@@ -15,6 +15,7 @@ import {
   type PiecePositionsDeps,
 } from "./piece-positions.js";
 import { readRecordingPositions, readSplatInputs } from "./recording-reader.js";
+import { joinPositions } from "./stored-positions.js";
 import { TRAINER_DEFAULTS } from "./trainer-defaults.js";
 import { windowPlanner } from "./window-plan.js";
 
@@ -238,6 +239,48 @@ describe("the corrected positions of a piece", () => {
     expect(stored.job.photos.map((p) => p.camera)).toEqual(
       made.job.photos.map((p) => p.camera),
     );
+  });
+});
+
+describe("a walk of several pieces", () => {
+  const readOf = (text: string) => {
+    const read = readPhotoPositions(text);
+    if (read.kind !== "read") throw new Error("not read");
+    return read.positions;
+  };
+
+  // Why this test matters: each piece takes minutes. Kept in place of the one
+  // before, all but the last would be calculated anew at every opening; and a
+  // piece's own file must hold nothing of the others.
+  it("keeps the positions of each, and gives each its own", async () => {
+    const { file } = await fresh();
+    const { pieces, ...rest } = readOf(file);
+    const other = pieces.map((p) => ({
+      ...p,
+      photos: p.photos.map((f) => ({ ...f, file: `other/${f.file}` })),
+    }));
+    const b = await bed();
+    const key = b.inputs.fingerprint.contentKey;
+    b.texts.set(key, writePhotoPositions({ ...rest, pieces: other }));
+    const made = await b.run();
+    expect(made.kind === "corrected" && made.file).toBe(file);
+    expect(readOf(b.texts.get(key) ?? "").pieces).toEqual([
+      ...pieces,
+      ...other,
+    ]);
+    await b.run();
+    expect(b.calculated).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: positions of another calculation beside new ones
+  // would be believed under the new one's number.
+  it("does not mix calculations, and holds each piece once", async () => {
+    const { file } = await fresh();
+    const { pieces, ...rest } = readOf(file);
+    const calculation = PHOTO_POSITIONS_CALCULATION + 1;
+    const old = writePhotoPositions({ ...rest, calculation, pieces });
+    expect(joinPositions([file, old, "{ half", null, file])).toBe(file);
+    expect(joinPositions([null, "{ half"])).toBeNull();
   });
 });
 

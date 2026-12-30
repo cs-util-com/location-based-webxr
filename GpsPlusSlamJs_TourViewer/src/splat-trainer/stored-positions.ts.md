@@ -13,6 +13,10 @@ recording's zip and the browser's storage are read by the same rule.
     `heldOut`, the recorded `pose`), tried in their order.
   - `{ kind: "fits", piece, library }` or `{ kind: "unfit", why }`; `why` is for the
     log and names nothing out of the file.
+- `joinPositions(texts) -> string | null` - the pieces of several texts in one, each once: of
+  two with the same photos the first. A text that cannot be read or is of another
+  calculation is left out; null when nothing is left. At most 60 pieces. RangeError where the
+  whole is too large for such a file.
 
 ## What fits
 

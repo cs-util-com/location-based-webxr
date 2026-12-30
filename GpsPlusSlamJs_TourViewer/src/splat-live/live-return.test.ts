@@ -4,131 +4,17 @@
  * does: a run is trained, the page dies, and the next visit has to bring back
  * the splat, go on without the recording, and save the same file.
  */
-import { configureStore } from "@reduxjs/toolkit";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { createRunLog } from "../splat-trainer/run-log.js";
-import { readSplatInputs } from "../splat-trainer/recording-reader.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
-import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
-import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { keptBed } from "../test-support/kept-stretches-bed.js";
 import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
+import { saved, settled, visit } from "../test-support/live-visit-bed.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
-import { withZipBlobDirectory } from "../zip-blob.js";
-import { createLiveRun, type LiveWorker } from "./live-run.js";
-import { liveActions as A, liveReducer } from "./live-slice.js";
 import { liveSwitches } from "./live-switches.js";
-import type { FromLive, RunCarry, ToLive } from "./live-trainer.js";
-import { createRunKeeper } from "./run-keeper.js";
 
-interface Visit {
-  readonly search?: string;
-  readonly gpu?: GpuProbe;
-  /** The view cannot show anything. */
-  readonly blind?: boolean;
-}
-
-/** One visit to the page in `bed`'s browser. */
-function visit(
-  bed: ReturnType<typeof keptBed>,
-  { search = "", gpu = { kind: "ready" }, blind = false }: Visit = {},
-) {
-  const tab = bed.tab();
-  const store = configureStore({ reducer: liveReducer });
-  const log = createRunLog({ storage: null, now: () => 0 });
-  const sent: ToLive[] = [];
-  const shown: Blob[] = [];
-  const disposed = vi.fn();
-  const read = vi.fn((file: Blob) => readSplatInputs(file));
-  let worker: LiveWorker | null = null;
-  const run = createLiveRun({
-    ...{ store, log, read, switches: liveSwitches(search) },
-    ...{ settings: TRAINER_DEFAULTS, now: () => 0, plan: windowPlanner() },
-    spawn: () =>
-      (worker = {
-        postMessage: (m) => void sent.push(m),
-        ...{ terminate() {}, onmessage: null, onerror: null },
-      }),
-    probe: () => Promise.resolve(gpu),
-    takeIn: (file) => Promise.resolve(file),
-    readPhotos: (_, entries) =>
-      Promise.resolve(entries.map((e) => new Blob([`photo ${e}`]))),
-    line: () => [[{ atM: 0, position: [0, 0, 0], look: [0, 0, -1] }]],
-    decode: () => Promise.resolve({ close() {} } as ImageBitmap),
-    makeView: () => ({
-      ...{ begin() {}, home() {}, repaint() {}, dispose: disposed },
-      show: (ply) => {
-        shown.push(ply);
-        return blind
-          ? Promise.reject(new Error("no memory"))
-          : Promise.resolve();
-      },
-    }),
-    keeper: createRunKeeper({
-      ...{ nav: tab.nav, now: () => 0, log: (line) => void log.line(line) },
-      logText: () => log.text(),
-      onKept: (kept) => void store.dispatch(A.keptChanged(kept)),
-    }),
-    toSpz: () => Promise.reject(new Error("not here")),
-    forEditor: (ply) => Promise.resolve(ply),
-  });
-  const say = (data: FromLive): void => worker?.onmessage?.({ data });
-  const types = () => sent.map((m) => m.type);
-  return {
-    ...{ tab, store, log, sent, types, shown, disposed, read, run },
-    phase: () => store.getState().phase,
-    opened: () => sent.find((m) => m.type === "open"),
-    async open(name: string) {
-      const { file } = await buildSyntheticRecording({ frames: 6 });
-      await run.open(new File([file], name));
-      await idle();
-    },
-    async splat(step: number, carry: RunCarry = CARRY) {
-      say({ type: "step", step, from: 0, until: 8000 });
-      const ply = new Blob([`splat ${String(step)}`]);
-      say({ type: "splat", step, ply, carry });
-      await idle();
-    },
-    async end(step: number) {
-      say({
-        ...{ type: "ended", ply: new Blob([`splat ${String(step)}`]) },
-        ...{ carry: CARRY, result: { ...RESULT, step } },
-      });
-      await idle();
-    },
-    say,
-    /** The page is gone, as when the browser kills it. */
-    async dies() {
-      await idle();
-      tab.die();
-    },
-  };
-}
-const CARRY: RunCarry = { radius: 3, lastRefine: 0 };
-const RESULT = {
-  ...{ step: 8000, splats: 9, heldOutDb: 21, atCameraDb: 25, photosUsed: 5 },
-  speed: { steps: 1, s: 1, restedS: 0 },
-};
-const settled = async <T extends { run: unknown }>(v: T): Promise<T> => {
-  await idle();
-  return v;
-};
-
-/** Every entry of a saved file but the log, as text. */
-async function saved(v: ReturnType<typeof visit>) {
-  const zip = await v.run.pack();
-  if (zip === null) throw new Error("nothing to save");
-  return withZipBlobDirectory(zip, async (dir) => {
-    const read = async (path: string) => (await dir.read(path)).text();
-    return {
-      manifest: await read("splat-package.json"),
-      poses: await read("poses.json"),
-      splat: await read("stretches/01.ply"),
-      log: await read("run-log.txt"),
-    };
-  });
-}
+/** The splat of a run of one piece. */
+const ONE = "stretches/01.ply";
 
 /** A browser in which a run died after its splat of step 3000. */
 async function died() {
@@ -196,7 +82,7 @@ describe("a run after the page died", () => {
     back.run.goodEnough();
     expect(back.phase()).toBe("ended");
     expect(back.sent).toEqual([]);
-    expect((await saved(back)).splat).toBe("splat 3000");
+    expect((await saved(back)).splats[ONE]).toBe("splat 3000");
     await back.dies();
 
     const again = await settled(visit(bed));
@@ -224,6 +110,58 @@ describe("a run after the page died", () => {
     const back = await settled(visit(bed));
     expect(back.phase()).toBe("ended");
     expect((await saved(back)).manifest).toBe(file.manifest);
+  });
+
+  // Why this test matters: what comes back of a long walk must not pass for the
+  // whole of it, and the recording is not there any more to be counted.
+  it("still knows how many pieces the walk had", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const first = await settled(visit(bed));
+    await first.open("walk.zip", 48);
+    first.run.choose("first");
+    await idle();
+    await first.splat(500);
+    await first.dies();
+    const back = await settled(visit(bed));
+    expect(back.phase()).toBe("returned");
+    expect(back.store.getState().pieces).toBe(3);
+  });
+
+  // Why this test matters: the page is updated while somebody's splat lies in
+  // the browser. The form it was stored in then knew no pieces.
+  it("comes back when it was stored in the form before this one", async () => {
+    const { bed } = await died();
+    const record = JSON.parse((await bed.text("record")) ?? "") as {
+      parts: Record<string, unknown>[];
+      log: string;
+    };
+    const { number: _, ...part } = record.parts[0] ?? {};
+    const start = String(part["start"]);
+    const file = (await bed.text(start)) ?? "";
+    const end = Number(part["textBytes"]);
+    const { plan, ...begun } = JSON.parse(file.slice(0, end)) as Record<
+      string,
+      unknown
+    >;
+    expect(plan).toHaveLength(1);
+    const text = JSON.stringify(begun);
+    const whole = text + file.slice(end);
+    await bed.write(start, whole);
+    const sizes = { textBytes: text.length, startBytes: whole.length };
+    await bed.write(
+      "record",
+      JSON.stringify({
+        ...{ ...part, ...sizes, version: 1, tries: 0, log: record.log },
+      }),
+    );
+    const back = await settled(visit(bed));
+    expect(back.store.getState()).toMatchObject({
+      ...{ phase: "returned", goal: 1, step: 3000 },
+    });
+    await back.run.resume();
+    await back.end(8000);
+    expect((await saved(back)).splats).toEqual({ [ONE]: "splat 8000" });
+    expect(back.phase()).toBe("ended");
   });
 
   // Why this test matters: another recording is a third way out, and the first
@@ -266,7 +204,7 @@ describe("a run after the page died", () => {
     const back = await settled(visit(bed, { gpu }));
     await back.run.resume();
     expect(back.phase()).toBe("failed");
-    expect((await saved(back)).splat).toBe("splat 3000");
+    expect((await saved(back)).splats[ONE]).toBe("splat 3000");
   });
 
   // Why this test matters: a splat the view cannot show now may be fine. It
@@ -331,8 +269,23 @@ describe("what is stored while it trains", () => {
       ...{ phase: "training", unkept: true },
     });
     await v.end(8000);
-    expect((await saved(v)).splat).toBe("splat 8000");
+    expect((await saved(v)).splats[ONE]).toBe("splat 8000");
     expect(v.log.text()).toMatch(/not stored: .*full/);
+  });
+
+  // Why this test matters: "reload to go on from here" is only true once the
+  // disk has said so; a reload before that starts from nothing.
+  it("is what a reload is promised for, not before", async () => {
+    const v = await settled(visit(keptBed(LIVE_DIR)));
+    v.tab.holdOf = /^write .*ply$/;
+    await v.open("walk.zip");
+    await v.splat(500);
+    v.say({ type: "failed", say: "The card gave up." });
+    await idle();
+    expect(v.store.getState()).toMatchObject({ stored: false, unkept: false });
+    v.tab.release();
+    await idle();
+    expect(v.store.getState().stored).toBe(true);
   });
 
   // Why this test matters: the graphics programs are built early so that the

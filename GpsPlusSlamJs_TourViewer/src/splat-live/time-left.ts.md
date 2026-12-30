@@ -2,7 +2,8 @@
 
 ## Purpose
 
-The minutes shown while the photos are lined up and while the splat is trained.
+The minutes shown while the photos are lined up and while the splat is trained, of a run of
+one piece. Of several it is `walk-time.ts`.
 
 ## Public API
 
