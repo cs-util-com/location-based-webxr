@@ -458,6 +458,312 @@ describe("creator-previews: an item drawn anew", () => {
   );
 });
 
+describe("creator-previews: a model of which only the pose changed", () => {
+  const yaw = (deg: number): [number, number, number, number] => {
+    const half = (deg * Math.PI) / 360;
+    return [0, Math.sin(half), 0, Math.cos(half)];
+  };
+  const STATION_GEO = { lat: 47.5002, lon: 8.7003, alt: 401 };
+  const FILES: readonly TourAsset[] = [
+    { id: "arch", path: "content/arch.glb", kind: "model" },
+    { id: "gate", path: "content/gate.glb", kind: "model" },
+  ];
+  const inFolder = (scale: number): TourManifest =>
+    ({
+      ...createEmptyTourManifest(),
+      assets: FILES,
+      stations: [
+        {
+          id: "s",
+          geo: { ...STATION_GEO, rotation: yaw(45) },
+          activateRadiusM: 50,
+          foundRadiusM: 25,
+          hint: "arrow",
+          children: [
+            {
+              id: "folder",
+              kind: "folder",
+              pose: { position: [2, 0, 1], rotation: yaw(30) },
+              scale,
+              children: [
+                {
+                  ...{ id: "m", kind: "model", view: "placed" },
+                  ...{ asset: "arch", sizeM: 2 },
+                  pose: { position: [1, 0.5, 0], rotation: yaw(20) },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }) as unknown as TourManifest;
+
+  /** A model on a page with the real drawing, its file read from the zip. */
+  function page(hostedInStation: boolean) {
+    const manifest = inFolder(2);
+    const hostedModel = tourObjects(manifest)[0]!;
+    const { station: _station, ...free } = hostedModel;
+    const object = (hostedInStation ? hostedModel : free) as TourObject;
+    const entries: AuthoringObject[] = [hosted(object)];
+    const worldGroup = new Group();
+    worldGroup.position.set(5, 400, -8);
+    worldGroup.quaternion.set(...yaw(70));
+    const h = harness(entries, {
+      manifest: hostedInStation
+        ? manifest
+        : { ...createEmptyTourManifest(), assets: [...FILES] },
+      worldGroup,
+    });
+    h.scene.add(worldGroup);
+    const settled = () => modelLoaded(h);
+    return {
+      ...h,
+      worldGroup,
+      settled,
+      entries,
+      root: () => h.ctx.placedPreviews.get("m")?.root,
+      async show(entry: AuthoringObject) {
+        entries[0] = entry;
+        h.previews.sync();
+        await settled();
+      },
+      /** The connection is gone: no file can be read. */
+      goOffline() {
+        h.ctx.session = {
+          loadContentEntry: () => Promise.reject(new Error("offline")),
+        } as unknown as TourSession;
+      },
+      /** The world matrices of every drawing of the model that is seen. */
+      seen(): number[][] {
+        h.previews.tick(0);
+        h.scene.updateMatrixWorld(true);
+        const found: number[][] = [];
+        h.scene.traverseVisible((o) => {
+          if (o.userData["objectId"] === "m") {
+            found.push(o.matrixWorld.toArray());
+          }
+        });
+        return found;
+      },
+    };
+  }
+
+  const posed = (
+    entry: AuthoringObject,
+    geo: Partial<TourObject["geo"]>,
+  ): AuthoringObject => ({
+    ...entry,
+    object: { ...entry.object, geo: { ...entry.object.geo, ...geo } },
+  });
+
+  // Why: a model's file can have tens of megabytes. Read and parsed again
+  // after each gesture, it holds the page's main thread each time.
+  it.each([
+    ["place", { lat: 47.50025 }],
+    ["height", { alt: 403 }],
+    ["heading", { rotation: yaw(200) }],
+  ])("reads no file for another %s, and shows it there", async (_what, geo) => {
+    const h = page(true);
+    await h.show(h.entries[0]!);
+    expect(h.zipReads).toEqual(["content/arch.glb"]);
+    const root = h.root();
+    const before = h.seen();
+    await h.show(posed(h.entries[0]!, geo));
+    expect(h.zipReads).toEqual(["content/arch.glb"]);
+    expect(h.models).toHaveLength(1);
+    expect(h.root()).toBe(root);
+    const moved = h.seen();
+    expect(moved).not.toEqual(before);
+    h.previews.beginVisit(h.scene);
+    await h.settled();
+    expect(h.zipReads).toHaveLength(2);
+    expectAlike(h.seen(), moved);
+  });
+
+  // Why: a hosted tour that is not wholly on the phone yet, out of reach of
+  // the network: the model a finger moved vanished from the scene, for its
+  // file could not be read a second time.
+  it("stays when its file can no longer be read", async () => {
+    const h = page(true);
+    await h.show(h.entries[0]!);
+    h.goOffline();
+    await h.show(posed(h.entries[0]!, { lat: 47.50025 }));
+    expect(h.seen()).toHaveLength(1);
+    expect(h.notShown).toEqual([]);
+  });
+
+  // Why: only a pose can be given to a drawing that stands. What changes the
+  // drawing itself has to be drawn, or the edit never shows.
+  it.each<[string, Partial<TourObject>]>([
+    ["file", { asset: "gate" }],
+    ["size", { sizeM: 3 }],
+    ["view", { view: "ghost" }],
+    ["depth in the ground", { groundM: 0.2 }],
+  ])("is drawn anew for another %s, moved or not", async (_what, change) => {
+    const h = page(true);
+    await h.show(h.entries[0]!);
+    const root = h.root();
+    const moved = posed(h.entries[0]!, { alt: 403 });
+    await h.show({
+      ...moved,
+      object: { ...moved.object, ...change } as TourObject,
+    });
+    expect(h.zipReads).toHaveLength(2);
+    expect(h.root()).not.toBe(root);
+    expect(h.seen()).toHaveLength(1);
+  });
+
+  // Why: its folder's scale is no field of the item, so a comparison of the
+  // item alone would leave it at the old size.
+  it("is drawn anew for another scale of its folder", async () => {
+    const h = page(true);
+    await h.show(h.entries[0]!);
+    h.ctx.tourDocument.open(inFolder(3));
+    await h.show(hosted(tourObjects(inFolder(3))[0]!));
+    expect(h.zipReads).toHaveLength(2);
+    const [matrix] = h.seen();
+    expect(Math.hypot(...matrix!.slice(0, 3))).toBeCloseTo(3, 5);
+  });
+
+  // Why: another size is still being read when the finger moves the model
+  // on. Moving the old drawing then would drop the size for good.
+  it("is drawn anew while another drawing of it is on its way", async () => {
+    const h = page(true);
+    await h.show(h.entries[0]!);
+    const { object } = h.entries[0]!;
+    h.entries[0] = hosted({ ...object, sizeM: 3 } as TourObject);
+    h.previews.sync();
+    await h.show(posed(h.entries[0], { alt: 403 }));
+    expect(h.zipReads).toHaveLength(3);
+    const now = h.seen();
+    expect(now).toHaveLength(1);
+    h.previews.beginVisit(h.scene);
+    await h.settled();
+    expectAlike(h.seen(), now);
+  });
+
+  // Why: the finger has cut the old drawing where it pushed it into the
+  // ground. Taken back at once, it must not stand there cut.
+  it("is drawn anew when taken back while another drawing is on its way", async () => {
+    const h = page(true);
+    const first = h.entries[0]!;
+    await h.show(first);
+    const root = h.root();
+    h.entries[0] = hosted({ ...first.object, groundM: 0.2 });
+    h.previews.sync();
+    await h.show(first);
+    expect(h.root()).not.toBe(root);
+    expect(h.seen()).toHaveLength(1);
+  });
+
+  // Why: the finger leaves the drawing where it let go, by a matrix of its
+  // own. Kept, that would hide each later place, an Undo's among them.
+  it("leaves the place a finger gave its drawing", async () => {
+    const h = page(true);
+    const first = h.entries[0]!;
+    await h.show(first);
+    const before = h.seen();
+    const root = h.root()!;
+    root.matrixAutoUpdate = false;
+    root.matrix.makeTranslation(90, 90, 90);
+    await h.show(posed(first, { alt: 403 }));
+    await h.show(first);
+    expectAlike(h.seen(), before);
+    expect(h.zipReads).toHaveLength(1);
+  });
+
+  function expectAlike(now: number[][], then: number[][]): void {
+    expect(now).toHaveLength(1);
+    expect(then).toHaveLength(1);
+    then[0]!.forEach((v, i) => expect(now[0]![i]).toBeCloseTo(v, 4));
+  }
+
+  // Why: a drawing hangs under the world group, in a code's frame or at the
+  // scene's root, as the item was placed, turned or only read. An edit, an
+  // Undo or a settle leads from any of these to any other, and a moved
+  // drawing must stand exactly where a new one would.
+  it("stands where a new drawing would, after any edits", async () => {
+    const m = fc.double({ min: -30, max: 30, noNaN: true });
+    const deg = fc.double({ min: -180, max: 180, noNaN: true });
+    const step = fc.record({
+      where: fc.constantFrom("earlier", "placed", "turned"),
+      ...{ north: m, east: m, up: m, turn: deg },
+      code: fc.boolean(),
+      codeYaw: deg,
+      groupYaw: deg,
+    });
+    await fc.assert(
+      fc.asyncProperty(
+        fc.boolean(),
+        fc.array(step, { minLength: 2, maxLength: 6 }),
+        deg,
+        async (hostedInStation, steps, easedTo) => {
+          const h = page(hostedInStation);
+          h.previews.beginVisit(h.scene);
+          await h.settled();
+          const { object } = h.entries[0]!;
+          let frames: Parameters<typeof h.previews.placeEarlier>[0] = [];
+          for (const s of steps) {
+            h.worldGroup.quaternion.set(...yaw(s.groupYaw));
+            const alignment = new Object3D();
+            alignment.position.set(s.north, 400, s.east);
+            alignment.quaternion.set(...yaw(s.codeYaw));
+            alignment.updateMatrix();
+            frames = s.code
+              ? [
+                  {
+                    levelId: "code",
+                    alignment: alignment.matrix.toArray(),
+                    geo: STATION_GEO,
+                  },
+                ]
+              : [];
+            const geo = {
+              lat: STATION_GEO.lat + s.north * 1e-5,
+              lon: STATION_GEO.lon + s.east * 1e-5,
+              alt: 401 + s.up,
+              rotation: yaw(s.turn),
+            };
+            const now = { ...object, geo };
+            const local = {
+              position: [s.east, s.up, s.north] as const,
+              rotation: yaw(-s.turn),
+            };
+            const visit = h.ctx.arSessionGeneration;
+            h.previews.placeEarlier(frames);
+            await h.show({
+              object: now,
+              hosted: true,
+              changed: true,
+              placed:
+                s.where === "earlier"
+                  ? null
+                  : {
+                      object: now,
+                      placement: {
+                        facing: "room",
+                        ...(s.where === "turned" && { place: "geo" }),
+                        ...{ visit, local },
+                      },
+                    },
+            });
+          }
+          expect(h.zipReads).toHaveLength(1);
+          // The visit's alignment goes on easing after the last edit.
+          h.worldGroup.quaternion.set(...yaw(easedTo));
+          const moved = h.seen();
+          h.previews.beginVisit(h.scene);
+          h.previews.placeEarlier(frames);
+          await h.settled();
+          expect(h.zipReads).toHaveLength(2);
+          expectAlike(moved, h.seen());
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
 describe("creator-previews: every kind through the world door", () => {
   const geo = {
     lat: 47.5001,

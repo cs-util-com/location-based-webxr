@@ -9,6 +9,7 @@ import { Box3, Matrix4, Vector3, type Mesh, type Object3D } from "three";
 
 import type { WorldPoint } from "../editor3d/gizmo-maths.js";
 import { inheritedScaleOf } from "../placement/place-scale.js";
+import { itemIn } from "../selection-mark.js";
 import type { ItemShape } from "./ar-parts.js";
 
 const RAD = Math.PI / 180;
@@ -70,7 +71,8 @@ export function createHeldItem(): HeldItem {
 
   return {
     show(root, group, from, to) {
-      if (held?.root !== root) {
+      // Its matrix made from its position again: the page gave it a new pose.
+      if (held?.root !== root || root.matrixAutoUpdate) {
         release();
         held = {
           root,
@@ -101,15 +103,6 @@ export function createHeldItem(): HeldItem {
     },
     release,
   };
-}
-
-/** The object under a preview's `root` that stands at the item's pose. */
-export function itemIn(root: Object3D): Object3D {
-  let found: Object3D | null = null;
-  root.traverse((node) => {
-    if (node.userData["objectId"] !== undefined) found ??= node;
-  });
-  return found ?? root;
 }
 
 /** How a drawing stands at its item's pose. */
