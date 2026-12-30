@@ -14,6 +14,7 @@ The sheets of the characters of this device: the list, what can be done with one
 
 ## Invariants & assumptions
 
+- The sheet for a name says whose it is, and gives it to that character, whichever is on the canvas by then.
 - A name that is refused stays in its field, with the reason below it.
 - The description is that of the maker page (`draft-storage.ts`): read when the sheet opens, written with each letter.
 - When the browser does not copy the prompt, its text is selected.
@@ -21,4 +22,4 @@ The sheets of the characters of this device: the list, what can be done with one
 
 ## Tests
 
-`playwright-tests/theater-skeleton.spec.js`.
+`library-panel.test.ts` (whose name it is); `playwright-tests/theater-skeleton.spec.js`.

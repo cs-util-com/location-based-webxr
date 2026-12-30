@@ -128,8 +128,11 @@ export function createLibraryPanel(
     const entry = entryOf(libraryId);
     if (entry === undefined) return;
     named = libraryId;
-    setText(elementIn(nameIt, "h2"), nameWords(entry));
-    field.value = entry.autoName ? "" : entry.name;
+    // Another one may come onto the canvas behind it.
+    const { name, autoName } = entry;
+    const title = autoName ? `A name for ${name}` : `Rename ${name}`;
+    setText(elementIn(nameIt, "h2"), title);
+    field.value = autoName ? "" : name;
     setLine(trouble, "");
     sheets.open(nameIt);
     field.focus();
