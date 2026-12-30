@@ -370,7 +370,7 @@ Read-only link keys, read once at boot and never written back:
     do not change for it. A refused cell costs no build.
   - A drawn cell whose bridges a neighbour knows more of is built once more, after
     all missing cells and once no neighbour is due. Until then a deck at a cell's
-    edge can lie wrong by up to about 2 m.
+    edge can lie wrong, by up to 1.9 m where it was measured.
   - In midtown Manhattan with all seven cells the repaint takes 0.5 s and the
     squares 0.3 s, together 0.8 s beside a longest worker block of 2.3 s
     (painted ground, measured in Node on a desktop computer).

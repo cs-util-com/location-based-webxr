@@ -49,7 +49,8 @@ repaint of the ground and the squares at the cells' edges.
 - **Bridges last.** A drawn cell that lacks nothing but what other cells know of its
   bridges is not owed while a cell is missing or a neighbour is due (`complete`). Each
   arrival can tell more of them, and a correction costs as much as a cell.
-  - Until then a deck or an area at a cell's edge can lie wrong, by up to about 2 m.
+  - Until then a deck or an area at a cell's edge can lie wrong: by 1.9 m at most in an
+    old town by a river. Steep ground at a bridge's end can make it more.
   - It is told by the key: the bridges come last in it, so a drawn key that begins like
     the planned one differs in them alone. Any other difference builds the cell at once,
     with all that is known of its bridges by then.
