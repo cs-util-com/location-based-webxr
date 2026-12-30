@@ -91,7 +91,8 @@ shows it ("Stopping…", "Saving data…", "Closing AR…").
    them): above 0 it adds `actionsNotSaved(n)`, and that count is the
    summary's `failedWriteCount`. So the system-end toast, which says "saved"
    only when the errors are empty, never says it over lost actions.
-9. Build the summary and log it (the session log, `runtime.logCollector`,
+9. Build the summary (with the list of what was measured; when that list
+   cannot be made it is logged and left out, and Stop goes on) and log it (the session log, `runtime.logCollector`,
    stays open until the summary is left, so it holds a packaging failure
    too), hide the recording controls, show the summary screen, clear and
    drop the failure trackers, `done`. The factory then starts `startPackaging` in the background; the

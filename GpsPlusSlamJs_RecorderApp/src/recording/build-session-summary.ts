@@ -22,6 +22,7 @@ import { computeFusedPath } from 'gps-plus-slam-app-framework/utils/fused-path';
 import { refPointEntriesToMarkerData } from '../ui/ref-point-map-markers';
 import type { RefPointEntry } from '../state/ref-points-slice';
 import type { SessionSummaryData } from '../ui/session-summary';
+import type { MeasurementListItem } from '../measuring/measurement-list';
 
 /**
  * The subset of {@link GpsPoint} the summary actually reads. Narrow on
@@ -70,6 +71,8 @@ export interface SessionSummaryInputs {
   alignmentSnapshotNuePositions: readonly Vector3[];
   /** Reference-point entries (recorder `refPoints` slice). */
   refPoints: readonly RefPointEntry[];
+  /** What was measured, as the summary lists it; absent means nothing. */
+  measurements?: readonly MeasurementListItem[];
 }
 
 /**
@@ -99,6 +102,7 @@ export function buildSessionSummary(
     alignmentMatrix,
     alignmentSnapshotNuePositions,
     refPoints,
+    measurements = [],
   } = inputs;
 
   const firstGps = gpsPositions.length > 0 ? gpsPositions[0] : null;
@@ -117,6 +121,7 @@ export function buildSessionSummary(
     depthSampleCount,
     errors,
     qrAnchors,
+    measurements,
     firstGps: firstGps ? toLatLng(firstGps) : null,
     lastGps: lastGps ? toLatLng(lastGps) : null,
     totalDistanceMeters: integrateOdometryDistanceMeters(odometryPositions),

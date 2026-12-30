@@ -541,6 +541,29 @@
             </div>
           </div>
 
+          <!-- Lengths and areas measured while recording
+               (ui/summary-measurements.ts). -->
+          <div
+            id="summary-measurements-block"
+            class="bg-gray-700/50 rounded-lg p-3 mb-4 hidden"
+          >
+            <h2 class="text-sm font-medium text-gray-300 mb-2">
+              📏 Measurements
+            </h2>
+            <ol
+              id="summary-measurements"
+              class="space-y-3 max-h-64 overflow-y-auto"
+            ></ol>
+            <button
+              id="btn-copy-measurements"
+              type="button"
+              class="mt-3 w-full bg-gray-600 hover:bg-gray-500 disabled:opacity-60 text-white font-medium py-3 px-4 rounded-lg transition-all"
+              aria-live="polite"
+            >
+              Copy as text
+            </button>
+          </div>
+
           <!-- QR anchors: what this recording decided about each printed
                code it saw. A DECLINED code has to be visible here, because
                "absent" and "refused" look identical in the zip. -->
