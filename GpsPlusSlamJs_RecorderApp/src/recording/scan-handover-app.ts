@@ -19,6 +19,8 @@ import {
   handoverBegun,
   handoverEnded,
   handoverRefused,
+  scanLacks,
+  selectScanHandover,
 } from '../state/scan-handover-slice';
 import type { WrittenZip } from './add-photo-positions';
 import type { ReleaseOutcome } from './unfinished-recordings';
@@ -32,7 +34,7 @@ const giveUpMs = (bytes: number): number => 30_000 + bytes / 1_000;
 interface ScanHandOverDeps {
   readonly nav: ScanHandoverNavigator;
   readonly files: KeptFileHandles;
-  readonly getStore: () => Pick<RecorderStore, 'dispatch'>;
+  readonly getStore: () => Pick<RecorderStore, 'dispatch' | 'getState'>;
 }
 
 /** Hands one scan over. `released`: what came of the browser copy. */
@@ -45,17 +47,19 @@ export function createScanHandOver(deps: ScanHandOverDeps): HandOverScan {
   const work = async (
     id: string,
     { handle, blob }: WrittenZip
-  ): Promise<boolean> => {
+  ): Promise<void> => {
     // The handle opens the file again where the copy is missing.
     const [done] = await Promise.all([
       handOverScan(deps.nav, { id, fileName: handle.name, zip: blob }),
       deps.files.remember(id, handle),
     ]);
-    return done.kind === 'kept';
+    if (done.kind !== 'kept') log.warn('No copy for the splat page:', done);
   };
   return (zip, released) => {
+    const { dispatch, getState } = deps.getStore();
+    // It would take the place of an older scan that may be good.
+    if (scanLacks(selectScanHandover(getState())) !== null) return;
     const id = newScanId();
-    const { dispatch } = deps.getStore();
     dispatch(handoverBegun(id));
     void released.then(async (outcome) => {
       if (outcome.kind === 'refused') {
@@ -63,15 +67,15 @@ export function createScanHandOver(deps: ScanHandOverDeps): HandOverScan {
         return;
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const tooLong = new Promise<boolean>((resolve) => {
+      const tooLong = new Promise<void>((resolve) => {
         timer = setTimeout(() => {
           log.warn('The storage did not answer: going on without the copy');
-          resolve(false);
+          resolve();
         }, giveUpMs(zip.size));
       });
-      const copied = await Promise.race([work(id, zip), tooLong]);
+      await Promise.race([work(id, zip), tooLong]);
       clearTimeout(timer);
-      dispatch(handoverEnded({ scanId: id, copied }));
+      dispatch(handoverEnded(id));
     });
   };
 }

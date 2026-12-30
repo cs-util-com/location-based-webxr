@@ -10,13 +10,20 @@
  */
 import { selectTrackingPhase } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import type { RecorderStore } from '../state/recorder-store';
-import { selectScanHandover } from '../state/scan-handover-slice';
+import { scanLacks, selectScanHandover } from '../state/scan-handover-slice';
 import { selectSessionExport } from '../state/session-export-slice';
 import { scanAddress } from 'gps-plus-slam-app-framework/storage/scan-handover';
 import { createSplatScanLines } from './splat-scan-lines';
 
 /** A line may come a quarter of a second late, which nobody notices. */
 const TICK_MS = 250;
+
+export const NO_SPLAT_LINES = {
+  photos: 'This scan has no photos, so no splat can be made of it.',
+  depth: 'This scan has no 3D data, so no splat can be made of it.',
+};
+export const NOT_SAFE_LINE =
+  'This scan is not safe in a file yet. Tap Share to save it, then choose that file on the splat page.';
 
 interface SplatScanSurfaceDeps {
   readonly store: RecorderStore;
@@ -74,12 +81,23 @@ function continueLink(leaveFor: (address: string) => void) {
 
 /** Where the way on is: an address, `saving`, or null for none. */
 function wayOn(state: ReturnType<RecorderStore['getState']>): string | null {
-  const { status, scanId } = selectScanHandover(state);
+  const scan = selectScanHandover(state);
+  const { status, scanId } = scan;
   if (status === 'ready' && scanId !== null) return scanAddress(scanId);
   if (status === 'saving') return 'saving';
+  if (scanLacks(scan) !== null) return null;
   const { packaging } = selectSessionExport(state);
-  // Without a zip that is proven whole, Retry and Share are what there is.
   return packaging === 'ready' || packaging === 'failed' ? null : 'saving';
+}
+
+/** Why there is no way on, or null: there is one, it may still come, or the
+ *  summary itself says that packing failed. */
+function whyNoWay(state: ReturnType<RecorderStore['getState']>): string | null {
+  const { packaging } = selectSessionExport(state);
+  if (packaging === 'idle') return null;
+  const lacks = scanLacks(selectScanHandover(state));
+  if (lacks !== null) return NO_SPLAT_LINES[lacks];
+  return packaging === 'ready' && wayOn(state) === null ? NOT_SAFE_LINE : null;
 }
 
 /** Without its address it cannot be followed: leaving while the files are
@@ -118,7 +136,6 @@ export function mountSplatScanSurface(
     depthSamples: deps.depthSamples,
     endScan: (why) => {
       endReason = why;
-      reason.say(why);
       deps.endScan();
     },
   });
@@ -134,10 +151,8 @@ export function mountSplatScanSurface(
     const { isRecording } = state.recording;
     const { stopStep } = selectSessionExport(state);
     const scanning = isRecording && stopStep === null;
-    showWayOn(onward, wayOn(state));
     if (scanning && timer === null) {
       endReason = null;
-      reason.say(null);
       photos.say(null);
       lines.start(performance.now());
       timer = setInterval(tick, TICK_MS);
@@ -145,6 +160,8 @@ export function mountSplatScanSurface(
     } else if (!scanning && timer !== null) {
       stopTimer();
     }
+    showWayOn(onward, wayOn(state));
+    reason.say(endReason ?? whyNoWay(state));
     if (!scanning) {
       // While the files are saved, a scan ended without a tap says why.
       line.say(isRecording ? endReason : null);

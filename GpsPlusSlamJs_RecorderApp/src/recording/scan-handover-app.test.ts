@@ -9,7 +9,11 @@ import {
   createRecorderStore,
   type RecorderStore,
 } from '../state/recorder-store';
-import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
+import {
+  add2dImage,
+  resetSlamAppState,
+} from 'gps-plus-slam-app-framework/state';
+import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { selectScanHandover } from '../state/scan-handover-slice';
 import { createScanHandOver } from './scan-handover-app';
 import type { ReleaseOutcome } from './unfinished-recordings';
@@ -43,12 +47,29 @@ const handOver = (outcome: ReleaseOutcome | Promise<ReleaseOutcome>) =>
     zip,
     Promise.resolve(outcome)
   );
+const photo = () =>
+  add2dImage({
+    imageFile: 'images/frame-000001.jpg',
+    position: [0, 0, 0],
+    rotation: [0, 0, 0, 1],
+    screenRotation: 0,
+    capturedAt: 1,
+  });
+const depth = () =>
+  recordDepthSample({
+    timestamp: 1,
+    cameraPos: [0, 0, 0],
+    cameraRot: [0, 0, 0, 1],
+    points: [],
+  });
 const forever = new Promise<never>(() => {});
 
 beforeEach(() => {
   vi.clearAllMocks();
   copy.mockReset().mockResolvedValue({ kind: 'kept', scan: {} });
   store = createRecorderStore();
+  store.dispatch(photo());
+  store.dispatch(depth());
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -65,8 +86,7 @@ describe('createScanHandOver', () => {
       expect(copy).not.toHaveBeenCalled();
       release({ kind });
       await vi.waitFor(() => expect(state().status).toBe('ready'));
-      const { scanId, copied } = state();
-      expect(copied).toBe(true);
+      const { scanId } = state();
       expect(copy).toHaveBeenCalledExactlyOnceWith(
         {},
         { id: scanId, fileName: 'scan.zip', zip: blob }
@@ -88,7 +108,21 @@ describe('createScanHandOver', () => {
     copy.mockResolvedValue({ kind: 'failed', why: 'not-written' });
     handOver({ kind: 'released' });
     await vi.waitFor(() => expect(state().status).toBe('ready'));
-    expect(state().copied).toBe(false);
+  });
+
+  // Why: a new copy takes the place of the older one. A scan of which no
+  // splat can be made would push out one that is good.
+  it.each([
+    ['photos', depth],
+    ['depth', photo],
+  ])('keeps a scan without %s to itself', async (_what, only) => {
+    store.dispatch(resetSlamAppState());
+    store.dispatch(only());
+    handOver({ kind: 'released' });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(state().status).toBe('none');
+    expect(copy).not.toHaveBeenCalled();
+    expect(files.remember).not.toHaveBeenCalled();
   });
 
   // Why: the scan is safe in its file; a storage that never answers must not
@@ -103,7 +137,7 @@ describe('createScanHandOver', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       expect(state().status).toBe('saving');
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(state()).toMatchObject({ status: 'ready', copied: false });
+      expect(state().status).toBe('ready');
     }
   );
 
