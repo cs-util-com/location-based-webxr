@@ -44,6 +44,8 @@ export interface Visit extends Partial<
   /** The view cannot show anything. */
   readonly blind?: boolean;
   readonly now?: () => number;
+  /** The length of a piece, m. */
+  readonly windowM?: number;
   /** Hears how the view tells that it is moved. */
   readonly onMoving?: (tell: (moving: boolean) => void) => void;
 }
@@ -58,6 +60,7 @@ export function visit(
     blind = false,
     now = () => 0,
     onMoving,
+    windowM = 8,
     ...over
   }: Visit = {},
 ) {
@@ -75,8 +78,10 @@ export function visit(
   let worker: LiveWorker | null = null;
   /** Workers alive now, and the most there ever were. */
   const workers = { now: 0, most: 0, made: 0 };
+  /** Each worker there was, for a late word. */
+  const voices: LiveWorker[] = [];
   const settings = {
-    ...{ ...TRAINER_DEFAULTS, windowM: 8, minFrames: 5, minHoldouts: 1 },
+    ...{ ...TRAINER_DEFAULTS, windowM, minFrames: 5, minHoldouts: 1 },
     ...{ minIterations: STEPS, maxIterations: STEPS },
   };
   const run = createLiveRun({
@@ -87,14 +92,16 @@ export function visit(
       workers.made++;
       workers.most = Math.max(workers.most, workers.now);
       let alive = true;
-      return (worker = {
+      worker = {
         postMessage: (m) => void sent.push(m),
         terminate() {
           if (alive) workers.now--;
           alive = false;
         },
         ...{ onmessage: null, onerror: null },
-      });
+      };
+      voices.push(worker);
+      return worker;
     },
     probe: () => Promise.resolve(gpu),
     takeIn: (file) => Promise.resolve(file),
@@ -144,7 +151,7 @@ export function visit(
   const opens = (): readonly ToLive[] => sent.filter((m) => m.type === "open");
   return {
     ...{ tab, store, log, sent, shown, stood, disposed, read, run, workers },
-    ...{ say, opens },
+    ...{ say, opens, voices },
     types: () => sent.map((m) => m.type),
     phase: () => store.getState().phase,
     opened: () => opens()[0],

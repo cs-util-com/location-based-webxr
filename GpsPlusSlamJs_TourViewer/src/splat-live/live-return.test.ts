@@ -127,6 +127,43 @@ describe("a run after the page died", () => {
     expect(back.store.getState().pieces).toBe(3);
   });
 
+  // Why this test matters: the page is updated while somebody's splat lies in
+  // the browser. The form it was stored in then knew no pieces.
+  it("comes back when it was stored in the form before this one", async () => {
+    const { bed } = await died();
+    const record = JSON.parse((await bed.text("record")) ?? "") as {
+      parts: Record<string, unknown>[];
+      log: string;
+    };
+    const { number: _, ...part } = record.parts[0] ?? {};
+    const start = String(part["start"]);
+    const file = (await bed.text(start)) ?? "";
+    const end = Number(part["textBytes"]);
+    const { plan, ...begun } = JSON.parse(file.slice(0, end)) as Record<
+      string,
+      unknown
+    >;
+    expect(plan).toHaveLength(1);
+    const text = JSON.stringify(begun);
+    const whole = text + file.slice(end);
+    await bed.write(start, whole);
+    const sizes = { textBytes: text.length, startBytes: whole.length };
+    await bed.write(
+      "record",
+      JSON.stringify({
+        ...{ ...part, ...sizes, version: 1, tries: 0, log: record.log },
+      }),
+    );
+    const back = await settled(visit(bed));
+    expect(back.store.getState()).toMatchObject({
+      ...{ phase: "returned", goal: 1, step: 3000 },
+    });
+    await back.run.resume();
+    await back.end(8000);
+    expect((await saved(back)).splats).toEqual({ [ONE]: "splat 8000" });
+    expect(back.phase()).toBe("ended");
+  });
+
   // Why this test matters: another recording is a third way out, and the first
   // run is only lost once the other one has something to show for itself.
   it("gives way to another recording, but stays until that one has a splat", async () => {

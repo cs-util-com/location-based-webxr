@@ -138,11 +138,15 @@ describe("the pieces of a walk", () => {
   // its way. Taken for the next piece's it would end that one at once.
   it("take no word of a worker that was let go", async () => {
     const v = await all();
-    const seen: ((m: Parameters<LiveVisit["say"]>[0]) => void)[] = [];
-    seen.push(v.say);
     await trained(v);
     expect(state(v)).toMatchObject({ piece: 2, finished: [1] });
-    v.say({ type: "stage", stage: "photos", done: 1 });
+    const [first, second] = v.voices;
+    const late = { type: "stage", stage: "photos", done: 1 } as const;
+    first?.onmessage?.({ data: { type: "failed", say: "Too late." } });
+    first?.onerror?.({ message: "too late" });
+    first?.onmessage?.({ data: late });
+    expect(state(v)).toMatchObject({ piece: 2, leftOut: [], stageDone: 0 });
+    second?.onmessage?.({ data: late });
     expect(state(v).stageDone).toBe(1);
   });
 
@@ -286,6 +290,24 @@ describe("a piece that gives no splat", () => {
     expect(state(v)).toMatchObject({ piece: 3, leftOut: [2], finished: [1] });
   });
 
+  // Why this test matters: the storage hears of a run only once a piece trains.
+  // One that was left out before that must still be known after a crash, or it
+  // would be tried again without a word.
+  it("is remembered though it failed before anything was stored", async () => {
+    let reads = 0;
+    const v = await all({
+      readPhotos: (_, entries) =>
+        ++reads === 2
+          ? Promise.reject(new Error("bad zip"))
+          : Promise.resolve(entries.map((e) => new Blob([e]))),
+    });
+    expect(state(v)).toMatchObject({ piece: 2, leftOut: [1] });
+    await v.splat(500);
+    await v.dies();
+    const back = await settled(visit(v.bed));
+    expect(state(back)).toMatchObject({ piece: 2, leftOut: [1] });
+  });
+
   // Why this test matters: where nothing at all came out there is no file to
   // offer, only the reason.
   it("is a run that failed where all of them give none", async () => {
@@ -425,6 +447,21 @@ describe("a long walk after the page died", () => {
       ...{ head: "1 of 3 splats is ready" },
       line: expect.stringMatching(/Splats 2 and 3 could not be made/),
     });
+  });
+
+  // Why this test matters: a page that cuts walks in another way by now would
+  // make pieces that overlap the finished ones, or leave a gap between them.
+  it("makes no piece that would not fit the finished ones", async () => {
+    const v = await all();
+    await trained(v);
+    await v.dies();
+    const back = await settled(visit(v.bed, { windowM: 6 }));
+    await back.run.resume();
+    await vi.waitFor(() => expect(back.phase()).toBe("ended"));
+    expect(state(back)).toMatchObject({ finished: [1], leftOut: [2, 3] });
+    expect(back.opens()).toEqual([]);
+    const file = await saved(back);
+    expect(file.stretches[1]?.reasons.join()).toMatch(/another way/);
   });
 
   // Why this test matters: the switches of the address tell a fault from a
