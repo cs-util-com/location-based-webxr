@@ -21,6 +21,11 @@ import {
 } from "../creator-selection-slice.js";
 import type { ScreenPoint, WorldPoint } from "../editor3d/gizmo-maths.js";
 import { cutAtGround } from "../ground-cut.js";
+import {
+  deepestM,
+  LEAST_OVER,
+  LEAST_OVER_M,
+} from "../placement/item-ground.js";
 import { STATION_PREFIX } from "../station-key.js";
 import { gestureTimed } from "../tour-authoring-actions.js";
 import {
@@ -111,15 +116,6 @@ interface Stage {
   readonly axes: Group;
   readonly controls: ArControls;
 }
-
-/** So much of an item stays over the ground, to be seen and grabbed: this
- *  share of its height, and this much (m). */
-const LEAST_OVER = 0.1;
-const LEAST_OVER_M = 0.05;
-
-/** How deep an item of this height may be pushed into the ground (m). */
-const deepestM = (heightM: number): number =>
-  Math.max(0, Math.min(heightM * (1 - LEAST_OVER), heightM - LEAST_OVER_M));
 
 /** How small an item may get where it stands (`liftM` under 0: in the
  *  ground), as a share of its size: enough of it stays over the ground. It

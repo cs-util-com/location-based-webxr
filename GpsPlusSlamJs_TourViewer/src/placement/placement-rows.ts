@@ -107,6 +107,10 @@ export interface ViewPlacement {
    *  circle, a hint's ring, a ground arrow, a cut-out video), so it is not
    *  pushed into it. Absent: it can be. */
   readonly onGround?: true;
+  /** How high over its pose it reaches at least, whatever the item says (m):
+   *  one in the ground is not switched to it deeper than that allows. Absent:
+   *  nothing is lower than what it replaces, or it depends on the item. */
+  readonly leastTopM?: number;
   /** With a viewpoint, what shows stands where the viewpoint says and not
    *  at the pose: moving the pose shows nothing. Absent: the drawing
    *  follows its pose. */
@@ -181,7 +185,8 @@ export const BLOCK_PLACEMENT = {
   // visitor; a hint at the edge is a ring and a tag on the screen.
   shortText: {
     pin: TURNING,
-    sign: TURNING,
+    // Its board's lower edge, at the shortest reading distance.
+    sign: { ...TURNING, leastTopM: 0.99 },
     edgeHint: ON_GROUND,
     ground: {
       ...TURNING,
@@ -201,7 +206,11 @@ export const BLOCK_PLACEMENT = {
   },
   // The stand keeps its turn about up (`uprightTurn`); the sign's plate
   // turns to the viewer as it is drawn.
-  longText: { lectern: TURNING, reading: FACING, card: POSELESS },
+  longText: {
+    lectern: { ...TURNING, leastTopM: 1.78 },
+    reading: FACING,
+    card: POSELESS,
+  },
   picture: {
     plane: WIDE,
     framed: WIDE,

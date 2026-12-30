@@ -172,6 +172,38 @@ describe("blockViewWrite", () => {
     });
   });
 
+  // Why: a finger pushes a reading sign, 2.56 m high, down to its last tenth.
+  // The stand is lower than that ground, so switched to it nothing at all would
+  // be seen, by a visitor or, but faintly, by its author.
+  it("raises an item in the ground until enough of a shorter view shows", () => {
+    for (const [id, from, to, sunkM, leftM] of [
+      ["free-longText", "reading", "lectern", 2.3, 1.602],
+      ["free-shortText", "pin", "sign", 1.6, 0.891],
+      // The controls: what shows enough stays where it is.
+      ["free-longText", "reading", "lectern", 1.5, 1.5],
+      ["free-longText", "lectern", "reading", 1.6, 1.6],
+    ] as const) {
+      const item = objectOf(id);
+      const sunk = tourDocumentReducer(
+        state,
+        tourDocumentActions.edited({
+          object: { ...item, view: from, groundM: sunkM } as typeof item,
+          what: "sink",
+        }),
+      );
+      const write = blockViewWrite(sunk, id, to);
+      if (write.kind !== "item") throw new Error(write.kind);
+      const { groundM } = write.after as { groundM?: number };
+      const name = `${from} to ${to}, ${String(sunkM)} m`;
+      expect(groundM, name).toBeCloseTo(leftM, 6);
+      // The ground stays where it is.
+      expect(write.after.geo.alt + groundM!, name).toBeCloseTo(
+        item.geo.alt + sunkM,
+        6,
+      );
+    }
+  });
+
   it("gives a picture's first view from a viewpoint its viewpoint", () => {
     // Why: without one the view has nothing to line the picture up with,
     // and the creator would see no change after pressing the chip.
