@@ -176,13 +176,12 @@ export function createPiecePositions(deps: PiecePositionsDeps): PlacePiece {
     try {
       onFraction(0);
       const lineUp = await deps.lineUp();
-      const { corrected, result, said } = await lineUp(
+      const lined = await lineUp(
         { job, photos, projection: inputs.projectionMatrix },
         { signal, onFraction },
       );
-      if (corrected === undefined || result === undefined) {
-        return asRecorded(said.why ?? "no reason");
-      }
+      if (lined.kind === "recorded") return asRecorded(lined.why);
+      const { corrected, result } = lined;
       say(`positions calculated in ${took()}`);
       let file: string | null = null;
       try {

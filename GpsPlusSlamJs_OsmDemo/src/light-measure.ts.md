@@ -129,7 +129,7 @@ const { litLuma, margin } = measureLightReadouts({
   reads equal renders, each read carries exactly one AO, the AO is computed
   twice only when it sees the grid, a redraw exactly when needed, every
   visibility restored.
-- The readouts against the e2e sweep's own measures on the same view:
+- The readouts against the e2e suite's own measures on the same view:
   `playwright-tests/scene-3d.spec.js` (the June noon parity step), which
   boots with `ao=off`. The AO-on readouts above (lit 24.5, margin 1.59)
   rest on ad-hoc runs and are not gated.

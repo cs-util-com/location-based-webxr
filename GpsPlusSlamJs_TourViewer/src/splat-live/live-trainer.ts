@@ -222,7 +222,7 @@ export function createLiveTrainer(
     if (memory) note(`stopped: ${why}`);
     post({
       type: "failed",
-      say: memory ? MEMORY_RAN_OUT.say : `Training stopped: ${why}`,
+      say: memory ? MEMORY_RAN_OUT : `Training stopped: ${why}`,
       ...(card && !memory ? { card } : {}),
     });
   };

@@ -103,6 +103,9 @@ rather than pushing the list past a phone's window
   - "Importing...": the character is saved to the library, marked seen and
     declared in the tour;
   - "Imported X: it is in this tour, and kept on this device".
+  - What did not come with the file, or that this device could not keep the
+    skeleton in it, is said behind these words, and also behind those of an
+    add that did not work (`afterImport` of `character-import.ts`).
 - The list has its own toasts and Undo inside the dialog, because the
   page's toasts would sit under a modal dialog.
 - The maker's dialog closes with "‹ Back to the tour", or with Escape,
@@ -179,7 +182,8 @@ const made = await characters.makeForTour(); // TourCharacter | null
     is aborted (every test's panel is ended in `afterEach`);
   - `makeForTour`: made, none saved, refused, library unreadable;
   - import: the busy steps, a refusal, a failed save, a cancelled name
-    question, and an import racing a look in flight (it reads again);
+    question, a skeleton that is kept and one that cannot be (also when the
+    tour refuses the character), and an import racing a look in flight (it reads again);
   - the page toast while the list is closed.
 - `playwright-tests/editor-characters.spec.js` runs the whole path in a
   browser (maker -> library -> editor -> placed character -> reload) and

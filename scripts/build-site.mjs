@@ -25,9 +25,9 @@
  *     wayfinding/       ← WayfindingHudDemo, base=/wayfinding/
  *     osm/              ← OsmDemo, base=/osm/
  *     tour/             ← TourViewer, base=/tour/
- *     splat/            ← three pages of the TourViewer build, make a splat, look
- *                         at one and the older maker; their scripts are in tour/assets/ and
- *                         their licences in tour/third-party-licenses/
+ *     splat/            ← a page of the TourViewer build, make and look at a splat;
+ *                         its scripts are in tour/assets/ and their licences in
+ *                         tour/third-party-licenses/
  *     third-party-licenses/ ← the licences of the Landing's libraries; every
  *                         app built above has its own (third-party-licences.mjs)
  *     blog/             ← rendered from the project WIKI repo (not a Vite app)
@@ -48,10 +48,7 @@
  * with its base `/`), so the landing gets its own guards instead: every
  * demo link must be present in the built HTML (the "demos remain
  * launchable" requirement) and every local asset URL it references must
- * exist in the tree. Once the splat pages are in place, `assertSplatPolicyShipped`
- * (`splat-csp-deploy.mjs`) checks that the older splat trainer page ships with
- * its source's content security policy and that every Splat.js address its
- * worker names is one that policy lets through.
+ * exist in the tree.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -74,7 +71,6 @@ import {
 } from './globe-assets-deploy.mjs';
 import { assertSitemapCurrent, writeSiteSitemap } from './site-sitemap.mjs';
 import { assertNoSourceMapsDeployed } from './source-maps-deploy.mjs';
-import { assertSplatPolicyShipped } from './splat-csp-deploy.mjs';
 import { moveSplatPages } from './splat-pages-deploy.mjs';
 import { unbundledEntries } from './third-party-licences.mjs';
 
@@ -262,8 +258,6 @@ function assertSiteTree() {
     'tour/index.html',
     'tour/edit.html',
     'splat/index.html',
-    'splat/view/index.html',
-    'splat/old/index.html',
     // The blog index exists even with nothing published (it renders "No posts
     // published yet"), so its absence means the blog step did not run at all.
     'blog/index.html',
@@ -373,17 +367,10 @@ run('pnpm', [
   '--emptyOutDir',
 ]);
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'tour'), '/tour/');
-// The splat pages come out of this build but are not about tours: served
-// at /splat/, with their scripts still under /tour/.
+// The splat page comes out of this build but is not about tours: served
+// at /splat/, with its scripts still under /tour/.
 moveSplatPages({ siteDir: distSite });
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'splat'), '/tour/');
-assertSplatPolicyShipped({
-  siteDir: distSite,
-  sourceHtml: readFileSync(
-    join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', 'old', 'index.html'),
-    'utf8'
-  ),
-});
 
 console.log('• Building MinimalExample (base=/minimal/)');
 run('pnpm', ['--filter', 'gps-plus-slam-minimal-example', 'run', 'typecheck']);
@@ -463,8 +450,8 @@ run('pnpm', [
 ]);
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'osm'), '/osm/');
 
-// The Recorder, the Tour Viewer and the map demo build source maps only to
-// upload them (with SENTRY_AUTH_TOKEN) and delete them afterwards; a failed
+// Every app above builds source maps only to upload them (with
+// SENTRY_AUTH_TOKEN) and delete them afterwards; a failed
 // delete is only logged by the upload plugin, so this is what fails such a
 // build. Without the token there must be none at all.
 assertNoSourceMapsDeployed({ siteDir: distSite });

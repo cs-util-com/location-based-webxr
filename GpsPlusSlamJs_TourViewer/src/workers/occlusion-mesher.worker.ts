@@ -7,10 +7,13 @@
  * `new Worker(new URL('./occlusion-mesher.worker.ts', import.meta.url), { type: 'module' })`.
  */
 
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import {
   runMeshRequest,
   type MeshWorkerRequest,
 } from "gps-plus-slam-app-framework/ar/occlusion-mesh-worker";
+
+forwardWorkerErrors();
 
 // `self` in a module worker is the DedicatedWorkerGlobalScope; type just the
 // surface we use so the file needs no WebWorker lib in the app tsconfig.

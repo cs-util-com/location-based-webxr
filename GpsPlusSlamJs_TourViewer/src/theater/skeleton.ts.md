@@ -23,6 +23,7 @@ The rough skeleton of a flat figure: its fifteen points, what its hands hold, wh
 - An arm that begins to hold something is held still in a walk. The points of a thing do not move along with the hand point: they belong to the picture.
 - No point leaves the picture. What moves together keeps its distances, so the one nearest to an edge stops all of them.
 - Of two legs one is before the other: to set the one sets both.
+- Nothing of three.js is loaded: the character maker reads skeletons, too, and has no other use for it.
 - Coordinates are kept to a millionth of the height, far below a pixel at the largest zoom of the page.
 
 ## Example

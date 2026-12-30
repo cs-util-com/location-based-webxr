@@ -2,9 +2,10 @@
 
 ## Purpose
 
-The light dialog's two readouts from an RGBA frame: the brightness of the lit
-buildings and roads, and the frame's mean chroma, whose difference with and
-without the heat grid is the heat-ramp loudness margin.
+The light dialog's two readouts from an RGBA frame: the brightness of the warm
+surfaces (buildings, roads and ground as warm as they are), and the frame's mean
+chroma, whose difference with and without the heat grid is the heat-ramp
+loudness margin.
 
 ## Public API
 
@@ -17,10 +18,14 @@ without the heat grid is the heat-ramp loudness margin.
 
 ## Invariants & assumptions
 
-- The same measures as the e2e sweep's inline `litSurfaceLuma` and
-  `meanChroma` (`playwright-tests/scene-3d.spec.js`). Those stay the
-  independent reference; a parity e2e holds the dialog's
-  readout to them on the same frame.
+- The same measures as the inline `litSurfaceLuma` and `meanChroma` of
+  `playwright-tests/scene-3d.spec.js`. Those stay the independent reference; a
+  parity e2e holds the dialog's readout to them on the same frame.
+- `litSurfaceLuma` sees one frame, so it cannot tell a building from warm
+  ground: uncovering dark ground lowers it while the city stays the same. The
+  e2e brightness floors therefore do not rest on it: they count only the pixels
+  that change when buildings and roads are switched off (`layerPixelLuma` in the
+  same spec), so the readout is not comparable with those floors.
 - Row order does not matter (both are means), so a `gl.readPixels` buffer
   (bottom row first) can be passed as it is.
 

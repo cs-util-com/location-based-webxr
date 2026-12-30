@@ -6,6 +6,9 @@
 
 import { isJsonObject as isObject } from "gps-plus-slam-app-framework/utils/json-guards";
 
+import { versionedIn } from "../theater/kept-skeleton.js";
+import type { Skeleton } from "../theater/skeleton.js";
+
 export const CHARACTER_FORMAT = 1;
 const NAME_MAX = 40;
 export const DEFAULT_TOOL = "character maker";
@@ -57,6 +60,8 @@ export type ImportedRecord =
       readonly describedAs: string;
       readonly bottomRow?: BottomSizes;
       readonly actions?: ActionSizes;
+      /** A library's own record never has it: there it is kept elsewhere. */
+      readonly skeleton?: Skeleton;
     }
   | { readonly kind: "newer" }
   | { readonly kind: "unreadable" };
@@ -168,9 +173,11 @@ export function importedRecordOf(v: unknown): ImportedRecord {
   }
   if (v.format > CHARACTER_FORMAT) return { kind: "newer" };
   if (v.format !== CHARACTER_FORMAT) return { kind: "unreadable" };
+  const skeleton = versionedIn(v.skeleton);
   return {
     kind: "ok",
     ...lowerIn(v),
+    ...(skeleton && { skeleton }),
     name: typeof v.name === "string" ? cappedName(v.name) : "",
     steady: v.steady === true,
     describedAs: typeof v.describedAs === "string" ? v.describedAs : "",

@@ -2,11 +2,10 @@
 /**
  * `/splat/` in a real browser: the page that makes a splat opens under its
  * own policy, says what it needs, and loads nothing from another host.
- * Why it matters: it shares its address with an older page that loads its
- * trainer from another host, and the legal page says that this one does not.
+ * Why it matters: the legal page says that it contacts no other service.
  * Only a browser shows that the policy lets the page's own script run. The
- * forward from `/splat/live/` is the site worker's, which this server does
- * not run: `site-worker.test.ts` holds it.
+ * forwards from the page's old addresses are the site worker's, which this
+ * server does not run: `site-worker.test.ts` holds them.
  */
 import { expect, test } from "@playwright/test";
 

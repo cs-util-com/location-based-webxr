@@ -682,7 +682,7 @@ describe("createRefreshCycle - a data failure stops the widening", () => {
 describe("createRefreshCycle - the city is built once per click", () => {
   it("hands every pass over, with a part only where the worker built one", async () => {
     // WHY THIS TEST MATTERS. Progressive scoring runs several passes and only
-    // the region slabs change between them. Every pass must reach the page
+    // the scored areas change between them. Every pass must reach the page
     // with its own slabs, and one without a part must say so: read as "the
     // city is empty" it would blank the buildings as the search widens.
     const held: BuiltCity[] = [];

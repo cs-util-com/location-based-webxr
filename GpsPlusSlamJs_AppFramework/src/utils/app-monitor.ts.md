@@ -30,6 +30,11 @@ a third-party SDK.
 - `workerReportName(): 'reports-on' | 'reports-off'` - the `name` a page gives
   a worker that calls `startWorkerMonitor`.
 
+- `reportWorkerErrors(worker): worker` - around `new Worker(...)`, for a worker
+  that calls `forwardWorkerErrors` (`worker-errors.ts`) instead of reporting by
+  itself. Its errors and rejections are sent once each under the page's name,
+  with the worker's stack and the tag `thread: worker`.
+
 ## Invariants
 
 - **A page sends only** in a production build, on our live hosts, our branch
@@ -52,6 +57,11 @@ a third-party SDK.
   its stack and from the page without: suppressing one would hide the event
   from the app.
 
+- **A forwarded error** arrives once: the page's copy, which has no stack, is
+  kept back only after the error itself came over. A worker that fails before
+  it can forward, or does not load, is still reported by that copy. The app's
+  handlers never see the messages, and its `error` handler works as before.
+
 ## Example
 
 `monitor-start.ts`, the FIRST import of a page's entry. Imports run in order,
@@ -72,6 +82,6 @@ file that does not load at all is not reported.
 ## Tests
 
 - `app-monitor.test.ts` - with the real SDK and a counted `fetch`: every rule
-  above, the test flag, the worker's start.
+  above, the test flag, the worker's start, a worker's forwarded errors.
 - `GpsPlusSlamJs_TourViewer/src/app-bundle.test.ts` - the built pages run
   their own start first, and no other page's.

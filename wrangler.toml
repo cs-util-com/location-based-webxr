@@ -4,7 +4,7 @@ compatibility_date = "2026-04-28"
 # Site deploy. Cloudflare's Git integration runs the build first
 # (`pnpm run build:site`), which writes the combined multi-app output to
 # ./dist-site (landing page at /, recorder at /recorder/, starter at /starter/,
-# minimal example at /minimal/, tour viewer at /tour/, its splat pages at
+# minimal example at /minimal/, tour viewer at /tour/, its splat page at
 # /splat/), then this config tells
 # `wrangler versions upload` where to find the assets and the worker script.
 #

@@ -12,6 +12,10 @@
  * `checkSheetPixels` then checks the decoded pixels.
  */
 
+import { isJsonObject } from "gps-plus-slam-app-framework/utils/json-guards";
+
+import { versioned } from "../theater/kept-skeleton.js";
+import type { Skeleton } from "../theater/skeleton.js";
 import {
   type ActionSizes,
   type BottomSizes,
@@ -78,6 +82,9 @@ export interface InspectedExchange {
   readonly bottom?: { readonly sizes: BottomSizes; readonly png?: Uint8Array };
   /** The eight drawings below it, in the lowest third of the picture. */
   readonly actions?: ActionSizes;
+  /** The one that a person corrected; missing for a character on the guess, and
+   *  where it does not read. */
+  readonly skeleton?: Skeleton;
 }
 
 const LOST_ALPHA = (): ImportRefusal =>
@@ -143,20 +150,21 @@ export function isCharacterFile(bytes: Uint8Array): boolean {
 }
 
 /** The words for a picture that has not the size of a sheet. A square is the
- *  shape of two rows, but of many other pictures, too: `hasRecord` tells, and
- *  without one, which a program that resizes drops, the words fit both. */
+ *  shape of two rows and 2:3 that of all 16, but of many other pictures, too:
+ *  `hasRecord` tells, and without one, which a program that resizes drops, the
+ *  words fit both. */
 function wrongSize(
   { width, height }: PngHeader,
   hasRecord: boolean,
 ): ImportRefusal {
-  const isSheetShaped =
-    width === height * 2 ||
-    (hasRecord && (width === height || width * 3 === height * 2));
-  if (width === height && !hasRecord) {
+  const isSquare = width === height;
+  const isOfTwoKinds = isSquare || width * 3 === height * 2;
+  if (isOfTwoKinds && !hasRecord) {
     return NOT_A_SHEET(
-      "If it shows two rows of four poses, it was made smaller on the way: ask for the original file. Any other square picture is no character.",
+      `If it shows ${isSquare ? "two rows of four poses" : "sixteen drawings of a character"}, it was made smaller on the way: ask for the original file. Any other ${isSquare ? "square " : ""}picture is no character.`,
     );
   }
+  const isSheetShaped = isOfTwoKinds || width === height * 2;
   return NOT_A_SHEET(
     isSheetShaped
       ? "It has the right shape but not the right size, so it was probably made smaller on the way. Send the original file, not a preview of it."
@@ -223,6 +231,7 @@ export function inspectExchange(
     describedAs: rec.describedAs,
     isTall,
     ...lowerIn(chunks, rec, rows),
+    ...(rec.skeleton && { skeleton: rec.skeleton }),
   };
 }
 
@@ -275,11 +284,12 @@ export function checkSheetPixels(
 }
 
 /** `picturePng` (one row, both, or all 16 drawings) with the record inside,
- *  without its device-local id. The record tells only of what the picture
- *  has. */
+ *  without its device-local id, and with the skeleton that a person corrected.
+ *  The record tells only of what the picture has. */
 export function exchangeBytes(
   picturePng: Uint8Array,
   record: CharacterRecord,
+  skeleton?: Skeleton,
 ): Uint8Array {
   const { libraryId: _local, bottomRow, actions, ...shared } = record;
   const header = pngHeader(readChunks(picturePng));
@@ -291,13 +301,28 @@ export function exchangeBytes(
       ...shared,
       ...(rows > 1 && { bottomRow }),
       ...(rows > 2 && { actions }),
+      ...(skeleton && { skeleton: versioned(skeleton) }),
     }),
   );
 }
 
-/** The PNG of the four poses alone, without a lower row in a chunk. */
-export const withoutBottom = (exchange: Uint8Array): Uint8Array =>
-  withoutChunks(exchange, BOTTOM_CHUNK);
+/** The PNG of the four poses alone, of a file of one row: without a lower row
+ *  in a chunk, and without a skeleton in its record, so that a tour, which
+ *  knows a character by these bytes, still does after a correction. All else
+ *  byte for byte. */
+export function posesOf(exchange: Uint8Array): Uint8Array {
+  const poses = withoutChunks(exchange, BOTTOM_CHUNK);
+  const text = readTextChunk(readChunks(poses), TEXT_KEY);
+  let record: unknown = null;
+  try {
+    record = text === null ? null : JSON.parse(text);
+  } catch {
+    // It holds no skeleton that anybody could read.
+  }
+  if (!isJsonObject(record) || !("skeleton" in record)) return poses;
+  const { skeleton: _kept, ...others } = record;
+  return withTextChunk(poses, TEXT_KEY, asciiJson(others));
+}
 
 /** A file name from the character's name: letters, digits, spaces, dashes. */
 export function exchangeFileName(name: string): string {

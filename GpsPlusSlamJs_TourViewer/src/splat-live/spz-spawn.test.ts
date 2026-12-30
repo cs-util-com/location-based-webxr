@@ -16,6 +16,7 @@ function stub(answer: (worker: Worker) => void) {
     onmessage: Worker["onmessage"] = null;
     onerror: Worker["onerror"] = null;
     terminate = terminate;
+    addEventListener = vi.fn();
     constructor(url: URL, options?: WorkerOptions) {
       made.push([String(url), options]);
     }

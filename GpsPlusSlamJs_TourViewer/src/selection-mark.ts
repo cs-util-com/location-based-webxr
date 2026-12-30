@@ -24,10 +24,19 @@ const MARK_COLOUR = 0xcf4428;
 const INNER_M = 0.3;
 const OUTER_M = 0.4;
 
+/** The object under a preview's `root` that stands at the item's pose. */
+export function itemIn(root: Object3D): Object3D {
+  let found: Object3D | null = null;
+  root.traverse((node) => {
+    if (node.userData["objectId"] !== undefined) found ??= node;
+  });
+  return found ?? root;
+}
+
 export interface SelectionMark {
   /** Ring the object of `root` (a preview's group), or take the ring away
-   *  with null. Idempotent for the same group, so it can run on every
-   *  render; a redrawn group of the same object gets it anew. */
+   *  with null. It can run on every render: the ring follows the object, moved
+   *  within its group or drawn in another one. */
   show(root: Object3D | null): void;
   /** Take the ring away and free its geometry and material. */
   dispose(): void;
@@ -57,24 +66,21 @@ export function createSelectionMark(): SelectionMark {
   // tap is cast against, so a tap near the base would re-select instead
   // of letting go.
   ring.raycast = () => undefined;
-  let marked: Object3D | null = null;
 
   return {
     show(root) {
-      if (root === marked) return;
-      ring.removeFromParent();
-      marked = null;
-      // A preview's group holds its one object at the anchor; a group with
-      // none (a photo that failed to decode) has nothing to ring.
-      const object = root?.children.find((c) => c !== ring);
-      if (root === null || object === undefined) return;
-      ring.position.copy(object.position);
-      root.add(ring);
-      marked = root;
+      const item = root === null ? null : itemIn(root);
+      // A group without an object (a photo that failed to decode) has
+      // nothing to ring.
+      if (item === null || item === root || item.parent === null) {
+        ring.removeFromParent();
+        return;
+      }
+      ring.position.copy(item.position);
+      if (ring.parent !== item.parent) item.parent.add(ring);
     },
     dispose() {
       ring.removeFromParent();
-      marked = null;
       ring.geometry.dispose();
       ring.material.dispose();
     },

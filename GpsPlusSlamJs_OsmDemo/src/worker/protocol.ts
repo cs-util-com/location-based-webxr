@@ -55,7 +55,7 @@ import type { RingStatus } from "./ring-cells.js";
 /**
  * The geometry the page's layer table draws, plus the counters the status
  * line reports: one cell's share of it inside a `CityPart`, with the region
- * slabs of the pass.
+ * areas of the pass.
  *
  * Trees cross as `TreePlacement`, the package's own ENU form, rather than as
  * scene coordinates. The ENU to scene reflection is a real trap (`+y` north
@@ -119,7 +119,7 @@ export interface TransferableMesh {
   readonly roads: readonly MeshChunk[];
   readonly roadCount: number;
   /**
-   * Merged affordance regions as tiles (W14), one entry per region.
+   * Merged affordance regions as tiles, one entry per region.
    *
    * ONE ENTRY PER REGION, and NOT chunked like the plates and the roads. The
    * reason is the colour: every region is drawn in the shade of its own
@@ -370,7 +370,7 @@ export interface UpdateResult {
    *
    * HERE RATHER THAN IN THE SNAPSHOT because the frame lives in the worker, as
    * it does for every other piece of scene geometry. Sent by every pass, like
-   * the slabs: toggling the layer refreshes at the same place, where no part
+   * the areas: toggling the layer refreshes at the same place, where no part
    * is due.
    *
    * EMPTY UNLESS THE LAYER IS ON: a diagnostic that is off by default should

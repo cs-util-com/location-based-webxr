@@ -91,7 +91,7 @@ describe("isPoiNode", () => {
 
   it("rejects a WAY carrying a POI tag, because that is an area", () => {
     // `amenity=parking` is overwhelmingly a way, and it is a ground plate or
-    // an area slab — not a point marker. Selecting on the tag alone would put
+    // a scored area, not a point marker. Selecting on the tag alone would put
     // a marker in the middle of every car park in the tile.
     expect(isPoiNode(way({ amenity: "parking" }))).toBe(false);
   });

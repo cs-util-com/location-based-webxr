@@ -18,7 +18,7 @@ positions, the stored run and the files it hands over.
   start page loads would bring the trainer back into it.
 - With the switch `early` the graphics programs are built as soon as this is loaded, unless a run
   came back.
-- The settings are the trainer page's first version for this device, but for the number
+- The settings are those for this device (`../splat-trainer/trainer-choice.ts`), but for the number
   of steps (`run-plan.ts`).
 - An exported file has the recording's name (`splatFileName`), with `.zip` behind it where it
   holds a file for each splat. It is the file whose size was shown. How much is joined to one
@@ -33,6 +33,9 @@ positions, the stored run and the files it hands over.
 ## Example
 
 `const { run } = startMaking(deps);`
+
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
 
 ## Tests
 

@@ -13,9 +13,8 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
 - `dist-site/starter/` — `GpsPlusSlamJs_AnchorStarter`, built with `base=/starter/`.
 - `dist-site/minimal/` — `GpsPlusSlamJs_MinimalExample`, built with `base=/minimal/`.
 - `dist-site/tour/` — `GpsPlusSlamJs_TourViewer`, built with `base=/tour/`.
-- `dist-site/splat/` - three pages of the Tour Viewer's build, make a splat,
-  look at one (`splat/view/`) and the older maker (`splat/old/`), moved out of
-  `tour/` with their scripts left in `tour/assets/` (`scripts/splat-pages-deploy.mjs`).
+- `dist-site/splat/` - a page of the Tour Viewer's build, make and look at a splat,
+  moved out of `tour/` with its scripts left in `tour/assets/` (`scripts/splat-pages-deploy.mjs`).
 - `dist-site/qr-demo/` — `GpsPlusSlamJs_QrTrackingDemo`, built with `base=/qr-demo/`.
 - `dist-site/physics/` — `GpsPlusSlamJs_PhysicsDemo`, built with `base=/physics/`.
 - `dist-site/wayfinding/` — `GpsPlusSlamJs_WayfindingHudDemo`, built with
@@ -57,8 +56,8 @@ sub-build fails or any post-build assertion fails.
 4. Typecheck + `vite build` each subpath app (recorder, starter, tour,
    minimal, qr-demo, physics, wayfinding, osm) with
    `--base=/<sub>/ --outDir <dist-site/sub> --emptyOutDir`, asserting no bare
-   root-absolute URLs after each. After the tour the splat pages move to
-   `splat/` and are checked there against `/tour/`, where their scripts are.
+   root-absolute URLs after each. After the tour the splat page moves to
+   `splat/` and is checked there against `/tour/`, where its scripts are.
 5. Build `blog/` from the project **wiki repository** (not a Vite app — see
    `GpsPlusSlamJs_Landing/scripts/blog/`); it depends on nothing else in the
    tree.
@@ -149,16 +148,8 @@ npx serve dist-site   # or any static server
 
 ## Tests
 
-`scripts/source-maps-deploy.test.mjs` - a source map left under `recorder/`, `tour/` or `osm/`
+`scripts/source-maps-deploy.test.mjs` - a source map left anywhere on the site
 fails the build, with or without `SENTRY_AUTH_TOKEN`; see `scripts/source-maps-deploy.mjs.md`.
-
-`scripts/splat-csp-deploy.test.mjs` - the older splat trainer page's content
-security policy as built: equal to the source page's, before every script
-and link, no inline or foreign script, and every Splat.js address the
-trainer worker names allowed by `script-src`; see
-`scripts/splat-csp-deploy.mjs.md`. The check itself
-(`assertSplatPolicyShipped`) runs once the splat pages are at `/splat/`; the
-test file runs with the root's unit tests.
 
 `scripts/site-sitemap.test.mjs` - which folders the sitemap lists and the
 XML it writes; see `scripts/site-sitemap.mjs.md`.

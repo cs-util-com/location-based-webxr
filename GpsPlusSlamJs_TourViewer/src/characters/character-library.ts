@@ -11,9 +11,22 @@
  * folder whose record does not read (damaged, or written by a newer
  * version) is skipped and counted too, but kept.
  *
+ * The skeleton that a person corrected is no file of the folder: the page of
+ * the skeletons keeps it (`kept-skeleton.ts`). It comes and goes with the
+ * character here, written before the record and dropped after the folder.
+ *
  * Storage is behind `LibraryStore`, so the rules here are tested in memory
  * and the page passes the device store (`opfs-library-store.ts`).
  */
+
+import { pageStorage } from "../page-storage.js";
+import {
+  keepSkeleton,
+  keptSkeleton,
+  savedFigure,
+  type SkeletonStorage,
+} from "../theater/kept-skeleton.js";
+import type { Skeleton } from "../theater/skeleton.js";
 
 import {
   type ActionSizes,
@@ -79,7 +92,7 @@ export interface LibraryStore {
   remove(id: string): Promise<void>;
 }
 
-interface SaveRequest {
+export interface SaveRequest {
   readonly name: string;
   readonly steady: boolean;
   readonly describedAs: string;
@@ -87,7 +100,17 @@ interface SaveRequest {
   readonly image: Blob;
   readonly bottom?: CharacterBottom;
   readonly actions?: CharacterActions;
+  /** The one that a person corrected; without it the character is on the
+   *  guess. */
+  readonly skeleton?: Skeleton;
   readonly tool?: string;
+}
+
+/** The record of a character just saved. */
+interface SavedRecord extends CharacterRecord {
+  /** The browser did not keep its skeleton: the character is saved, and on the
+   *  guess. */
+  readonly isSkeletonLost?: true;
 }
 
 interface LibraryListing {
@@ -102,12 +125,17 @@ export interface CharacterFiles {
   readonly frames: Blob;
   readonly image: Blob;
   readonly bottom?: CharacterBottom;
+  /** As it is kept now; missing when the character is on the guess. */
+  readonly skeleton?: Skeleton;
 }
 
 export interface CharacterLibrary {
-  save(req: SaveRequest): Promise<CharacterRecord>;
+  /** Rejects with the first error of a write, and then nothing of the try is
+   *  left on the device. */
+  save(req: SaveRequest): Promise<SavedRecord>;
   list(): Promise<LibraryListing>;
   rename(id: string, name: string): Promise<CharacterRecord>;
+  /** Its skeleton goes, too. When the folder cannot be removed both stay. */
   remove(id: string): Promise<void>;
   files(id: string): Promise<CharacterFiles>;
   /** One of the eight drawings below the lower row (0 strike to 7 defeated
@@ -131,7 +159,35 @@ const jsonBlob = (rec: CharacterRecord): Blob =>
 export function createCharacterLibrary(
   store: LibraryStore,
   clock: LibraryClock = { now: Date.now, random: Math.random },
+  skeletons: SkeletonStorage | null = pageStorage(),
 ): CharacterLibrary {
+  /** The folder and then the skeleton: a character that is still there never
+   *  loses it. */
+  async function discard(id: string): Promise<void> {
+    await store.remove(id);
+    keepSkeleton(savedFigure(id), null, skeletons);
+  }
+
+  /** All files of a new character, the record last. True when it has all that
+   *  was asked for, false when its skeleton was not kept. */
+  async function writeAll(
+    rec: CharacterRecord,
+    { frames, bottom, actions = [], image, skeleton }: SaveRequest,
+  ): Promise<boolean> {
+    const { libraryId: id } = rec;
+    await store.write(id, "frames.png", frames);
+    if (bottom) await store.write(id, "bottom.png", bottom.picture);
+    for (const [i, one] of actions.entries()) {
+      if (one) await store.write(id, actionFile(i), one.picture);
+    }
+    await store.write(id, "image.png", image);
+    const isWhole =
+      skeleton === undefined ||
+      keepSkeleton(savedFigure(id), skeleton, skeletons);
+    await store.write(id, "character.json", jsonBlob(rec));
+    return isWhole;
+  }
+
   async function readRecord(id: string): Promise<CharacterRecord | null> {
     const blob = await store.read(id, "character.json");
     if (!blob) return null;
@@ -179,7 +235,7 @@ export function createCharacterLibrary(
     async save(req) {
       const now = clock.now();
       const { entries, unfinished } = await scan();
-      for (const id of stale(unfinished, now)) await store.remove(id);
+      for (const id of stale(unfinished, now)) await discard(id);
       const given = cappedName(req.name);
       const rec: CharacterRecord = {
         format: CHARACTER_FORMAT,
@@ -193,16 +249,15 @@ export function createCharacterLibrary(
         ...(req.bottom && { bottomRow: req.bottom.sizes }),
         ...(req.actions && actionSizes(req.actions)),
       };
-      await store.write(rec.libraryId, "frames.png", req.frames);
-      if (req.bottom) {
-        await store.write(rec.libraryId, "bottom.png", req.bottom.picture);
+      try {
+        const isWhole = await writeAll(rec, req);
+        return isWhole ? rec : { ...rec, isSkeletonLost: true };
+      } catch (e) {
+        // A full device needs the room back now. What cannot be removed waits
+        // for the next tidying.
+        await discard(rec.libraryId).catch(() => {});
+        throw e;
       }
-      for (const [i, one] of (req.actions ?? []).entries()) {
-        if (one) await store.write(rec.libraryId, actionFile(i), one.picture);
-      }
-      await store.write(rec.libraryId, "image.png", req.image);
-      await store.write(rec.libraryId, "character.json", jsonBlob(rec));
-      return rec;
     },
 
     async list() {
@@ -223,14 +278,12 @@ export function createCharacterLibrary(
       return next;
     },
 
-    async remove(id) {
-      await store.remove(id);
-    },
+    remove: discard,
 
     async tidy() {
       const now = clock.now();
       for (const id of stale((await scan()).unfinished, now)) {
-        await store.remove(id);
+        await discard(id);
       }
     },
 
@@ -242,7 +295,12 @@ export function createCharacterLibrary(
       const { bottomRow: sizes } = record;
       const picture = sizes && (await store.read(id, "bottom.png"));
       const bottom = sizes && picture ? { sizes, picture } : undefined;
-      return { record, frames, image, ...(bottom && { bottom }) };
+      const skeleton = keptSkeleton(savedFigure(id), skeletons);
+      return {
+        ...{ record, frames, image },
+        ...(bottom && { bottom }),
+        ...(skeleton && { skeleton }),
+      };
     },
 
     async action(id, i) {

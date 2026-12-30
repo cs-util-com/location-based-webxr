@@ -5,6 +5,7 @@
  * @see spz-spawn.ts.md
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { within } from "../splat-viewer/time-limit.js";
 import type { JoinPart } from "./joined-splat.js";
@@ -25,9 +26,11 @@ async function inWorker(
   limitMs: number,
 ): Promise<Blob> {
   // From its own address and not from a `blob:`: see the sidecar.
-  const worker = new Worker(new URL("./spz.worker.ts", import.meta.url), {
-    type: "module",
-  });
+  const worker = reportWorkerErrors(
+    new Worker(new URL("./spz.worker.ts", import.meta.url), {
+      type: "module",
+    }),
+  );
   try {
     const answer = await within(
       new Promise<SplatAnswer>((resolve, reject) => {

@@ -13,6 +13,7 @@ What the page is about: the figure, its skeleton with every step back, what is s
 - All that one finger did to a point is one step. Settings, what a hand holds and the way back to the guess are steps too. Whatever is done while a finger still holds a point makes a step of the drag first, so nothing is lost.
 - The places of the copies, the strength and the view are no steps: they change nothing of the figure.
 - Up to 200 steps are kept, until another figure is shown.
+- Of the drawings only names, sizes and shares are here.
 - Pictures, meshes and three.js objects are kept beside the store.
 
 ## Tests

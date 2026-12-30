@@ -38,7 +38,7 @@ leaps behind the cover, the fading of the stretches and their loading.
   every held stretch is in the picture, not only the one stood in. The nearest
   metre of the walk goes into the store after each step, so that the stretches
   round the person are held. Back on the walk, the view there fades into the
-  walk's; both start from the picture there is. A hint goes after 6 s of use.
+  walk's; both start from the picture there is.
 - With reduced motion nothing glides: a new view every 2.5 m, every 2.2 s.
 - A walk by itself starts slowly and slows down where the view turns
   (`paceAt`).
@@ -46,12 +46,12 @@ leaps behind the cover, the fading of the stretches and their loading.
 ## Example
 
 ```ts
-const show = startShow({ store, file, path, hands, hud, log, ...rest });
+const show = startShow({ store, file, path, hands, cover, log, ...rest });
 show.repaint();
 ```
 
 ## Tests
 
-`viewer-page.test.ts` with a stand-in for the stage,
-`playwright-tests/splat-viewer.spec.js` with the real one. Which stretches are
+`walk-opening.test.ts` with a stand-in for the stage,
+`playwright-tests/splat-open-saved.spec.js` with the real one. Which stretches are
 loaded is `stretch-loader.test.ts`'s, how the camera moves `camera-ease.test.ts`'s.

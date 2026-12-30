@@ -10,7 +10,7 @@ from and where in the code it failed, never where the user is.
 - `reportFailedBuild(error, onBuildFailed?)`: logs at ERROR under the tag
   `OsmRefresh`. A failed city build is logged with its choices, which also go to
   `onBuildFailed`; every other failure by its name and stack frames.
-- `reportFailure(what, error, notify)`: any other load that failed (the terrain,
+- `reportFailure(what, error, notify)`: any other load that failed (the terrain, the elevation reference of AR,
   the grid). Logs under the same tag without the message, and hands `notify` the
   line for the page, `<what> failed: <message>`.
 - `failedBuildError(failed)`: a reply's `CityBuildFailure` as the

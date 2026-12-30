@@ -28,6 +28,7 @@
  *
  * @see model-import-runner.ts.md
  */
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import type { UnknownAction } from "@reduxjs/toolkit";
 
 import {
@@ -446,9 +447,11 @@ export function createModelImportRunner(
 export function createModelImportHost(): OptimizerHost {
   return createOptimizerHost(
     () =>
-      new Worker(new URL("./model-import.worker.ts", import.meta.url), {
-        type: "module",
-      }) as unknown as OptimizerWorker,
+      reportWorkerErrors(
+        new Worker(new URL("./model-import.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      ) as unknown as OptimizerWorker,
     globalThis.document ?? null,
     "converter",
   );

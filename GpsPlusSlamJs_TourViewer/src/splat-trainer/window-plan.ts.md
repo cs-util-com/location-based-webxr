@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The splat trainer page's view of the walk's windows. It does no planning:
+The splat page's view of the walk's windows. It does no planning:
 the windows - which frames each one trains on and is scored on - come
 unchanged from `planWindows` (the framework's `ar/walk-windows`) with `TRAINER_DEFAULTS`
 (`trainer-defaults.ts`). This module numbers them as stretches and

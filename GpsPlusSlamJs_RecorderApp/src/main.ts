@@ -191,6 +191,8 @@ import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
 import { createArFrameTick } from './ar/create-ar-frame-tick';
+import { registerXrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
+import { wireMeasuring, type Measuring } from './measuring/wire-measuring';
 import { createNwSurveyPointSource } from './survey-points/alkis-wfs-source';
 import {
   endPositionsWithPage,
@@ -296,6 +298,21 @@ function mountSurveyNote(): void {
   const hud = document.getElementById('hud');
   if (surveyPointSources.length === 0 || !hud) return;
   mountSurveyPointsNote({ store, hud, sources: surveyPointSources });
+}
+
+/** The measuring mode with its button and controls, mounted once at init;
+ *  null on a page without the overlay root. */
+let measuring: Measuring | null = null;
+
+function mountMeasuring(): void {
+  const app = document.getElementById('app');
+  if (measuring || !app) return;
+  const button = document.getElementById('btn-measure');
+  try {
+    measuring = wireMeasuring({ store, app, button });
+  } catch (err) {
+    log.warn('Measuring is not available; recording goes on without it:', err);
+  }
 }
 
 // Every AR-session-scoped resource registers its teardown here at its
@@ -1176,6 +1193,7 @@ async function main(): Promise<void> {
   if (!hudMenu) hudMenu = mountHudMenu();
 
   mountSurveyNote();
+  mountMeasuring();
 
   // Initialize session summary panel (shown after recording stops)
   initSessionSummary({
@@ -1466,6 +1484,12 @@ async function enterAr(): Promise<void> {
         getWindow: () => recordingSessionHandlers.getPerfSampleWindow(),
         getRendererInfo: () => getRenderer()?.info ?? null,
       })
+    );
+
+    // The measuring mode aims with each frame. After the relocalization feed,
+    // so that a jump is known before the frame is measured with.
+    arSessionScope.wire('Measuring', measuring !== null, () =>
+      registerXrFrameUpdate((context) => measuring?.onXrFrame(context))
     );
 
     // F3 (2026-07-04): react to a SYSTEM-initiated session end (Android back

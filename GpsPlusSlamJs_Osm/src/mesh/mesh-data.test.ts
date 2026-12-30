@@ -9,8 +9,8 @@ import { MeshBuilder } from "./mesh-data.js";
  * a builder that every other mesh in the package already runs through.
  *
  * So the risk is not "does painting work". It is **"does adding painting change
- * anything for the meshes that do not use it"**: buildings, roads, plates and
- * region slabs all build through `MeshBuilder` on the hot path, and a colour
+ * anything for the meshes that do not use it"**: buildings, roads and
+ * plates all build through `MeshBuilder` on the hot path, and a colour
  * array allocated for each of them would be pure waste that nothing reports.
  *
  * The other half is the alignment trap. Colours are a THIRD parallel array over

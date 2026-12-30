@@ -11,7 +11,7 @@ import {
   type RunKeeperDeps,
 } from "../splat-live/run-keeper.js";
 import { splatCamera } from "../splat-trainer/splat-inputs.js";
-import type { Tab } from "./kept-stretches-bed.js";
+import type { Tab } from "./kept-run-bed.js";
 
 /** The live page's own namespace. */
 export const LIVE_DIR = "splat-live";

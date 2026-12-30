@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import {
   aroundAll,
   copyPlaces,
+  DRAWING,
+  drawingPlaces,
   keepPage,
   keptPage,
   NEW_PAGE,
@@ -36,9 +38,39 @@ describe("where the copies stand", () => {
     const places = copyPlaces({ talking }, phone, 0.5);
     expect(places.talking).toEqual(talking);
     expect(places.walking).toEqual(copyPlaces({}, phone, 0.5).walking);
-    const { right, bottom } = aroundAll(places, 0.5);
+    const { right, bottom } = aroundAll(Object.values(places), 0.5);
     expect(right).toBeGreaterThan(7.25);
     expect(bottom).toBeLessThan(-3);
+  });
+});
+
+describe("the drawings of a sheet", () => {
+  // Why: they are looked at beside the copies, so none may lie under one, and
+  // the view of everything has to have them in it.
+  it.each([
+    [phone, 0.5],
+    [phone, 1.1],
+    [{ w: 844, h: 390 }, 0.5],
+  ])("lie beside all copies, each in its own room (%o, %d)", (size, aspect) => {
+    const copies = Object.values(copyPlaces({}, size, aspect));
+    for (const count of [4, 8, 16]) {
+      const all = drawingPlaces(count, size, aspect);
+      expect(all).toHaveLength(count);
+      all.forEach((a, i) => {
+        const nearest = Math.min(...copies.map(({ x }) => Math.abs(a.x - x)));
+        expect(nearest).toBeGreaterThanOrEqual((aspect + DRAWING.wide) / 2);
+        for (const b of all.slice(i + 1)) {
+          const isApart =
+            Math.abs(a.x - b.x) > DRAWING.wide - 1e-6 ||
+            Math.abs(a.y - b.y) > DRAWING.high - 1e-6;
+          expect(isApart).toBe(true);
+        }
+      });
+      const { left, right } = aroundAll(copies, aspect, all);
+      const xs = all.map(({ x }) => x);
+      expect(left).toBeLessThan(Math.min(...xs));
+      expect(right).toBeGreaterThan(Math.max(...xs));
+    }
   });
 });
 
@@ -50,6 +82,16 @@ describe("what is remembered", () => {
     };
     keepPage(localStorage, kept);
     expect(keptPage(localStorage)).toEqual(kept);
+  });
+
+  // Why: a device knows eight copies from before. They stay where a person put
+  // them, and the three newer ones stand at their first places.
+  it("holds for the copies from before there were more", () => {
+    const hurt = { x: 1, y: 2, turnDeg: 90 };
+    const text = JSON.stringify({ version: 1, moved: { hurt }, strength: 1 });
+    const places = copyPlaces(readKeptPage(text).moved, phone, 0.5);
+    expect(places.hurt).toEqual(hurt);
+    expect(places.strike).toEqual(copyPlaces({}, phone, 0.5).strike);
   });
 
   it("loses only what is wrong", () => {

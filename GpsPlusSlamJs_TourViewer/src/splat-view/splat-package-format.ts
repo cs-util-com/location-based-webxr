@@ -1,6 +1,6 @@
 /**
  * The splat package's format: the names, the version and the types of the
- * zip the splat trainer page saves and a viewer opens. The writer
+ * zip the splat page saves and opens. The writer
  * (`splat-trainer/save-package.ts`) and the reader
  * (`read-splat-package.ts`) both take them from here, so the two cannot
  * drift apart.
@@ -9,9 +9,9 @@
  */
 
 import type {
+  TrainedPositions,
   Verdict,
   VersionName,
-  WindowMetrics,
 } from "../splat-trainer/trainer-adapter.js";
 
 export const PACKAGE_MANIFEST = "splat-package.json";
@@ -53,7 +53,7 @@ export type WalkedLine = readonly (readonly LinePoint[])[];
 export interface PackageStretch {
   /** Training details of the splat, when known. */
   readonly version?: VersionName;
-  readonly positions?: NonNullable<WindowMetrics["positions"]>;
+  readonly positions?: TrainedPositions;
   /** The stretch's number as people count it, from 1. */
   readonly number: number;
   /** Where along the walk it starts and ends, metres. */

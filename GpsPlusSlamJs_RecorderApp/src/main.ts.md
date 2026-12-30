@@ -100,6 +100,12 @@ This module is the entry point that runs on page load. It also exports the follo
   every visualizer/grid/subscriber block. `main.ts` keeps only the session
   negotiation, the callbacks struct and the user-facing status/error paths.
 - **Exact photo positions** (`?positions=exact` only, `photoPositionsStarter`): the recording handlers get what starts them, the line under the summary's title is wired, and a page that goes ends them. Without the key none of this is set up.
+- **Measuring mode:** `main()` mounts it once
+  ([`measuring/wire-measuring.ts`](measuring/wire-measuring.ts.md)); each
+  Enter AR hands it the XR frames, after the relocalization feed, so a jump
+  is known before the frame is measured with. A failure to mount leaves the
+  recorder without it. The whole way from the button to Stop is pinned by
+  `main.measuring-wiring.test.ts`.
 - **Survey points** (`?surveyPoints=1` only, read once at module load into
   `surveyPointSources`, which is empty without the parameter): `main()` mounts
   the note ([`ui/survey-points-note.ts`](ui/survey-points-note.ts.md)),

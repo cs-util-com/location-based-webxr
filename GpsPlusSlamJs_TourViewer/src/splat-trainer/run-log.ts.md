@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The run log of the splat trainer and the splat viewer: lines of text with the time since the run
+The run log of the splat page: lines of text with the time since the run
 began. It is copied by hand ("Copy log" on the page) after a trial on a
 device nobody can look into. A tab that dies takes its memory along, so
 every change is also written to `localStorage`, and the log of the last run
@@ -10,15 +10,14 @@ is offered at the next visit, however the run ended.
 
 ## Public API
 
-- `createRunLog({ storage, now, key? }) -> RunLog`; `storage` is
-  `localStorage` or null, `now` a clock in ms, `key` the page's own place in
-  the storage (the trainer page's, `RUN_LOG_KEY`, if absent).
+- `createRunLog({ storage, now, key }) -> RunLog`; `storage` is
+  `localStorage` or null, `now` a clock in ms, `key` the log's place in
+  the storage.
   - `fact(text)` - a line about the page or the device; every run's log
     includes the facts, and one that arrives during a run is also added
     there.
-  - `begin(header?)` starts a run with optional lines before the facts. These
-    lines survive trimming until the next run. Time starts at
-    0:00, and this page's stored log is overwritten. Those of other pages stay.
+  - `begin()` starts a run with the facts. Time starts at
+    0:00, and this page's stored log is overwritten. Those of other tabs stay.
   - `resume(earlier)` goes on with the text of a log that was stored with a run
     (`../splat-live/run-keeper.ts`): its lines first, then this page's facts that
     are not among them. Time starts at 0:00 again; the caller adds a line that
@@ -29,20 +28,18 @@ is offered at the next visit, however the run ended.
     left the log.
   - `hasRun()` - whether a run has begun since the page opened.
   - `text()` - the log as it is now.
-  - `copyText(withoutRun?)` - what "Copy log" gives on both pages: this page's log once a
+  - `copyText()` - what "Copy log" gives: this page's log once a
     run has begun, then each of `kept` under `--- an earlier log, 1 of 3 ---`.
-    Null when there is nothing to offer; the button then stays hidden. With
-    `withoutRun` this page's lines come first even before a run: a device the
-    trainer refuses can begin none, and its facts say why.
+    Null when there is nothing to offer.
   - `kept` - all the stored logs at that time, the last one written first: of
-    earlier visits and of other tabs. Both pages copy them all.
-- `RUN_LOG_KEY`, `RUN_LOG_LINES` (200), `LogStorage`.
+    earlier visits and of other tabs.
+- `RUN_LOG_LINES` (200), `LogStorage`.
 
 ## Invariants & assumptions
 
 - **At most 200 lines**, in memory and stored. Past them the oldest line
   goes, but never a fact (settings, device, limits), a line that is to be kept
-  (the viewer's frame rate) nor the line that says no copy is kept: without them the rest cannot be read. A stretch takes
+  (the frame rate) nor the line that says no copy is kept: without them the rest cannot be read. A stretch takes
   about four lines.
 - **Nothing is stored before the first `begin()`**, so opening the page
   does not replace the log the person came back for.
@@ -54,16 +51,16 @@ is offered at the next visit, however the run ended.
   run: the log goes on in memory and says so once.
 - **Each open page has a stored log of its own**, under one key of the storage:
   a page reads the others anew before it writes, and replaces only its own.
-  Five are kept, the last ones written: "Look at it" opens a tab for each
-  stretch. Two tabs that write in the same instant can lose the change of one
+  Five are kept, the last ones written. Two tabs that write in the same instant can lose the change of one
   of them until its next line.
 - The log does not look at what it is given. That no name of a file or a
-  place gets in is `run-recorder.ts`'s part.
+  place gets in is the part of who writes to it.
 
 ## Example
 
 ```ts
 const log = createRunLog({
+  key: "splat-live.run-log",
   storage: localStorage,
   now: () => performance.now(),
 });
@@ -74,7 +71,7 @@ steps.set("200 steps");
 
 ## Tests
 
-`run-log.test.ts`: run headers, the times and the facts, a line replaced in place, the
+`run-log.test.ts`: the times and the facts, a line replaced in place, the
 200 lines with the facts kept, the stored log offered however its run ended
 and left alone until a new run begins, whether a run has begun, stored values
 that are no log, several open tabs, the five that are kept, and a storage that is missing or refuses.

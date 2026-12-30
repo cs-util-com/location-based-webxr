@@ -7,7 +7,10 @@ The skeletons that this device keeps, one for each figure. The only place that k
 ## Public API
 
 - `keptSkeleton(figure, storage?) -> Skeleton | null`, `keepSkeleton(figure, skeleton | null, storage?) -> boolean`: `null` forgets it; `false` when this browser keeps nothing.
+- `savedFigure(libraryId) -> string`: the name here of a character of the library, `saved:<id>`. The library uses it to hand a skeleton out and to drop it (`characters/character-library.ts`); the skeleton page keeps it under that name (`figure-source.ts`).
+- `versioned(skeleton) -> object`, `versionedIn(value) -> Skeleton | null`: the format as a value, for a file that is JSON itself (`characters/character-exchange.ts`).
 - `skeletonText(skeleton)`, `readSkeleton(text) -> Skeleton | null`: the same format as text.
+- `SkeletonStorage`: the part of the browser's storage that is needed.
 
 ## Invariants & assumptions
 
@@ -25,4 +28,4 @@ const again = keptSkeleton("builtin:king");
 
 ## Tests
 
-`kept-skeleton.property.test.ts`.
+`kept-skeleton.property.test.ts`; the way through a character's file in `characters/character-import.test.ts`.

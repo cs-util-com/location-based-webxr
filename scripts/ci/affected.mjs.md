@@ -25,7 +25,9 @@
   - `packageStages(projects, packages)`: package dir -> its root cascade
     stage (the one that runs `pnpm --filter <name> test`).
   - `CI_SERVED_BY`, `SERVED_EXEMPT`: the CI served edges, and the served
-    folders deliberately left out (none), each with its reason.
+    folders deliberately left out (none), each with its reason. A list names
+    several servers: the start page serves the framework's error reports from
+    its source and depends on no package of the workspace.
   - `CI_READ_BY`: the CI read edges, a package whose files another
     package's unit tests read by relative path, mapped to those readers
     (RecorderApp and PhysicsDemo, both read by TourViewer's unit tests). A

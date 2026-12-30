@@ -42,6 +42,7 @@ import { recorderActionTimestamp } from './recorder-action-timestamp';
 import { loadRecordingOptions } from '../state/recording-options';
 import { createZipFrameBlobSource } from '../storage/zip-frame-blob-source';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
+import { wireMeasurementDisplay } from '../visualization/wire-measurement-display';
 import { wireArSpaceCorrection } from '../ar/wire-ar-space-correction';
 import { createRevisitTilePlacement } from '../ar/revisit-tile-placement';
 import { wireRevisitStatsRow } from '../ar/revisit-stats-row';
@@ -369,7 +370,7 @@ interface RecorderLayerDeps {
 /**
  * The Recorder's own layers on the framework replay scene: the AR-space
  * content correction, the ref point scene source, the frame tiles, the
- * occupancy stack and the stats overlay. Each optional layer is
+ * occupancy stack, the stats overlay and the measurements. Each optional layer is
  * best-effort: a failure is logged and replay goes on without it. A step
  * that throws anyway releases the layers already wired, with the same list
  * as dispose, and the error is rethrown.
@@ -384,6 +385,7 @@ function wireRecorderLayers(
   let disposeFrameTiles: (() => void) | null = null;
   let occupancyStack: OccupancyStackHandle | null = null;
   let stats: { dispose(): void } | null = null;
+  let disposeMeasurements: (() => void) | null = null;
   // Every layer is released even when an earlier one throws. The ref point
   // scene source goes back to the live default BEFORE the session tears the
   // replay scene down, so no visualizer can parent a marker into a disposed
@@ -393,6 +395,7 @@ function wireRecorderLayers(
   // this disposed scene, so a second replay of the same recording would
   // show no ref points.
   const releaseSteps = (): Array<() => void> => [
+    () => disposeMeasurements?.(),
     () => disposeFrameTiles?.(),
     () => occupancyStack?.dispose(),
     () => stats?.dispose(),
@@ -433,6 +436,10 @@ function wireRecorderLayers(
     disposeFrameTiles = wireReplayFrameTiles(scene, deps, revisit.onPlaced);
     occupancyStack = wireReplayOccupancy(scene, store);
     stats = mountStatsOverlay(deps.container, store);
+    disposeMeasurements = wireReplayMeasurements(
+      store,
+      correction.arContent ?? scene.arWorldGroup
+    );
   } catch (err) {
     releaseThenRethrow(err, releaseSteps());
   }
@@ -515,6 +522,23 @@ function wireReplayFrameTiles(
   } catch (err) {
     log.warn(
       'Frame tile visualizer wiring skipped; replay continues without frame tiles',
+      err
+    );
+    return null;
+  }
+}
+
+/** The recorded measurements, drawn as they were live. Best-effort like the
+ *  frame tiles. */
+function wireReplayMeasurements(
+  store: RecorderStore,
+  parent: Parameters<typeof wireMeasurementDisplay>[1]
+): (() => void) | null {
+  try {
+    return wireMeasurementDisplay(store, parent);
+  } catch (err) {
+    log.warn(
+      'Measurement wiring skipped; replay continues without measurements',
       err
     );
     return null;

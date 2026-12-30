@@ -249,32 +249,32 @@ its stations to your first GPS fix, in memory only
 
 ## Splat packages
 
-A **splat package** is the zip the splat pages (`splat/index.html`, `splat/old/index.html`)
-save: a walk as Gaussian splats, one per piece ("stretch") that was trained at
+A **splat package** is the zip the splat page (`splat/index.html`)
+saves: a walk as Gaussian splats, one per piece ("stretch") that was trained at
 once. A walk of up to 90 m is one piece, unless the
 phone's tracking jumped on the way.
 
 - `splat-package.json`, the manifest: the format's name and version, who
   trained it, the walk's numbers, and per stretch its place along the walk,
-  its verdict and its file. Each saved splat lists its version (first or
-  sharper) and the positions it trained on (recorded or corrected); a sharper
-  one whose positions were not noted leaves `positions` out.
+  its verdict and its file. Each saved splat lists the positions it trained on (recorded or
+  corrected). One in an older file also lists its version (first or sharper),
+  and a sharper one whose positions were not noted leaves `positions` out.
 - `run-log.txt` holds the current run's log when saving begins, in UTF-8.
   It also describes the device, its browser and graphics card, and when the
-  training ran; the save dialog says so. Practice runs have no log.
+  training ran.
 - `line`, in the manifest: where the camera went and which way it looked,
   about a point per metre, in unbroken pieces (a tracking jump ends one). A
   splat looks right only from near this line. **It tells where somebody
   walked**, so a package is as personal as the walk itself; it holds no
   place on the earth, only metres in the recording's own frame.
 - `stretches/01.ply`, `02.ply`, ...: one splat per stretch, in the common
-  binary PLY layout. The live page saves an SPZ (`01.spz`) in its place, about an
-  eighth of the size and the same to the eye. Positions are metres in the recording's own frame, y
+  binary PLY layout, or as an SPZ (`01.spz`) in its place, about an
+  eighth of the size and the same to the eye, wherever one can be made. Positions are metres in the recording's own frame, y
   up.
-- `poses.json`, from the live page: the camera of every photo that was used, for other
+- `poses.json`: the camera of every photo that was used, for other
   programs (`src/splat-live/poses-file.ts.md`).
-- A practice run saves the same zip without splats; it says so
-  (`placeholder: true`) and a viewer refuses it.
+- A file without splats says so (`placeholder: true`): the practice runs of
+  earlier versions saved such ones. It is refused.
 - The format is `version: 1`, and `version: 2` with an SPZ in it, which pages from before
   it refuse as too new. A file of version 0 opens too; it has no line.
 
@@ -282,7 +282,7 @@ phone's tracking jumped on the way.
 `src/splat-view/splat-package-format.ts` holds the names and types it shares
 with the writer. `src/splat-view/splat-layer.ts` draws its stretches with
 Spark (`@sparkjsdev/spark`), loaded only when the first one is added. The
-viewer page below opens packages; `splat-view-check.html` is a test page.
+page below opens packages; `splat-view-check.html` is a test page.
 
 ## The page that makes a splat (`/splat/`)
 
@@ -291,7 +291,7 @@ graphics card, in a browser with WebGPU, on a phone or a computer; nothing is up
 and the page loads nothing from another host. The start page of the site links to it. It
 is built with this package and moved to its address by the site build
 (`scripts/splat-pages-deploy.mjs`); the dev server has it at the same path, and the site
-forwards `/splat/live/` and the addresses under `/tour/` to it. In this package's docs it
+forwards the page's older addresses to it. In this package's docs it
 is "the live page".
 
 It is one 3D view from the first moment: it opens on the recording's first photo, then shows the start splats, then the splat as it gets
@@ -299,7 +299,7 @@ sharper, and one can look round in it all the time; after a double tap on a thin
 turns round it. A splat takes 15,000 steps, about 12 minutes on a new phone,
 and ends by itself. "Pause" holds it as long as one likes, then "Continue" goes on
 and "Good enough" ends it for good after 300 more steps. At the end there is "Save"
-(the trainer page's package, with a smaller splat file). A run of one splat that had to stop early
+(a splat package, above). A run of one splat that had to stop early
 still saves the newest one it showed; that file says that it has no score.
 
 - **A long walk becomes several splats,** one for each piece of up to 90 m, made one after the
@@ -311,7 +311,7 @@ still saves the newest one it showed; that file says that it has no score.
     being made and goes on to the next; finished ones do not stay in it.
   - "Good enough" ends the splat it is at and goes on with the next. "Save now", in the card
     while it is paused, saves those that are finished; the run goes on.
-  - "Save" makes one zip with all of them, which the viewer opens whole. One that could not be
+  - "Save" makes one zip with all of them, which the page opens whole. One that could not be
     made is left out, named in the zip and on the card, and the others go on.
 
 - **One round control** shows a ring of progress and the minutes left, measured from
@@ -330,24 +330,39 @@ still saves the newest one it showed; that file says that it has no score.
   log.
 - Where no SPZ can be made, the zip holds the PLY, and the log says why.
 - It trains with a changed copy of Splat.js in `src/splat-live/splat-js/`
-  (`trainer.js.md` lists the changes); the older page keeps the original.
+  (`trainer.js.md` lists the changes).
 - **Switches, everything on without them:** `discs=0` (the library's round start
   splats), `small=0` (full-size photos from the start), `steps=0` (usual step
   sizes), `round=0` (splats may get so flat that they draw lines from the side),
   `far=0` (leave out what is beyond the depth readings' reach), `early=0` (build
   the graphics programs only once the training begins, not as soon as a recording is chosen). `positions=recorded`
-  trains on the positions as recorded, whatever is stored. With `trainer=phone` the trainer page's
-  limits work too, `steps=` for a shorter or longer run among them. The log names them.
+  trains on the positions as recorded, whatever is stored. The log names them.
   With `beside=ar`, a tap after the first step measures picture rate, tracking
   and training speed during five 90-second parts of an AR session and puts the results in the log. Its run
   goes on until "Good enough".
+- **Who can make one:** a browser with WebGPU that gives the page a graphics
+  adapter with memory for at least a few small photos. A phone, a tablet or a headset
+  trains with smaller settings; the log says whose ran.
+- **`trainer=phone`** gives the phone's settings to any device, and only with it these
+  change them (a value outside its range counts as not given):
+  - `steps`, training steps per piece: 500 to 30000, else the usual 15,000;
+  - `splats`, most splats per piece: 50000 to 400000, default 250000;
+  - `photomb`, memory for the photos in MB: 100 to 700, default 400;
+  - `metres`, length of a piece trained at once: 10 to 180, default 90;
+  - `photos`, most training photos per piece: 40 to 300, default 300. A
+    piece with more is thinned evenly.
+
+  What each default rests on: `src/splat-trainer/trainer-defaults.ts.md`. The rule that cuts
+  a walk into pieces and its values are the framework's (`ar/walk-windows`,
+  `ar/walk-window-settings`), so that other apps get the same pieces.
+
 - **The photos' positions are corrected first,** and training starts once that is
   done. The page takes them from the first of these that has them for exactly these
   photos, and the log names it:
   - the recording's own `photo-positions/1.json`, which the Recorder can add;
   - what this browser calculated before for the same recording (the 20 used last are
     kept; the recording itself is never changed);
-  - the calculation ("Lining up the photos", the same as on the trainer page), which
+  - the calculation ("Lining up the photos"), which
     takes minutes on a phone.
 
   Where none can be used it trains on the recorded positions, and the log says why.
@@ -379,118 +394,12 @@ still saves the newest one it showed; that file says that it has no score.
   positions of the photos.
 - **It opens a saved splat too:** the one button on the start screen, or a dropped file, takes a
   recording or a splat package and tells them apart by itself. A saved splat needs no
-  calculation and no WebGPU, only WebGL 2, and is loaded near the walker as on the viewer page
-  (`stretches=N` works here too). One finger looks round and, held still, goes ahead; two fingers move sideways and
+  calculation and no WebGPU, only WebGL 2, and is loaded near the walker: at most 2 stretches at once on a phone and 5 on a
+  computer, or N with `stretches=N`. How many a phone can hold was not measured yet. One finger looks round and, held still, goes ahead; two fingers move sideways and
   closer; a double tap turns round a spot. A line of the walk is at the bottom: its button goes along by itself, its slider goes to any
   place; a touch on the picture stops the walk and looks round freely from there. A file without a usable line has
   none and is seen from outside. A browser without WebGPU hears that it
   cannot make splats once a recording is chosen.
-
-## The older splat page (`/splat/old/`)
-
-It turns a recording from the recorder app into one Gaussian splat of the walk,
-on the device's own graphics card; the recording is
-never uploaded. Only the start screen of the page above links to it,
-and it is not for search engines. It loads Splat.js from jsDelivr. In this package's docs
-"the trainer page" is this one.
-
-- **Who can use it:** a browser with WebGPU that gives the page a graphics
-  adapter. Nothing else is refused beforehand but an adapter that allows too little
-  memory for even a few small photos. How much graphics memory
-  is free no browser tells: when it runs out,
-  the page tries that place once more with less (see below).
-- **On a phone, a tablet or a headset** it trains with smaller settings. The
-  log says which ran ("settings: phone" or "settings: computer").
-- **To try other settings:** `/splat/old/?trainer=phone` gives the phone's
-  settings to any device. Added to that address, these change them
-  (a value outside its range counts as not given):
-  - `steps`, training steps of the first version, per piece: 500 to 30000, default 3000;
-  - `splats`, most splats per piece: 50000 to 400000, default 250000.
-    With fewer than about 3400 steps a piece gets no splats beyond those
-    it starts with, so this only limits the start;
-  - `photomb`, memory for the photos in MB: 100 to 700, default 400;
-  - `metres`, length of a piece trained at once: 10 to 180, default 90;
-  - `photos`, most training photos per piece: 40 to 300, default 300. A
-    piece with more is thinned evenly. Many photos in little memory are made
-    smaller, and where even that is not enough, fewer are taken.
-- **One recording gives one splat.** A longer walk is trained in pieces of up to
-  90 m, one after the other, and cut where the phone's tracking jumped: longer
-  pieces have to share the memory among more photos and come out softer. The page
-  still shows one picture, one verdict, one time left and one file, and names a
-  part of the walk by its metres only. The verdict is that of all held-out photos
-  together; a part that is a class below it is said to be softer.
-- **When a piece fails** (out of memory, the graphics card lost, a crash) it is tried once more by itself, with half the memory for photos, half
-  the splats and at most 150 photos. If that fails too, the rest is the splat,
-  the missing part is dotted on the walked line, and a button tries it again.
-  One that reaches the time limit keeps the splat it has by then, at best as weak.
-- **A first version soon, a sharper one on request:** every piece first trains
-  3000 steps, on a phone and on a computer. When all are done the page offers
-  "Make it sharper" for the whole walk, with the minutes it will take, worked out
-  from what the first version took on this device. It trains from the start again
-  with 8000 steps a piece on a phone, and with 150 per photo (8000 to 30000) on a
-  computer. The first version stays to look at and to save; a slider compares the
-  two, and until one is chosen the first one goes into the file. A sharper run
-  that is stopped, fails or runs out of time or memory changes nothing about it,
-  and where only a part of it fails, the first version stands in there. The gain
-  is small and often not visible. A walk that came out not good enough is trained
-  again instead, after a question. With `steps` of 8000 or more nothing sharper is
-  offered.
-- **On trial, corrected positions:** `/splat/old/?positions=exact` (with `trainer=phone`
-  or without) corrects where the photos were taken, and the bend of the lens, before
-  a sharper version trains: the stage "Lining up the photos". The first version never
-  waits for it. It takes seconds to minutes, at most 3 minutes or 3 s per photo, and
-  the page tells no time left that would leave it out. Where the result cannot be
-  used the piece trains on the recorded positions, and the log says why.
-- **What a trial brings back:** "Copy log" at the top of the page copies
-  what the run did as text: the settings, the graphics card, the times, the
-  speed for each half minute, the sharpness, the saving and why anything
-  stopped. It starts with the local date, time, UTC offset and trainer
-  switches. It names no file, photo or place. The same button includes up
-  to five logs stored when the page opened, newest first. Before a run
-  it copies those alone, so a log can be recovered after a crash. On a
-  refused device its browser and graphics card lines come first.
-- **Without a graphics card:** `/splat/old/?trainer=practice` runs a
-  scripted practice trainer that draws pictures instead. `memory=<n>` lets piece
-  n fail twice, `sharpermemory=<n>` its sharper version, `lost=<n>` once,
-  `poor=1` makes the walk not good enough, and `positions=exact` shows the stage that
-  lines up the photos.
-- The code is in `src/splat-trainer/`; the settings and what each rests on
-  are in `src/splat-trainer/trainer-defaults.ts.md`. The rule that cuts a walk
-  into pieces and its values are the framework's (`ar/walk-windows`,
-  `ar/walk-window-settings`), so that other apps get the same pieces.
-
-## The splat viewer page (`/splat/view/`)
-
-It opens a saved splat package (chosen or dropped, never uploaded) and lets a
-person walk through it: along the recorded line, at the recorded height,
-looking where the camera looked. It runs on phones and computers.
-
-- **Moving:** the main button walks by itself; a swipe up or the wheel walks, a
-  drag sideways looks round, a tap on the line at the bottom goes there. Every
-  way to move is in `src/splat-viewer/viewer-hands.ts.md`.
-- **Moving freely:** "Move freely" at the top leaves the line, in one of three
-  ways: two thumbs (a stick and a look), one finger, or turning the place in the
-  hand. A double tap goes to what was tapped; "Back to the walk" returns to the
-  nearest place on it. See `src/splat-viewer/free-hands.ts.md`.
-- **Gaps** where the tracking jumped or a stretch is missing are crossed by a
-  blink, never by a guessed way. A file without a line, or with a damaged one,
-  shows each stretch from outside instead.
-- **The page that makes a splat links to it,** and it links back.
-- **The older page links to it** too ("Look at it") for the walk, saved or not. The walk is handed over between the two tabs
-  without a file and without a copy, for as long as the trainer page is open.
-- **From a comparison** the walk opens in the viewer in either version, at the place
-  that was compared
-  (`&version=first` or `&version=sharper` in the link).
-- **`/splat/view/?stretches=N`** holds at most N stretches at once instead
-  of 2 on a phone and 5 on a computer. How many a phone can hold was not
-  measured yet. A walk handed over by the trainer page, which may still be
-  training, is held with 2 at most.
-- **When something is wrong on a device:** "Copy log" at the top right copies
-  what was opened, the times, the frames per second for each half minute and
-  every error, without the file's name, and the same of the last visits and
-  other tabs. After a crash, open the page again and
-  copy it before opening a file.
-- The code is in `src/splat-viewer/`.
 
 ## What the transport does
 
@@ -635,7 +544,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `checks/theater-skeleton/`: `theater-skeleton.html`
   (`/tour/theater-skeleton.html`, linked from nothing), a page on which a
   person puts the points of a figure's rough skeleton where they belong, while
-  copies of it walk, talk and turn beside it. What it rests on is made to last:
+  copies of it walk, talk, strike and turn beside it. It opens a sheet of the
+  character maker with all its drawings, and bends those that have the stance of
+  the first one (`theater/stance.ts`). What it rests on is made to last:
   `theater/skeleton.ts` has the points and their rules,
   `theater/skeleton-guess.ts` makes the first one, `theater/held-guess.ts` finds
   what its hands hold, which stays stiff and moves with the hand,
@@ -647,8 +558,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be
   judged by eye.
 - `splat-live/`: the page that makes a splat, with a changed copy of Splat.js's trainer.
-- `splat-trainer/`, `splat-view/` and `splat-viewer/`: making a splat from a
-  recording, reading and drawing a saved one, and the page that walks through it
+- `splat-trainer/`, `splat-view/` and `splat-viewer/`: its parts that read a
+  recording and prepare a run, read and draw a saved splat, and walk through it
 
 ### Third-party licences
 

@@ -68,6 +68,9 @@ lives in the tested `mode-detection` / `ar-start` / `replay-launch` / `replay-pa
 - No unit test — this is DOM wiring; covered by `playwright-tests/replay-flow.spec.js`
   and the unit-tested modules it composes.
 
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
+
 ## Tests
 
 - `playwright-tests/replay-flow.spec.js` — page loads without console errors, the mode

@@ -215,3 +215,163 @@ export async function makeCharacter(maker, page, name) {
     { timeout: 20_000 },
   );
 }
+
+/** A square sheet of 16 of a guard with arms and a sword. Strike, cast and
+ *  guard stand as the first drawing does, with another face and small lines at
+ *  the sword; `free` and `sword` turn an arm of theirs outwards, degrees. With
+ *  `lunge` the strike is a lunge, the cast has both arms up and the guard the
+ *  sword before the body. `isOut`: the sword of the cast reaches out of its
+ *  cell. Transparent. Runs in the page; the PNG as base64.
+ *  @param {{free?: number, sword?: number, lunge?: boolean, isOut?: boolean,
+ *  size?: number}} how */
+export function drawGuardSheet(how = {}) {
+  const cell = 512;
+  const c = document.createElement("canvas");
+  c.width = 4 * cell;
+  c.height = 4 * cell;
+  const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  x.lineCap = x.lineJoin = "round";
+  /** @param {string} fill @param {number} line @param {() => void} trace */
+  const inked = (fill, line, trace) => {
+    x.beginPath();
+    trace();
+    x.fillStyle = fill;
+    x.fill();
+    if (line === 0) return;
+    x.lineWidth = line;
+    x.strokeStyle = "#221a14";
+    x.stroke();
+  };
+  /** @param {string} colour @param {number} wide
+   *  @param {readonly (readonly number[])[]} points */
+  const limb = (colour, wide, points) => {
+    for (const [w, ink] of /** @type {const} */ ([
+      [wide + 8, "#221a14"],
+      [wide, colour],
+    ])) {
+      x.beginPath();
+      points.forEach(([px, py], i) =>
+        i === 0
+          ? x.moveTo(/** @type {number} */ (px), /** @type {number} */ (py))
+          : x.lineTo(/** @type {number} */ (px), /** @type {number} */ (py)),
+      );
+      x.lineWidth = w;
+      x.strokeStyle = ink;
+      x.stroke();
+    }
+  };
+  /** An arm from its shoulder at 0, hanging outwards to the right.
+   *  @param {boolean} hasSword @param {number} long */
+  const arm = (hasSword, long = 130) => {
+    if (hasSword) {
+      inked("#c9d2dc", 4, () => {
+        x.moveTo(44, 108);
+        x.lineTo(58, 100);
+        x.lineTo(58 + long * 0.62, 100 + long * 0.78);
+        x.lineTo(40 + long * 0.55, 108 + long * 0.72);
+        x.closePath();
+      });
+      limb("#8a5a2a", 8, [
+        [36, 122],
+        [66, 96],
+      ]);
+    }
+    limb("#a33b2e", 26, [
+      [0, 0],
+      [28, 50],
+      [44, 96],
+    ]);
+    inked("#f0c090", 4, () => x.arc(48, 108, 15, 0, 7));
+  };
+  /** @param {number} side @param {number} turn @param {() => void} draw */
+  const at = (side, turn, draw) => {
+    x.save();
+    x.translate(side * 52, -262);
+    x.scale(side, 1);
+    x.rotate((-turn * Math.PI) / 180);
+    draw();
+    x.restore();
+  };
+  /** @param {number} k @param {number} free @param {number} sword */
+  const figure = (k, free = 0, sword = 0, legs = 0, long = 130) => {
+    const isBack = k === 4;
+    const hand = isBack ? 1 : -1;
+    for (const side of [-1, 1]) {
+      limb("#3d4f7a", 34, [
+        [side * 26, -130],
+        [side * (30 + legs / 2), -70],
+        [side * (30 + legs), -22],
+      ]);
+      inked("#4a3524", 4, () =>
+        x.ellipse(side * (36 + legs), -12, 26, 11, 0, 0, 7),
+      );
+    }
+    inked(isBack ? "#7f2c22" : "#c4503f", 5, () => {
+      x.moveTo(-60, -280);
+      x.lineTo(60, -280);
+      x.lineTo(54, -110);
+      x.lineTo(-54, -110);
+      x.closePath();
+    });
+    inked("#e8c15a", 4, () => x.rect(-56, -168, 112, 18));
+    at(-hand, free, () => arm(false));
+    at(hand, sword, () => arm(true, long));
+    inked("#f0c090", 5, () => x.rect(-16, -300, 32, 24));
+    inked(isBack ? "#5a3418" : "#f0c090", 5, () => x.arc(0, -340, 52, 0, 7));
+    inked("#5a3418", 4, () => {
+      x.arc(0, -346, 54, Math.PI, 0);
+      x.quadraticCurveTo(0, isBack ? -290 : -372, -54, -346);
+    });
+    if (isBack) return;
+    const isAct = k > 7 && k < 11;
+    for (const eye of [-20, 20]) {
+      inked("#221a14", 0, () => x.arc(eye, -336, 6, 0, 7));
+      limb("#221a14", isAct ? 1 : 0.1, [
+        [eye - 12, isAct && eye < 0 ? -360 : -352],
+        [eye + 12, isAct && eye > 0 ? -360 : -352],
+      ]);
+    }
+    const open = [3, 9, 17, 3][k] ?? (isAct ? 14 : 4);
+    inked("#461616", 0, () => x.ellipse(0, -312, 16, open / 2 + 1, 0, 0, 7));
+  };
+  for (let k = 0; k < 16; k++) {
+    x.save();
+    x.translate(((k % 4) + 0.5) * cell, (Math.floor(k / 4) + 0.95) * cell);
+    const isAct = k > 7 && k < 11;
+    if (isAct && how.lunge !== true) {
+      x.scale(how.size ?? 1, how.size ?? 1);
+      figure(
+        k,
+        how.free ?? 0,
+        how.sword ?? 0,
+        0,
+        how.isOut && k === 9 ? 330 : 130,
+      );
+      if (k === 8) {
+        for (const n of [0, 1, 2]) {
+          limb("#f7f0d0", 3, [
+            [-168 - 8 * n, -120 + 26 * n],
+            [-190 - 8 * n, -112 + 26 * n],
+          ]);
+        }
+      }
+    } else if (k === 8) figure(k, 60, 78, 62);
+    else if (k === 9) figure(k, 125, 100);
+    else if (k === 10) figure(k, 20, -62, 24);
+    else if (k === 3) figure(k, 55);
+    else if (k === 5) figure(k, 10, 0, 34);
+    else if (k === 6) figure(k, 130);
+    else if (k === 7) figure(k, 30, -20);
+    else if (k === 11 || k === 12) {
+      x.scale(1, k === 11 ? 0.7 : 0.62);
+      figure(k, 0, 0, k === 12 ? 30 : 0);
+    } else if (k > 12) {
+      x.translate(k === 14 ? -200 : 200, -90);
+      x.rotate(k === 14 ? Math.PI / 2 : -Math.PI / 2);
+      x.scale(0.62, 1);
+      figure(k);
+    } else figure(k);
+    x.restore();
+  }
+  return c.toDataURL("image/png").split(",")[1];
+}

@@ -7,6 +7,7 @@
  * @see live-making.ts.md
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import {
   downloadBlob,
   ZIP_FILE_TYPE,
@@ -30,8 +31,8 @@ import {
 } from "../splat-trainer/save-package.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import {
+  phoneValuesFrom,
   runProfile,
-  trainerChoiceFrom,
 } from "../splat-trainer/trainer-choice.js";
 import { walkedLine } from "../splat-trainer/walked-line.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
@@ -58,7 +59,7 @@ import { plannedSteps } from "./run-plan.js";
 import { joinedOf, spzOf } from "./spz-spawn.js";
 import { paceStore } from "./walk-time.js";
 
-/** The most real pixels per CSS pixel: the viewer page's, less on a phone,
+/** The most real pixels per CSS pixel: a saved splat's, less on a phone,
  *  where the trainer needs the card too. */
 const PIXEL_RATIO = { phone: 1.25, computer: 2 } as const;
 /** The most bytes that several splats may have together to be exported as one:
@@ -89,7 +90,7 @@ export interface LiveMakingDeps {
       ) => unknown);
     subscribe(listener: () => void): () => void;
   };
-  readonly page: Pick<LivePage, "view" | "stick" | "glide">;
+  readonly page: Pick<LivePage, "view" | "glide">;
   readonly log: RunLog;
   readonly probe: () => Promise<GpuProbe>;
   readonly colours: () => StageColours;
@@ -114,12 +115,12 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
     getState: () => store.getState().live,
     dispatch: store.dispatch,
   };
-  const choice = trainerChoiceFrom(search);
+  const asked = phoneValuesFrom(search);
   const switches = liveSwitches(search);
-  const profile = runProfile(choice, handheld);
-  const steps = plannedSteps(search, choice.phone?.steps);
+  const profile = runProfile(asked, handheld);
+  const steps = plannedSteps(search, asked?.steps);
   const settings = {
-    ...profile.settings.first,
+    ...profile.settings,
     ...{ minIterations: steps, maxIterations: steps },
   };
   const exact = exactPositions(search);
@@ -143,9 +144,11 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
       onKept: (kept) => store.dispatch(liveActions.keptChanged(kept)),
     }),
     spawn: () =>
-      new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
-        type: "module",
-      }) as unknown as LiveWorker,
+      reportWorkerErrors(
+        new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      ) as unknown as LiveWorker,
     probe: deps.probe,
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
     takeIn: (file) => inMemory(file),
@@ -162,7 +165,7 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
     makeView: (hooks) => {
       view = createLiveView({
         ...hooks,
-        ...{ host: page.view, stick: page.stick, glide: page.glide },
+        ...{ host: page.view, glide: page.glide },
         win: window,
         store: {
           getState: () => store.getState().viewer,

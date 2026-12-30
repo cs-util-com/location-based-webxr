@@ -129,7 +129,7 @@ export interface BuildingStats {
   readonly plateTriangles: number;
   /** POI markers drawn (W12). */
   readonly poi: number;
-  /** Merged affordance regions drawn (W14). */
+  /** Merged affordance regions drawn. */
   readonly areas: number;
   /** Road ways drawn (W13). */
   readonly roads: number;
@@ -166,7 +166,7 @@ const NO_STATS: BuildingStats = {
 /**
  * What a layer needs beyond the mesh itself.
  *
- * Exists for exactly one reason: W14's regions are coloured by
+ * Exists for exactly one reason: the areas are coloured by
  * `medianScore`, and **the 2D map and the 3D view must never be able to disagree
  * about what a score looks like.** The demo owns one `fixedScale`/`heatColour`
  * pair, both views read it, and it is handed in here rather than reimplemented —

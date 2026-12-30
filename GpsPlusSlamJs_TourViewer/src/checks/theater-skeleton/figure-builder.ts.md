@@ -6,12 +6,13 @@ Makes the mesh and the movements anew when a skeleton changes.
 
 ## Public API
 
-- `createFigureBuilder(pixels, look, onLimits) -> FigureBuilder`: `want(skeleton, strength, isMoving)` says what is needed, `work(ms)` goes on with it and gives what is new.
+- `createFigureBuilder(pixels, look, onLimits, bent?) -> FigureBuilder`: `want(skeleton, strength, isMoving)` says what is needed, `work(ms)` goes on with it and gives what is new, `isDone()` whether anything is left. `bent`: the drawings that take over from the first one in a movement.
 
 ## Invariants & assumptions
 
 - While a finger moves a point, the mesh is made of 80 rows of the picture, and the figure bears what it bore before. When the finger leaves, the fine mesh comes at once and its limits are measured between the frames.
 - After a coarse mesh comes a rest as long as it took, so that the point stays with the finger on a slow phone.
+- The meshes of the bent drawings come last, one after the other, each with its own look at its movement (`measureOwn`). While a finger moves a point there are none, and the movement goes on with the first drawing.
 - Until the limits of a new figure are known, `player` is `null` and the copies stand still.
 
 ## Tests

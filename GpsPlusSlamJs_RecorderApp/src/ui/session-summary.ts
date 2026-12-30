@@ -20,6 +20,8 @@ import {
 } from 'gps-plus-slam-app-framework/storage';
 import { showToast, TOAST_DURATION_ERROR } from './toast';
 import type { SessionExportView } from './session-export-view';
+import { renderSummaryMeasurements } from './summary-measurements';
+import type { MeasurementListItem } from '../measuring/measurement-list';
 import { formatDistance } from 'gps-plus-slam-app-framework/utils/format-distance';
 import type {
   GpsCoord,
@@ -67,6 +69,9 @@ export interface SessionSummaryData {
    * would otherwise be silence.
    */
   readonly qrAnchors: readonly QrAnchorOutcome[];
+  /** Lengths and areas measured while recording; the block shows only when
+   *  there are any. */
+  readonly measurements?: readonly MeasurementListItem[];
   /** First GPS coordinate (null if no GPS data) */
   readonly firstGps: GpsCoord | null;
   /** Last GPS coordinate (null if no GPS data) */
@@ -354,6 +359,7 @@ export function showSessionSummary(data: SessionSummaryData): void {
 
   cachedElements.errors.textContent = formatErrors(data.errors);
   renderQrAnchors(data.qrAnchors);
+  renderSummaryMeasurements(data.measurements);
   cachedElements.firstGps.textContent = formatGps(data.firstGps);
   cachedElements.lastGps.textContent = formatGps(data.lastGps);
   cachedElements.distance.textContent = formatSummaryDistance(

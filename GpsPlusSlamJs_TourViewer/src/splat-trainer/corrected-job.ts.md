@@ -33,8 +33,6 @@ moves with it.
   job's cameras count in. The two sizes are the same in a normal recording.
 - **A held-out photo that was only carried along by its neighbours leaves the job:**
   it would score the splat for its own wrong place. One to train on stays.
-  The walk's mean (`walk-verdict.ts`) still weights the stretch by its planned number
-  of held-out photos: the weight says how much of the walk the stretch covers.
 - **Not changed:** steps, limits, distances and memory; the cutting of the walk and
   the walked line are made elsewhere from the recorded positions, since the
   correction is a few centimetres.
