@@ -59,7 +59,9 @@ function comingAt(
       return;
     }
     // A voice that an own line cut into is waited for like any other.
-    const isAnswer = isAfterOwn && turnEndS > voiceEndS;
+    // Where both end at once the last digit must not decide: it is another one
+    // when all this is worked out again.
+    const isAnswer = isAfterOwn && turnEndS > voiceEndS + ROUNDING_S;
     const restS = index === 0 ? 0 : isAnswer ? NATURAL_S : BREATH_S;
     const atS = Math.max(turnEndS, voiceEndS) + restS;
     turnEndS = atS + lengthOf(run, index);
