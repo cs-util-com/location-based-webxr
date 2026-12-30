@@ -102,13 +102,13 @@ describe('handing a scan over', () => {
       steps = Math.max(steps, page.steps.length);
       const step = page.steps[failAt];
       const keys = await b.keys();
-      if (step?.startsWith('remove')) {
-        expect(done.kind, step).toBe('kept');
-        expect(keys, step).toEqual(expect.arrayContaining(both('a')));
-      } else {
-        expect(done.kind, step).toBe('failed');
-        expect(keys, step).toEqual(both('old'));
-      }
+      // Only the clearing up after the record may fail and leave the copy.
+      const complete = step?.startsWith('remove') === true;
+      expect(done.kind, step).toBe(complete ? 'kept' : 'failed');
+      expect(
+        keys.filter((k) => !complete || k.startsWith('a')),
+        step
+      ).toEqual(both(complete ? 'a' : 'old'));
     }
     expect(steps).toBeGreaterThan(5);
   });
@@ -196,7 +196,7 @@ function swapped(
         ? { ...handle, getFile: () => Promise.resolve(new File([other], name)) }
         : handle;
     },
-  } as unknown as FileSystemDirectoryHandle;
+  };
 }
 
 describe('a newer scan', () => {

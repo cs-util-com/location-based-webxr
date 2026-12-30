@@ -133,7 +133,11 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
 - **In the room** only the reconstructed mesh is drawn, as lines, so that one sees what was captured.
 - **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
 - **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, measuring, the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on, and a question left open in the setup is not asked again over the camera picture.
-- **The summary** offers "Back to the splat page" first, once the zip is written.
+- **The summary** offers **Continue** first. It opens the splat page, which starts to make the splat of this scan by itself.
+  - Until the scan is safe in the chosen file and handed over it says "Saving your scan...". For the splat page the zip is copied once more into the browser's private storage, so no file has to be chosen there.
+  - When that copy fails, Continue is there all the same and the splat page asks for the file.
+  - When the zip is not proven whole in the file, there is no Continue: Retry and Share stay, and the recording stays in the browser.
+  - Back from the splat page leads to where the scan began, not into the recorder.
 
 The code starts in [`src/state/splat-scan-options.ts`](src/state/splat-scan-options.ts.md) and [`src/ui/splat-scan-surface.ts`](src/ui/splat-scan-surface.ts.md).
 

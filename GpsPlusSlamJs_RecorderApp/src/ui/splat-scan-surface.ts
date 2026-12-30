@@ -1,7 +1,7 @@
 /**
  * What the splat mode puts on the page: the mark by which `styles/app.css`
  * hides what is not for a scan, one line and the number of photos over the
- * camera picture, and on the end page the way back to the splat page.
+ * camera picture, and on the end page the way on to the splat.
  *
  * It follows the store's recording, whichever way that starts or ends, and
  * changes nothing in it.
@@ -10,7 +10,9 @@
  */
 import { selectTrackingPhase } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import type { RecorderStore } from '../state/recorder-store';
+import { selectScanHandover } from '../state/scan-handover-slice';
 import { selectSessionExport } from '../state/session-export-slice';
+import { scanAddress } from 'gps-plus-slam-app-framework/storage/scan-handover';
 import { createSplatScanLines } from './splat-scan-lines';
 
 /** A line may come a quarter of a second late, which nobody notices. */
@@ -24,6 +26,8 @@ interface SplatScanSurfaceDeps {
   readonly depthSamples: () => number;
   /** End the scan like a tap on Done. */
   readonly endScan: () => void;
+  /** Go to another page of the site in place of this one. */
+  readonly leaveFor: (address: string) => void;
 }
 
 export interface SplatScanSurface {
@@ -52,22 +56,42 @@ function paragraph(id: string, className: string) {
   };
 }
 
-function backLink(): HTMLAnchorElement {
+function continueLink(leaveFor: (address: string) => void) {
   const link = document.createElement('a');
-  link.id = 'btn-back-to-splat';
+  link.id = 'btn-continue-to-splat';
   link.className =
     'block w-full mb-2 px-4 py-3 bg-green-600 hover:bg-green-500 text-white text-center rounded-lg font-medium transition-all';
+  link.addEventListener('click', (event) => {
+    const address = link.getAttribute('href');
+    // With a key held it opens a tab of its own, as every link does.
+    const plain = !(event.ctrlKey || event.metaKey || event.shiftKey);
+    if (address === null || !plain) return;
+    event.preventDefault();
+    leaveFor(address);
+  });
   return link;
 }
 
+/** Where the way on is: an address, `saving`, or null for none. */
+function wayOn(state: ReturnType<RecorderStore['getState']>): string | null {
+  const { status, scanId } = selectScanHandover(state);
+  if (status === 'ready' && scanId !== null) return scanAddress(scanId);
+  if (status === 'saving') return 'saving';
+  const { packaging } = selectSessionExport(state);
+  // Without a zip that is proven whole, Retry and Share are what there is.
+  return packaging === 'ready' || packaging === 'failed' ? null : 'saving';
+}
+
 /** Without its address it cannot be followed: leaving while the files are
- *  written would leave a zip that no page can open. */
-function setBackReady(link: HTMLAnchorElement, ready: boolean): void {
-  if (link.hasAttribute('href') === ready && link.textContent !== '') return;
-  link.textContent = ready ? 'Back to the splat page' : 'Saving your scan...';
-  link.classList.toggle('opacity-60', !ready);
-  if (ready) link.href = '/splat/';
-  else link.removeAttribute('href');
+ *  written would leave a scan that no page can open. */
+function showWayOn(link: HTMLAnchorElement, way: string | null): void {
+  link.classList.toggle('hidden', way === null);
+  const address = way === 'saving' ? null : way;
+  if (link.getAttribute('href') === address && link.textContent !== '') return;
+  link.textContent = address === null ? 'Saving your scan...' : 'Continue';
+  link.classList.toggle('opacity-60', address === null);
+  if (address === null) link.removeAttribute('href');
+  else link.href = address;
 }
 
 export function mountSplatScanSurface(
@@ -81,11 +105,11 @@ export function mountSplatScanSurface(
     'splat-scan-reason',
     'mb-4 p-3 rounded-lg bg-amber-500/15 text-sm text-amber-100'
   );
-  const back = backLink();
+  const onward = continueLink(deps.leaveFor);
   app.dataset.scanFor = 'splat';
   document.getElementById('hud')?.append(line.element, photos.element);
   document.querySelector('#session-summary-panel h1')?.after(reason.element);
-  document.getElementById('btn-share-session')?.parentElement?.before(back);
+  document.getElementById('btn-share-session')?.parentElement?.before(onward);
 
   let timer: ReturnType<typeof setInterval> | null = null;
   let endReason: string | null = null;
@@ -108,9 +132,9 @@ export function mountSplatScanSurface(
   const follow = (): void => {
     const state = store.getState();
     const { isRecording } = state.recording;
-    const { stopStep, packaging } = selectSessionExport(state);
+    const { stopStep } = selectSessionExport(state);
     const scanning = isRecording && stopStep === null;
-    setBackReady(back, !isRecording && packaging !== 'packaging');
+    showWayOn(onward, wayOn(state));
     if (scanning && timer === null) {
       endReason = null;
       reason.say(null);
@@ -146,7 +170,7 @@ export function mountSplatScanSurface(
         line.element,
         photos.element,
         reason.element,
-        back,
+        onward,
       ]) {
         element.remove();
       }

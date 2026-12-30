@@ -19,7 +19,7 @@ import {
 import type { SessionFolderRef } from '../storage/session-folders';
 import { disableBeforeUnloadWarning } from '../ui/navigation';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast';
-import type { ReleaseProof } from './unfinished-recordings';
+import type { ReleaseOutcome, ReleaseProof } from './unfinished-recordings';
 import { releaseRecordingFolder } from './unfinished-recordings-app';
 
 const log = createLogger('PendingExportMarks');
@@ -60,26 +60,27 @@ export function recordingDelivered(): void {
  * the list) when `proof` holds. A refusal is only logged: the recording
  * stays listed for the setup screen. A release cut short after its mark
  * is only logged too: the next load deletes the rest of the folder and
- * the entry. Synchronous; the release runs in the background.
+ * the entry. The release runs in the background; the promise says what came
+ * of it and never rejects.
  */
 export function recordingWrittenToFile(
   ref: SessionFolderRef,
   proof: ReleaseProof
-): void {
+): Promise<ReleaseOutcome> {
   disableBeforeUnloadWarning();
-  void releaseWrittenRecording(ref, proof);
+  return releaseWrittenRecording(ref, proof);
 }
 
 /**
  * The release alone, for a recording whose warning was lifted before: when the
  * browser copy had to wait for a second write into the same file. It leaves
  * the warning as it is, since another recording may run by then. Resolves when
- * the release is over, whatever came of it.
+ * the release is over, with what came of it.
  */
 export function releaseWrittenRecording(
   ref: SessionFolderRef,
   proof: ReleaseProof
-): Promise<void> {
+): Promise<ReleaseOutcome> {
   return releaseRecordingFolder(ref, proof).then((outcome) => {
     if (outcome.kind === 'refused') {
       log.warn(
@@ -90,5 +91,6 @@ export function releaseWrittenRecording(
         `The release of ${ref.sessionName} failed after its mark: the next load deletes the rest`
       );
     }
+    return outcome;
   });
 }

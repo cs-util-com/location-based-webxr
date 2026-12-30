@@ -134,6 +134,7 @@ import {
   resetForNewRecording as resetExternalForNewRecording,
   hasReadFolderPermission,
 } from './storage/external-file-storage';
+import { createScanHandOver } from './recording/scan-handover-app';
 import { createRecordingSessionHandlers } from './recording/recording-session-handlers';
 import { createSystemSessionEndHandler } from './recording/system-session-end';
 import {
@@ -158,6 +159,7 @@ import {
   initNavigation,
   pushScreenState,
   replaceScreenState,
+  leaveFor,
   getCurrentScreen,
 } from './ui/navigation';
 import { createLiveRecorderStore } from './state/live-recorder-store';
@@ -241,6 +243,8 @@ import {
 import { initSettingsModal } from './ui/settings-modal';
 import { guardSlidersIn } from 'gps-plus-slam-app-framework/utils/slider-scroll-guard';
 
+import { clearBrokenHandOvers } from 'gps-plus-slam-app-framework/storage/scan-handover';
+import { scanFileHandles } from 'gps-plus-slam-app-framework/storage/scan-file-handles';
 import { listFormatter } from 'gps-plus-slam-app-framework/utils/list-formatter';
 
 const log = createLogger('Recorder');
@@ -367,6 +371,7 @@ function mountSplatSurface(): SplatScanSurface | null {
     store,
     app,
     depthSamples: getDepthSampleCount,
+    leaveFor,
     endScan: () => {
       recordingSessionHandlers.handleStopRecording().catch((err) => {
         log.error('Ending a scan without depth failed:', err);
@@ -506,6 +511,15 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
     arSessionResources.alignmentLerper?.setTarget(matrix),
   endArSession: () => endARSession(),
   ...(startPhotoPositions === undefined ? {} : { startPhotoPositions }),
+  ...(splatScan
+    ? {
+        handOverScan: createScanHandOver({
+          nav: navigator,
+          files: scanFileHandles(),
+          getStore: () => store,
+        }),
+      }
+    : {}),
   onNewGpsLatLng: (lat: number, lng: number) => {
     const nearby = refPointHandlers.checkNearbyRefPoint(lat, lng);
     updateRefPointButtonLabel(nearby?.displayName);
@@ -1293,6 +1307,9 @@ async function main(): Promise<void> {
   // one) or its loss accepted before the next recording; until then Enter
   // AR stays disabled. Each new recording loads the list again.
   wireUnfinishedRecordingsSheet();
+  // What a page that died left of a copy for the splat page. The normal
+  // recorder never looks into that folder.
+  if (splatScan) void clearBrokenHandOvers(navigator);
   // Ask the browser to keep this origin's storage when the disk runs low;
   // the answer is only logged (storage-space.ts logs a refusal).
   void requestPersistentStorage(navigator.storage).then((granted) =>

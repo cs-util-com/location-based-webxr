@@ -188,6 +188,8 @@ export interface RecordingSessionDeps {
   quietGps?: boolean;
   /** See `StopRecordingDeps`; absent when it is switched off. */
   startPhotoPositions?: StopRecordingDeps['startPhotoPositions'];
+  /** See `StopRecordingDeps`; only a scan for a splat has it. */
+  handOverScan?: StopRecordingDeps['handOverScan'];
 }
 
 export interface RecordingSessionHandlers {

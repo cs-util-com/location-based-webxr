@@ -52,7 +52,7 @@ export interface PhotoPositionsRequest {
   readonly onAdded: (file: File, fileCount: number) => void;
   /** The zip of `size` bytes is whole, so the browser copy may go. Called at
    *  most once, and never while the zip is in doubt. */
-  readonly release: (size: number) => Promise<void>;
+  readonly release: (size: number) => Promise<unknown>;
   /** Keeps what the browser copy lacks of `zip`: before the zip is written
    *  to, and with `inDoubt` once it is in doubt, where a sign of that stays
    *  even when it fails. Rejects when it is not all kept. */

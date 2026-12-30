@@ -1848,6 +1848,46 @@ describe('handleStopRecording', () => {
     mockGetSaveFileHandle.mockReturnValue(null);
   });
 
+  // Why: the splat page gets its copy only of a zip that was read back whole,
+  // and the browser copy must go by its own rule, whatever becomes of that.
+  describe('with a scan for a splat', () => {
+    const handOverScan = vi.fn();
+    const zip = new Blob(['zip-bytes']);
+    async function stopWith(file: object | null) {
+      handlers = createRecordingSessionHandlers({ ...deps, handOverScan });
+      await handlers.handleStartRecording();
+      mockGetSaveFileHandle.mockReturnValue(
+        file && { name: 'p.zip', getFile: () => Promise.resolve(file) }
+      );
+      const build = file ? mockSyncToExternalZip : mockExportSessionAsZip;
+      build.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
+      await handlers.handleStopRecording();
+      await vi.waitFor(() => expect(packaging()).toBe('ready'));
+    }
+    beforeEach(() => vi.clearAllMocks());
+    afterEach(() => {
+      mockGetSaveFileHandle.mockReturnValue(null);
+    });
+
+    it('hands the written zip over with what came of the release', async () => {
+      mockReleaseRecordingFolder.mockResolvedValueOnce({ kind: 'released' });
+      await stopWith({ size: 9, lastModified: 7 });
+      expect(mockReleaseRecordingFolder).toHaveBeenCalledOnce();
+      expect(handOverScan).toHaveBeenCalledOnce();
+      const [written, released] = handOverScan.mock.calls[0]!;
+      expect(written).toMatchObject({ size: 9, blob: zip });
+      await expect(released).resolves.toEqual({ kind: 'released' });
+    });
+
+    it.each([
+      ['another size was read back', { size: 8, lastModified: 7 }],
+      ['no file was chosen', null],
+    ])('hands nothing over when %s', async (_what, file) => {
+      await stopWith(file);
+      expect(handOverScan).not.toHaveBeenCalled();
+    });
+  });
+
   // Why: the photo positions are written into the same file a second time.
   // Between the two writes the browser copy is what a damaged zip is made
   // whole from, so its release has to wait for the end of that job.

@@ -119,7 +119,8 @@ async function withLock<T>(
 
 /* ----- the record ----- */
 
-const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && n >= 0;
+const isCount = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 const isName = (s: unknown): s is string => typeof s === 'string' && s !== '';
 
 /** Null for anything but a record of `id`, one of a later version included. */

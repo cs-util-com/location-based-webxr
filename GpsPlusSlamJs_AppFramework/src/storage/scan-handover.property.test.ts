@@ -77,8 +77,9 @@ it('no order of pages, crashes and failures loses a complete copy', async () => 
         }
         // What is there is whole, and nothing half written outlives a look.
         const found = await findScan(b.tab().nav, null);
-        expect(['found', 'none']).toContain(found.kind);
-        if (there.length > 0) expect(found.kind).toBe('found');
+        expect(there.length > 0 ? ['found'] : ['found', 'none']).toContain(
+          found.kind
+        );
         const keys = await b.keys();
         for (const k of keys)
           expect(keys).toContain(

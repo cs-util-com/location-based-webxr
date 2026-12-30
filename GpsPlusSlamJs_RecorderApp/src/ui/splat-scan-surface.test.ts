@@ -17,6 +17,11 @@ import {
   type RecorderStore,
 } from '../state/recorder-store';
 import {
+  handoverBegun,
+  handoverEnded,
+  handoverRefused,
+} from '../state/scan-handover-slice';
+import {
   packagingFailed,
   packagingStarted,
   packagingSucceeded,
@@ -34,6 +39,7 @@ let store: RecorderStore;
 let surface: SplatScanSurface;
 let depthSamples: number;
 const endScan = vi.fn();
+const leaveFor = vi.fn();
 
 const app = () => document.getElementById('app')!;
 const line = () => document.getElementById('splat-scan-line')!;
@@ -72,11 +78,13 @@ beforeEach(() => {
   });
   depthSamples = 1;
   endScan.mockReset();
+  leaveFor.mockReset();
   surface = mountSplatScanSurface({
     store,
     app: app(),
     depthSamples: () => depthSamples,
     endScan,
+    leaveFor,
   });
 });
 afterEach(() => {
@@ -144,39 +152,74 @@ describe('mountSplatScanSurface', () => {
     expect(reason().hidden).toBe(true);
   });
 
-  it('offers the way back to the splat page above the other buttons', () => {
-    const back = document.getElementById('btn-back-to-splat')!;
-    expect(back.textContent).toBe('Back to the splat page');
-    expect(back.getAttribute('href')).toBe('/splat/');
-    expect(back.nextElementSibling?.id).toBe('row');
-  });
+  const onward = () => document.getElementById('btn-continue-to-splat')!;
+  /** A scan that ended, with its zip `ready` or `failed`. */
+  function packed(end: 'ready' | 'failed'): void {
+    record();
+    store.dispatch(endSession());
+    store.dispatch(packagingStarted({ sessionName: 's', zipFilename: 'z' }));
+    expectSaving();
+    store.dispatch(
+      end === 'ready'
+        ? packagingSucceeded({
+            zipSizeBytes: 1,
+            zipFileCount: 1,
+            qrAnchors: [],
+          })
+        : packagingFailed({ error: 'full' })
+    );
+  }
+  function expectSaving(): void {
+    expect(onward().classList.contains('hidden')).toBe(false);
+    expect(onward().textContent).toBe('Saving your scan...');
+    expect(onward().hasAttribute('href')).toBe(false);
+  }
 
-  // Why: it is the first button on the end page. Followed while the zip is
-  // written, it leaves a file that the splat page cannot open.
-  it.each(['ready', 'failed'])(
-    'cannot be followed while the zip is written, until it is %s',
-    (end) => {
-      const back = document.getElementById('btn-back-to-splat')!;
-      record();
-      store.dispatch(endSession());
-      store.dispatch(
-        packagingStarted({ sessionName: 's', zipFilename: 's.zip' })
-      );
-      expect(back.hasAttribute('href')).toBe(false);
-      expect(back.textContent).toBe('Saving your scan...');
-      store.dispatch(
-        end === 'ready'
-          ? packagingSucceeded({
-              zipSizeBytes: 1,
-              zipFileCount: 1,
-              qrAnchors: [],
-            })
-          : packagingFailed({ error: 'full' })
-      );
-      expect(back.getAttribute('href')).toBe('/splat/');
-      expect(back.textContent).toBe('Back to the splat page');
+  // Why: it is the first button on the end page. Followed too early, it
+  // leaves a scan that the splat page cannot open.
+  it.each([true, false])(
+    'goes on to this scan once it is safe, above the other buttons (copy: %s)',
+    (copied) => {
+      packed('ready');
+      store.dispatch(handoverBegun('scan-1'));
+      expectSaving();
+      onward().click();
+      expect(leaveFor).not.toHaveBeenCalled();
+      store.dispatch(handoverEnded({ scanId: 'scan-1', copied }));
+      expect(onward().textContent).toBe('Continue');
+      expect(onward().getAttribute('href')).toBe('/splat/?scan=scan-1');
+      expect(onward().nextElementSibling?.id).toBe('row');
+      onward().click();
+      expect(leaveFor).toHaveBeenCalledExactlyOnceWith('/splat/?scan=scan-1');
     }
   );
+
+  // Why: a scan that is not proven whole in a file would be left behind.
+  it('offers no way on without a zip that is safe', () => {
+    packed('failed');
+    expect(onward().classList.contains('hidden')).toBe(true);
+    // Retry: packing again may still end well.
+    store.dispatch(packagingStarted({ sessionName: 's', zipFilename: 'z' }));
+    expectSaving();
+    store.dispatch(
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    // A zip that is only in the page, to be shared.
+    expect(onward().classList.contains('hidden')).toBe(true);
+    store.dispatch(handoverBegun('a'));
+    store.dispatch(handoverRefused('a'));
+    expect(onward().classList.contains('hidden')).toBe(true);
+  });
+
+  it('leaves the tab alone when the link opens another one', () => {
+    packed('ready');
+    store.dispatch(handoverBegun('a'));
+    store.dispatch(handoverEnded({ scanId: 'a', copied: true }));
+    const event = new MouseEvent('click', { ctrlKey: true, cancelable: true });
+    onward().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(leaveFor).not.toHaveBeenCalled();
+  });
 
   it('leaves nothing behind when removed', () => {
     record();

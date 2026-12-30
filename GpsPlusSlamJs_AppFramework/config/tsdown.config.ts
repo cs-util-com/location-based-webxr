@@ -354,6 +354,7 @@ const entryFiles = [
   // file handles that both keep - deep-imported by apps.
   'src/storage/scan-handover.ts',
   'src/storage/kept-file-handles.ts',
+  'src/storage/scan-file-handles.ts',
   'src/storage/orphan-session-metadata.ts',
   'src/storage/repair-session-folder.ts',
   'src/storage/key-value-db.ts',
