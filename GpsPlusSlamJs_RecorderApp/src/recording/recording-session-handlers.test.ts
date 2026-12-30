@@ -236,6 +236,12 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({
   stopOrientationWatch: mockStopOrientationWatch,
 }));
 
+const mockGeolocationState = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve('granted'))
+);
+vi.mock('gps-plus-slam-app-framework/sensors/permission-state', () => ({
+  geolocationPermissionState: mockGeolocationState,
+}));
 vi.mock('gps-plus-slam-app-framework/sensors/absolute-orientation', () => ({
   startAbsoluteOrientationWatch: mockStartAbsoluteOrientationWatch,
   stopAbsoluteOrientationWatch: mockStopAbsoluteOrientationWatch,
@@ -3329,6 +3335,19 @@ describe('loadPriorReferencePoints (via handleStartRecording) - GPS decoupling',
     expect(mockShowError).not.toHaveBeenCalled();
     expect(mockUpdateStatus.mock.calls.flat().join()).not.toContain('GPS');
     expect(mockStartGpsWatch).toHaveBeenCalled();
+  });
+
+  it('does not ask for the location during a scan that does without it', async () => {
+    // Why this test matters: the watch makes the browser ask when nobody has
+    // answered yet, and its question would lie over the camera picture.
+    mockGeolocationState.mockResolvedValueOnce('prompt');
+    handlers = createRecordingSessionHandlers(
+      createMockDeps({ quietGps: true })
+    );
+    await handlers.handleStartRecording();
+    await vi.waitFor(() => expect(mockGeolocationState).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockStartGpsWatch).not.toHaveBeenCalled();
   });
 
   it('loads + dispatches BEFORE waiting for the zeroRef (map view must not wait for GPS)', async () => {

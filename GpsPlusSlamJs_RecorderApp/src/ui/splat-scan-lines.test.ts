@@ -114,11 +114,24 @@ describe('createSplatScanLines', () => {
     it('ends the scan once, with the reason', () => {
       const s = scan();
       s.state.depthSamples = 0;
-      s.run(5000);
-      expect(s.endScan).not.toHaveBeenCalled();
+      s.run(14_000);
       s.lines.depthUnavailable();
+      expect(s.endScan).not.toHaveBeenCalled();
       expect(s.run(3000).at(-1)).toBe(NO_DEPTH_LINE);
       expect(s.endScan).toHaveBeenCalledExactlyOnceWith(NO_DEPTH_LINE);
+    });
+
+    // Why: held still after the start, a phone with 3D sensing may give its
+    // first depth only after the sampler has already given up.
+    it('goes on when the first depth comes late', () => {
+      const s = scan();
+      s.state.depthSamples = 0;
+      s.run(5000);
+      s.lines.depthUnavailable();
+      s.run(7000);
+      s.state.depthSamples = 1;
+      s.run(20_000);
+      expect(s.endScan).not.toHaveBeenCalled();
     });
 
     // Why: without a pose there is no depth either. A phone that needs a
@@ -148,7 +161,7 @@ describe('createSplatScanLines', () => {
       s.run(8000);
       s.lines.depthUnavailable();
       s.state.phase = 'tracking';
-      s.run(6000);
+      s.run(16_000);
       expect(s.endScan).toHaveBeenCalledOnce();
     });
   });
@@ -158,7 +171,7 @@ describe('createSplatScanLines', () => {
     const s = scan();
     s.state.depthSamples = 0;
     s.lines.depthUnavailable();
-    s.run(8000);
+    s.run(16_000);
     s.state.depthSamples = 1;
     s.lines.start(s.now.ms);
     expect(changes(s.run(20_000))).toEqual([START_LINE, null]);

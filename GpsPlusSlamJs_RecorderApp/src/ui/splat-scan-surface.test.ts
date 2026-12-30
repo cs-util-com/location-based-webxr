@@ -16,7 +16,13 @@ import {
   createRecorderStore,
   type RecorderStore,
 } from '../state/recorder-store';
-import { stopReset, stopStepReached } from '../state/session-export-slice';
+import {
+  packagingFailed,
+  packagingStarted,
+  packagingSucceeded,
+  stopReset,
+  stopStepReached,
+} from '../state/session-export-slice';
 import { NO_DEPTH_LINE, START_LINE } from './splat-scan-lines';
 import {
   mountSplatScanSurface,
@@ -122,7 +128,7 @@ describe('mountSplatScanSurface', () => {
     depthSamples = 0;
     record();
     surface.depthUnavailable();
-    vi.advanceTimersByTime(6000);
+    vi.advanceTimersByTime(16_000);
     expect(endScan).toHaveBeenCalledOnce();
     store.dispatch(stopStepReached('stopping'));
     expect(line().textContent).toBe(NO_DEPTH_LINE);
@@ -144,6 +150,33 @@ describe('mountSplatScanSurface', () => {
     expect(back.getAttribute('href')).toBe('/splat/');
     expect(back.nextElementSibling?.id).toBe('row');
   });
+
+  // Why: it is the first button on the end page. Followed while the zip is
+  // written, it leaves a file that the splat page cannot open.
+  it.each(['ready', 'failed'])(
+    'cannot be followed while the zip is written, until it is %s',
+    (end) => {
+      const back = document.getElementById('btn-back-to-splat')!;
+      record();
+      store.dispatch(endSession());
+      store.dispatch(
+        packagingStarted({ sessionName: 's', zipFilename: 's.zip' })
+      );
+      expect(back.hasAttribute('href')).toBe(false);
+      expect(back.textContent).toBe('Saving your scan...');
+      store.dispatch(
+        end === 'ready'
+          ? packagingSucceeded({
+              zipSizeBytes: 1,
+              zipFileCount: 1,
+              qrAnchors: [],
+            })
+          : packagingFailed({ error: 'full' })
+      );
+      expect(back.getAttribute('href')).toBe('/splat/');
+      expect(back.textContent).toBe('Back to the splat page');
+    }
+  );
 
   it('leaves nothing behind when removed', () => {
     record();

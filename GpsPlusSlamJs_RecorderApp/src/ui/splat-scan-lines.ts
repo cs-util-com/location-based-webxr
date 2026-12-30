@@ -22,9 +22,10 @@ const START_LINE_MS = 12_000;
 const HELD_BACK_MS = 2000;
 /** A line shorter than this flickers and cannot be read. */
 const MIN_SLOWER_MS = 1000;
-/** Tracked time without any depth before a phone counts as having none: the
- *  depth sampler's own threshold. */
-const NO_DEPTH_MS = 5000;
+/** Tracked time without any depth before a phone counts as having none. Three
+ *  times the depth sampler's own threshold: a phone that can sense depth may
+ *  give none for its first seconds while it is held still. */
+const NO_DEPTH_MS = 15_000;
 /** A page that slept must not count its sleep as tracked time. */
 const MAX_TICK_MS = 1000;
 

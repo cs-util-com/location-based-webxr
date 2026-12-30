@@ -15,6 +15,9 @@ import type { RecorderStore } from './state/recorder-store';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
 import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
 import { splatScanOptions } from './state/splat-scan-options';
+import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
+import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
+import type { CapturedImage } from 'gps-plus-slam-app-framework/ar/image-capture';
 import type { ArSessionCallbacks } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import type { RecordingSessionDeps } from './recording/recording-session-handlers';
 
@@ -125,6 +128,9 @@ vi.mock('./recording/recording-session-handlers', () => ({
     harness.sessionDeps = deps;
     return {
       getPerfSampleWindow: () => null,
+      recordCaptureSuccess: () => {},
+      recordWriteSuccess: () => {},
+      recordWriteFailure: () => {},
       handleStopRecording: harness.stop,
     };
   },
@@ -188,6 +194,34 @@ beforeEach(() => {
     <div id="hud-info"></div></div></div></div>`;
 });
 
+/** A recording that tracks, as the store sees it. */
+function startScan(): void {
+  const store = harness.store as RecorderStore;
+  store.dispatch(
+    startSession({ contextTag: 't', sessionName: 's', startTime: 1 })
+  );
+  store.dispatch(
+    poseReceived({
+      pose: {
+        position: { x: 0, y: 0, z: 0 },
+        orientation: { x: 0, y: 0, z: 0, w: 1 },
+      },
+      sensorOrientation: null,
+    })
+  );
+}
+
+const photo = (frameIndex: number): CapturedImage => ({
+  blob: new Blob(['x']),
+  timestamp: 1,
+  frameIndex,
+  position: { x: 0, y: 0, z: 0 },
+  rotation: { x: 0, y: 0, z: 0, w: 1 },
+  screenRotation: 0,
+  width: 4,
+  height: 4,
+});
+
 /** What each question about permissions was told to insist on. */
 async function insistedOn(search: string) {
   const { hud } = await open(search);
@@ -242,6 +276,49 @@ describe('?for=splat', () => {
     callbacks().tracking!.onLost!();
     callbacks().depth!.onUnavailable!();
     expect(hud.showError).not.toHaveBeenCalled();
+  });
+
+  // Why: without this wire a phone without depth would scan for minutes for
+  // nothing, or say that the scan ends and go on.
+  it('stops the recording when no depth comes', async () => {
+    await open('?for=splat');
+    vi.useFakeTimers();
+    try {
+      startScan();
+      callbacks().depth!.onUnavailable!();
+      vi.advanceTimersByTime(20_000);
+      expect(harness.stop).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Why: the count tells a person that the scan works, and "A little slower"
+  // rests on the same calls.
+  it('counts the photos, and does not blame the speed for black ones', async () => {
+    await open('?for=splat');
+    const deps = harness.sessionDeps as RecordingSessionDeps;
+    const capture = callbacks().imageCapture!;
+    vi.useFakeTimers();
+    try {
+      startScan();
+      capture.onCaptured(photo(7));
+      expect(document.getElementById('splat-scan-photos')!.textContent).toBe(
+        '7 photos'
+      );
+      const line = () => document.getElementById('splat-scan-line')!;
+      const black = { accept: false, reason: 'black' as const };
+      deps.setImageQualityAnalyzer(() => Promise.resolve(black as never));
+      for (let i = 0; i < 6; i += 1) {
+        vi.advanceTimersByTime(1000);
+        expect(await capture.qualityAnalyzer!({} as never)).toBe(black);
+      }
+      expect(line().textContent).not.toBe('A little slower.');
+      vi.advanceTimersByTime(3000);
+      expect(line().textContent).toBe('A little slower.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Why: what the phone cannot do is said by the recorder as before, and

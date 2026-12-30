@@ -109,6 +109,11 @@ describe('splatScanOptions', () => {
     expect(splatScanOptions(mine).arCrashIsolation).toEqual(
       mine.arCrashIsolation
     );
+    // Switched off once for a trial, every scan would end without depth.
+    mine.arCrashIsolation.enableDepthSensingFeature = false;
+    expect(
+      splatScanOptions(mine).arCrashIsolation.enableDepthSensingFeature
+    ).toBe(true);
   });
 
   // Why: both objects are shared; a write into either would leak the mode

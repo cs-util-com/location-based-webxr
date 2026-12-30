@@ -55,11 +55,19 @@ function paragraph(id: string, className: string) {
 function backLink(): HTMLAnchorElement {
   const link = document.createElement('a');
   link.id = 'btn-back-to-splat';
-  link.href = '/splat/';
   link.className =
     'block w-full mb-2 px-4 py-3 bg-green-600 hover:bg-green-500 text-white text-center rounded-lg font-medium transition-all';
-  link.textContent = 'Back to the splat page';
   return link;
+}
+
+/** Without its address it cannot be followed: leaving while the files are
+ *  written would leave a zip that no page can open. */
+function setBackReady(link: HTMLAnchorElement, ready: boolean): void {
+  if (link.hasAttribute('href') === ready && link.textContent !== '') return;
+  link.textContent = ready ? 'Back to the splat page' : 'Saving your scan...';
+  link.classList.toggle('opacity-60', !ready);
+  if (ready) link.href = '/splat/';
+  else link.removeAttribute('href');
 }
 
 export function mountSplatScanSurface(
@@ -100,8 +108,9 @@ export function mountSplatScanSurface(
   const follow = (): void => {
     const state = store.getState();
     const { isRecording } = state.recording;
-    const scanning =
-      isRecording && selectSessionExport(state).stopStep === null;
+    const { stopStep, packaging } = selectSessionExport(state);
+    const scanning = isRecording && stopStep === null;
+    setBackReady(back, !isRecording && packaging !== 'packaging');
     if (scanning && timer === null) {
       endReason = null;
       reason.say(null);

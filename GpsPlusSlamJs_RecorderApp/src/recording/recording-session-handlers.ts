@@ -35,6 +35,7 @@ import {
   startGpsWatch,
   startOrientationWatch,
 } from 'gps-plus-slam-app-framework/sensors/gps';
+import { geolocationPermissionState } from 'gps-plus-slam-app-framework/sensors/permission-state';
 import {
   startAbsoluteOrientationWatch,
   getLatestAbsoluteOrientation,
@@ -257,9 +258,17 @@ export interface RecordingSessionHandlers {
   reset(): void;
 }
 
-// ---------------------------------------------------------------------------
-// Per-recording state
-// ---------------------------------------------------------------------------
+/**
+ * Starts the GPS watch unless the browser would ask the user for it. For a
+ * recording that does without the location: the question would lie over the
+ * camera picture.
+ */
+async function startGpsWatchUnasked(
+  ...watch: Parameters<typeof startGpsWatch>
+): Promise<void> {
+  const state = await geolocationPermissionState();
+  if (state !== 'prompt') startGpsWatch(...watch);
+}
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -621,7 +630,8 @@ export function createRecordingSessionHandlers(
         ? (message) => log.warn('GPS (not shown):', message)
         : showError
     );
-    startGpsWatch((position) => {
+    const watchGps = deps.quietGps ? startGpsWatchUnasked : startGpsWatch;
+    void watchGps((position) => {
       // The fix's own time against the capture clock at its arrival.
       runtime.perfSamples?.gpsFix(
         position.timestamp,

@@ -34,7 +34,8 @@ export function splatScanFromSearch(search: string): boolean {
  * The options of a scan for a splat: the defaults, with the photos the
  * trainer needs, nothing drawn into the room but the mesh as lines, and the
  * trials off. Of the user's `own` options only the crash workaround counts:
- * it is about the phone, not about the recording.
+ * it is about the phone, not about the recording. Its switch for depth stays
+ * on, because there is no splat without depth.
  *
  * Every switch the scan depends on is named, also where it equals today's
  * default, so that a new default of the recorder cannot change a scan.
@@ -62,5 +63,6 @@ export function splatScanOptions(own: RecordingOptions): RecordingOptions {
   options.revisitCorrection.enabled = false;
   options.arSpaceCorrection.applyEnabled = true;
   options.arCrashIsolation = structuredClone(own.arCrashIsolation);
+  options.arCrashIsolation.enableDepthSensingFeature = true;
   return options;
 }
