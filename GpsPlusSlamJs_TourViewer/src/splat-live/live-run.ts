@@ -495,9 +495,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   }
 
   /** Puts the run of an earlier visit into the picture; false without one. */
-  async function comeBack(from: RunKeeper): Promise<boolean> {
+  async function comeBack(its: RunKeeper): Promise<boolean> {
     store.dispatch(A.earlierRun("looking"));
-    const found = await from.look();
+    const found = await its.look();
     const atStart = () =>
       !stop.signal.aborted && store.getState().phase === "start";
     if (!atStart()) return false;
@@ -734,7 +734,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     setupThen = null;
     steps = settings.maxIterations;
     plan = [];
-    for (const pieces of [finished, missing, begun]) pieces.clear();
+    for (const known of [finished, missing, begun]) known.clear();
   }
 
   /** The job on corrected positions where that was asked for and works. */
@@ -921,7 +921,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   }
 
   /** Every piece as it can be saved now. */
-  function pieces(): (MadePiece | LackingPiece)[] {
+  function savable(): (MadePiece | LackingPiece)[] {
     const s = store.getState();
     return plan.map((stretch) => {
       const n = stretch.index + 1;
@@ -983,13 +983,13 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     },
     pack() {
       const s = store.getState();
-      const all = pieces();
+      const all = savable();
       if (!canSave(s) || !all.some(isMade)) return null;
       packedPart = !isOver(s);
       return files.pack(all, () => log.text());
     },
     files() {
-      const made = pieces().filter(isMade);
+      const made = savable().filter(isMade);
       return isOver(store.getState()) && made.length > 0
         ? files.forEditors(made)
         : null;

@@ -187,8 +187,8 @@ it("never loses a finished piece, in any order of events", async () => {
           const text = await told(look);
           for (const [n, splat] of safe)
             expect(text).toContain(`${String(n)}: splat ${String(splat)} `);
+          expect(look.kind !== "found" && safe.size > 0).toBe(false);
           if (look.kind !== "found") {
-            expect(safe.size).toBe(0);
             begin();
             return;
           }

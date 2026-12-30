@@ -97,9 +97,9 @@ function keeperOf(
   }));
   if (windows.some(({ segment }) => segment < 0)) return null;
   const { ownRangeM } = TRAINER_DEFAULTS;
-  const { ownerOf } = createOwnership(cameras, windows, VIEW, ownRangeM);
+  const owners = createOwnership(cameras, windows, VIEW, ownRangeM);
   const keeper = (at: Vector3): number => {
-    const owner = ownerOf(at);
+    const owner = owners.ownerOf(at);
     if (owner >= 0) return owner;
     // Behind everybody's back: the nearest place keeps it.
     let [nearest, best] = [Infinity, 0];

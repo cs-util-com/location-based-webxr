@@ -139,11 +139,12 @@ it("makes each piece once, and never forgets one that is finished", () => {
           const over = [...s.finished, ...s.leftOut];
           expect(new Set(over).size).toBe(over.length);
           expect(s.piece).toBeGreaterThanOrEqual(was.piece);
-          if (s.phase === "ended") expect(nextPiece(s)).toBeNull();
-          else if (!isOver(s) && !s.between)
-            expect(over).not.toContain(s.piece);
-          if (canSave(s) && !isOver(s)) expect(s.finished).not.toEqual([]);
-          if (s.save === "saving") expect(canSave(s)).toBe(true);
+          expect(s.phase === "ended" && nextPiece(s) !== null).toBe(false);
+          const works = !isOver(s) && !s.between;
+          expect(works && over.includes(s.piece)).toBe(false);
+          const early = canSave(s) && !isOver(s);
+          expect(early && s.finished.length === 0).toBe(false);
+          expect(s.save === "saving" && !canSave(s)).toBe(false);
           expect(progressOf(s)).toBeGreaterThanOrEqual(0);
           expect(progressOf(s)).toBeLessThanOrEqual(1);
         }

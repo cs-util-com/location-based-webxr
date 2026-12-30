@@ -131,7 +131,7 @@ export function createLiveFiles(deps: LiveFilesDeps) {
     };
   }
 
-  async function made(pieces: readonly MadePiece[]): Promise<SplatFiles> {
+  async function exported(pieces: readonly MadePiece[]): Promise<SplatFiles> {
     const [first] = pieces;
     if (pieces.length === 1 && first !== undefined)
       return oneFile(await deps.forEditor(first.ply));
@@ -156,7 +156,7 @@ export function createLiveFiles(deps: LiveFilesDeps) {
       if (last === null || !same)
         last = {
           of: pieces.map(({ ply }) => ply),
-          files: await made(pieces),
+          files: await exported(pieces),
         };
       return last.files;
     },

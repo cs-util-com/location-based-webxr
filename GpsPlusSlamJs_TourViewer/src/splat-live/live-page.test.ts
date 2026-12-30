@@ -320,7 +320,7 @@ describe("a walk of several pieces", () => {
   // Why this test matters: somebody comes back after twenty minutes. The card
   // must say which splat it is at, that the picture went on, and which is
   // missing.
-  it("says which splat it is at, and what is missing so far", async () => {
+  it("says which splat it is at, and what is missing so far", () => {
     const p = asked();
     p.store.dispatch(A.chosen("all"));
     p.store.dispatch(step(100));
@@ -418,7 +418,7 @@ describe("a walk of several pieces", () => {
 
   // Why this test matters: a zip where one file was expected looks like the
   // wrong button.
-  it("says when the export is a file for each splat", async () => {
+  it("says when the export is a file for each splat", () => {
     const p = asked();
     p.store.dispatch(A.chosen("all"));
     for (let i = 0; i < 4; i++) p.store.dispatch(A.ended(result));

@@ -468,7 +468,7 @@ describe("the time of a whole walk", () => {
     };
   };
   /** Trains a piece, `ms` for each of 80 batches of a hundred steps. */
-  async function slowly(v: LiveVisit, clock: { ms: number }, ms: number) {
+  function slowly(v: LiveVisit, clock: { ms: number }, ms: number) {
     const minutes: number[] = [];
     const ring: number[] = [];
     const note = () => {
@@ -494,7 +494,7 @@ describe("the time of a whole walk", () => {
     const clock = { ms: 0 };
     const { pace, seen } = store(null);
     const v = await all({ pace, now: () => clock.ms });
-    const first = await slowly(v, clock, 10_000);
+    const first = slowly(v, clock, 10_000);
     falls(first.minutes);
     grows(first.ring);
     const guessed = first.minutes.at(-1) ?? NaN;
@@ -503,7 +503,7 @@ describe("the time of a whole walk", () => {
     expect(seen.at(-1)?.stepMs).toBeCloseTo(100, 0);
     expect(state(v).minutes).toBe(27);
     expect(guessed).toBeLessThan(27);
-    const second = await slowly(v, clock, 10_000);
+    const second = slowly(v, clock, 10_000);
     falls(second.minutes);
     grows([...first.ring, ...second.ring]);
     expect(second.ring[0]).toBeCloseTo(1 / 3, 5);
