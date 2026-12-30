@@ -152,11 +152,11 @@ function settleUndoneSentence(target: string, codes: number): string {
  * which takes back the codes' texts with the stations and objects that
  * moved with them, the visit's own items to where the settle puts them
  * with the codes kept, in ONE step (the hand letting go of the codes it
- * took back is `creator-codes.ts`'s listener). Logged (`tourAuthoring/settleUndone`),
- * then `changed` brings the scene and the readout along, and `sayWritten`
- * names what was undone once its draft writes settled - what actually went back,
- * and that the next Finish saves it when a Finish already wrote the
- * change. Null when the document refused (a Finish rebuilds) or had
+ * took back is `creator-codes.ts`'s listener). Logged
+ * (`tourAuthoring/settleUndone`), then `changed` brings the scene and the
+ * readout along, and `sayWritten` names what was undone once its draft
+ * writes settled - what actually went back, and that the next Finish saves
+ * it when a Finish already wrote the change. Null when the document refused (a Finish rebuilds) or had
  * nothing to take back - said in words for a refusal.
  */
 export function undoSettle(deps: {
