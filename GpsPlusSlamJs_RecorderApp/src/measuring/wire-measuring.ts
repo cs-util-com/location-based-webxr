@@ -419,7 +419,7 @@ export function wireMeasuring({
     onShutter: guarded(pressShutter),
     onUndo: guarded(undo),
     onExtra: guarded(pressExtra),
-    onDone: guarded(leave),
+    onExit: guarded(leave),
     onCard: guarded(pressCard),
     onPicture: guarded(tapPicture),
   });

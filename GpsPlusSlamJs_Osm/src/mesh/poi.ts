@@ -18,7 +18,7 @@
  *
  * WHAT IT MUST NOT DRAW. Every builder in this package has to answer "who owns
  * this feature", and two of them got it wrong on the first attempt. Trees belong
- * to `trees.ts`; areas belong to `plates.ts` and to `region-slabs.ts`. So this
+ * to `trees.ts`; areas belong to `plates.ts` and to `area-tiles.ts`. So this
  * selects on **node-ness as well as tags** — `amenity=parking` is overwhelmingly
  * a way, and selecting on the tag alone would put a marker in the middle of
  * every car park in the tile. Nor anything below ground (`isBelowSurface`): a

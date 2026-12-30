@@ -89,6 +89,10 @@ the counters and the layers only OsmDemo draws.
   GPU; wrapping worker-validated buffers in a `BufferGeometry` has none. three's
   geometry and material classes are plain JS and construct fine in vitest — only
   `WebGLRenderer` needs a context.
+- **An area is the library's `areaObject`**: an outline with its tiles faint
+  inside, one draw call per area, in the caller's `colourForScore`. This row
+  adds the height (`AREA_LIFT_M`, clear of the streets), the draw order and the
+  `regionId` a click resolves to.
 - **Order in the table is construction order only.** `layer-order.ts` owns the
   vertical ladder, and paint order at ground level follows from that. The
   coverage test sorts before comparing so it does not pin the order twice.

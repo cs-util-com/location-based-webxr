@@ -222,8 +222,8 @@ function plateMesh(
     const b = indices[triangulated.indices[i + 1] ?? 0];
     const c = indices[triangulated.indices[i + 2] ?? 0];
     if (a === undefined || b === undefined || c === undefined) continue;
-    // REVERSED relative to the triangulator's output, exactly as
-    // `region-slabs.ts` does and for the same reason: `flatShading` recomputes
+    // REVERSED relative to the triangulator's output, as the
+    // road ribbons are and for the same reason: `flatShading` recomputes
     // the face normal from the WINDING and ignores the per-vertex normals, so
     // an unreversed plate is lit from beneath — black under a low sun whatever
     // its material colour says. That is very likely the cause of huge black

@@ -80,11 +80,11 @@ describe('opening and leaving', () => {
     expect(button().classList.contains('hidden')).toBe(false);
   });
 
-  it('gives the recording controls back on Done, without the open point', () => {
+  it('gives the recording controls back on Exit, without the open point', () => {
     expect(app().hasAttribute('data-measuring')).toBe(true);
     phone.measure(A);
     phone.shoot(B);
-    phone.press('.ms-done');
+    phone.press('.ms-exit');
     expect(app().hasAttribute('data-measuring')).toBe(false);
     expect([isHidden('measuring'), isHidden('measuring-picture')]).toEqual([
       true,

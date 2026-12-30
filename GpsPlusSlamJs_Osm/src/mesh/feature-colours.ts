@@ -5,7 +5,7 @@
  * `highway=*` is present by definition, so every road gets a colour everywhere
  * on earth; `surface` is what it looks like, sparse, and wins where a mapper
  * has said, but for the ways of people on foot. Colouring by AFFORDANCE was
- * rejected: the cells and region slabs own the heat ramp, and a second meaning
+ * rejected: the cells and areas own the heat ramp, and a second meaning
  * in the same hues would be two colour languages.
  *
  * THE PALETTE IS MUTED, and that is a constraint rather than taste: **the heat

@@ -31,6 +31,7 @@ import type { DocumentChange } from "./creator-document.js";
 import type { CreatorDraft } from "./creator-draft.js";
 import type { CreatorPreviews } from "./creator-previews.js";
 import type { UndoOffer } from "./creator-undo.js";
+import { DRAFT_BEING_READ, DRAFT_EDIT_WAITS_IN_AR } from "./draft-edit-gate.js";
 import {
   blockLabel,
   KIND_EDIT,
@@ -52,6 +53,7 @@ import {
 import type { TourViewerSeams } from "./seams.js";
 import { objectPlaced } from "./tour-authoring-actions.js";
 import { placeRefusal } from "./tour-document.js";
+import { selectDraftUndecided } from "./tour-draft-slice.js";
 import type {
   ArController,
   TourViewerSession,
@@ -87,6 +89,10 @@ const PLACE_REFUSED: Readonly<
 /** Said when nothing is under the ring as an item is chosen. */
 const NO_SURFACE =
   "Point the phone at a surface until the ring appears, then tap Add again.";
+
+/** What stands in a short text's form: its words and its description. */
+type TypedText = readonly [text: string, about: string];
+const NO_TEXT: TypedText = ["", ""];
 
 /** Said when an item is chosen as the visit ends. */
 const NOT_IN_AR =
@@ -257,18 +263,26 @@ export function wireCreatorPlacement(deps: {
     }
   }
 
-  /** Empty the pin's text and description, and their counts. */
-  function clearLabelInput(): void {
-    dom.pinLabel.value = "";
-    if (description !== undefined) description.value = "";
+  /** Put `typed` into the pin's text and description, and count them. */
+  function fillLabelInput([text, about]: TypedText): void {
+    dom.pinLabel.value = text;
+    if (description !== undefined) description.value = about;
     counter?.update();
     descriptionCounter?.update();
   }
 
-  /** What stands in the pin's text and description, to tell whether the
-   *  creator typed on. */
-  function typedText(): string {
-    return JSON.stringify([dom.pinLabel.value, description?.value]);
+  function typedText(): TypedText {
+    return [dom.pinLabel.value, description?.value ?? ""];
+  }
+
+  /** Texts whose item waited and was not made. Here and not in the store: they
+   *  are the form's own words on their way back into it, and nobody else reads
+   *  them. */
+  const unmade: TypedText[] = [];
+
+  /** The first of them into the form, when that is empty. */
+  function giveTextBack(): void {
+    if (typedText().join("") === "") fillLabelInput(unmade.shift() ?? NO_TEXT);
   }
 
   /** A photo is being encoded: its button stays disabled until the encode
@@ -359,6 +373,7 @@ export function wireCreatorPlacement(deps: {
    *  lands (a pin's; a photo's opened at the shutter tap); the station it
    *  started takes the same moment. Its draft write is the document's
    *  listener's; one that does not land is said once (`warnNoBackup`).
+   *  `dropped` runs for one that waited and is not made.
    *  Null once the document took it, or holds it; else why not. */
   function placeInTour(
     object: TourObject,
@@ -370,8 +385,10 @@ export function wireCreatorPlacement(deps: {
       ownStation: boolean,
       change: DocumentChange,
     ) => void,
+    dropped?: () => void,
   ): string | null {
     const armTaken = extras.ownStation === true;
+    const noteBefore = ctx.placementNote;
     const what = stepName(object);
     const refusal = placeRefusal(ctx.tourDocument.state(), object);
     const change =
@@ -411,8 +428,15 @@ export function wireCreatorPlacement(deps: {
           return;
         }
         giveBackNewStationArm(armTaken, visit);
+        dropped?.();
         deps.render();
       });
+      // The gate asks at the first one that waits only.
+      if (ctx.placementNote === noteBefore && placementAllowed()) {
+        ctx.placementNote = selectDraftUndecided(ctx.store.getState())
+          ? DRAFT_EDIT_WAITS_IN_AR
+          : DRAFT_BEING_READ;
+      }
       deps.render();
       return null;
     }
@@ -615,18 +639,17 @@ export function wireCreatorPlacement(deps: {
 
   /** Place `item` at the ring, `liftM` over it; null once the tour took it (or
    *  holds it for the draft question), else why not, said. `noSurface` is said
-   *  when nothing is under the ring; `landed` runs once the tour has it, before it is
-   *  named. */
+   *  when nothing is under the ring; `dropped` as for `placeInTour`. */
   function placeAtRing(
     item: UnplacedItem,
     {
       liftM = 0,
       noSurface = NO_SURFACE,
-      landed = () => undefined,
+      dropped,
     }: {
       readonly liftM?: number;
       readonly noSurface?: string;
-      readonly landed?: () => void;
+      readonly dropped?: () => void;
     } = {},
   ): string | null {
     const spot = ringSpot();
@@ -658,7 +681,6 @@ export function wireCreatorPlacement(deps: {
       true,
       (taken, ownStation, change) => {
         log(taken);
-        landed();
         deps.previews.sync();
         note(
           `${placedName(taken)} placed${stationPart(taken.id, ownStation)} · ${countPlaced(newlyPlaced())}.`,
@@ -668,6 +690,7 @@ export function wireCreatorPlacement(deps: {
         offerUndo(taken, change);
         if (freeToSelect()) deps.placedNow?.(taken.id);
       },
+      dropped,
     );
   }
 
@@ -728,6 +751,7 @@ export function wireCreatorPlacement(deps: {
       return;
     }
     formView = view;
+    giveTextBack();
     const thing = kindThing({ kind: "shortText", view });
     dom.pinLabel.placeholder = `The ${thing}'s text`;
     dom.pinSave.textContent = `Save the ${thing}`;
@@ -738,7 +762,7 @@ export function wireCreatorPlacement(deps: {
   }
 
   dom.pinCancel.addEventListener("click", () => {
-    clearLabelInput();
+    fillLabelInput(NO_TEXT);
     hideLabelInput();
     ctx.placementNote = null;
     deps.render();
@@ -766,7 +790,11 @@ export function wireCreatorPlacement(deps: {
       return;
     }
     const typed = typedText();
-    placeAtRing(
+    // Gone at the tap, so that the same text cannot be saved again while its
+    // item waits for the draft question.
+    fillLabelInput(NO_TEXT);
+    hideLabelInput();
+    const why = placeAtRing(
       {
         id: newObjectId(),
         kind: "shortText",
@@ -778,14 +806,16 @@ export function wireCreatorPlacement(deps: {
       {
         noSurface:
           "No surface under the ring - point the phone at the spot and tap Save again.",
-        landed: () => {
-          // The text of a next pin, typed while this one waited, stays.
-          if (typedText() !== typed) return;
-          clearLabelInput();
-          hideLabelInput();
+        dropped: () => {
+          unmade.push(typed);
+          giveTextBack();
         },
       },
     );
+    if (why === null) return;
+    fillLabelInput(typed);
+    showLabelInput(true);
+    deps.render();
   });
 
   // "New station here": a toggle, so a second tap disarms it. The arm is

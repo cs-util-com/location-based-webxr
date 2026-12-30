@@ -13,7 +13,8 @@ fails. It takes the elements, so it is unit-tested without a browser.
   - `start` may reject, or call `showError(message)` and resolve
     (`startArMode` does this for a declined permission). Both show the message
     and enable the button.
-  - Never rejects.
+  - Never rejects. A rejected start is logged as an error, which the page's
+    error reports carry.
 - **`ArStartElements`**: `startArButton`, `capabilityMessage`. Structural, so
   tests pass plain objects.
 

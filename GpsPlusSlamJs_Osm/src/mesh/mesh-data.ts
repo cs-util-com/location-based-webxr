@@ -119,7 +119,7 @@ export interface MeshData {
    * Per-vertex sRGB codes in 0..1, or **`undefined` when nothing was painted**.
    *
    * OPTIONAL RATHER THAN ALWAYS PRESENT, and that is a cost decision rather
-   * than a style one. Buildings, roads, plates and region slabs all build
+   * than a style one. Buildings, roads and plates all build
    * through `MeshBuilder` on the chunk-meshing hot path and none of them paint
    * per face — they are coloured per feature by a separate array the consumer
    * builds. Emitting an array here for them would be one more buffer the size
@@ -278,7 +278,7 @@ export class MeshBuilder {
    *
    * **Costs nothing when unused, and that is tested rather than assumed.** With
    * an empty stack `vertex` takes the identical path it always did, so
-   * buildings, roads, plates and slabs are bit-for-bit unchanged.
+   * buildings, roads and plates are bit-for-bit unchanged.
    */
   pushTransform(transform: {
     rotateX?: number;

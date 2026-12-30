@@ -2,7 +2,7 @@
  * The vertical offset ladder for everything drawn at ground level.
  *
  * WHY THIS IS ONE MODULE AND NOT A CONSTANT PER FILE. Five things now want to be at
- * y ≈ 0: the terrain plane, ground plates, road ribbons, merged-area slabs and the
+ * y ≈ 0: the terrain plane, ground plates, road ribbons, the scored areas and the
  * affordance grid. Coplanar geometry z-fights — a shimmering stripe wherever two
  * surfaces meet, which changes with the camera and reads as a rendering bug rather
  * than as a layering decision. The fix is that no two of them are ever coplanar, and
@@ -20,8 +20,14 @@
  *    read as being on top of it, which is also true.
  *  - **areas** (merged affordance regions) sit above both, because they are a claim
  *    ABOUT the ground rather than a part of it.
- *  - **cells** sit highest, because the per-cell grid is the finest-grained claim and
- *    is the thing being inspected — it must never be occluded by a coarser one.
+ *  - **cells** have the highest rung, because the per-cell grid is the finest-grained
+ *    claim and is the thing being inspected.
+ *
+ * THE ONE EXCEPTION: the areas are drawn at `AREA_LIFT_M` (0.32 m), over the
+ * cells (0.16 m) and the route (0.20 m), or a street would cut their lines.
+ * The grid and the route still win on screen: they are drawn later
+ * (`RENDER_ORDER`), and an area writes no depth. Only an OPAQUE grid is drawn
+ * before the areas and shows their lines on it.
  *
  * WHY THE STEPS ARE SO SMALL. Large enough to beat depth-buffer precision at the
  * camera's near/far range (0.5 m to 4000 m), small enough that nothing looks like it
@@ -79,6 +85,15 @@ const LIFT_STEPS: Readonly<Record<LayerKind, number>> = {
 };
 
 /**
+ * The areas' own height, clear of every street: an area is drawn as lines, and
+ * a street rises up to about 0.2 m over the ground it crosses, so a line on the
+ * areas' rung would be cut there. That is over the cells' rung too: the grid
+ * is drawn later and wins where it is see-through, and an opaque grid shows
+ * the areas' lines on it.
+ */
+export const AREA_LIFT_M = groundLift("areas") + 0.2;
+
+/**
  * The exact water near the camera: over the painted ground it replaces and
  * under every road, which crosses it. No `LayerKind`, so no `groundLift`: it
  * goes with the land-use colours.
@@ -107,7 +122,9 @@ export const GROUND_OFFSET = Object.freeze({
 export const GROUND_LAYERS = ["plates", "roads", "areas", "cells"] as const;
 
 /**
- * The planned route's polyline, one rung ABOVE the highest ground layer.
+ * The planned route's polyline, one rung ABOVE the ladder. Only the areas
+ * lie higher (`AREA_LIFT_M`), and the route is drawn over them all the same:
+ * it comes last and ignores depth (`RENDER_ORDER.route`).
  *
  * IT LIVES HERE RATHER THAN IN `route-path.ts` because that is this module's
  * whole reason for existing: a constant chosen next to the thing that uses it is
@@ -118,7 +135,7 @@ export const GROUND_LAYERS = ["plates", "roads", "areas", "cells"] as const;
  *
  * ABOVE `cells`, which is the top of the ladder, because the route is the thing
  * the user just asked for. Occluding it behind an affordance overlay would hide
- * the one artefact stage 4 exists to show (DEC-R11-3).
+ * the one thing the user is waiting for.
  */
 export const ROUTE_LIFT_M = STEP_M * 5;
 
@@ -129,13 +146,15 @@ export const ROUTE_LIFT_M = STEP_M * 5;
  * so every translucent surface was ordered by three's default — back-to-front by
  * distance from the camera. That is the right rule for unrelated transparent
  * objects and the wrong one for two surfaces making the SAME claim at different
- * grains: whether a region slab composites over or under the cells inside it
+ * grains: whether an area composites over or under the cells inside it
  * would flip as the camera moved, which reads as flicker rather than as a
  * decision.
  *
  * THE ORDER IS THE LADDER'S ORDER, coarse to fine, so the finer claim always
  * wins. It mirrors `groundLift` deliberately — a reader who changes one and not
- * the other should find them obviously adjacent.
+ * the other should find them obviously adjacent. It does NOT mirror the drawn
+ * heights: the areas lie over the cells and the route (`AREA_LIFT_M`), and this
+ * order alone puts them under both, because an area writes no depth.
  *
  * Only the layers that are actually translucent appear here. An opaque mesh does
  * not need an order, and giving it one would opt it out of the depth-sorted

@@ -15,7 +15,7 @@ union, and two runtime guards. No behaviour.
 - `init` may carry `forestDensityPerHa`: the forests' wood density for this
   page (the `forestdensity` knob); absent keeps the library's default.
 - `TransferableMesh` - built geometry plus the status-line counters.
-- `CityPart` - one map cell's share of it: the geometry without region slabs,
+- `CityPart` - one map cell's share of it: the geometry without the areas,
   the `cell`, the `buildKey`, the choices it was built with, and its
   `CityPlacement` (`frameOrigin`, `referenceHeightM`), so the page can move an
   old part into the present frame.
@@ -27,7 +27,8 @@ union, and two runtime guards. No behaviour.
   `ground` paint and the border `squares` when their key changed.
   - `failedCells` lists all cells still in view excluded from that order by
     build failures. It is omitted when empty. Only `failed` reports a new error.
-- `RegionSlabs` - a pass's slabs with their placement; every pass sends them
+- `RegionSlabs` - a pass's areas, each as its tiles (`buildAreaTiles`), with
+  their placement; every pass sends them
   and the below-surface outlines, which belong to no part.
 - `UpdateResult`, `TerrainResult` - the two compound replies.
   - `TerrainResult.demSourceId` — the worker provider's own `sourceId`

@@ -555,6 +555,8 @@ export function wireCreatorSetup(deps: {
     },
     settleInputs,
     drawnThrough: (geo) => previews.drawnThrough(geo),
+    heightAtRing: (id, ringY, ringUp) =>
+      arEdit?.heightAtRing(id, ringY, ringUp) ?? null,
     codes: () => codes.storedPoses(),
     // A deleted photo's picture, from the opened file (an Undo after a
     // Finish wrote the delete needs it).

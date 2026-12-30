@@ -71,6 +71,15 @@ describe("AR walking is wired into main.ts", () => {
     expect(dispatchAt).toBeGreaterThan(gateAt);
   });
 
+  it("reports an elevation reference that does not load", () => {
+    // The visitor sees why AR ends again; without the report nobody else
+    // learns of it, as the AR session itself had started.
+    const handler = CODE.match(
+      /undulation = \(await geoid\(\)\)[\s\S]*?arSession\?\.dispose\(\)/,
+    )?.[0];
+    expect(handler).toMatch(/reportFailure\([\s\S]*?arToast\.show\(/);
+  });
+
   it("starts the GPS watch and the controller TOGETHER", () => {
     // The pairing is the safety property. A watch with no controller behind it
     // IS the starvation bug; a controller with no watch is a gate on a road

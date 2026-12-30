@@ -8,7 +8,7 @@ feature, merged per chunk for culling and carrying the shell attributes; and
 the trees. It was assembled inline in OsmDemo's worker until the globe lab
 became this package's second consumer (the globe uses the library's public
 API only). On request it builds the roads and paths too (the globe draws
-what OsmDemo draws). Plates, region slabs, POI
+what OsmDemo draws). Plates, area tiles, POI
 markers and the cell grid stay with OsmDemo, which builds them around this on
 the same ground.
 

@@ -16,7 +16,14 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
-import { RENDER_ORDER, groundLift } from "./layer-order.js";
+import type { AreaTiles } from "osm-h3";
+
+import {
+  AREA_LIFT_M,
+  RENDER_ORDER,
+  ROUTE_LIFT_M,
+  groundLift,
+} from "./layer-order.js";
 import { ALL_LAYERS, type LayerKind } from "./layers.js";
 import {
   MESH_LAYERS,
@@ -45,6 +52,16 @@ function triangle(): {
     indices: new Uint32Array([0, 1, 2]),
     triangleCount: 1,
     forcedEars: 0,
+  };
+}
+
+/** One triangle of an area's tiles. */
+function tiles(): AreaTiles {
+  return {
+    positions: new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]),
+    edges: new Float32Array([0, 0, 3, 3, 0, 0]),
+    indices: new Uint32Array([0, 1, 2]),
+    triangleCount: 1,
   };
 }
 
@@ -90,7 +107,7 @@ function fullMesh(): TransferableMesh {
     plateCount: 3,
     roads: oneChunk(),
     roadCount: 2,
-    regions: [{ medianScore: 4, id: "r1", mesh: triangle() }],
+    regions: [{ medianScore: 4, id: "r1", tiles: tiles() }],
     poi: [
       {
         feature: "node/4242",
@@ -179,7 +196,7 @@ describe("MESH_LAYERS — the table itself", () => {
     // than set to `true` everywhere — a field that can only hold one value is a
     // field that can only ever be wrong.
     const { objects } = drawMeshLayers(fullMesh());
-    // Buildings, plates, roads, one area slab, one instanced tree mesh, one
+    // Buildings, plates, roads, one area, one instanced tree mesh, one
     // instanced lamp mesh, one instanced POI mesh.
     expect(objects).toHaveLength(7);
   });
@@ -188,7 +205,7 @@ describe("MESH_LAYERS — the table itself", () => {
 describe("drawMeshLayers — what reaches the scene", () => {
   it("draws every layer that is on", () => {
     const { objects } = drawMeshLayers(fullMesh(), ALL_ON);
-    // Buildings, plates, roads, one area slab, one tree, one lamp mesh, one
+    // Buildings, plates, roads, one area, one tree, one lamp mesh, one
     // POI marker.
     expect(objects).toHaveLength(7);
     for (const object of objects) expect(object).toBeInstanceOf(THREE.Object3D);
@@ -775,8 +792,8 @@ describe("drawMeshLayers — POI markers", () => {
   });
 });
 
-describe("drawMeshLayers — region slabs", () => {
-  it("colours a slab through the CALLER's scale, not one of its own", () => {
+describe("drawMeshLayers — areas", () => {
+  it("colours an area through the CALLER's scale, not one of its own", () => {
     // WHY THIS IS THE TEST W14 EXISTS FOR. A region that reads as "good" in the
     // 2D map and "poor" in the 3D view is the cross-view disagreement the store
     // was introduced to prevent, and a colour function defined in here would
@@ -799,11 +816,11 @@ describe("drawMeshLayers — region slabs", () => {
       { colourForScore: (score) => (score === 4 ? 0x123456 : 0x000000) },
     );
     expect(objects).toHaveLength(1);
-    const slab = objects[0] as THREE.Mesh<
+    const area = objects[0] as THREE.Mesh<
       THREE.BufferGeometry,
-      THREE.MeshStandardMaterial
+      THREE.MeshBasicMaterial
     >;
-    expect(slab.material.color.getHex()).toBe(0x123456);
+    expect(area.material.color.getHex()).toBe(0x123456);
   });
 
   it("falls back to a VISIBLY wrong colour when no scale is given", () => {
@@ -819,16 +836,17 @@ describe("drawMeshLayers — region slabs", () => {
       poi: false,
       roads: false,
     });
-    const slab = objects[0] as THREE.Mesh<
+    const area = objects[0] as THREE.Mesh<
       THREE.BufferGeometry,
-      THREE.MeshStandardMaterial
+      THREE.MeshBasicMaterial
     >;
-    expect(slab.material.color.getHex()).toBe(0xff00ff);
+    expect(area.material.color.getHex()).toBe(0xff00ff);
   });
 
-  it("puts the slab on the shared ladder, above plates and roads", () => {
-    // A region is a claim ABOUT the ground rather than part of it, which is the
-    // ordering `layer-order.ts` states. Coplanar with the roads it would z-fight.
+  it("draws an area from its tiles, over the streets", () => {
+    // Why this test matters: the outline is a line on the ground, so a street
+    // that rises over it cuts it in two. And without the tiles' distances the
+    // whole area would be one solid sheet.
     const { objects } = drawMeshLayers(fullMesh(), {
       ...ALL_ON,
       buildings: false,
@@ -838,7 +856,9 @@ describe("drawMeshLayers — region slabs", () => {
       poi: false,
       roads: false,
     });
-    expect(objects[0]?.position.y).toBeCloseTo(groundLift("areas"), 10);
+    expect(objects[0]?.position.y).toBe(AREA_LIFT_M);
+    const { geometry } = objects[0] as THREE.Mesh;
+    expect(geometry.getAttribute("areaEdges").count).toBe(3);
   });
 });
 
@@ -936,7 +956,7 @@ describe("meshLayerSelection", () => {
  * always paired the two correctly. Nothing compared them.
  */
 describe("the transparent layers composite deterministically", () => {
-  const areaMaterial = (): THREE.MeshStandardMaterial => {
+  const areaMaterial = (): THREE.MeshBasicMaterial => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
       trees: false,
@@ -947,7 +967,7 @@ describe("the transparent layers composite deterministically", () => {
       areas: true,
     });
     const mesh = objects[0] as THREE.Mesh;
-    return mesh.material as THREE.MeshStandardMaterial;
+    return mesh.material as THREE.MeshBasicMaterial;
   };
 
   it("never lets a translucent surface write depth", () => {
@@ -959,9 +979,8 @@ describe("the transparent layers composite deterministically", () => {
     expect(material.depthWrite).toBe(false);
   });
 
-  it("draws a region single-sided, now that it has no walls to blend against", () => {
-    // DoubleSide made every slab blend against its own far face. That was the
-    // price of the boundary walls (DEC-R2-11); with those gone it is pure cost.
+  it("draws a region single-sided", () => {
+    // Tiles on the ground have no far side; DoubleSide would be pure cost.
     const material = areaMaterial();
     expect(material.side).toBe(THREE.FrontSide);
   });
@@ -994,6 +1013,21 @@ describe("the transparent layers composite deterministically", () => {
     // takes the rung it was given.
     expect(objects[0]?.renderOrder).toBeGreaterThan(0);
   });
+
+  // WHY THIS TEST MATTERS: an area lies higher than the grid and the route. It
+  // stays under them on screen only while it is drawn earlier AND leaves no
+  // depth behind; with depth written, it would cut holes into both.
+  it("hides neither the grid nor the route, though an area lies over them", () => {
+    const area = drawMeshLayers(fullMesh(), ALL_ON).objects.find(
+      (object) => object.userData["regionId"] !== undefined,
+    ) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    expect(area.position.y).toBeGreaterThan(ROUTE_LIFT_M);
+    expect(area.position.y).toBeGreaterThan(groundLift("cells"));
+    expect(area.material.transparent).toBe(true);
+    expect(area.material.depthWrite).toBe(false);
+    expect(area.renderOrder).toBeLessThan(RENDER_ORDER.cells);
+    expect(area.renderOrder).toBeLessThan(RENDER_ORDER.route);
+  });
 });
 
 /**
@@ -1002,7 +1036,7 @@ describe("the transparent layers composite deterministically", () => {
  * key BOTH to decide the object is raycastable and to name what was hit, so a
  * missing id makes the slab silently unselectable rather than throwing.
  */
-describe("region slabs carry their identity into the scene", () => {
+describe("areas carry their identity into the scene", () => {
   it("puts the region id on the drawn object", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
@@ -1104,7 +1138,7 @@ describe("applySurfaceGain - the noon brightening", () => {
   // (measured: the June noon's DEC-R4-5 margin unchanged at x1.6, while an
   // exposure lift to the same brightness broke it). Models get it too, or a
   // statue is the one dark thing among lit houses. The ground, plates, trees
-  // and area slabs keep their colour.
+  // and areas keep their colour.
   const materialsOf = (root: THREE.Object3D) => {
     const out: THREE.MeshStandardMaterial[] = [];
     root.traverse((object) => {

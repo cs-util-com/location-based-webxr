@@ -39,8 +39,8 @@ minScore, maxScore }`. Structural rather than the package's `Region`, so a test
 ## What it deliberately does NOT do
 
 Show _where inside the region_ the peaks are. That needs per-cell scores on the
-3D side, and `SlabRegion` carries only `{ outline, medianScore, id }` — a new
-data path rather than a new shader. Deferred by DEC-R7b-11; the note points the
+3D side, which gets the tiles and one median score per region: a new data path
+rather than a new shader. The note points the
 reader at the cells layer instead.
 
 ## Tests

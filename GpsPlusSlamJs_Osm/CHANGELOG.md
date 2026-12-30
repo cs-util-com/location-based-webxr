@@ -4,6 +4,11 @@
 
 ### Changed
 
+- **A scored area is drawn from its hexagon tiles** (`mesh`, `three`):
+  `buildAreaTiles` gives the tiles with each point's distance to the area's and
+  the tile's edge, and `areaObject` draws them as an outline with the tiles faint
+  inside. **Breaking:** `buildRegionSlabs` and its types, the filled sheet of an
+  outline, are gone.
 - **The top of a wall follows the ground** (`mesh`), along each segment and for a
   wall mapped by its outline. That one is filled and no longer among
   `buildBuildings`' volumes when it is tagged as a building too: a city wall up a
