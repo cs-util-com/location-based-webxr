@@ -69,6 +69,10 @@ void main() {
 
 const NO_CELLS = new Float64Array();
 
+/** Half a step of the stored levels: nearer than this to where it goes, a
+ *  level stands still on the screen. */
+const STILL = 0.5 / 255;
+
 const toByte = (level: number): number =>
   Math.round(Math.min(1, Math.max(0, level)) * 255);
 
@@ -110,8 +114,9 @@ export class CoverageLines {
 
   /**
    * Draw a new surface: quads as every mesher emits them (`a b c`, `a c d`).
-   * A cell drawn before goes on from the level it shows now; a new one starts
-   * at its own. Without `cells` everything is drawn as level 0.
+   * A cell whose level is still moving goes on from the one it shows now; every
+   * other starts at its own. Tell {@link setLevels} of new levels before, or
+   * cells that stood still jump to them. Without `cells` everything is drawn as level 0.
    */
   setSurface(
     positions: Float32Array,
@@ -121,12 +126,7 @@ export class CoverageLines {
   ): void {
     // Plain loops here and below: at 100 000 corners they take about half the
     // time that callbacks and typed-array iterators do.
-    const shown = new Map<number, number>();
-    const fade = this.fade();
-    const before = this.cells ?? NO_CELLS;
-    for (let v = 0; v < before.length; v++) {
-      shown.set(before[v]!, this.shown(v, fade));
-    }
+    const shown = this.moving();
 
     const quads = indices.length / 6;
     const corners = quads * 4;
@@ -196,6 +196,23 @@ export class CoverageLines {
   /** What is left of the last step, 1 to 0, as in the vertex shader. */
   private fade(): number {
     return Math.exp(-(this.now() - this.since) / FOLLOW_MS);
+  }
+
+  /**
+   * The level on the screen, by cell, of what still moves. Only that: most of
+   * a surface stands still, and filling the map with all of it was the slowest
+   * part of a rebuild.
+   */
+  private moving(): Map<number, number> {
+    const shown = new Map<number, number>();
+    const fade = this.fade();
+    const cells = this.cells ?? NO_CELLS;
+    for (let v = 0; v < cells.length; v++) {
+      if (Math.abs(this.from[v]! - this.to[v]!) * fade > STILL) {
+        shown.set(cells[v]!, this.shown(v, fade));
+      }
+    }
+    return shown;
   }
 
   private shown(v: number, fade: number): number {

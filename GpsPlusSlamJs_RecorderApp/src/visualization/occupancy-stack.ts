@@ -8,8 +8,7 @@
  * whether the debug cubes render (live: the `occupancyCubes` toggle; replay:
  * always, so a recording can be inspected), and the log context. Everything else -
  * the noise floor of the grid, the cubes and the occluder, the occluder's
- * settings, the refresh throttle tied to the depth cadence and the
- * camera-move epsilon - is one expression, so it cannot drift.
+ * settings, the refresh throttle and the camera-move epsilon - is one expression, so it cannot drift.
  *
  * Two things deliberately stay at the call sites: WHERE the options come
  * from (live snapshots them at Enter-AR; replay re-reads them per replay so
@@ -50,13 +49,22 @@ const log = createLogger('Recorder');
  */
 const CAMERA_MOVE_EPSILON_CELLS = 16;
 
+/**
+ * The least time between two new meshes of the coverage lines. Each one costs
+ * the main thread a pause, and once a second is often enough to see the
+ * surface grow. Depth goes into the grid at its own rate all the same, and
+ * the levels change with every photo.
+ */
+const COVERAGE_MESH_INTERVAL_MS = 1000;
+
 export interface OccupancyStackDeps {
   /** The alignment-riding parent (NOT the scene root): cells are raw WebXR. */
   readonly arWorldGroup: THREE.Group;
   readonly store: RecorderStore;
   /** The occupancy options group, as the call site sourced it. */
   readonly occupancy: RecordingOptions['occupancy'];
-  /** `depth.intervalMs` - the cube-refresh throttle follows the sample cadence. */
+  /** `depth.intervalMs` - the refresh throttle follows the sample cadence, but
+   *  the coverage lines are meshed at most once a second. */
   readonly depthIntervalMs: number;
   /**
    * Render the debug cubes? The grid is always built and fed either way,
@@ -65,8 +73,8 @@ export interface OccupancyStackDeps {
    */
   readonly showCubes: boolean;
   /**
-   * Draw the occluder's surface as lines that turn green with the photos that
-   * saw each spot, whatever `occluderDebugStyle` says (default off). The
+   * Draw the occluder's surface as lines that turn green once enough photos
+   * saw a spot from several sides, whatever `occluderDebugStyle` says (default off). The
    * options stay as they are, because a recording carries them. Without the
    * persistent occluder there is no surface and nothing is counted.
    */
@@ -143,7 +151,9 @@ export function wireOccupancyStack({
             : undefined,
           // Tie the cube-refresh throttle to the depth-sample cadence so a
           // faster `depth.intervalMs` is not capped at a hardcoded 1 Hz.
-          refreshIntervalMs: depthIntervalMs,
+          refreshIntervalMs: coverage
+            ? Math.max(depthIntervalMs, COVERAGE_MESH_INTERVAL_MS)
+            : depthIntervalMs,
           onError: (err) => {
             log.warn(`Occupancy grid update failed${suffix}`, err);
           },

@@ -271,6 +271,28 @@ describe('wireOccupancyStack', () => {
     expect(calls.slice(-2)).toEqual(['unsubscribe', 'occluder.dispose']);
   });
 
+  // Why: each new mesh of the lines costs the phone a pause on the main
+  // thread. Every depth sample still goes into the grid; only the mesh waits.
+  it.each([
+    [200, 1000],
+    [2500, 2500],
+  ])(
+    'with depth every %s ms, asks for new lines every %s ms',
+    (depth, mesh) => {
+      const deps = {
+        arWorldGroup,
+        store: liveStore(),
+        occupancy: occupancy({ persistentOcclusion: true }),
+        depthIntervalMs: depth,
+        showCubes: false,
+      } as const;
+      wireOccupancyStack({ ...deps, viewCoverage: true });
+      expect(wirerOptions().refreshIntervalMs).toBe(mesh);
+      wireOccupancyStack(deps);
+      expect(wirerOptions().refreshIntervalMs).toBe(depth);
+    }
+  );
+
   // Without a surface there is nothing to draw the count on.
   it('counts nothing without the persistent occluder', () => {
     const stack = wireOccupancyStack({

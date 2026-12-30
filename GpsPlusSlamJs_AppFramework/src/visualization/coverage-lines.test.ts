@@ -124,6 +124,46 @@ describe('CoverageLines', () => {
     expect(all.at(-1)![2]).toBe(1);
   });
 
+  // Why: a rebuild runs on the main thread of a phone that is tracking. Most
+  // of a surface stands still, and remembering it cost most of the rebuild.
+  it('remembers over a rebuild only what still moves', () => {
+    const { lines, show, wait } = setup();
+    const m = show([A, B], () => 0);
+    const remembered = (): number => {
+      const set = vi.spyOn(Map.prototype, 'set');
+      try {
+        lines.setSurface(m.positions, m.indices, m.vertexCells, () => 1);
+        return set.mock.calls.length;
+      } finally {
+        set.mockRestore();
+      }
+    };
+    lines.setLevels((key) => (key === cellKey(B) ? 1 : 0));
+    wait(FOLLOW_MS);
+    // The eight vertices of B's cube.
+    expect(remembered()).toBe(8);
+    lines.setLevels(() => 0);
+    wait(FOLLOW_MS * 20);
+    expect(remembered()).toBe(0);
+  });
+
+  // Why: a new mesh comes every second of a scan. A geometry that is not
+  // freed stays on the graphics card, and the phone runs out of memory.
+  it('frees the old geometry at a new mesh, and everything at dispose', () => {
+    const { lines, show } = setup();
+    show([A], () => 0);
+    const freed: string[] = [];
+    const watch = (what: string, thing: THREE.EventDispatcher<object>) =>
+      thing.addEventListener('dispose' as never, () => freed.push(what));
+    watch('first', lines.mesh.geometry);
+    watch('material', lines.mesh.material);
+    show([A, B], () => 0);
+    expect(freed).toEqual(['first']);
+    watch('second', lines.mesh.geometry);
+    lines.dispose();
+    expect(freed).toEqual(['first', 'second', 'material']);
+  });
+
   // Why: most photos of a finished surface change nothing; sending the same
   // levels to the graphics card each time would cost the frame rate.
   it('sends nothing when no level changed', () => {
