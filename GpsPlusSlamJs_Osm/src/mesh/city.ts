@@ -101,6 +101,7 @@ import {
 } from "./street-furniture.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
 import type { WaterPillar } from "./water-wakes.js";
+import { wallFronts } from "./wall-fronts.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -225,6 +226,12 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * Also work out where the windows of every building are
+   * (`MeshChunk.wallFronts`), for a renderer that draws them on the walls.
+   * Default false: twelve bytes per vertex that nothing else reads.
+   */
+  readonly wallFronts?: boolean;
 }
 
 /**
@@ -408,6 +415,15 @@ export function buildCity(
   // so a podium and its tower stay one colour too, also when another build
   // draws the tower.
   const tallestByKey = tallestVolumeByKey(knownVolumes);
+  const fronts =
+    options.wallFronts === true
+      ? wallFronts({
+          known: knownVolumes,
+          drawn: volumes,
+          tagsByKey,
+          latitudeDeg: ground.frame.origin.lat,
+        })
+      : undefined;
   // The building's colour for its pieces that have none, for a scheme that
   // reads the mapped colours as house colours.
   const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
@@ -447,6 +463,7 @@ export function buildCity(
       return {
         whole: volume.mesh,
         mesh: volume.mesh,
+        fronts: fronts?.get(volume),
         roofVertexRanges: volume.roofVertexRanges,
         claim: {
           tier: volume.parentFeature === undefined ? 1 : 2,
@@ -466,6 +483,7 @@ export function buildCity(
         whole: barrier.mesh,
         mesh: barrier.mesh,
         claim: { tier: 0, areaM2: 0, key: barrier.feature },
+        fronts: undefined,
         // A barrier has no roof block: it is all wall, in its own muted kind
         // colour, not a building's. Only a fountain has a second colour, its
         // water's.
@@ -510,6 +528,8 @@ export function buildCity(
       looks === undefined
         ? undefined
         : (item) => buildingLooks(item, roofPaint),
+      undefined,
+      (item) => item.fronts,
     ),
   );
   const roadOptions = roadBuildOptions(options.roads, ground);

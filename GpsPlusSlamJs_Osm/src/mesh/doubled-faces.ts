@@ -13,6 +13,7 @@
 
 import type { VertexRange } from "./extrude.js";
 import type { MeshData } from "./mesh-data.js";
+import { cutFronts, type CutCorner } from "./wall-fronts.js";
 
 /** Faces closer than this lie in one plane, metres. */
 const SAME_PLANE_M = 0.02;
@@ -41,6 +42,8 @@ export interface DrawnFaces {
   /** The vertices in the roof's colour. */
   readonly roofVertexRanges: readonly VertexRange[];
   readonly claim: FaceClaim;
+  /** The mesh's packed windows (`wall-fronts.ts`), if it has any. */
+  readonly fronts?: Uint8Array | undefined;
 }
 
 type Vec = readonly [number, number, number];
@@ -409,23 +412,32 @@ function cutItem<T extends DrawnFaces>(
   faces: FaceTable,
   covers: ReadonlyMap<number, readonly Face[]>,
 ): T {
-  const { mesh, roofVertexRanges } = item;
+  const { mesh, roofVertexRanges, fronts } = item;
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
   const isRoof: boolean[] = [];
+  // Where each new vertex gets its windows from.
+  const origins: CutCorner[] = [];
   // Where each kept vertex went, or -1.
   const moved = new Int32Array(mesh.positions.length / 3).fill(-1);
-  const add = (x: number, y: number, z: number, from: number): number => {
+  const add = (
+    x: number,
+    y: number,
+    z: number,
+    face: readonly number[],
+  ): number => {
+    const from = face[0]!;
     positions.push(x, y, z);
     for (let k = 0; k < 3; k += 1) normals.push(mesh.normals[3 * from + k]!);
     isRoof.push(roofVertexRanges.some((r) => from >= r.start && from < r.end));
+    if (fronts !== undefined) origins.push({ at: [x, y, z], face });
     return isRoof.length - 1;
   };
   const keep = (vertex: number): number => {
     if (moved[vertex]! < 0) {
       const [x, y, z] = mesh.positions.subarray(3 * vertex, 3 * vertex + 3);
-      moved[vertex] = add(x!, y!, z!, vertex);
+      moved[vertex] = add(x!, y!, z!, [vertex]);
     }
     return moved[vertex]!;
   };
@@ -442,7 +454,7 @@ function cutItem<T extends DrawnFaces>(
     }
     const face = faces.face(f);
     for (const piece of leftOf(face, covering)) {
-      fan(piece.map((p) => add(p[0], p[1], p[2], face.vertices[0]!)));
+      fan(piece.map((p) => add(p[0], p[1], p[2], face.vertices)));
     }
   }
   return {
@@ -455,6 +467,9 @@ function cutItem<T extends DrawnFaces>(
       forcedEars: mesh.forcedEars,
     },
     roofVertexRanges: rangesOf(isRoof),
+    ...(fronts === undefined
+      ? {}
+      : { fronts: cutFronts(fronts, mesh.positions, origins) }),
   };
 }
 

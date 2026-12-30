@@ -7,6 +7,7 @@ import { withoutDoubledFaces, type DrawnFaces } from "./doubled-faces.js";
 import { enuFrameAt } from "./enu.js";
 import { extrudeBuilding } from "./extrude.js";
 import type { MeshData } from "./mesh-data.js";
+import { FRONT_STEPS, WALL_FRONT_BYTES } from "./wall-fronts.js";
 
 /**
  * WHY THIS FILE MATTERS. Two faces in one plane with two colours flicker
@@ -96,6 +97,53 @@ describe("withoutDoubledFaces", () => {
     // Its other walls and its roof are untouched.
     expect(areaOn(low!.mesh, [0, 0, -1], 30)).toBeCloseTo(400, 2);
     expect(areaOn(low!.mesh, UP, 10)).toBeCloseTo(1200, 2);
+  });
+
+  it("keeps the windows of a cut wall where they were", () => {
+    // Why: a cut wall has new corners. Its windows are counted along the wall
+    // from numbers at the corners, so without new ones the buffers no longer
+    // fit each other, and with wrong ones the windows slide or stretch.
+    const mesh = block(0, 0, 40, 30, 10);
+    const count = mesh.positions.length / 3;
+    const fronts = new Uint8Array(count * WALL_FRONT_BYTES);
+    const view = new DataView(fronts.buffer);
+    for (let v = 0; v < count; v += 1) {
+      if (mesh.normals[3 * v + 2]! < 0.9) continue;
+      // One bay per 2 m along the south wall, one floor per 5 m up.
+      const at = v * WALL_FRONT_BYTES;
+      view.setInt16(at, (mesh.positions[3 * v]! / 2) * FRONT_STEPS, true);
+      view.setInt16(
+        at + 2,
+        (mesh.positions[3 * v + 1]! / 5) * FRONT_STEPS,
+        true,
+      );
+      fronts.fill(7, at + 4, at + WALL_FRONT_BYTES);
+    }
+    const podium = { ...drawn("a", mesh, 1200), fronts };
+    const tower = {
+      ...drawn("b", block(10, 0, 20, 10, 50), 100),
+      fronts: undefined,
+    };
+    const low = withoutDoubledFaces<DrawnFaces>([podium, tower])[0]!;
+    const cut = low.mesh.positions.length / 3;
+    expect(cut).not.toBe(count);
+    expect(low.fronts).toHaveLength(cut * WALL_FRONT_BYTES);
+    const read = new DataView(low.fronts!.buffer);
+    let corners = 0;
+    for (let v = 0; v < cut; v += 1) {
+      const at = v * WALL_FRONT_BYTES;
+      const south = low.mesh.normals[3 * v + 2]! > 0.9;
+      expect(low.fronts![at + 4]).toBe(south ? 7 : 0);
+      if (!south) continue;
+      corners += 1;
+      const [x, y] = [
+        low.mesh.positions[3 * v]!,
+        low.mesh.positions[3 * v + 1]!,
+      ];
+      expect(read.getInt16(at, true)).toBeCloseTo((x / 2) * FRONT_STEPS, 0);
+      expect(read.getInt16(at + 2, true)).toBeCloseTo((y / 5) * FRONT_STEPS, 0);
+    }
+    expect(corners).toBeGreaterThan(4);
   });
 
   it("keeps the part and not the outline, whatever their sizes", () => {

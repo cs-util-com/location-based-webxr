@@ -9,7 +9,7 @@ what the demo asks of the library is worth pinning.
 
 ## Public API
 
-- `demoCityOptions({ window, scheme, groundTint, inventedRoofs, markings, water?, detail?, tagSoftening?, nightStreets? }) -> CityOptions`:
+- `demoCityOptions({ window, scheme, groundTint, inventedRoofs, markings, water?, detail?, tagSoftening?, nightStreets?, windows? }) -> CityOptions`:
   - `window` passed as is (the fetched tiles cut to the drawn ground, or the
     plate clip; the worker picks it);
   - `furniture: ["lamp", "bollard"]` (the POI layer draws benches and bins);
@@ -25,7 +25,8 @@ what the demo asks of the library is worth pinning.
   - `inventedRoofs` as given;
   - `nightStreets` asks for each road vertex's glow at night (`roads.glow`).
   - `tagSoftening` replaces the scheme's own strength in `colours`, only in a
-    scheme that softens mapped colours at all, so it never reaches another.
+    scheme that softens mapped colours at all, so it never reaches another;
+  - `wallFronts`: true only when `windows` is.
 - No error modes of its own: an unknown scheme is refused by the worker
   before it gets here, and `buildCity` validates the rest.
 

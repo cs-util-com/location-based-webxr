@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Windows on the walls** (`mesh`, `three`), off by default: `buildCity` with
+  `wallFronts: true` works out where they are, and `buildingObjects` with
+  `windows: createWallWindows(look)` draws them in one of three looks, with no
+  triangle more. `setWindowLight` lights them at night.
+
 ### Changed
 
 - **`repackBeforeRender` and `repackInstancesFor` take a consumer's own repack**

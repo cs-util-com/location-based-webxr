@@ -117,6 +117,7 @@ default while AR runs. Omitted sends none (the worker's default).
 Tested in `refresh-cycle.test.ts`.
 
 `nightStreets?: () => boolean` (the link's `streetlight`) is read and sent alike.
+`windows?: () => boolean | undefined` likewise.
 `tagSoftening?: () => number | undefined` (the link's `tagsoft`) is read at
 post time and sent as `tagSoftening`; omitted or undefined, the request leaves the field out and the
 scheme's own strength holds.

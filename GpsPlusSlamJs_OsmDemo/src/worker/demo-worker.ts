@@ -438,6 +438,7 @@ function cityRequestOf(
     detail: payload.detail ?? NO_CITY_DETAIL,
     tagSoftening: payload.tagSoftening,
     nightStreets: payload.nightStreets === true,
+    windows: payload.windows,
     drawn,
   };
 }

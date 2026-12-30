@@ -13,7 +13,8 @@ the camera moves. This draws such a face in one of the two volumes only.
   is returned as it is (the same object); one that loses everything has an empty
   mesh. Never throws; a triangle without an area shares nothing.
 - `interface DrawnFaces` - `mesh`, `roofVertexRanges` (rewritten for the new
-  vertices, as many ranges as it takes) and `claim`.
+  vertices, as many ranges as it takes), `claim`, and `fronts`, the packed windows
+  of `wall-fronts.ts` if it has any: a cut wall keeps them where they were.
 - `claim` (`{ tier, areaM2, key }`) - who keeps a shared face: the higher `tier`, then the
   smaller `areaM2`, then the smaller `key`. `buildCity` gives a part 2, a
   building 1 and a barrier 0, and the ground each covers.
@@ -68,4 +69,5 @@ const drawn = withoutDoubledFaces(
   a building mapped twice, faces back to back and 5 cm apart, the roof ranges
   after a cut, the union as a property over random walls, and `buildCity` with
   one and two colours and with a skipped neighbour.
+- `doubled-faces.test.ts` too - the windows of a cut wall.
 - `colour-identity.test.ts` - no volume gets a new colour.
