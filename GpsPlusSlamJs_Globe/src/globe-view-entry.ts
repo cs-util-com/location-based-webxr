@@ -20,6 +20,8 @@ export {
 } from "./globe-camera-controls.js";
 export { GLOBE_CLOUD_DRIFT_LAW } from "./globe-cloud-drift.js";
 export { GLOBE_CLOUD_DRIFT_DEG_PER_S } from "./globe-surface-material.js";
+// Scattered clouds over a page's place, whatever the minute.
+export { fairCloudOffsetRad } from "./globe-fair-clouds.js";
 // The colour grade a link names: judged here, behind the app's lazy import.
 export { resolveGlobeGrade } from "./globe-grade.js";
 // The quality tier, as the grade: named by a link, judged here.

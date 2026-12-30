@@ -66,6 +66,8 @@
     (`globe-credits.ts`), and `GIBS_ACKNOWLEDGEMENT`
     (`globe-sources.ts`), the sentence GIBS asks to be shown in full
     wherever its imagery is.
+  - `fairCloudOffsetRad` (`globe-fair-clouds.ts`): scattered clouds over a
+    page's place, for the view's `cloudSeedRad`.
   - `resolveGlobeGrade` (`globe-grade.ts`): the colour grade a link names,
     judged here so an app's first load carries none of the globe's code.
   - `resolveGlobeQuality`, `globeQualityPixelRatio`, `GLOBE_QUALITY_PARAM`,
