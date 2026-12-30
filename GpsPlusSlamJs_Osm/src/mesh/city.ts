@@ -101,7 +101,7 @@ import {
 } from "./street-furniture.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
 import type { WaterPillar } from "./water-wakes.js";
-import { wallFronts } from "./wall-fronts.js";
+import { wallFronts, type WallFrontsInput } from "./wall-fronts.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -415,15 +415,12 @@ export function buildCity(
   // so a podium and its tower stay one colour too, also when another build
   // draws the tower.
   const tallestByKey = tallestVolumeByKey(knownVolumes);
-  const fronts =
-    options.wallFronts === true
-      ? wallFronts({
-          known: knownVolumes,
-          drawn: volumes,
-          tagsByKey,
-          latitudeDeg: ground.frame.origin.lat,
-        })
-      : undefined;
+  const fronts = frontsOf(options, {
+    known: knownVolumes,
+    drawn: volumes,
+    tagsByKey,
+    latitudeDeg: ground.frame.origin.lat,
+  });
   // The building's colour for its pieces that have none, for a scheme that
   // reads the mapped colours as house colours.
   const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
@@ -594,6 +591,14 @@ function withGroundTint<T extends object>(
   paint: () => GroundTint,
 ): T & { readonly groundTint?: GroundTint } {
   return wanted === true ? { ...city, groundTint: paint() } : city;
+}
+
+/** Where the windows of the drawn volumes are, when that was asked for. */
+function frontsOf(
+  { wallFronts: wanted }: CityOptions,
+  input: WallFrontsInput,
+): ReturnType<typeof wallFronts> | undefined {
+  return wanted === true ? wallFronts(input) : undefined;
 }
 
 /** The volumes to draw: all of them, the same array, when nothing is skipped. */
