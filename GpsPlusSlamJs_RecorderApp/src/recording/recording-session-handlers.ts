@@ -35,6 +35,7 @@ import {
   startGpsWatch,
   startOrientationWatch,
 } from 'gps-plus-slam-app-framework/sensors/gps';
+import { geolocationPermissionState } from 'gps-plus-slam-app-framework/sensors/permission-state';
 import {
   startAbsoluteOrientationWatch,
   getLatestAbsoluteOrientation,
@@ -179,6 +180,12 @@ export interface RecordingSessionDeps {
     dispatchNote: (note: DiagnosticNote) => void,
     onSwitchApplied: (applyMs: number) => void
   ) => { finish(): void } | null;
+  /**
+   * True when the user is not asked to care for GPS: a missing fix and a
+   * failing GPS watch then go to the log only, never on screen. What is
+   * recorded does not change.
+   */
+  quietGps?: boolean;
   /** See `StopRecordingDeps`; absent when it is switched off. */
   startPhotoPositions?: StopRecordingDeps['startPhotoPositions'];
 }
@@ -251,9 +258,17 @@ export interface RecordingSessionHandlers {
   reset(): void;
 }
 
-// ---------------------------------------------------------------------------
-// Per-recording state
-// ---------------------------------------------------------------------------
+/**
+ * Starts the GPS watch unless the browser would ask the user for it. For a
+ * recording that does without the location: the question would lie over the
+ * camera picture.
+ */
+async function startGpsWatchUnasked(
+  ...watch: Parameters<typeof startGpsWatch>
+): Promise<void> {
+  const state = await geolocationPermissionState();
+  if (state !== 'prompt') startGpsWatch(...watch);
+}
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -349,12 +364,13 @@ export function createRecordingSessionHandlers(
         await deps.loadAndDisplayRefPoints(scenarioHandle);
       const loadedSummary = `${refPointCount} ref points (${observationCount} observations) loaded`;
 
-      updateStatus('Waiting for GPS signal...');
+      if (!deps.quietGps) updateStatus('Waiting for GPS signal...');
 
       const zeroRef = await deps.waitForZeroReference(30000);
 
       if (!zeroRef) {
         log.warn('No zero reference after 30s - cannot display ref points');
+        if (deps.quietGps) return;
         showError(
           'No GPS signal received. Move outdoors for better reception.'
         );
@@ -609,8 +625,13 @@ export function createRecordingSessionHandlers(
       store,
       getArPose: getCurrentArPose,
     });
-    const gpsErrorHandler = createGpsErrorHandler(showError);
-    startGpsWatch((position) => {
+    const gpsErrorHandler = createGpsErrorHandler(
+      deps.quietGps
+        ? (message) => log.warn('GPS (not shown):', message)
+        : showError
+    );
+    const watchGps = deps.quietGps ? startGpsWatchUnasked : startGpsWatch;
+    void watchGps((position) => {
       // The fix's own time against the capture clock at its arrival.
       runtime.perfSamples?.gpsFix(
         position.timestamp,

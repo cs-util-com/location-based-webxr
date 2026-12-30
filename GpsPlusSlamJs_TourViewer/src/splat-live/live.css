@@ -41,6 +41,22 @@
   color: var(--ink-dim);
   font-size: 14px;
 }
+/* The start page's main way is a link where this device can scan. */
+a.main {
+  display: grid;
+  place-content: center;
+  color: #000;
+  text-decoration: none;
+}
+a.main[hidden] {
+  display: none;
+}
+/* The other way in, where the scan is the main one. */
+.way {
+  padding: 0 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 /* The quiet way out of a run that came back. */
 .live-other {
   padding: 0 12px;

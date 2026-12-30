@@ -7,6 +7,8 @@ What the live page says, from its state alone.
 ## Public API
 
 - `wordsOf(state) -> { head, line }` - the card over the picture.
+- `startWords(state) -> { head, body }` - the start page's words: the two steps, that this phone
+  can scan but not make the splat, or where a scan is possible.
 - `earlierLine(state)` - the start page's line about a splat of an earlier visit; "" for none.
 - `readingLine(state)` - the start page's line while a file is opened and the recording is read.
 - `wordsOfSaved(viewerState) -> { head, line } | null` - the card over a saved splat: which parts

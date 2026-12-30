@@ -17,6 +17,7 @@ npm run test:e2e
 | `setup-modal.spec.js`             | Setup modal workflow (folder selection, scenarios)                                             |
 | `session-packaging.spec.js`       | The summary while the zip packages, and the setup screen list of recordings never packaged     |
 | `photo-positions.spec.js`         | The exact photo positions added to a finished zip, and what a page that dies on the way leaves |
+| `splat-scan.spec.js`              | A scan for a splat (`?for=splat`): one line and Done, the way back, settings untouched         |
 | `enter-ar-flow.spec.js`           | Complete flow from setup to AR mode entry                                                      |
 | `button-states.spec.js`           | Button labels, HUD text and the controls layout                                                |
 | `hud-menu-layout.spec.js`         | The HUD menu at phone, landscape and desktop sizes: width kept, controls and map pill free     |

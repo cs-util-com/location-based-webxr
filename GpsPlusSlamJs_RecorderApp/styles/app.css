@@ -514,3 +514,50 @@ body {
 input[type='range'] {
   touch-action: pan-y;
 }
+
+/* --- A scan for a splat, `?for=splat` (ui/splat-scan-surface.ts) ---
+   [BEHAVIORAL] The mode is the same recorder with less on the screen: what is
+   not for a scan is hidden here and nowhere else, so the scripts that show and
+   hide these elements need not know the mode. The status pill comes back for
+   an error, which has no other place. */
+#app[data-scan-for='splat']
+  :is(
+    #btn-settings,
+    #help-section,
+    #scenario-section,
+    #folder-import-section,
+    #storage-setup > p,
+    #hud-info,
+    #ref-point-hint,
+    #btn-ref-point,
+    #btn-new-ref-point,
+    #map-pill,
+    #btn-measure
+  ),
+#app[data-scan-for='splat'] #hud-pill:not(:has(#status-text.text-red-400)) {
+  display: none;
+}
+
+/* [BEHAVIORAL] They lie over the camera view and have nothing to tap. */
+#hud > :is(#splat-scan-line, #splat-scan-photos) {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.5rem auto 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 70%);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+#hud > #splat-scan-line {
+  font-size: 20px;
+  line-height: 26px;
+}
+#hud > #splat-scan-photos {
+  font-size: 14px;
+  line-height: 20px;
+}
+#hud > :is(#splat-scan-line, #splat-scan-photos)[hidden] {
+  display: none;
+}
