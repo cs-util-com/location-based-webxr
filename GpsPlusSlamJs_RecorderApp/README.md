@@ -132,7 +132,7 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
   - "A little slower." when the filters held all photos back for 2 s
 - **In the room** only the reconstructed mesh is drawn, as lines, so that one sees what was captured.
 - **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
-- **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on.
+- **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, measuring, the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on.
 - **The summary** offers "Back to the splat page" first.
 
 The code starts in [`src/state/splat-scan-options.ts`](src/state/splat-scan-options.ts.md) and [`src/ui/splat-scan-surface.ts`](src/ui/splat-scan-surface.ts.md).
