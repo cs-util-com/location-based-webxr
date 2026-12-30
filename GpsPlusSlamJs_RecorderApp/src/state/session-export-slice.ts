@@ -18,7 +18,8 @@
  * - `ready` and `failed` are reachable only from `packaging`.
  * - `delivered` is set only on a `ready` zip (it left the page, or was
  *   written to the picked save file), and only by a delivery naming its
- *   session; a new packaging clears it.
+ *   session; a new packaging clears it. `shared` is set with it when it left
+ *   by the Share button.
  * Anything else is ignored, never thrown, so a late or malformed action
  * cannot break the summary.
  *
@@ -61,6 +62,8 @@ export interface SessionExportState {
   error: string | null;
   /** The ready zip left the device (shared, downloaded or saved to file). */
   delivered: boolean;
+  /** It left by the Share button, which proves nothing about the file. */
+  shared: boolean;
 }
 
 const initialState: SessionExportState = {
@@ -75,6 +78,7 @@ const initialState: SessionExportState = {
   qrAnchors: [],
   error: null,
   delivered: false,
+  shared: false,
 };
 
 const isCount = (n: unknown): n is number =>
@@ -82,6 +86,9 @@ const isCount = (n: unknown): n is number =>
 
 const isName = (s: unknown): s is string =>
   typeof s === 'string' && s.trim().length > 0;
+
+const isReadyZipOf = (state: SessionExportState, name: unknown): boolean =>
+  state.packaging === 'ready' && isName(name) && name === state.sessionName;
 
 const sessionExportSlice = createSlice({
   name: 'sessionExport',
@@ -114,6 +121,7 @@ const sessionExportSlice = createSlice({
       state.qrAnchors = [];
       state.error = null;
       state.delivered = false;
+      state.shared = false;
     },
     packagingProgressed(
       state,
@@ -174,11 +182,13 @@ const sessionExportSlice = createSlice({
     /** The zip of the named session left the page. A share resolves long
      *  after its tap, so a late one naming another session is ignored. */
     zipDelivered(state, action: PayloadAction<string>) {
-      if (state.packaging !== 'ready') return;
-      if (!isName(action.payload) || action.payload !== state.sessionName) {
-        return;
-      }
+      if (isReadyZipOf(state, action.payload)) state.delivered = true;
+    },
+    /** The same, by the Share button. */
+    zipShared(state, action: PayloadAction<string>) {
+      if (!isReadyZipOf(state, action.payload)) return;
       state.delivered = true;
+      state.shared = true;
     },
   },
 });
@@ -192,6 +202,7 @@ export const {
   packagingFailed,
   zipExtended,
   zipDelivered,
+  zipShared,
 } = sessionExportSlice.actions;
 export const sessionExportReducer = sessionExportSlice.reducer;
 

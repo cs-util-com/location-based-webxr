@@ -24,6 +24,9 @@ export const NO_SPLAT_LINES = {
 };
 export const NOT_SAFE_LINE =
   'This scan is not safe in a file yet. Tap Share to save it, then choose that file on the splat page.';
+/** Nothing is known of the file that arrived, so nothing is promised of it. */
+export const SHARED_LINE =
+  'To make the splat, open the splat page and choose the file you shared or downloaded.';
 
 interface SplatScanSurfaceDeps {
   readonly store: RecorderStore;
@@ -93,11 +96,12 @@ function wayOn(state: ReturnType<RecorderStore['getState']>): string | null {
 /** Why there is no way on, or null: there is one, it may still come, or the
  *  summary itself says that packing failed. */
 function whyNoWay(state: ReturnType<RecorderStore['getState']>): string | null {
-  const { packaging } = selectSessionExport(state);
+  const { packaging, shared } = selectSessionExport(state);
   if (packaging === 'idle') return null;
   const lacks = scanLacks(selectScanHandover(state));
   if (lacks !== null) return NO_SPLAT_LINES[lacks];
-  return packaging === 'ready' && wayOn(state) === null ? NOT_SAFE_LINE : null;
+  if (packaging !== 'ready' || wayOn(state) !== null) return null;
+  return shared ? SHARED_LINE : NOT_SAFE_LINE;
 }
 
 /** Without its address it cannot be followed: leaving while the files are

@@ -22,6 +22,7 @@ import {
   stopReset,
   stopStepReached,
   zipDelivered,
+  zipShared,
   type SessionExportState,
 } from './session-export-slice';
 
@@ -47,7 +48,8 @@ const action: fc.Arbitrary<UnknownAction> = fc.oneof(
     .record({ zipSizeBytes: count, zipFileCount: count })
     .map((p) => packagingSucceeded({ ...p, qrAnchors: [] })),
   fc.string({ maxLength: 5 }).map((error) => packagingFailed({ error })),
-  fc.constantFrom('', 'rec', 'rec-2').map((s) => zipDelivered(s))
+  fc.constantFrom('', 'rec', 'rec-2').map((s) => zipDelivered(s)),
+  fc.constantFrom('', 'rec', 'rec-2').map((s) => zipShared(s))
 );
 
 type Act = Parameters<typeof sessionExportReducer>[1];
@@ -75,7 +77,7 @@ function deliveredOnlyForItsSession(
   const became = next.delivered && !prev.delivered;
   return (
     !became ||
-    (a.type === zipDelivered.type &&
+    ((a.type === zipDelivered.type || a.type === zipShared.type) &&
       (a as { payload?: unknown }).payload === next.sessionName)
   );
 }
@@ -109,6 +111,7 @@ describe('sessionExport slice (properties)', () => {
           expect(stepsForward(state, next, a)).toBe(true);
           // A delivered zip is always a built one.
           expect(!next.delivered || next.packaging === 'ready').toBe(true);
+          expect(!next.shared || next.delivered).toBe(true);
           // ...and only by a delivery naming its own session.
           expect(deliveredOnlyForItsSession(state, next, a)).toBe(true);
           state = next;

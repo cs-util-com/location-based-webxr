@@ -1818,7 +1818,10 @@ describe('handleStopRecording', () => {
     expect(mockPendingExportStore.remove).not.toHaveBeenCalled();
     expect(mockReleaseRecordingFolder).not.toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
-    expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
+    expect(selectSessionExport(mockStore.getState())).toMatchObject({
+      delivered: true,
+      shared: true,
+    });
   });
 
   // Why: on desktop the zip is written to the picked save file; the
@@ -1844,7 +1847,10 @@ describe('handleStopRecording', () => {
     );
     expect(mockSyncToExternalZip).toHaveBeenCalled();
     expect(mockDisableBeforeUnloadWarning).toHaveBeenCalledTimes(1);
-    expect(selectSessionExport(mockStore.getState()).delivered).toBe(true);
+    expect(selectSessionExport(mockStore.getState())).toMatchObject({
+      delivered: true,
+      shared: false,
+    });
     mockGetSaveFileHandle.mockReturnValue(null);
   });
 
