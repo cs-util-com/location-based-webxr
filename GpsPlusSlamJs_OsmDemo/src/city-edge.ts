@@ -25,37 +25,46 @@ export interface CityEdgeMap {
   readonly data: Float32Array;
 }
 
-/** The point of the segment a-b nearest to `p`. */
-function nearestOn(p: PlanePoint, a: PlanePoint, b: PlanePoint): PlanePoint {
-  const x = b.x - a.x;
-  const z = b.z - a.z;
-  const length2 = x * x + z * z;
-  const t = length2 === 0 ? 0 : ((p.x - a.x) * x + (p.z - a.z) * z) / length2;
-  const on = Math.min(1, Math.max(0, t));
-  return { x: a.x + x * on, z: a.z + z * on };
+/** An outline with a circle around it, to pass over what is too far away. */
+interface Bounded {
+  readonly outline: EdgePart;
+  readonly centre: PlanePoint;
+  readonly radiusM: number;
 }
 
-function contains(outline: readonly PlanePoint[], p: PlanePoint): boolean {
-  let inside = false;
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length]!;
-    if (a.z > p.z === b.z > p.z) return;
-    if (p.x < a.x + ((p.z - a.z) / (b.z - a.z)) * (b.x - a.x)) inside = !inside;
-  });
-  return inside;
-}
-
-/** The way from `p` to the edge; 0 for a `p` in a cell. */
-function beyondEdge(parts: readonly EdgePart[], p: PlanePoint): number {
-  let best = Infinity;
-  for (const outline of parts) {
-    if (contains(outline, p)) return 0;
-    outline.forEach((a, i) => {
-      const on = nearestOn(p, a, outline[(i + 1) % outline.length]!);
-      best = Math.min(best, Math.hypot(on.x - p.x, on.z - p.z));
-    });
+function bounded(outline: EdgePart): Bounded {
+  const centre = { x: 0, z: 0 };
+  for (const { x, z } of outline) {
+    centre.x += x / outline.length;
+    centre.z += z / outline.length;
   }
-  return best;
+  let radiusM = 0;
+  for (const { x, z } of outline) {
+    radiusM = Math.max(radiusM, Math.hypot(x - centre.x, z - centre.z));
+  }
+  return { outline, centre, radiusM };
+}
+
+/** The square of the way from a place to an outline; 0 inside it. */
+function beyondOutline2(outline: EdgePart, x: number, z: number): number {
+  let best2 = Infinity;
+  let inside = false;
+  let a = outline[outline.length - 1]!;
+  for (const b of outline) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (a.z > z !== b.z > z && x < a.x + ((z - a.z) / dz) * dx) {
+      inside = !inside;
+    }
+    const length2 = dx * dx + dz * dz;
+    const t = length2 === 0 ? 0 : ((x - a.x) * dx + (z - a.z) * dz) / length2;
+    const on = Math.min(1, Math.max(0, t));
+    const awayX = a.x + dx * on - x;
+    const awayZ = a.z + dz * on - z;
+    best2 = Math.min(best2, awayX * awayX + awayZ * awayZ);
+    a = b;
+  }
+  return inside ? 0 : best2;
 }
 
 /** The map for the drawn cells; undefined without one. */
@@ -76,12 +85,28 @@ export function cityEdgeMap(
   const halfM = Math.max(max.x - min.x, max.z - min.z) / 2 + MARGIN_M;
   const n = FOG_EDGE_CELLS;
   const data = new Float32Array(n * n);
+  const cells = parts.filter((part) => part.length > 0).map(bounded);
+  // A place's nearest cell is mostly its neighbour's: asked first, it lets
+  // nearly all the others be passed over.
+  let nearest = cells[0]!;
   for (let i = 0; i < n * n; i++) {
-    const p = {
-      x: centre.x + (((i % n) + 0.5) / n - 0.5) * 2 * halfM,
-      z: centre.z + ((Math.floor(i / n) + 0.5) / n - 0.5) * 2 * halfM,
-    };
-    data[i] = beyondEdge(parts, p);
+    const x = centre.x + (((i % n) + 0.5) / n - 0.5) * 2 * halfM;
+    const z = centre.z + ((Math.floor(i / n) + 0.5) / n - 0.5) * 2 * halfM;
+    const first = nearest;
+    let best2 = beyondOutline2(first.outline, x, z);
+    for (const cell of cells) {
+      if (best2 === 0) break;
+      if (cell === first) continue;
+      const awayX = cell.centre.x - x;
+      const awayZ = cell.centre.z - z;
+      const reachM = cell.radiusM + Math.sqrt(best2);
+      if (awayX * awayX + awayZ * awayZ >= reachM * reachM) continue;
+      const beyond2 = beyondOutline2(cell.outline, x, z);
+      if (beyond2 >= best2) continue;
+      best2 = beyond2;
+      nearest = cell;
+    }
+    data[i] = Math.sqrt(best2);
   }
   return { centre, halfM, data };
 }
