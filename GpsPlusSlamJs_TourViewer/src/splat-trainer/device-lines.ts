@@ -1,6 +1,6 @@
 /**
- * What the splat trainer's log says about the device it ran on: browser,
- * window, memory, the graphics card's name and limits, and the battery.
+ * What the splat page's log says about the device it ran on: browser,
+ * window, memory, and the graphics card's name and limits.
  * Whatever the browser hides is left out or said to be unknown; nothing
  * here throws.
  *
@@ -79,26 +79,4 @@ export function graphicsLines(
     name,
     `graphics card limits: ${limits.join(", ")}; features: ${has.length === 0 ? "none of those asked for" : has.join(", ")}`,
   ];
-}
-
-/** The parts of `navigator.getBattery()`'s answer the log reads. */
-export interface BatteryFacts {
-  /** 0 to 1. */
-  readonly level: number;
-  readonly charging: boolean;
-}
-
-/** "battery 83 %, not charging", or null where the browser does not say. */
-export async function batteryText(
-  read: (() => Promise<BatteryFacts>) | undefined,
-): Promise<string | null> {
-  if (read === undefined) return null;
-  try {
-    const b = await read();
-    return Number.isFinite(b.level)
-      ? `battery ${String(Math.round(b.level * 100))} %, ${b.charging ? "charging" : "not charging"}`
-      : null;
-  } catch {
-    return null;
-  }
 }

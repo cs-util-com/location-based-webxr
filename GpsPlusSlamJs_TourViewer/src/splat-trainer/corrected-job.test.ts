@@ -189,7 +189,7 @@ describe("correctedJob", () => {
     expect(r.job.trainPositions).toHaveLength(2);
   });
 
-  // Why: without a held-out photo the sharper version counts as weak, although
+  // Why: without a held-out photo the splat counts as weak, although
   // the recorded positions would have given it a real score.
   it("refuses an answer that leaves no held-out photo", () => {
     expect(correctedJob(JOB, outcome(movedPose, [1, 3]), SIZE)).toMatchObject({

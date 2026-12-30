@@ -278,14 +278,12 @@ const photoName = (index: number): string =>
  * One window's job: its training photos and its held-out photos in frame
  * order, each with its camera; the depth samples and shell flag of the
  * training photos; the step budget for its training photo count; a
- * deadline of `deadlineS` and a preparation cap of `prepareCapS`, both
- * times `timeScale` (a scale that is not a positive number counts as 1);
- * and the shell crop's distance.
+ * deadline of `deadlineS` and a preparation cap of `prepareCapS`; and the
+ * shell crop's distance.
  */
 export function planWindowJob(
   inputs: SplatInputs,
   planned: PlannedWindow,
-  timeScale: number,
   settings: TrainerSettings,
 ): WindowJob {
   const { frameWidth: width, frameHeight: height } = inputs.census;
@@ -310,14 +308,13 @@ export function planWindowJob(
       shell,
     });
   }
-  const scale = Number.isFinite(timeScale) && timeScale > 0 ? timeScale : 1;
   const trainPhotos = photos.filter((p) => p.train);
   return {
     photos,
     evalFrames: photos.filter((p) => !p.train).map((p) => p.name),
     maxIters: iterationBudget(trainPhotos.length, settings),
-    deadlineMs: settings.deadlineS * 1000 * scale,
-    prepareCapMs: settings.prepareCapS * 1000 * scale,
+    deadlineMs: settings.deadlineS * 1000,
+    prepareCapMs: settings.prepareCapS * 1000,
     keepM: settings.keepFraction * settings.shellDistanceM,
     trainPositions: frames
       .filter((f) => f.train)

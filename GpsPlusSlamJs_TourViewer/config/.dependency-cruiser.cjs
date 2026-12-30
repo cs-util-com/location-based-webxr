@@ -202,7 +202,7 @@ module.exports = {
       to: { path: "^src/splat-view/spz-file\\.ts$" },
     },
     // ...and the module that names it stays with the pages that draw
-    // splats: the viewer and the check page.
+    // splats: the splat page and the check page.
     {
       name: "splat-layer-only-from-splat-pages",
       severity: "error",

@@ -1,8 +1,7 @@
 /**
- * Hands that move freely through a splat, in one of three ways: two thumbs
- * (the left one moves, the right one looks), one finger (it looks, and glides
- * ahead when held still), or the place turned in the hand. A double tap goes
- * to what was tapped, in all three.
+ * Hands that move freely through a splat: one finger looks, and glides ahead
+ * when held still. A double tap goes to what was tapped and turns the place
+ * round it from then on, until a finger is held still for longer.
  *
  * @see free-hands.ts.md
  */
@@ -40,8 +39,6 @@ export interface Shown {
 export interface FreeHandsDeps {
   /** The picture. */
   readonly view: HTMLElement;
-  /** Shown where the moving thumb came down; its knob is the first child. */
-  readonly stick: HTMLElement;
   /** Shown where a finger is held still and glides ahead. */
   readonly glide: HTMLElement;
   readonly win: Window;
@@ -52,22 +49,15 @@ export interface FreeHandsDeps {
   };
   /** Null while there is no picture. */
   readonly shown: () => Shown | null;
-  /** For a page without a choice of ways: a double tap in `glide` also changes
-   *  to `turn`, round what was tapped, and a finger held still longer glides
-   *  ahead again. */
-  readonly turnAtTap?: boolean;
-  /** For a page without a button to leave the walk: a finger, the wheel or a
-   *  key does, and moves in `glide` from there. */
+  /** On a walk a finger, the wheel or a key leaves it and moves freely from
+   *  there; without this they do nothing. */
   readonly leavesAtTouch?: boolean;
   /** A hand is on it, or was lifted: the page looks again. */
   readonly onChange: () => void;
 }
 
 export interface FreeHands {
-  /** Leaves the walk where the camera is. */
-  start(): void;
-  choose(way: FreeWay): void;
-  /** What a held stick, finger or key does in `dt` seconds. */
+  /** What a held finger or key does in `dt` seconds. */
   tick(dt: number): void;
   /** A finger is down or a key is held. */
   busy(): boolean;
@@ -80,16 +70,9 @@ const HOLD_MS = 280;
 const HOLD_TURNING_MS = 700;
 /** Pixels a finger may tremble. */
 const STILL_PX = 8;
-/** Pixels to the rim of the stick. */
-const STICK_PX = 64;
-/** A smaller part of the way to the rim is no push. */
-const STICK_REST = 0.12;
 const TWICE = { withinMs: 380, withinPx: 40 } as const;
-/** How near a double tap goes: turned round, a thing needs more room. */
-const KEEP = {
-  look: { share: 0.35, leastM: 0.6 },
-  turn: { share: 0.6, leastM: 0.8 },
-} as const;
+/** How near a double tap goes: turned round, a thing needs room. */
+const KEEP = { share: 0.6, leastM: 0.8 } as const;
 /** rad/s by key. */
 const KEY_TURN = 1.4;
 
@@ -128,7 +111,6 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
   const { signal } = off;
   const fingers = new Map<number, Finger>();
   const held = new Set<Key>();
-  let stick: { id: number; from: Point; x: number; y: number } | null = null;
   let glide: { id: number; speed: number } | null = null;
   let pair: (Point & { readonly apart: number }) | null = null;
   let tap: (Point & { readonly at: number }) | null = null;
@@ -153,10 +135,19 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
   /** The same, off the walk from now on where a touch leaves it. */
   const touched = (): ReturnType<typeof now> => {
     if (deps.leavesAtTouch === true && store.getState().free === null) {
-      hands.start();
-      hands.choose("glide");
+      const shown = deps.shown();
+      if (shown !== null) {
+        const { view: from, place } = shown;
+        store.dispatch(A.freed({ view: from, pivotM: pivotIn(place, from) }));
+      }
     }
     return now();
+  };
+  const glideAgain = (): void => {
+    const at = now();
+    if (at === null) return;
+    const pivotM = pivotIn(at.place, at.free.view);
+    store.dispatch(A.wayChosen({ way: "glide", pivotM }));
   };
   const height = (): number => Math.max(1, view.clientHeight);
 
@@ -169,19 +160,13 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
     el.style.top = `${String(at.y)}px`;
   };
   const paint = (): void => {
-    put(deps.stick, stick?.from);
-    const knob = deps.stick.firstElementChild;
-    if (stick !== null && knob !== null) {
-      (knob as HTMLElement).style.transform =
-        `translate(${String(stick.x * STICK_PX)}px, ${String(stick.y * STICK_PX)}px)`;
-    }
     put(deps.glide, glide === null ? undefined : fingers.get(glide.id));
   };
   const letGo = (): void => {
     win.clearTimeout(timer);
     fingers.clear();
     held.clear();
-    stick = glide = pair = tap = null;
+    glide = pair = tap = null;
     view.classList.remove("held");
     paint();
   };
@@ -249,30 +234,24 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
         ...{ ...first, first, moved: false },
         downAt: event.timeStamp,
       });
-      if (way === "thumbs" && event.pointerType !== "mouse") {
-        if (stick === null && first.x < view.clientWidth / 2) {
-          stick = { id, from: first, x: 0, y: 0 };
-        }
-      } else {
-        glide = null;
-        win.clearTimeout(timer);
-        pair = fingers.size === 2 ? twoOf() : null;
-        const leaves = way === "turn" && deps.turnAtTap === true;
-        if ((way === "glide" || leaves) && fingers.size === 1) {
-          timer = win.setTimeout(
-            () => {
-              const finger = fingers.get(id);
-              if (finger === undefined || finger.moved) return;
-              // First, because a change of the way lets every finger go.
-              if (leaves) hands.choose("glide");
-              fingers.set(id, { ...finger, moved: true });
-              glide = { id, speed: 0 };
-              paint();
-              onChange();
-            },
-            leaves ? HOLD_TURNING_MS : HOLD_MS,
-          );
-        }
+      glide = null;
+      win.clearTimeout(timer);
+      pair = fingers.size === 2 ? twoOf() : null;
+      if (fingers.size === 1) {
+        const turns = way === "turn";
+        timer = win.setTimeout(
+          () => {
+            const finger = fingers.get(id);
+            if (finger === undefined || finger.moved) return;
+            // First, because a change of the way lets every finger go.
+            if (turns) glideAgain();
+            fingers.set(id, { ...finger, moved: true });
+            glide = { id, speed: 0 };
+            paint();
+            onChange();
+          },
+          turns ? HOLD_TURNING_MS : HOLD_MS,
+        );
       }
       paint();
       onChange();
@@ -290,34 +269,21 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
       const { first } = before;
       const gone = Math.hypot(at.x - first.x, at.y - first.y) >= STILL_PX;
       const isMoved = before.moved || gone;
-      if (stick?.id === id) {
-        const [x, y] = [at.x - stick.from.x, at.y - stick.from.y];
-        const rim = Math.max(STICK_PX, Math.hypot(x, y));
-        stick = { ...stick, x: x / rim, y: y / rim };
-        fingers.set(id, { ...before, moved: isMoved });
-        paint();
-        onChange();
-        return;
-      }
       if (!isMoved) return;
       fingers.set(id, { ...before, ...at, moved: true });
       if (glide !== null) paint();
       if (pair !== null) byTwo(pair);
-      // Beside the stick the other thumb looks; else one finger alone does.
-      else if (fingers.size === 1 || stick !== null) {
-        byOne(at.x - before.x, at.y - before.y);
-      }
+      else if (fingers.size === 1) byOne(at.x - before.x, at.y - before.y);
     },
     { signal },
   );
 
-  /** Turns to the tapped thing and goes most of the way to it. */
+  /** Turns to the tapped thing, goes most of the way to it, and turns round it
+   *  from then on. */
   const goTo = ({ x, y }: Point): void => {
     const at = now();
     if (at === null) return;
     const { free, place, half } = at;
-    const turns =
-      free.way === "turn" || (free.way === "glide" && deps.turnAtTap === true);
     const gone = goneTo(
       place,
       at.view,
@@ -325,11 +291,11 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
         x: ((x / Math.max(1, view.clientWidth)) * 2 - 1) * half.side,
         y: (1 - (y / height()) * 2) * half.up,
       },
-      turns ? KEEP.turn : KEEP.look,
+      KEEP,
     );
     if (gone === null) return;
     step(place, gone.view, gone.leftM);
-    if (turns && free.way !== "turn") {
+    if (free.way !== "turn") {
       store.dispatch(A.wayChosen({ way: "turn", pivotM: gone.leftM }));
     }
   };
@@ -338,7 +304,6 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
     const finger = fingers.get(event.pointerId);
     if (finger === undefined) return;
     fingers.delete(event.pointerId);
-    if (stick?.id === event.pointerId) stick = null;
     if (glide?.id === event.pointerId) glide = null;
     pair = null;
     // What is left of two fingers is no tap of its own.
@@ -426,30 +391,13 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
     letGo();
   });
 
-  const hands: FreeHands = {
-    start: () => {
-      const shown = deps.shown();
-      if (shown === null) return;
-      const { view: from, place } = shown;
-      store.dispatch(A.freed({ view: from, pivotM: pivotIn(place, from) }));
-    },
-    choose: (chosen) => {
-      const at = now();
-      if (at === null) return;
-      const pivotM = pivotIn(at.place, at.free.view);
-      store.dispatch(A.wayChosen({ way: chosen, pivotM }));
-    },
+  return {
     tick: (dt) => {
       const at = now();
       if (at === null) return;
       const { place } = at;
       const speed = topSpeedIn(place);
       let to = at.free.view;
-      if (stick !== null && Math.hypot(stick.x, stick.y) >= STICK_REST) {
-        // A little push is slow, all of it is fast.
-        const metres = Math.hypot(stick.x, stick.y) * speed * dt;
-        to = moved(to, { ahead: -stick.y * metres, right: stick.x * metres });
-      }
       if (glide !== null) {
         glide.speed = Math.min(speed, glide.speed + speed * 1.2 * dt);
         to = moved(to, { ahead: glide.speed * dt });
@@ -479,5 +427,4 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
       off.abort();
     },
   };
-  return hands;
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The zip the live page saves: the trainer page's package with the pieces of the walk, the
+The zip the live page saves: a splat package with the pieces of the walk, the
 photos' poses and the run's log.
 
 ## Public API
@@ -22,11 +22,10 @@ photos' poses and the run's log.
 
 ## Invariants & assumptions
 
-- The verdict is the trainer page's (`judgeGpuRun`).
+- The verdict is `judgeGpuRun`'s (`../splat-trainer/gpu-trainer.ts`).
 - A splat without a `result`, from a run that stopped early, has no verdict and no
   score, and its reason says so. The format always allowed that; viewers call it weak.
-- `version` is left out: one long run is neither the trainer page's first version nor
-  its sharper one. Older files have it and are read as before.
+- `version` is left out: there is one run of each piece. Older files have it and are read as before.
 - `atCameraDb` is the mean of at most 24 photos, spread evenly.
 - No name of the recording goes in; the positions name its photos
   (`images/frame-000001.jpg`) as its captures do.

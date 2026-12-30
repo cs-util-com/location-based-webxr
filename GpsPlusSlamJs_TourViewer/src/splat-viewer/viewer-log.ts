@@ -1,5 +1,5 @@
 /**
- * Writes the splat viewer's log: what was opened on which device, how long
+ * Writes what the log says of a walk through splats: what was opened on which device, how long
  * each stretch took, how fast the picture was drawn, and what went wrong.
  * It is how a problem on a phone nobody can look into comes back, and holds
  * no name of a file or a place.
@@ -13,8 +13,6 @@ import type { LogLine, RunLog } from "../splat-trainer/run-log.js";
 import type { PackageManifest } from "../splat-view/splat-package-format.js";
 import type { LoadNote } from "./stretch-loader.js";
 import type { TroubleKind } from "./viewer-words.js";
-
-export const VIEWER_LOG_KEY = "splat-viewer.run-log";
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
@@ -73,8 +71,8 @@ const TROUBLE_WORDS: Readonly<Partial<Record<TroubleKind, string>>> = {
 };
 
 export interface ViewerLog {
-  /** A file is chosen; a new log begins. Null for one handed over. */
-  opening(bytes: number | null): void;
+  /** A file is chosen; a new log begins. */
+  opening(bytes: number): void;
   /** The same for a walk through what a page has made itself: its log goes
    *  on. */
   walking(): void;
@@ -96,11 +94,7 @@ export function createViewerLog(log: RunLog): ViewerLog {
       row = frameRow();
       rowLine = null;
       log.begin();
-      log.line(
-        bytes === null
-          ? "opening a walk handed over by the trainer page"
-          : `opening a file of ${formatFileSize(bytes)}`,
-      );
+      log.line(`opening a file of ${formatFileSize(bytes)}`);
     },
     walking() {
       row = frameRow();

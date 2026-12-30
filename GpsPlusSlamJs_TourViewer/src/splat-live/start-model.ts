@@ -8,9 +8,9 @@
  */
 
 import type { LensBend } from "../splat-trainer/camera-lens.js";
-import { LIBRARY_MAX_SPLATS } from "../splat-trainer/sharper-settings.js";
 import type { SeedPoint } from "../splat-trainer/splat-js.js";
 import { seedsWithin, voxelThin } from "../splat-trainer/splat-inputs.js";
+import { LIBRARY_MAX_SPLATS } from "../splat-trainer/trainer-defaults.js";
 import type { WindowJob } from "../splat-trainer/splat-inputs.js";
 import {
   colourSampler,

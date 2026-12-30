@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { createRunLog } from "../splat-trainer/run-log.js";
 import { walkStretch } from "../test-support/splat-viewer-fixtures.js";
-import { createViewerLog, frameRow, VIEWER_LOG_KEY } from "./viewer-log.js";
+import { createViewerLog, frameRow } from "./viewer-log.js";
 
 describe("the frame rate, half minute by half minute", () => {
   /** Frames every `ms` from `from` to `to`, the last one not going on. */
@@ -49,20 +49,12 @@ describe("the frame rate, half minute by half minute", () => {
 });
 
 function setup() {
-  const items = new Map<string, string>();
-  const log = createRunLog({
-    key: VIEWER_LOG_KEY,
-    storage: {
-      getItem: (k) => items.get(k) ?? null,
-      setItem: (k, v) => void items.set(k, v),
-    },
-    now: () => 0,
-  });
-  return { log, items, viewer: createViewerLog(log) };
+  const log = createRunLog({ key: "log", storage: null, now: () => 0 });
+  return { log, viewer: createViewerLog(log) };
 }
 
 it("tells a visit from the file to what went wrong", () => {
-  const { log, viewer, items } = setup();
+  const { log, viewer } = setup();
   viewer.opening(58_000_000);
   viewer.opened(
     {
@@ -90,6 +82,8 @@ it("tells a visit from the file to what went wrong", () => {
   viewer.stretch({ kind: "refused", number: 2, why: "no-memory" });
   viewer.trouble("lost");
   expect(log.text().replaceAll("0:00 ", "").split("\n")).toEqual([
+    // A browser without storage loses its log with the tab, and says so.
+    expect.stringMatching(/^log: this browser keeps no copy/),
     expect.stringMatching(/^opening a file of 5[58](\.\d)? MB$/),
     "version 1, 1 of 2 stretches in it, 61 m, line of 1 points in 1 pieces; holds 2 at once",
     expect.stringMatching(
@@ -99,8 +93,6 @@ it("tells a visit from the file to what went wrong", () => {
     "stretch 2 cannot be shown: no-memory",
     "stopped: the graphics context was lost",
   ]);
-  // Its own place: the trainer page's log of a long run stays.
-  expect([...items.keys()]).toEqual([VIEWER_LOG_KEY]);
 });
 
 // Why: a long walk goes over many stretches, and each writes lines. How fast it
@@ -120,7 +112,7 @@ it("keeps the rate when the log is cut", () => {
 
 it("keeps the rate on one line, a new one for each file", () => {
   const { log, viewer } = setup();
-  viewer.opening(null);
+  viewer.opening(4);
   for (let at = 0; at <= 65_000; at += 100) viewer.frame(at, true);
   expect(log.text().match(/frames a second/g)).toHaveLength(1);
   expect(log.text()).toContain("10 (longest 100 ms), 10 (longest 100 ms)");

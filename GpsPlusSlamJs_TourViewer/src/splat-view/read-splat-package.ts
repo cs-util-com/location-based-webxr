@@ -1,5 +1,5 @@
 /**
- * Opens a splat package: the zip the splat trainer page saves. The file is
+ * Opens a splat package: the zip the splat page saves. The file is
  * one a person picked, so everything in it is untrusted: the zip is read
  * under the framework's archive caps, the manifest is checked field by
  * field, and every refusal has a kind and one plain sentence. The manifest

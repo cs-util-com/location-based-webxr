@@ -1,6 +1,6 @@
 /**
- * The live page's words for a device or a recording it cannot use: the same
- * as the trainer page's, from the same place. Pure.
+ * The live page's words for a device or a recording it cannot use, from
+ * `refusal-words.ts`. Pure.
  *
  * @see live-refusals.ts.md
  */

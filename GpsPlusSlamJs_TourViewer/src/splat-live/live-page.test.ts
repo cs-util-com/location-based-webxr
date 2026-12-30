@@ -131,14 +131,14 @@ describe("the start page", () => {
   });
 
   // Why this test matters: whoever has a long walk must know before opening it
-  // that all of it is made, in one file, and the older page must stay in reach.
-  it("says what becomes of a long walk, with the way to the older page", () => {
+  // that all of it is made, in one file. There is no other page to send them to.
+  it("says what becomes of a long walk", () => {
     const p = mounted();
     expect(p.shows("long")).toBe(true);
     expect(p.el("long").textContent).toMatch(
-      /several splats, .* in one file\. The older page/s,
+      /several splats, .* in one file\.$/s,
     );
-    expect(p.el("long").querySelector("a")?.getAttribute("href")).toBe("old/");
+    expect(p.el("long").querySelector("a")).toBeNull();
   });
 
   // Why this test matters: a browser without WebGPU shows a saved splat as well
@@ -150,8 +150,8 @@ describe("the start page", () => {
     expect(p.el("head").textContent).toMatch(/^Open a recording/);
   });
 
-  // Why this test matters: a tap on the older page's link would throw away the
-  // reading, and a second file the first one.
+  // Why this test matters: a second file chosen now would throw away the reading
+  // of the first one.
   it("offers nothing else while it opens or reads", () => {
     const p = mounted();
     p.store.dispatch(A.sortingStarted());
