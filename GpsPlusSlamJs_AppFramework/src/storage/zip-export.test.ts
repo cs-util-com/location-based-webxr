@@ -911,4 +911,25 @@ describe('exportSessionHandleAsZip onProgress', () => {
       [...unzipped.keys()].sort()
     );
   });
+
+  /**
+   * Why this test matters: a running recording is packed while it writes its
+   * next file. The browser lists the file it writes into ("<name>.crswap")
+   * beside the real one and renames it a moment later, so reading it failed
+   * the whole safety copy with a NotFoundError.
+   */
+  it("leaves out the browser's file of a write that is still running", async () => {
+    const root = await navigator.storage.getDirectory();
+    const session = await root.getDirectoryHandle('s5', { create: true });
+    await writeFile(session, 'session.json', 5);
+    const actions = await session.getDirectoryHandle('actions', {
+      create: true,
+    });
+    await writeFile(actions, '000001.json', 8);
+    await writeFile(actions, '000002.json.crswap', 8);
+
+    const listed = await listDirectoryFiles(session);
+    const paths = listed.map((f) => f.relativePath).sort();
+    expect(paths).toEqual(['actions/000001.json', 'session.json']);
+  });
 });

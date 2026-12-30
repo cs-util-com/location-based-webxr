@@ -15,6 +15,12 @@
   before it rejects as before: a page that only shows the reason still has it in
   its error reports.
 
+### Fixed
+
+- **The ZIP of a session that is still being written no longer fails** with a
+  `NotFoundError` (`storage/zip-export`): the browser's own files of unfinished
+  writes (`.crswap`) are left out.
+
 ## [1.34.0] - 2026-12-30
 
 ### ⚠️ Breaking changes
