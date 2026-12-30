@@ -147,10 +147,11 @@ describe("the start page", () => {
   });
 
   // Why this test matters: a tap on it would throw away the reading.
-  it("takes the way to the viewer away while it reads", () => {
+  it("takes the ways to the other pages away while it reads", () => {
     const p = mounted();
     p.store.dispatch(A.opening());
     expect(p.shows("saved")).toBe(false);
+    expect(p.shows("long")).toBe(false);
   });
 });
 

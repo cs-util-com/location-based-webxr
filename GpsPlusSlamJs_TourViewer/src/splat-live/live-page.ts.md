@@ -33,6 +33,7 @@ progress and a card of words above it.
 - The start page says what goes in (with a link to the Recorder), what comes out and how
   long it takes, and that only the first part of a long walk is trained, with the one link
   to the older page. A refusal takes that sentence away: the older page would refuse too.
+  So does a chosen recording: a tap on the link would throw the reading away.
 - The link to the viewer is on the start page until a recording is chosen, and in the card
   once a save is done, there in another tab: leaving this one loses the splat.
 - "Back to start" is quiet in the top left corner, "Copy log" (the viewer's) in the top

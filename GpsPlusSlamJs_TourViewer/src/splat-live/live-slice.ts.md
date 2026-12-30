@@ -27,7 +27,8 @@ Example: `store.dispatch(liveActions.paused())`.
 - No recording can be chosen while `earlier` is `looking` or `opening`: it would replace a
   splat nobody has seen. After another recording was opened it is `left`.
 - `earlier` is what the start page tells of an earlier splat, `stopped` how often the run
-  stopped in a row, `unkept` that nothing of it can be stored just now.
+  stopped in a row, `unkept` that nothing of it can be stored just now, `stored`
+  that the disk has confirmed a splat of this run.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the
   finish.
 - `kept` is what can be saved: it never becomes an older splat, start splats (step 0) are

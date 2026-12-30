@@ -251,7 +251,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         );
     }
     // The older page needs the same graphics card and the same recordings.
-    els.long.hidden = s.refusal !== null;
+    // Left while a recording is read, the reading would be lost.
+    els.long.hidden = s.refusal !== null || s.phase !== "start";
     els.saved.hidden = s.phase !== "start";
     els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
     els.choose.hidden =

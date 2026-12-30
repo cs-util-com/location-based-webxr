@@ -27,12 +27,19 @@ interface Visit {
   readonly gpu?: GpuProbe;
   /** The view cannot show anything. */
   readonly blind?: boolean;
+  /** Pieces the walk is planned in: its one piece so many times. */
+  readonly pieces?: number;
 }
 
 /** One visit to the page in `bed`'s browser. */
 function visit(
   bed: ReturnType<typeof keptBed>,
-  { search = "", gpu = { kind: "ready" }, blind = false }: Visit = {},
+  {
+    search = "",
+    gpu = { kind: "ready" },
+    blind = false,
+    pieces = 1,
+  }: Visit = {},
 ) {
   const tab = bed.tab();
   const store = configureStore({ reducer: liveReducer });
@@ -44,7 +51,9 @@ function visit(
   let worker: LiveWorker | null = null;
   const run = createLiveRun({
     ...{ store, log, read, switches: liveSwitches(search) },
-    ...{ settings: TRAINER_DEFAULTS, now: () => 0, plan: windowPlanner() },
+    ...{ settings: TRAINER_DEFAULTS, now: () => 0 },
+    plan: (input) =>
+      windowPlanner()(input).flatMap((w) => Array<typeof w>(pieces).fill(w)),
     spawn: () =>
       (worker = {
         postMessage: (m) => void sent.push(m),
@@ -226,6 +235,19 @@ describe("a run after the page died", () => {
     expect((await saved(back)).manifest).toBe(file.manifest);
   });
 
+  // Why this test matters: what comes back of a long walk must not pass for the
+  // whole of it, and the recording is not there any more to be counted.
+  it("still knows how many pieces the walk had", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const first = await settled(visit(bed, { pieces: 3 }));
+    await first.open("walk.zip");
+    await first.splat(500);
+    await first.dies();
+    const back = await settled(visit(bed));
+    expect(back.phase()).toBe("returned");
+    expect(back.store.getState().pieces).toBe(3);
+  });
+
   // Why this test matters: another recording is a third way out, and the first
   // run is only lost once the other one has something to show for itself.
   it("gives way to another recording, but stays until that one has a splat", async () => {
@@ -333,6 +355,21 @@ describe("what is stored while it trains", () => {
     await v.end(8000);
     expect((await saved(v)).splat).toBe("splat 8000");
     expect(v.log.text()).toMatch(/not stored: .*full/);
+  });
+
+  // Why this test matters: "reload to go on from here" is only true once the
+  // disk has said so; a reload before that starts from nothing.
+  it("is what a reload is promised for, not before", async () => {
+    const v = await settled(visit(keptBed(LIVE_DIR)));
+    v.tab.holdOf = /^write .*ply$/;
+    await v.open("walk.zip");
+    await v.splat(500);
+    v.say({ type: "failed", say: "The card gave up." });
+    await idle();
+    expect(v.store.getState()).toMatchObject({ stored: false, unkept: false });
+    v.tab.release();
+    await idle();
+    expect(v.store.getState().stored).toBe(true);
   });
 
   // Why this test matters: the graphics programs are built early so that the

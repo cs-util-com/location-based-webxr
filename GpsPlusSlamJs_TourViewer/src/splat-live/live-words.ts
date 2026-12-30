@@ -130,7 +130,7 @@ export function wordsOf(s: LiveState): Words {
             ? `${why} Reload the page to try again.`
             : orPart(
                 s,
-                s.unkept
+                s.unkept || !s.stored
                   ? `${why} Your splat is fine and can still be saved.`
                   : `${why} Your splat is fine: save it, or reload the page to go on from here.`,
                 PART,

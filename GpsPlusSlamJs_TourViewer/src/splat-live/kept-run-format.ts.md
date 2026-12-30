@@ -27,6 +27,7 @@ What the live page stores of its run, and the check of what comes back.
 - **The depth readings are left out.** They only make start splats, and a run is stored
   from its first trained splat on. They would be the largest part of the text.
 - The start is written once and never changed. The record's `version` counts for both.
+- `pieces` of the start is how many pieces the walk was planned in. Missing, it means one.
 - `version` stays at the top of the record in every format: an older page knows a newer
   record by nothing else.
 - Everything stays in the browser. The start holds the recording's file name.

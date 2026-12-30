@@ -99,6 +99,8 @@ export interface LiveState {
   readonly stopped: number;
   /** Nothing of this run can be stored just now. */
   readonly unkept: boolean;
+  /** A splat of this run is on the disk for sure. */
+  readonly stored: boolean;
   readonly gpu: "probing" | GpuProbe["kind"];
   readonly refusal: Refusal | null;
   /** 0 to 1 of the recording's text entries. */
@@ -135,7 +137,8 @@ export interface LiveState {
 const initialLiveState: LiveState = {
   ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
-  ...{ earlier: "none", back: null, stopped: 0, unkept: false },
+  ...{ earlier: "none", back: null, stopped: 0 },
+  ...{ unkept: false, stored: false },
   gpu: "probing",
   refusal: null,
   read: 0,
@@ -242,6 +245,7 @@ const liveSlice = createSlice({
       s.kept = { step, result };
       s.until = Math.max(step, until);
       s.stopped = stopped;
+      s.stored = true;
       s.pieces = a.payload.pieces ?? 1;
       s.enough = over === "enough";
       s.back = over === null ? "stopped" : "over";
@@ -257,6 +261,7 @@ const liveSlice = createSlice({
     /** Whether the newest stored splat outlives a crash. */
     keptChanged(s, a: PayloadAction<boolean>) {
       s.unkept = !a.payload;
+      s.stored ||= a.payload;
     },
     /** A recording was chosen. */
     opening(s) {
