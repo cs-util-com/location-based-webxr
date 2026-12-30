@@ -92,6 +92,7 @@ import {
   drawnTiles,
   ringAwareWorld,
   leaveBehind,
+  noNeighbourDue,
   prefetchList,
   type RingCells,
 } from "./ring-cells.js";
@@ -112,6 +113,7 @@ import {
   type WorkerCalls,
   type WorkerNotice,
 } from "./protocol.js";
+import { WORKER_STARTED } from "./worker-start.js";
 import { startWorkerErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
 
 // The worker starts its own error reporting: the page's does not reach this
@@ -394,9 +396,7 @@ const cityBuilder = createCityBuilder({
     frameOrigin: heldFrameOrigin,
     centre: () => state?.terrainLoads.centre,
   }),
-  // WITH THE DATA SAVER ON most neighbours are never asked for.
-  complete: () =>
-    state?.skipNeighbours === true || state?.ring?.status().settled !== false,
+  complete: () => noNeighbourDue(state?.ring, state?.skipNeighbours === true),
   heightGrid: () => heldTerrain.grid,
   groundReachM,
   placement: placementAt,
@@ -1163,3 +1163,7 @@ self.addEventListener("message", (event: MessageEvent) => {
       inFlight.delete(id);
     });
 });
+
+// THE PAGE WAITS FOR THIS before it posts anything, and asks for this file once
+// more when it does not come.
+postToMain(WORKER_STARTED);

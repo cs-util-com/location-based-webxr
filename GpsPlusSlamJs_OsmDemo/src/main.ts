@@ -245,6 +245,7 @@ import {
 } from "./ground-mode.js";
 import { attachLayerToggles, withLayerBusy } from "./layer-toggles.js";
 import { attachSitePicker } from "./site-picker.js";
+import { sayWhenSlow } from "./slow-start.js";
 import { CITY_LIST_CREDIT, citySearch, visitorCity } from "./visitor-start.js";
 import {
   DEFAULT_LAYERS,
@@ -342,7 +343,9 @@ import {
 } from "./ring-follow-up.js";
 import { ringFlower } from "./worker/cell-order.js";
 import type { RingStatus } from "./worker/ring-cells.js";
-import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
+import workerUrl from "./worker/demo-worker.ts?worker&url";
+import { createRpcClient } from "./worker/rpc-client.js";
+import { startWorker } from "./worker/worker-start.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import { indexedDbKeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 import { createWeatherSource } from "gps-plus-slam-app-framework/weather";
@@ -387,12 +390,14 @@ function createWorkerClient(
   onNotice: (notice: WorkerNotice) => void,
 ) {
   return createRpcClient(
-    workerTransport(
-      new Worker(new URL("./worker/demo-worker.ts", import.meta.url), {
+    startWorker((again) => {
+      // ANOTHER ADDRESS for the second request: the browser would let one for
+      // the same address wait for the first's answer.
+      const mark = workerUrl.includes("?") ? "&again" : "?again";
+      return new Worker(again ? workerUrl + mark : workerUrl, {
         type: "module",
-      }),
-      onFatal,
-    ),
+      });
+    }, onFatal),
     { onNotice },
   );
 }
@@ -531,7 +536,7 @@ async function main(): Promise<void> {
   const cityDetail = cityDetailAtBoot(window.location.search);
   if (worldShown) fetchGlobeAhead();
   const start = parseStartPosition(window.location.search);
-  const loaded = await worker.call("init", {
+  const firstAnswer = worker.call("init", {
     startAt: start,
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
@@ -541,6 +546,16 @@ async function main(): Promise<void> {
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
   });
+  const loaded = await sayWhenSlow(
+    firstAnswer,
+    (message) => {
+      status.textContent = message;
+      loadingOverlay.show(message);
+    },
+    () => {
+      loadingOverlay.clear();
+    },
+  );
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
   // and they are different claims about what is being judged.

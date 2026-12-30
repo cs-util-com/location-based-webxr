@@ -10,10 +10,12 @@ mesh build, the DEM sampling and `explainCell`.
 
 None — it is an entry point, not a module. It registers one `message` listener and
 is reached only through `worker/protocol.ts`.
+Once it listens it posts `WORKER_STARTED`, which the page waits for
+([`worker-start.ts`](worker-start.ts.md)).
 
 **It is listed in `knip.json` under `GpsPlusSlamJs_OsmDemo.entry`**, because knip's
 Vite detection finds `src/main.ts` through `index.html` but does not follow
-`new Worker(new URL(...))`. Without that entry the whole file reads as dead code.
+the worker's address (`?worker&url`). Without that entry the whole file reads as dead code.
 
 ## Invariants & assumptions
 

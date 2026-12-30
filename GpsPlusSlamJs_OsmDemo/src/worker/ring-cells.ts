@@ -197,6 +197,22 @@ export function createRingCells(): RingCells {
 }
 
 /**
+ * Whether no neighbour of the user's place is due any more: each is held, or
+ * its fetch failed. What is built once for all cells waits for this
+ * (`city-builder.ts`), so a server that never answers must end in a failure,
+ * which the tile source's own time limits see to.
+ *
+ * True without a ring, and with the data saver, where most neighbours are
+ * never asked for.
+ */
+export function noNeighbourDue(
+  ring: RingCells | undefined,
+  skipNeighbours: boolean,
+): boolean {
+  return skipNeighbours || ring?.status().settled !== false;
+}
+
+/**
  * The prefetch queue's fetch with the ring on: the warmed tile is also
  * KEPT, so the ring is drawn from the one fetch the prefetch makes anyway.
  * `changed` runs when the ring took a cell in or noted it failed.
