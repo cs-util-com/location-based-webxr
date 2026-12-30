@@ -25,13 +25,19 @@ import {
 
 export type { UICallbacks } from './hud-state';
 
+function nameStopButton(btnStop: HTMLElement, word?: string): void {
+  hudState.stopLabel = word ?? STOP_BUTTON_IDLE_LABEL;
+  if (word === undefined) return;
+  btnStop.textContent = word;
+  btnStop.setAttribute('aria-label', word);
+}
+
 /**
  * Initialize UI event listeners. `stopWord` replaces what the Stop button
  * says, to the eye and to a screen reader, while a recording runs.
  */
 export function initUI(cbs: UICallbacks, stopWord?: string): void {
   hudState.callbacks = cbs;
-  hudState.stopLabel = stopWord ?? STOP_BUTTON_IDLE_LABEL;
 
   // Critical setup modal elements - app cannot function without these
   const btnEnterAR = getRequiredElement<HTMLButtonElement>('btn-enter-ar');
@@ -41,10 +47,7 @@ export function initUI(cbs: UICallbacks, stopWord?: string): void {
   // Recording controls - core functionality
   const btnStart = getRequiredElement('btn-start');
   const btnStop = getRequiredElement('btn-stop');
-  if (stopWord !== undefined) {
-    btnStop.textContent = stopWord;
-    btnStop.setAttribute('aria-label', stopWord);
-  }
+  nameStopButton(btnStop, stopWord);
   const btnRefPoint = getRequiredElement('btn-ref-point');
 
   // Secondary ref point button — always in DOM, shown only for Part B proximity feature

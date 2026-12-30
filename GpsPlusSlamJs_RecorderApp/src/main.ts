@@ -256,6 +256,10 @@ function handleWriteFailure(error: Error): void {
 // A scan for a splat (`?for=splat`): the same recorder with fixed options and
 // another surface. Read once, like the other parameters.
 const splatScan = splatScanFromSearch(window.location.search);
+/** The Stop button's word; undefined for its usual one. */
+const stopWord = splatScan ? 'Done' : undefined;
+const debugUiWanted =
+  !splatScan && debugUiEnabledFromSearch(window.location.search);
 /** What that mode puts on the page; null in the normal recorder. */
 let splatSurface: SplatScanSurface | null = null;
 
@@ -321,10 +325,24 @@ function mountSurveyNote(): void {
   mountSurveyPointsNote({ store, hud, sources: surveyPointSources });
 }
 
-/** What a scan for a splat shows, following the store's recording. */
+/** Where nothing can be scanned: replay needs what the mode hides. */
+function dropSplatSurface(): void {
+  splatSurface?.remove();
+  splatSurface = null;
+}
+
+/** Fills the scenario picker; a scan for a splat has one fixed scenario,
+ *  chosen here because its picker is hidden. */
+function offerScenarios(scenarios: string[]): void {
+  populateScenarios(splatScan ? [] : scenarios);
+  if (splatScan) setCurrentScenarioName(SPLAT_SCAN_SCENARIO);
+}
+
+/** What a scan for a splat shows, following the store's recording; null in
+ *  the normal recorder. */
 function mountSplatSurface(): SplatScanSurface | null {
   const app = document.getElementById('app');
-  if (!app) return null;
+  if (!splatScan || !app) return null;
   return mountSplatScanSurface({
     store,
     app,
@@ -1185,18 +1203,14 @@ async function main(): Promise<void> {
         void folderManager.handleScenarioChange(name),
       onRequestPermissions: handleRequestPermissions,
     },
-    splatScan ? 'Done' : undefined
+    stopWord
   );
 
   // The in-recording settings wheel (2026-09-02, `?debug=1` only): mounted
   // here at init, not on AR entry, so it exists in every HUD state and in
   // the e2e harness, which never enters a real AR session. It follows the
   // recordings itself and dispatches nothing until touched.
-  if (
-    !splatScan &&
-    debugUiEnabledFromSearch(window.location.search) &&
-    !debugWheel
-  ) {
+  if (debugUiWanted && !debugWheel) {
     const overlayRoot = document.getElementById('app');
     if (overlayRoot) {
       sunCheckUi = createRecorderSunCheck({
@@ -1227,7 +1241,7 @@ async function main(): Promise<void> {
   if (!hudMenu) hudMenu = mountHudMenu();
 
   mountSurveyNote();
-  if (splatScan) splatSurface = mountSplatSurface();
+  splatSurface = mountSplatSurface();
 
   // Initialize session summary panel (shown after recording stops)
   initSessionSummary({
@@ -1275,13 +1289,7 @@ async function main(): Promise<void> {
   try {
     const scenarios = await initStorage();
     folderManager.setCachedOpfsScenarios(scenarios);
-    if (splatScan) {
-      // One fixed scenario, chosen here because its picker is hidden.
-      populateScenarios([]);
-      setCurrentScenarioName(SPLAT_SCAN_SCENARIO);
-    } else {
-      populateScenarios(scenarios);
-    }
+    offerScenarios(scenarios);
     updateStorageStatus('Ready', true);
     log.info('OPFS storage initialized, found scenarios:', scenarios);
   } catch (err) {
@@ -1311,9 +1319,7 @@ async function main(): Promise<void> {
     // showing a dead-end error.
     stopGpsWatch(); // Clean up any GPS warm-up watch
     replayHandlers.setIsReplayMode(true);
-    // Nothing can be scanned here, and replay needs what the mode hides.
-    splatSurface?.remove();
-    splatSurface = null;
+    dropSplatSurface();
     switchToReplayMode();
     // Explain *why* recording is unavailable on this platform (typically iOS,
     // which lacks immersive-ar) instead of silently landing on the replay
