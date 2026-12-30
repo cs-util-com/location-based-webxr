@@ -24,7 +24,7 @@ Draws what the director says and hands it every tap, thumb and event of the brow
 - While a take is made with the text of the play `.acting` (`script-page.ts`) takes the place of the dock, the strip, the sign of the recording and the place that a thumb holds (`data-text` on the overlay). Without a text it is never seen.
   - `script=glass` in the address lets the room be seen through the page of the script.
 - The place that a thumb holds gets a click after every touch. It calls off a count and does nothing to a take.
-- Errors nobody expected go into the log of the scene, which the person can hand over. Error reporting starts first; what a report may carry is the framework's rule, and no take data is put into one.
+- Errors nobody expected go into the log of the scene, which the person can hand over. Error reporting starts first (`monitor-start.ts`, the page's first import, app name `theater`); what a report may carry is the framework's rule, and no take data is put into one.
 - The page records nothing of its own use.
 
 ## Example

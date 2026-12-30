@@ -11,12 +11,10 @@ import { sentrySourceMapPlugins } from '../../GpsPlusSlamJs_AppFramework/scripts
 import { thirdPartyLicences } from '../../scripts/third-party-licences.mjs';
 
 /**
- * Uploads the source maps to the error service during a production build
- * (the commit becomes the release), gives each bundle a debug id so a
- * report's stack maps back to the source, then deletes the maps so they are
- * not deployed. Only when SENTRY_AUTH_TOKEN is set: a build without it
- * (local, CI, a contributor's) runs none of it and does not fail. The same
- * helper as the Tour Viewer and the map demo.
+ * Gives the error reports their version (the full commit). With
+ * SENTRY_AUTH_TOKEN it also builds source maps, uploads them to the error
+ * service under that version and deletes them, so they are not deployed; a
+ * failed upload fails the build. A build without the token makes no maps.
  */
 const sentry = sentrySourceMapPlugins(sentryVitePlugin);
 
@@ -30,9 +28,6 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    // Maps are built for the error service, but no bundle points at them, so
-    // a visitor's browser never fetches them.
-    sourcemap: 'hidden',
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('../index.html', import.meta.url)),

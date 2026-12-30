@@ -8,6 +8,7 @@
  * lives here; the e2e suite drives the composed page.
  */
 
+import "./monitor-start.js";
 import { createEnableGpsArController } from "gps-plus-slam-app-framework/ar";
 import { requestGeolocationPermission } from "gps-plus-slam-app-framework/sensors";
 import { locationPermissionWithoutFix } from "./location-permission.js";
@@ -142,16 +143,6 @@ import { startAnchorDebugLog } from "./anchor-debug-log.js";
 import { anchorTestSwitchesFromSearch } from "./anchor-test-switches.js";
 import { renderTourContact } from "./tour-contact.js";
 import { NOT_FINISHED, tourUnfinished } from "./tour-unfinished.js";
-import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
-
-// Error reporting starts in this module's first statement (production builds
-// only; the sentry-test page flag sends one harmless test report). ES imports
-// run first, so an error thrown while an imported module loads is not
-// reported. What a report may carry: the framework's utils/sentry-options.ts.md.
-startErrorReporting({
-  app: "tour-viewer",
-  prod: import.meta.env.PROD,
-});
 
 /** Keep at most this many archives cached (LRU) — see BoundedLocalCacheStore. */
 const MAX_CACHED_ARCHIVES = 5;

@@ -2,9 +2,9 @@
  * Sentry error-reporting configuration shared by the apps of this site.
  *
  * Builds the Recorder's reduced error-reporting configuration, and the
- * stricter one of the apps visitors use (Tour Viewer, map demo; pages and
- * their Web Workers), and starts the SDK with them. Every report passes the scrubber (`sentry-scrub.ts`) before it
- * leaves. What is sent, and what is not, is described on the site's privacy
+ * stricter one of the apps visitors use (pages and their Web Workers).
+ * `app-monitor.ts` starts the SDK with them. Every report passes the scrubber
+ * (`sentry-scrub.ts`) before it leaves. What is sent, and what is not, is described on the site's privacy
  * page (`/legal/`); the configuration and that text change together.
  *
  * @see sentry-options.ts.md for the audit of what the framework logger sends
@@ -30,7 +30,8 @@ const SENTRY_DSN =
 /**
  * Share of page loads whose timings are traced. One in ten is enough to see
  * slow loads and slow requests across sessions, at a tenth of the data a
- * fully traced session sends. Errors are not sampled: every error is reported.
+ * fully traced session sends. Errors are not sampled; `report-limit.ts` limits
+ * them per page load.
  */
 export const TRACES_SAMPLE_RATE = 0.1;
 
@@ -101,15 +102,6 @@ export function sentryOptions(
     beforeBreadcrumb: (breadcrumb) =>
       breadcrumb.category === 'console' ? null : scrubDeep(breadcrumb, ownHost),
   };
-}
-
-/**
- * Initialize the Sentry SDK with the Recorder's {@link sentryOptions}.
- * Call it in the first statement of the entry module. ES imports run first,
- * so an error thrown while an imported module loads is not reported.
- */
-export function initSentry(): void {
-  Sentry.init(sentryOptions());
 }
 
 /**
@@ -223,34 +215,6 @@ export function strictSentryOptions(
   };
 }
 
-/**
- * {@link strictSentryOptions} for a Web Worker: the same, with a `thread`
- * tag, so a worker's report is told apart from the page's.
- */
-export function workerSentryOptions(
-  app: string,
-  ownHost: string | undefined = globalThis.location?.host,
-  pageHostname: string | undefined = globalThis.location?.hostname
-): BrowserOptions {
-  return {
-    ...strictSentryOptions(app, ownHost, pageHostname),
-    initialScope: { tags: { app, thread: 'worker' } },
-  };
-}
-
-/** What {@link startErrorReporting} needs to know about the page. */
-export interface ErrorReportingStart {
-  /** The `app` tag, e.g. `osm-demo`. */
-  readonly app: string;
-  /** Whether this is a production build; dev servers send nothing. */
-  readonly prod: boolean;
-  /**
-   * The page's query, read for the test flag only; defaults to
-   * `location.search` (absent outside a browser).
-   */
-  readonly search?: string;
-}
-
 /** Whether the page address asks for a test report. */
 export function wantsTestReport(search: string | undefined): boolean {
   if (!search) return false;
@@ -259,41 +223,4 @@ export function wantsTestReport(search: string | undefined): boolean {
   } catch {
     return false;
   }
-}
-
-/** Sends the harmless test report; it throws nothing on the page. */
-function sendTestReport(): void {
-  Sentry.captureException(new Error(SENTRY_TEST_MESSAGE));
-}
-
-/**
- * Starts error reporting on a visitor-facing page with
- * {@link strictSentryOptions}, and sends a test report when the page address
- * carries {@link SENTRY_TEST_PARAM}. Call it in the first statement of the
- * page's entry module. ES imports run first, so an error thrown while an
- * imported module loads is not reported.
- *
- * @returns whether reporting was started (only in a production build)
- */
-export function startErrorReporting(start: ErrorReportingStart): boolean {
-  if (!start.prod) return false;
-  Sentry.init(strictSentryOptions(start.app));
-  const search = start.search ?? globalThis.location?.search;
-  if (wantsTestReport(search)) sendTestReport();
-  return true;
-}
-
-/**
- * Starts error reporting inside a Web Worker with
- * {@link workerSentryOptions}: the worker's own uncaught errors and its
- * logger warnings and errors are reported from where they happen.
- *
- * @returns whether reporting was started (only in a production build)
- */
-export function startWorkerErrorReporting(
-  start: Pick<ErrorReportingStart, 'app' | 'prod'>
-): boolean {
-  if (!start.prod) return false;
-  Sentry.init(workerSentryOptions(start.app));
-  return true;
 }

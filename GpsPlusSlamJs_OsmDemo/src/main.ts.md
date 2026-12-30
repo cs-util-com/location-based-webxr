@@ -389,7 +389,7 @@ pnpm run dev   # http://localhost:5186
 
 ## Error reporting
 
-The first statement after the imports is `startErrorReporting({ app: "osm-demo", prod: import.meta.env.PROD })` (the framework's `utils/sentry-options.ts`): in a production build it starts the error service with the strict profile of the apps visitors use (errors only, no traces, an `app` tag, every report scrubbed of coordinates, map cells, long ids, quoted text and link paths). A dev server and the unit tests send nothing. The page flag `?sentry-test` sends one harmless test report. It runs after the imported modules have been evaluated, so an error thrown while a module loads is not reported.
+`monitor-start.ts` is the first import, so an error in any later module is reported: under the app name `osm-demo`, only on our own hosts, and only while the site's switch is on (the framework's `utils/app-monitor.ts.md`). It also fills the switch into the settings drawer. The worker gets `name: workerReportName()`, both when it is made and when its file is asked for again. What a report may carry: `utils/sentry-options.ts.md`.
 
 ## Tests
 

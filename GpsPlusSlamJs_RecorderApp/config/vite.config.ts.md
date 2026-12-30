@@ -42,26 +42,17 @@ Enables access from:
 
 ### Sentry Vite Plugin
 
-Created by the framework's shared `scripts/sentry-vite-plugins.mjs` (imported
-by relative path), the same helper the Tour Viewer and the map demo use, and
-only when `SENTRY_AUTH_TOKEN` is set:
+Here stands the error service's helper (`scripts/sentry-vite-plugins.mjs` of the framework):
+it writes the version of the reports (the full commit) into the bundle and
+puts their start into chunks that run first. When `SENTRY_AUTH_TOKEN` is set
+it also builds hidden source maps, gives every bundle a debug id, uploads the
+maps to the Recorder's project and deletes them; A FAILED UPLOAD FAILS THE
+BUILD. Without the token no map is made. No build telemetry. The site build's `scripts/source-maps-deploy.mjs`
+fails when a `.map` is left under `recorder/`.
 
-- With the token, in a production build: every bundle gets a debug id, the
-  commit becomes the release, the source maps are uploaded to the
-  `js-gps-recorder` project, and then every `.map` under the resolved output
-  folder (the site build's `--outDir` included) is deleted, so no map is
-  deployed. No build telemetry; a failed upload only warns, and the maps are
-  deleted anyway. The site build's `scripts/source-maps-deploy.mjs` fails a
-  build with the token that left a `.map` under `recorder/`.
-- Without the token (local dev, CI, a contributor): no plugin runs, nothing is
-  uploaded or deleted, and the build does not fail.
 - `worker.plugins`: the same plugin for the Web Worker bundles (image quality,
   occluder mesh), for their debug ids; their maps land in the page build's
   output folder and are uploaded and deleted by the page build's instance.
-- `build.sourcemap: 'hidden'`: the maps are written for the upload, but no
-  bundle carries a `sourceMappingURL` comment, so a visitor's browser never
-  fetches them. Without the token they stay in the output folder, unreferenced,
-  as in the other two apps.
 
 The token path is not run by any gate; see the helper's sidecar for what was
 checked by hand.

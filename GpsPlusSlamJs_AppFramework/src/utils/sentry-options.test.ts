@@ -13,33 +13,20 @@
  * drift.
  */
 
-import { beforeEach, describe, it, expect, vi } from 'vitest';
-import * as Sentry from '@sentry/browser';
+import { describe, it, expect } from 'vitest';
 import {
   defaultStackParser,
   eventFromException,
   getDefaultIntegrations,
 } from '@sentry/browser';
 import type { Breadcrumb, BrowserOptions, ErrorEvent } from '@sentry/browser';
-import type * as SentryModule from '@sentry/browser';
 import {
-  SENTRY_TEST_MESSAGE,
   TRACES_SAMPLE_RATE,
   sentryOptions,
-  startErrorReporting,
-  startWorkerErrorReporting,
   strictSentryOptions,
   wantsTestReport,
-  workerSentryOptions,
 } from './sentry-options';
 import { REDACTED } from './sentry-scrub';
-
-// Only the two calls that would start the SDK or send a report are replaced;
-// the integration list is still resolved by the real SDK.
-vi.mock('@sentry/browser', async (importOriginal) => {
-  const actual = await importOriginal<typeof SentryModule>();
-  return { ...actual, init: vi.fn(), captureException: vi.fn() };
-});
 
 type TransactionEvent = Parameters<
   NonNullable<BrowserOptions['beforeSendTransaction']>
@@ -470,77 +457,12 @@ describe('strictSentryOptions, data the SDK serialises', () => {
   });
 });
 
-describe('workerSentryOptions', () => {
-  it("tags a worker's reports with the app and the thread", () => {
-    const options = workerSentryOptions('osm-demo', OWN, 'gps.csutil.com');
-    expect(options.initialScope).toEqual({
-      tags: { app: 'osm-demo', thread: 'worker' },
-    });
-    expect(runningIntegrationNames(options)).not.toContain('BrowserTracing');
-  });
-});
-
-// Why these tests matter: a dev server must send nothing, and the test flag
-// is how a deployed build is checked end to end; it must send exactly one
-// report and nothing else.
-describe('startErrorReporting', () => {
-  beforeEach(() => {
-    vi.mocked(Sentry.init).mockClear();
-    vi.mocked(Sentry.captureException).mockClear();
-  });
-
-  it('does nothing outside a production build', () => {
-    expect(
-      startErrorReporting({
-        app: 'osm-demo',
-        prod: false,
-        search: '?sentry-test',
-      })
-    ).toBe(false);
-    expect(startWorkerErrorReporting({ app: 'osm-demo', prod: false })).toBe(
-      false
-    );
-    expect(Sentry.init).not.toHaveBeenCalled();
-    expect(Sentry.captureException).not.toHaveBeenCalled();
-  });
-
-  it('starts the strict profile and sends no report without the flag', () => {
-    expect(
-      startErrorReporting({ app: 'osm-demo', prod: true, search: '' })
-    ).toBe(true);
-    expect(Sentry.init).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(Sentry.init).mock.calls[0]?.[0]?.initialScope).toEqual({
-      tags: { app: 'osm-demo' },
-    });
-    expect(Sentry.captureException).not.toHaveBeenCalled();
-  });
-
-  it('sends one test report when the page address carries the flag', () => {
-    startErrorReporting({
-      app: 'tour-viewer',
-      prod: true,
-      search: '?lat=1&sentry-test',
-    });
-    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
-    const sent = vi.mocked(Sentry.captureException).mock.calls[0]?.[0];
-    expect(sent).toBeInstanceOf(Error);
-    expect((sent as Error).message).toBe(SENTRY_TEST_MESSAGE);
-  });
-
-  it('starts the worker profile in a worker', () => {
-    expect(startWorkerErrorReporting({ app: 'tour-viewer', prod: true })).toBe(
-      true
-    );
-    expect(vi.mocked(Sentry.init).mock.calls[0]?.[0]?.initialScope).toEqual({
-      tags: { app: 'tour-viewer', thread: 'worker' },
-    });
-  });
-
-  it('reads the flag only as a query parameter', () => {
-    expect(wantsTestReport('?sentry-test')).toBe(true);
-    expect(wantsTestReport('?a=1&sentry-test=1')).toBe(true);
-    expect(wantsTestReport('?sentry-testing')).toBe(false);
-    expect(wantsTestReport('')).toBe(false);
-    expect(wantsTestReport(undefined)).toBe(false);
-  });
+// Why: the flag is how a deployed build is checked end to end; it must not
+// answer to a name that only looks like it.
+it('reads the test flag only as a query parameter', () => {
+  expect(wantsTestReport('?sentry-test')).toBe(true);
+  expect(wantsTestReport('?a=1&sentry-test=1')).toBe(true);
+  expect(wantsTestReport('?sentry-testing')).toBe(false);
+  expect(wantsTestReport('')).toBe(false);
+  expect(wantsTestReport(undefined)).toBe(false);
 });

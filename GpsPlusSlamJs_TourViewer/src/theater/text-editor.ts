@@ -94,7 +94,7 @@ const NOTHING_COPIED =
   "There is no text to paste. Copy one first, then come back.";
 const NO_COPY = "This browser did not let the page copy. Try again.";
 const COPIED =
-  "Copied. Paste it into an AI app, then bring its answer back here.";
+  "Copied. Paste it into an AI app, answer its questions, then bring the text back here.";
 const NOT_READ = "This file could not be read. Try again.";
 
 export function createTextEditor({

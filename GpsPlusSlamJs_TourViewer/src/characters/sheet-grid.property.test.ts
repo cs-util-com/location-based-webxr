@@ -18,7 +18,7 @@ const pictureOf = (boxes: readonly Box[]): Uint8Array => {
       alpha.fill(
         255,
         l * SIDE + Math.max(x, 0),
-        l * SIDE + Math.min(x + wide, SIDE),
+        l * SIDE + Math.max(Math.min(x + wide, SIDE), 0),
       );
     }
   }

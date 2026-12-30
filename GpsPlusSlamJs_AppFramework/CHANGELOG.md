@@ -12,9 +12,21 @@
   still never throw.
 - **`DraftFileStore.clear` is gone** (`storage/opfs-draft-store`): nothing
   empties a whole draft any more. Remove the keys with `remove`.
+- **`utils/sentry-options`** (deep import) no longer starts the SDK:
+  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting` and
+  `workerSentryOptions` are gone, use `utils/app-monitor`.
 
 ### Added
 
+- **`utils/app-monitor`** (deep import): `startMonitor` starts an app's error
+  reports with a switch, a limit per page load and the full commit as version;
+  nothing is sent from an automated browser or from a host that is not named.
+  `startWorkerMonitor` and `workerReportName` do the same for a worker. Options
+  for an app of its own: `hosts`, `fixedMessages`, `noClicks`.
+- **`utils/report-setting`** (deep import): the setting of that switch.
+- **`utils/report-switch`** (deep import): its checkbox.
+- **`TOUR_MAX_GROUND_M`** (`ar/tour-blocks`): the largest `groundM` that the tour
+  format takes, either way (500 m).
 - **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
   to a tour file, oldest first, at most 2000. Optional; a tour without it reads
   as before.

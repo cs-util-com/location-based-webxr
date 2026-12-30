@@ -192,16 +192,16 @@ function createdAtOf(value: unknown, at: string, fail: Fail) {
 
 /** The farthest from its pose the ground can meet an item (m): the largest
  *  model's side. */
-const MAX_GROUND_M = 500;
+export const TOUR_MAX_GROUND_M = 500;
 
 /** Where the ground meets an item that stands in it; absent: nowhere. */
 function groundOf(v: TourBlockFields, ctx: TourBlockReadContext) {
   const { groundM } = v;
   if (groundM === undefined) return {};
-  if (!isFiniteNumber(groundM) || Math.abs(groundM) > MAX_GROUND_M) {
+  if (!isFiniteNumber(groundM) || Math.abs(groundM) > TOUR_MAX_GROUND_M) {
     return problem(
       ctx,
-      `"${ctx.at}.groundM" must be a number from -${String(MAX_GROUND_M)} to ${String(MAX_GROUND_M)}`
+      `"${ctx.at}.groundM" must be a number from -${String(TOUR_MAX_GROUND_M)} to ${String(TOUR_MAX_GROUND_M)}`
     );
   }
   return { groundM };

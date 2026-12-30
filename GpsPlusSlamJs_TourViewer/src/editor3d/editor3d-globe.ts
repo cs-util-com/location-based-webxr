@@ -77,6 +77,7 @@
 import * as THREE from "three";
 
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
+import { workerReportName } from "gps-plus-slam-app-framework/utils/app-monitor";
 import {
   createGlobeCameraControls,
   createGlobeCity,
@@ -666,6 +667,7 @@ export async function openGlobeEditor(
             createWorker: () =>
               new Worker(new URL("./globe-city-worker.ts", import.meta.url), {
                 type: "module",
+                name: workerReportName(),
               }),
           }),
           place,

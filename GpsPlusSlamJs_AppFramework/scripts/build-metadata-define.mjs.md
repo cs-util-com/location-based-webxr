@@ -27,6 +27,9 @@ Node-only and build-time: it reads git and the file system, so it lives in
   nested under the framework (where pnpm puts `gps-plus-slam-js`). Throws when
   neither exists.
 
+- `fullCommitHash()` - the full commit, or undefined without git: the version of
+  the error reports and their source maps (`sentry-vite-plugins.mjs`).
+
 ## Invariants & assumptions
 
 - The commit is `git rev-parse --short HEAD`, or `"dev"` where git is not
