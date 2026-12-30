@@ -12,7 +12,9 @@ waits for ever; the page must not do that for the globe's code.
 
 ## Invariants & assumptions
 
-- A rejection of `arriving` passes through as it is.
+- The wait is the framework's `utils/within`: a page that blocks its thread
+  does not use up the limit.
+- A rejection of `arriving` with an `Error` passes through as it is.
 - No timer is left behind once either side has settled.
 - The request is not cancelled (a dynamic import cannot be); a late answer, or
   a late failure, is dropped.
