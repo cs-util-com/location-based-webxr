@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { drawGuardSheet, makeCharacter } from "./character-sheet.js";
+import { drawGuardSheet, drawSheet, makeCharacter } from "./character-sheet.js";
 
 /**
  * Why this test matters: the rules of the skeleton have unit tests, but only a
@@ -173,6 +173,21 @@ async function openSheet(page, how) {
   });
 }
 
+/** Drops files onto the page. @param {Page} page
+ *  @param {readonly {name: string, b64: string}[]} files */
+const drop = (page, files) =>
+  page.evaluate((given) => {
+    const all = new DataTransfer();
+    for (const { name, b64 } of given) {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      all.items.add(new File([bytes], name, { type: "image/png" }));
+    }
+    const how = { dataTransfer: all, bubbles: true, cancelable: true };
+    document.body.dispatchEvent(new DragEvent("drop", how));
+  }, files);
+/** The smallest sheet, which is the quickest to cut. @param {Page} page */
+const smallSheet = (page) => page.evaluate(drawSheet).then(String);
+
 /**
  * Why this test matters: the drawings go through a worker, three textures and
  * three meshes before a strike shows its own face. Only the page shows that a
@@ -242,6 +257,20 @@ test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words",
   expect(errors).toEqual([]);
 });
 
+/** One figure and nothing else. Runs in the page; the PNG as base64. */
+function drawAlone() {
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [300, 600];
+  const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  x.fillStyle = "#a33b2e";
+  x.arc(150, 100, 60, 0, 7);
+  x.fill();
+  x.fillRect(135, 150, 30, 40);
+  x.fillRect(80, 180, 140, 220);
+  for (const left of [90, 160]) x.fillRect(left, 390, 50, 190);
+  return c.toDataURL("image/png").split(",")[1];
+}
+
 /** Why this test matters: a saved character has its drawings in three kinds of
  *  files, and one figure alone must still open as one. */
 test("a saved character has all its drawings, a single figure has none", async ({
@@ -272,18 +301,7 @@ test("a saved character has all its drawings, a single figure has none", async (
   expect(saved.count).toBe(16);
   expect(saved.own.strike.is).toBe("bent");
 
-  const one = await page.evaluate(() => {
-    const c = document.createElement("canvas");
-    [c.width, c.height] = [300, 600];
-    const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
-    x.fillStyle = "#a33b2e";
-    x.arc(150, 100, 60, 0, 7);
-    x.fill();
-    x.fillRect(135, 150, 30, 40);
-    x.fillRect(80, 180, 140, 220);
-    for (const left of [90, 160]) x.fillRect(left, 390, 50, 190);
-    return c.toDataURL("image/png").split(",")[1];
-  });
+  const one = await page.evaluate(drawAlone);
   await page.locator("#file").setInputFiles({
     name: "alone.png",
     mimeType: "image/png",
@@ -601,13 +619,7 @@ test("a second picture during a save waits, and both are kept", async ({
   const status = page.locator("#status");
   await expect(status).toHaveText("Saving…", { timeout: 20_000 });
   const second = await page.evaluate(drawGuardSheet, { lunge: true });
-  await page.evaluate((b64) => {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const all = new DataTransfer();
-    all.items.add(new File([bytes], "second.png", { type: "image/png" }));
-    const how = { dataTransfer: all, bubbles: true, cancelable: true };
-    document.body.dispatchEvent(new DragEvent("drop", how));
-  }, second);
+  await drop(page, [{ name: "second.png", b64: String(second) }]);
   await expect(status).toHaveText(/^The picture before this one comes first/);
   await release(page);
   await expect(page.locator("#figure")).toHaveText("Guide 2", {
@@ -721,11 +733,12 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
   await expect(await listed(page)).toHaveText(["Guide 1", "Guide 1"]);
 
   // Without its record it has no name any more.
-  await page.locator("#character-file").setInputFiles({
+  const nameless = {
     name: "nameless.png",
     mimeType: "image/png",
     buffer: withoutRecord(readFileSync(file)),
-  });
+  };
+  await page.locator("#character-file").setInputFiles(nameless);
   const question = page.locator("#asks").getByRole("textbox");
   await expect(question).toBeFocused({ timeout: 20_000 });
   await question.fill("Gerd");
@@ -733,6 +746,28 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
   await expect(page.locator("#figure")).toHaveText("Gerd", {
     timeout: 20_000,
   });
+});
+
+/** Why this test matters: an import sheet that is finished with lay over the
+ *  character that came after it, and nothing behind it could be tapped. */
+test("a refused import makes way for the next picture", async ({ page }) => {
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  const b64 = await smallSheet(page);
+  await page.locator("#character-file").setInputFiles({
+    name: "alone.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(String(await page.evaluate(drawAlone)), "base64"),
+  });
+  const refusal = page.locator("#asks .errcard");
+  await expect(refusal).toBeVisible({ timeout: 20_000 });
+  await drop(page, [{ name: "good.png", b64 }]);
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await expect(refusal).toBeHidden();
+  await page.getByRole("button", { name: "Give it a name" }).click();
+  await expect(page.locator("#name")).toBeFocused();
 });
 
 /** Why this test matters: the description of the old page has to be here, and

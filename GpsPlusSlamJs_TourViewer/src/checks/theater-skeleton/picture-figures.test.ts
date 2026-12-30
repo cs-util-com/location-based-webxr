@@ -436,12 +436,11 @@ describe("a second picture", () => {
     store.failNextWriteOf("frames.png");
     late!.found((await open())!);
     late!.found({ ...FIGURE, key: "file:x", name: "alone" });
-    late!.failed("It is broken.");
     expect(said).toEqual([
       "Saved on this device: Guide 1. You find it in your characters.",
       "guard was not saved: no room. Open it again.",
-      "alone is not shown, as you chose another figure meanwhile.",
-      "guard.png was not opened: It is broken.",
+      // Nobody chose another figure when several files are dropped at once.
+      "alone is one figure alone, which is not saved. Open it by itself to see it.",
     ]);
   });
 });

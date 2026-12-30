@@ -474,14 +474,16 @@ export function startSkeletonPage(root: Document): void {
       void shelf.refresh();
     },
   });
+  /** Only a question that is open stays over a new picture. */
+  const makeWay = (): void => sheets.closeAll(isAsking ? question : undefined);
   const ways = listenForPictures(root, {
     say,
     open(files) {
-      sheets.closeAll(question);
+      makeWay();
       for (const file of files) void figures.ask(pictures.open(file));
     },
     take(file) {
-      sheets.closeAll(question);
+      makeWay();
       void figures.ask(pictures.take(file));
     },
   });
