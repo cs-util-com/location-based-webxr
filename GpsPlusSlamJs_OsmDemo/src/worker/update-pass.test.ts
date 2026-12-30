@@ -125,6 +125,18 @@ describe("publishPass", () => {
     expect(reply).toEqual(scene);
   });
 
+  it("shows the flat map first also when it builds nothing", async () => {
+    // WHY: which pass builds the houses has no say in how long the heights
+    // take, and the flat map does not need them.
+    const { events, steps, reply } = await play({
+      groundIsDue: true,
+      buildsNow: false,
+    });
+    expect(events).toEqual(["send snapshot", "ground", "look", "areas"]);
+    expect(steps).toEqual([{ snapshot }]);
+    expect(reply).toEqual(scene);
+  });
+
   it("neither draws nor builds for a place the user has left", async () => {
     // WHY: the wait for the heights is where a tap most often overtakes a
     // pass; going on would hold the worker for seconds.
