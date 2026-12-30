@@ -39,9 +39,10 @@ const FRAGMENT_BODY = `
 {
   // Metres one pixel covers here.
   float pixelM = max(length(fwidth(vAreaPlace)) * 0.7, 1e-4);
-  // THE TILES, fainter where their lines crowd: far away they would flicker.
+  // THE TILES, just readable near by. Where their lines crowd they are only a
+  // breath: at full strength they would tint a whole park and flicker.
   float tiles = areaLine(vAreaEdges.y, 0.1, pixelM)
-    * (1.0 - 0.75 * smoothstep(0.5, 2.5, pixelM)) * 0.3;
+    * mix(0.45, 0.075, smoothstep(0.25, 1.5, pixelM));
   float wide = areaLine(vAreaEdges.x, 0.65, pixelM);
   float bright = areaLine(vAreaEdges.x, 0.45, pixelM);
   float ink = max(tiles, wide * 0.9);

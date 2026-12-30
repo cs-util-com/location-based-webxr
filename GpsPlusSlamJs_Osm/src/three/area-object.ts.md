@@ -22,8 +22,11 @@ inside. The ground stays visible between the lines.
   scale is too dark for a line.
 - **The outline has a dark side**, so it reads on sand as well as on asphalt. It
   is 0.65 m wide, 0.45 m of it bright.
-- **No line is thinner than about a pixel**, and the tiles fade where a pixel
-  covers more than half a metre, before they flicker.
+- **No line is thinner than about a pixel.**
+- **The tiles are just readable near by and a breath far away:** strength 0.45
+  where a pixel covers up to 0.25 m, falling to 0.075 at 1.5 m. At 0.3 they were
+  lost on grass and sand by day, at 0.6 they compete with the outline; at 0.45
+  far away they would tint a whole park.
 - See-through and without depth writing. Fog and tone mapping reach it as any
   other basic material.
 - A ray hits the whole area, also between its lines.
