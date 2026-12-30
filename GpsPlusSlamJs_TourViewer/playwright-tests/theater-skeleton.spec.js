@@ -1153,7 +1153,9 @@ test("a new character: the kept description, and the prompt by hand", async ({
 /** Taps a drawing of the sheet, which opens it.
  *  @param {Page} page @param {number} index */
 async function openDrawing(page, index) {
-  await page.getByRole("button", { name: "Show everything" }).click();
+  const all = page.getByRole("button", { name: "Show everything" });
+  // It is there only while something is out of sight.
+  if (await all.isVisible()) await all.click();
   const { x, y } = /** @type {any} */ (
     await page.evaluate(
       (i) => /** @type {any} */ (window).__skeleton.drawingAt(i),
@@ -1199,7 +1201,7 @@ test("a back is left out, and taken in again after a reload", async ({
   await expect(panel.locator("#is-out")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
   await panel.getByRole("button", { name: "Close" }).click();
-  const caption = page.locator(".drawing-name", { hasText: "back" });
+  const caption = page.locator(".drawing-name", { hasText: /^back$/ });
   await expect(caption).toHaveAttribute("data-note", "left out");
 
   await page.reload();

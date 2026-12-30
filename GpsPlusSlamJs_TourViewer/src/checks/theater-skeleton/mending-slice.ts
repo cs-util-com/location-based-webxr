@@ -38,11 +38,15 @@ interface OpenPicture extends CutState {
 export interface MendingState {
   /** Which drawing of the sheet is open, from 0. */
   readonly drawing: number | null;
+  /** One is being left out or taken in. */
+  readonly isMarking: boolean;
   /** The picture on the canvas; `null` when there is only the character. */
   readonly picture: OpenPicture | null;
 }
 
-const start: MendingState = { drawing: null, picture: null };
+const start: MendingState = {
+  ...{ drawing: null, isMarking: false, picture: null },
+};
 
 /** The picture of the state, unless it is another one by now. */
 const changed = (
@@ -61,6 +65,10 @@ const slice = createSlice({
     drawingOpened: (state, { payload }: PayloadAction<number | null>) => ({
       ...state,
       drawing: payload,
+    }),
+    marking: (state, { payload }: PayloadAction<boolean>) => ({
+      ...state,
+      isMarking: payload,
     }),
     pictureOpened: (
       state,

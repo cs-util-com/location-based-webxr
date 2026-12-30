@@ -32,7 +32,12 @@ import type { ShownFigure } from "./skeleton-slice";
 
 export interface DrawingPanel {
   open(index: number): void;
-  draw(figure: ShownFigure | null, mending: MendingState): void;
+  /** `isBusy`: a figure is being fetched or saved. */
+  draw(
+    figure: ShownFigure | null,
+    mending: MendingState,
+    isBusy: boolean,
+  ): void;
 }
 
 const IS_OUT =
@@ -183,6 +188,7 @@ export function createDrawingPanel(
       drawn: cut.frames.map(canvasOf),
       steady: cut.steadyFrames.map(canvasOf),
     };
+    sheets.closeAll();
     sheets.open(talkSheet);
     last = -1;
     requestAnimationFrame(animate);
@@ -228,10 +234,11 @@ export function createDrawingPanel(
       sheet.scrollTop = 0;
       sheets.open(sheet);
     },
-    draw(figure, mending) {
+    draw(figure, mending, isBusy) {
       const { drawing, picture } = mending;
       const canCut = figure?.libraryId !== undefined && picture !== null;
       talkDeed.hidden = !canCut;
+      talkDeed.disabled = isBusy;
       buildTalk({
         ...{ id: picture?.id ?? null, version: picture?.version ?? null },
         check: picture?.check ?? null,

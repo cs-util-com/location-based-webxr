@@ -502,7 +502,8 @@ dialog a {
 .field-msg {
   margin-top: 8px;
 }
-#asks header {
+#asks header,
+#talk header {
   justify-content: flex-end;
 }
 :is(.errcard, .askcard) {
@@ -741,7 +742,8 @@ main > canvas[data-out] {
   text-transform: none;
 }
 #talk-choice h3 {
-  margin-top: 0;
+  margin: calc(-6px - var(--tap)) calc(var(--tap) + 8px) 0 0;
+  line-height: var(--tap);
   color: inherit;
   font-size: 1.25rem;
 }

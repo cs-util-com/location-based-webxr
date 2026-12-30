@@ -965,7 +965,7 @@ export function startSkeletonPage(root: Document): void {
     );
     slider.value = String(state.strength);
     drawPanel(panelOf(selected, skeleton, state.effects));
-    drawingPanel.draw(figure, mending());
+    drawingPanel.draw(figure, mending(), isBusy);
   }
 
   /** A finger that still drags lets go first: its next move would drag the
@@ -1123,7 +1123,7 @@ export function startSkeletonPage(root: Document): void {
     // move, and each of a dozen would wait for a second.
     const isSeen =
       view === seen?.view && size === seen.size && moved === seen.moved;
-    if (state.isBusy && isSeen) return;
+    if ((state.isBusy || mending().isMarking) && isSeen) return;
     seen = { view, size, moved };
     cost = stage.frame({
       ...{ view, size, places },

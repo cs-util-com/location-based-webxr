@@ -206,13 +206,19 @@ export function drawingsToSave({
   };
 }
 
-/** The figure of a saved character with all of its drawings. `leftOut`: those
+/** So many of the drawings say how a figure is cut out: a skeleton needs no
+ *  more of them. */
+export const SHAPE_DRAWINGS = BACK + 1;
+
+/** The figure of a saved character with all of its drawings, or the first
+ *  `most` of them. `leftOut`: those
  *  that are to be left out in place of the ones that are now. Rejects when it
  *  is gone or cannot be read. */
 export async function figureOfSaved(
   library: Drawings,
   id: string,
   leftOut?: readonly number[],
+  most: number = POSE_NAMES.length,
 ): Promise<DrawnFigureSheet> {
   const { frames, bottom } = await library.picturesOf(id);
   const upper = await cutOut(frames, sheetCells);
@@ -231,7 +237,7 @@ export async function figureOfSaved(
     drawings.push({ index, picture, scale, isOut });
   };
   // One after the other: each that is decoded costs memory.
-  for (let index = LOWER; index < POSE_NAMES.length; index++) {
+  for (let index = LOWER; index < most; index++) {
     const size = bottom?.sizes[index - LOWER] ?? null;
     const own = taken[index - LOWER];
     if (size !== null && own !== undefined) {

@@ -142,6 +142,7 @@ export function createMendingDesk({
       const libraryId = state().figure?.libraryId;
       if (libraryId === undefined) return;
       const skeleton = ownSkeleton();
+      dispatch(mendingActions.marking(true));
       try {
         const { rec, figure } = await pictures.leaveOut({
           ...{ libraryId, skeleton, index, isOut },
@@ -155,6 +156,8 @@ export function createMendingDesk({
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         say(`Nothing was changed: ${why}`, true);
+      } finally {
+        dispatch(mendingActions.marking(false));
       }
     },
   };

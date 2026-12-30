@@ -1,0 +1,239 @@
+/**
+ * Why these tests matter: the sliders cut in memory, and one moment decides
+ * what becomes the character. Settings that do not cut the picture, a full
+ * disk or a figure that was changed for another must not end in a character
+ * that nobody has seen, in none, or in two.
+ */
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CutClient } from "../../characters/cut-client";
+import {
+  CUT_CHOICE_DEFAULTS,
+  type CutChoice,
+} from "../../characters/maker-draft";
+import type { SheetAnalysis } from "../../characters/sheet-analyze";
+import { madeSkeleton } from "../../test-support/made-skeleton";
+import { createFigureAsking } from "./figure-asking";
+import type { FoundFigure } from "./figure-source";
+import { createMendingDesk } from "./mending-desk";
+import { mendingActions, mendingReducer } from "./mending-slice";
+import type { PictureFigures } from "./picture-figures";
+import { pageActions, pageReducer } from "./skeleton-slice";
+
+const analysis = (name: string) =>
+  ({
+    ...{ name, specks: 0, check: { jitter: false, bodyDiff: 0 } },
+  }) as unknown as SheetAnalysis;
+const FILE = new File(["a sheet"], "guard.png");
+const soft = (edgeSoft: number): CutChoice => ({
+  ...CUT_CHOICE_DEFAULTS,
+  edgeSoft,
+});
+const found = (id: string, more: Partial<FoundFigure> = {}) =>
+  ({
+    ...{ key: `saved:${id}`, name: "Rita", libraryId: id, news: "done" },
+    ...more,
+  }) as FoundFigure;
+
+function deskWith(source = { file: FILE, cut: analysis("first") }) {
+  const store = configureStore({
+    reducer: combineReducers({ page: pageReducer, mending: mendingReducer }),
+    middleware: (all) => all({ serializableCheck: false }),
+  });
+  const state = () => store.getState().page;
+  const guess = madeSkeleton();
+  const show = (figure: FoundFigure): void => {
+    const { key, name, libraryId } = figure;
+    const shape = { aspect: 0.5, drawings: [], own: [] };
+    const rest = { crown: 0, feet: 1, middle: 0 };
+    store.dispatch(
+      pageActions.figureShown({
+        figure: { ...shape, rest, key, name, libraryId: libraryId! },
+        ...{ guess, kept: null },
+      }),
+    );
+    if (figure.replaces === undefined) desk.opened(figure);
+  };
+  const cut = vi.fn<CutClient["cut"]>((_picture, { edgeSoft }) =>
+    Promise.resolve(analysis(`soft ${edgeSoft}`)),
+  );
+  const close = vi.fn();
+  const recut = vi.fn<PictureFigures["recut"]>(() =>
+    Promise.resolve(
+      found("new", { replaces: { key: "saved:old", isStillThere: false } }),
+    ),
+  );
+  const leaveOut = vi.fn<PictureFigures["leaveOut"]>();
+  const said: string[] = [];
+  const asking = createFigureAsking<FoundFigure>({
+    asked: () => {
+      store.dispatch(pageActions.figureAsked());
+      return Promise.resolve();
+    },
+    ...{ tell: () => {}, show },
+    failed: (words) => store.dispatch(pageActions.figureFailed(words)),
+  });
+  const desk = createMendingDesk({
+    ...{ state, dispatch: store.dispatch, asking },
+    mending: () => store.getState().mending,
+    pictures: { recut, leaveOut },
+    ...{ storage: null, ownSkeleton: () => null },
+    spawnCutter: () => ({ cut, close }),
+    ...{ redraw: vi.fn(), onRecord: vi.fn() },
+    say: (words) => void said.push(words),
+  });
+  show(found("old", { source }));
+  return {
+    ...{ state, desk, cut, close, recut, leaveOut, said, asking, show },
+    picture: () => store.getState().mending.picture!,
+    move(choice: CutChoice): void {
+      const { id } = desk.cuts()!;
+      store.dispatch(mendingActions.cutMoved({ id, cut: choice }));
+      desk.cuts()!.change(choice);
+    },
+    talk(talk: "drawn" | "steady"): void {
+      const { id } = desk.cuts()!;
+      store.dispatch(mendingActions.talkChosen({ id, talk }));
+    },
+  };
+}
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+const quiet = () => vi.advanceTimersByTimeAsync(1000);
+
+describe("sliders that are moved", () => {
+  it("cut once they rest, and save nothing", async () => {
+    const { move, cut, recut, picture, desk } = deskWith();
+    for (const edge of [40, 50, 60]) move(soft(edge));
+    await quiet();
+    expect(cut).toHaveBeenCalledTimes(1);
+    // The worker gets the picture once.
+    expect(cut.mock.calls[0]![0]).toBe(FILE);
+    move(soft(70));
+    await quiet();
+    expect(cut.mock.calls[1]![0]).toBeNull();
+    expect(picture()).toMatchObject({ good: soft(70), version: 2 });
+    expect(desk.good()!.cut).toEqual(analysis("soft 70"));
+    expect(recut).not.toHaveBeenCalled();
+  });
+
+  it("that do not cut the picture leave the last good cut, which is saved", async () => {
+    const { move, cut, recut, picture, desk } = deskWith();
+    move(soft(60));
+    await quiet();
+    cut.mockRejectedValueOnce(new Error("Nobody is in it."));
+    move(soft(120));
+    await quiet();
+    expect(picture().line).toMatchObject({ is: "bad" });
+    expect(desk.good()!.choice).toEqual(soft(60));
+    desk.finish();
+    await quiet();
+    expect(recut.mock.calls.map(([{ cut: one }]) => one)).toEqual([
+      analysis("soft 60"),
+    ]);
+    // The sliders show what there is.
+    expect(picture().cut).toEqual(soft(60));
+  });
+});
+
+describe("a sheet that is closed", () => {
+  it("saves the last move, also one that is not cut yet, once", async () => {
+    const { move, recut, desk, state } = deskWith();
+    move(soft(60));
+    desk.finish();
+    expect(desk.isSaving("old")).toBe(true);
+    // The other sheet closes as well.
+    desk.finish();
+    await quiet();
+    expect(recut).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...{ libraryId: "old", cut: analysis("soft 60"), talk: "steady" },
+      }),
+    );
+    expect(state().figure!.libraryId).toBe("new");
+    desk.finish();
+    await quiet();
+    expect(recut).toHaveBeenCalledTimes(1);
+    expect(desk.isSaving("old")).toBe(false);
+  });
+
+  it("saves nothing when nothing is other than before", async () => {
+    const { move, recut, desk, cut, state } = deskWith();
+    desk.finish();
+    move(soft(60));
+    move(CUT_CHOICE_DEFAULTS);
+    desk.finish();
+    cut.mockRejectedValueOnce(new Error("Nobody is in it."));
+    move(soft(120));
+    desk.finish();
+    await quiet();
+    expect(recut).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ isBusy: false, unsaved: null });
+  });
+
+  it("saves another way of talking without a new cut", async () => {
+    const { talk, recut, desk, cut } = deskWith();
+    talk("drawn");
+    desk.finish();
+    await quiet();
+    expect(cut).not.toHaveBeenCalled();
+    expect(recut.mock.calls[0]![0]).toMatchObject({
+      ...{ talk: "drawn", cut: analysis("first") },
+    });
+  });
+
+  // Why: a full disk is no reason to move the sliders once more.
+  it("says why a cut is not saved, and saves it at the next try", async () => {
+    const { move, recut, desk, state } = deskWith();
+    recut.mockRejectedValueOnce(new Error("no room"));
+    move(soft(60));
+    desk.finish();
+    await quiet();
+    expect(state().figure!.libraryId).toBe("old");
+    expect(state()).toMatchObject({
+      isBusy: false,
+      unsaved: { reason: "no room", isCut: true },
+    });
+    desk.finish();
+    await quiet();
+    expect(recut).toHaveBeenCalledTimes(2);
+    expect(state()).toMatchObject({
+      ...{ figure: { libraryId: "new" }, unsaved: null },
+    });
+  });
+
+  it("is saved also when another figure is asked for right after it", async () => {
+    const { move, recut, desk, said, asking, state, close } = deskWith();
+    move(soft(60));
+    desk.finish();
+    void asking.ask({ load: () => Promise.resolve(found("king")) });
+    await quiet();
+    expect(recut).toHaveBeenCalledTimes(1);
+    expect(said).toEqual(["done"]);
+    expect(state().figure!.libraryId).toBe("king");
+    // Only then nobody cuts the first picture any more.
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(desk.cuts()).toBeNull();
+  });
+});
+
+describe("a drawing that is marked", () => {
+  it("says what went wrong, and the mark stays as it was", async () => {
+    const { leaveOut, desk, said, state } = deskWith();
+    leaveOut.mockRejectedValueOnce(new Error("no room"));
+    const before = state();
+    await desk.mark(4, true);
+    expect(said).toEqual(["Nothing was changed: no room"]);
+    expect(state()).toBe(before);
+  });
+
+  it("changes nothing on the canvas when another figure came", async () => {
+    const { leaveOut, desk, show, state } = deskWith();
+    leaveOut.mockImplementationOnce(() => {
+      show(found("king"));
+      return Promise.resolve({ rec: {} as never, figure: {} as never });
+    });
+    await desk.mark(4, true);
+    expect(state().figure!.libraryId).toBe("king");
+  });
+});

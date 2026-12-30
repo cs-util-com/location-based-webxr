@@ -42,6 +42,7 @@ import type { Skeleton } from "../../theater/skeleton";
 import {
   drawingsToSave,
   figureOfSaved,
+  SHAPE_DRAWINGS,
   type DrawnFigureSheet,
 } from "./figure-drawings";
 import type { FigureChoice, FoundFigure } from "./figure-source";
@@ -146,7 +147,8 @@ async function requestOf({ cut, talk }: NewCut): Promise<SaveRequest> {
 }
 
 /** Those that a movement of the page or the edge of the figure comes from. */
-const SHAPING: readonly number[] = [4, 8, 9, 10];
+const BACK = ALWAYS_IN;
+const SHAPING: readonly number[] = [BACK, 8, 9, 10];
 
 const restOf = ({ sheet }: DrawnFigureSheet): Rest =>
   restIn(pixelsOf(sheet.pictures.idle));
@@ -159,8 +161,8 @@ export function createPictureFigures({
   say,
   saved = () => {},
   figureOf = (request) => figureOfSaved(drawingsToSave(request), ""),
-  savedFigureOf = (id, leftOut) =>
-    figureOfSaved(createSavedCharacters(library), id, leftOut),
+  savedFigureOf = (...which) =>
+    figureOfSaved(createSavedCharacters(library), ...which),
   alone = singleFigure,
 }: {
   readonly cutter: Pick<CutClient, "cut">;
@@ -179,6 +181,7 @@ export function createPictureFigures({
   readonly savedFigureOf?: (
     id: string,
     leftOut: readonly number[],
+    most?: number,
   ) => Promise<DrawnFigureSheet>;
   readonly alone?: (file: File) => Promise<FoundFigure>;
 }): PictureFigures {
@@ -351,6 +354,10 @@ export function createPictureFigures({
     return rec;
   }
 
+  /** Where the figure of a character stands as it is now. */
+  const restNow = async (id: string, leftOut: readonly number[]) =>
+    restOf(await savedFigureOf(id, leftOut, SHAPE_DRAWINGS));
+
   return {
     leaveOut({ libraryId, skeleton, index, isOut }) {
       const key = savedFigure(libraryId);
@@ -359,19 +366,16 @@ export function createPictureFigures({
         const now = leftOutOf(await recordOf(libraryId));
         const then = now.filter((one) => one !== index);
         if (isOut) then.push(index);
-        const isShaping = SHAPING.includes(index);
         // Before the record: what cannot be shown is not written.
-        const [old, figure] = isShaping
-          ? [
-              await savedFigureOf(libraryId, now),
-              await savedFigureOf(libraryId, then),
-            ]
-          : [null, null];
+        const from = index === BACK ? await restNow(libraryId, now) : null;
+        const figure = SHAPING.includes(index)
+          ? await savedFigureOf(libraryId, then)
+          : null;
         const rec = await (await library()).leaveOut(libraryId, index, isOut);
         const own = newestOf(key);
         // Nothing comes between the record and its skeleton but this.
-        if (own && old && figure) {
-          const fitting = carried(own, restOf(old), restOf(figure));
+        if (own && from && figure) {
+          const fitting = carried(own, from, restOf(figure));
           if (fitting !== own) keep(key, fitting);
         }
         return { rec, figure };
@@ -382,7 +386,7 @@ export function createPictureFigures({
       newest.set(key, skeleton);
       return inTurn(async () => {
         const out = leftOutOf(await recordOf(libraryId));
-        const from = restOf(await savedFigureOf(libraryId, out));
+        const from = await restNow(libraryId, out);
         const pictures = await requestOf({ cut, talk });
         const { bottom, actions = [] } = pictures;
         const sizes = [
