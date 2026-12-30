@@ -6,7 +6,8 @@ What the live page says, from its state alone.
 
 ## Public API
 
-- `wordsOf(state) -> { head, line }` - the card over the picture.
+- `wordsOf(state) -> { head, line }` - the card over the picture. What a scan of this phone adds:
+  `scan-words.ts`.
 - `startWords(state) -> { head, body }` - the start page's words: the two steps, that this phone
   can scan but not make the splat, or where a scan is possible.
 - `earlierLine(state)` - the start page's line about a splat of an earlier visit; "" for none.

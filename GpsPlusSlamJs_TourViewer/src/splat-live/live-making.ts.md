@@ -25,6 +25,7 @@ positions, the stored run and the files it hands over.
   (`JOIN_MOST`): `live-files.ts.md`.
 - The run is kept in the browser's private storage (`run-keeper.ts`); it goes once a save
   of all of it is done, not after "Save now" in the pause or an export, nor when the chosen file could not be written.
+  `scanDone(id)` hears of such a save first when the run is one of a scan of this phone.
 - Corrected photo positions come from the recording, from the browser's database
   `splat-photo-positions` or from the calculation, whose code is fetched only then.
   With `positions=recorded` none of the three is asked.

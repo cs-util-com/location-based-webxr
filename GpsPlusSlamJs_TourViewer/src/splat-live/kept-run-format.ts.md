@@ -9,7 +9,8 @@ What the live page stores of its run, and the check of what comes back.
 - `RunStart` - what one piece was begun with: the recording's file name, the worker's `setup`,
   `job` and `bend`, the photos as they were read, and `source` (`RunSource`): what the
   saved zip says of the recording. Enough to go on and to save without the recording.
-  `plan` lists the pieces the run makes.
+  `plan` lists the pieces the run makes, `scan` is the scan of this phone it was made from. A
+  start without `scan` is one of a chosen file, or of a page from before scans were known.
 - `numberOf(start)`, `plannedNumbers(start)` - the piece's number, and those of all pieces.
 - `withoutPhotos(start)` - what stays of a piece that is over: its first photo, where the
   view stands when it comes back.

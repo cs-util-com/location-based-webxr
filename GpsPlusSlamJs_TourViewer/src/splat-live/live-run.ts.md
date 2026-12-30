@@ -7,9 +7,10 @@ left it.
 
 ## Public API
 
-- `createLiveRun(deps) -> { open(file), choose(pieces), name(), resume(), pause(), goOn(), goodEnough(),
+- `createLiveRun(deps) -> { open(file, scan?), lookAgain(), choose(pieces), name(), resume(), pause(), goOn(), goodEnough(),
 hidden(), saved(), startAr(request), pack(), files(), stepAside(), comeForward(), pictureLost(),
-dispose() }`. `stepAside()` gives the picture away: the view goes, the run stays as it is.
+dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
+  stored with the run. `lookAgain()` looks once more for a run that another tab had. `stepAside()` gives the picture away: the view goes, the run stays as it is.
   `comeForward()` makes the view anew with the newest splat and never rejects; a piece that has yet
   to begin brings its own. `walk()` is all that can be saved now as an opened package, null while
   nothing can. `pack()` is null while there is nothing to
@@ -57,7 +58,8 @@ dispose() }`. `stepAside()` gives the picture away: the view goes, the run stays
 - **Stored are** the start as the worker gets it, then each splat once the picture showed
   it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
   failure and at the end of each piece. `saved()` ends that, but it does nothing while
-  pieces are still to be made: after a save from the pause, or after a stop. Without a `keeper` nothing is stored.
+  pieces are still to be made: after a save from the pause, or after a stop. For a run of a scan it calls `scanDone(scan)` first:
+  a crash in between leaves the run, which can be saved again. Without a `keeper` nothing is stored.
 - What can be saved are the finished pieces, while the run is held; and once it is over also
   the newest splat the picture showed of the piece in progress. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.
@@ -86,7 +88,7 @@ the session.
 
 `live-walk.test.ts`: several pieces, on a storage in memory: the question, their turns, a
 failed one, a fault that is no piece's, Save now, a crash in and between them, a full storage, the time, the export.
-`live-return.test.ts`: a run of one piece that came back. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
+`live-of-scan.test.ts`: the run of a scan, and that only a whole save lets it go. `live-return.test.ts`: a run of one piece that came back. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
 after a failure and at the end, the three taps, the time left, the course from the file
 to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, what goes into
 the package, and the AR course. The rules it uses are tested in `live-slice`,
