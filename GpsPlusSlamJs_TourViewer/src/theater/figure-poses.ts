@@ -238,25 +238,26 @@ export const POSES = [
     keys: [
       { at: 0 },
       { at: 0.08 },
-      // Back and up.
+      // Back and up. The head turns little: with a body that leans, large ears
+      // bear no more, and the whole strike would shrink with it.
       {
-        ...{ at: 0.34, lean: -9, tilt: -4, nod: 6, turn: -10 },
+        ...{ at: 0.34, lean: -9, tilt: -4, nod: 4, turn: -5 },
         ...{ free: { to: [140, 208] }, other: { swing: [10, 8] } },
         legR: { swing: [-4, 6] },
       },
       {
-        ...{ at: 0.44, lean: -10, tilt: -5, nod: 7, turn: -12 },
+        ...{ at: 0.44, lean: -10, tilt: -5, nod: 4, turn: -6 },
         ...{ free: { to: [144, 216] }, other: { swing: [12, 10] } },
         legR: { swing: [-4, 6] },
       },
       // Down across the body.
       {
-        ...{ at: 0.54, lean: 13, tilt: 5, nod: -14, turn: 14 },
+        ...{ at: 0.54, lean: 13, tilt: 5, nod: -8, turn: 7 },
         ...{ free: { to: [-34, -52] }, other: { swing: [-14, -10] } },
         ...{ legR: { swing: [8, -12] }, legL: { swing: [8, -10] } },
       },
       {
-        ...{ at: 0.66, lean: 12, tilt: 5, nod: -12, turn: 13 },
+        ...{ at: 0.66, lean: 12, tilt: 5, nod: -7, turn: 6 },
         ...{ free: { to: [-32, -48] }, other: { swing: [-13, -9] } },
         ...{ legR: { swing: [7, -11] }, legL: { swing: [7, -9] } },
       },

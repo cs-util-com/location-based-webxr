@@ -190,6 +190,38 @@ it("stays whole when another drawing takes over the movement", () => {
   }
 }, 30_000);
 
+// A blade is wider than what counts as held, and a person who looks at the
+// strike sees at once when the empty hand makes it.
+it.each(["R", "L"] as const)("strikes with the blade in hand %s", (side) => {
+  const { pixels, layout, sure } = FIGURES.find(
+    ({ id }) => id === "arms-apart",
+  )!;
+  const { width, height } = pixels;
+  const skeleton = guessSkeleton(pixels, layout, sure);
+  const [hx, hy] = skeleton.points[`hand${side}`];
+  const [cx, cy] = [width / 2 + hx * height, hy * height];
+  const blade = drawn(width, height, [
+    rect(cx - 0.03 * height, cy, 0.06 * height, 0.3 * height),
+  ]);
+  const data = pixels.data.map((v, i) => Math.max(v, blade.data[i]!));
+  const { armR, armL } = skeleton.limbs;
+  const limbs = {
+    ...skeleton.limbs,
+    armR: { ...armR, swings: false },
+    armL: { ...armL, swings: false },
+  };
+  const skin = createSkin(groundOf({ ...pixels, data }), skeleton);
+  const player = createFigurePlayer(skin, limbs, {
+    ...{ strength: 1, limits: limitsOf(skin, limbs, 1), hasMouths: false },
+  });
+  const { seconds } = POSES.find(({ id }) => id === "strike")!;
+  const raised = player("strike", 0.44 * seconds, 0).moment.limbs;
+  // The one that strikes goes out and up, the other one only swings along.
+  const out = side === "R" ? -raised.armR.upper : raised.armL.upper;
+  const other = side === "R" ? raised.armL.upper : raised.armR.upper;
+  expect(out).toBeGreaterThan(2 * Math.abs(other));
+});
+
 // A nod is at its deepest for a moment only. With the neck point near the
 // chin the mesh between them was pressed flat there, and only there.
 it("stays whole at the deepest of a nod, looked at from the side", () => {

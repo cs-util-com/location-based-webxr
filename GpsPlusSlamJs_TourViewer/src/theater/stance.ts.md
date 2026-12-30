@@ -32,7 +32,8 @@ What would reverse it:
 
 - 0.83 to 0.85 change only the cases at the line (the weapon 20 degrees off, the free arm 40). At 0.87 a weapon 10 degrees off is no longer bent, at 0.82 the older cast of the figure of boxes is.
 - The 1.5 %: with 1 % the same cases are 0.857 (weapon 10) and 0.82 (older cast), with 2 % 0.91 and 0.83. The threshold holds for both. With 3 % a lunge has 0.83, which leaves no room.
-- Painted sheets were not measured. A coat or a cape that is painted anew in each drawing lowers the share without another stance.
+- Two painted sheets were measured: strike, cast and guard with another face alone gave 0.995 to 1.00, so any threshold up to 0.99 bends them. A guard that also had its free hand closed and lower, its feet wider and its body a little turned gave 0.91. By eye it is whole when bent, and only its feet and its hand jump when it takes over, so it is on the right side. A threshold above 0.90 would show it as it is, and with it the drawn weapon that is 10 degrees off.
+- A coat or a cape that is painted anew in each drawing lowers the share without another stance.
 
 ## Tests
 

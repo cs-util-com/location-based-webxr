@@ -104,6 +104,10 @@ const NARROW = {
 } as const;
 /** Less than this nobody sees move. */
 const SEEN = degToRad(2.5);
+/** A hand holds something when so much of the height lies beyond it, and so
+ *  many times as much as beyond the other one. Painted blades gave 0.30 and
+ *  0.32, open hands up to 0.16. */
+const BEYOND = { least: 0.22, times: 1.4 } as const;
 /** Squares of the picture that are looked at for what lies on what, and how
  *  many of them more than at rest make a difference. */
 const SQUARES = 32;
@@ -267,6 +271,26 @@ const byLimb = <T>(of: (limb: LimbName) => T): Record<LimbName, T> =>
     T
   >;
 
+/** The side whose hand has far more of the picture beyond it than the other
+ *  one, or none. */
+function beyond({ count, bones, shares, joints, x, y }: FigureSkin): Side[] {
+  const [right, left] = SIDES.map((side) => {
+    const [, , hand] = joints[`arm${side}`] as readonly [Spot, Spot, Spot];
+    const lower = BONE[`arm${side}`] + 1;
+    let most = 0;
+    for (let k = 0; k < count * MOST_BONES; k++) {
+      if (bones[k] !== lower || shares[k]! < 0.8) continue;
+      const i = Math.floor(k / MOST_BONES);
+      most = Math.max(most, Math.hypot(x[i]! - hand[0], y[i]! - hand[1]));
+    }
+    return most;
+  }) as [number, number];
+  const isMore = (a: number, b: number): boolean =>
+    a >= BEYOND.least && a >= BEYOND.times * b;
+  if (isMore(right, left)) return ["R"];
+  return isMore(left, right) ? ["L"] : [];
+}
+
 /** The movements for one figure, still without what it bears as a whole. */
 function scriptOf(
   skin: FigureSkin,
@@ -288,10 +312,13 @@ function scriptOf(
   // A little farther is no reason to change arms while a point is moved.
   const free: Side = reach("L") > reach("R") + SEEN ? "L" : "R";
   /** The arm with something in its hand, or at least one that is held still as
-   *  if it had. With two of them, or none, the one that goes farther. */
+   *  if it had, or one with much more beyond its hand: a blade is too wide to
+   *  be taken for something held. Else the one that goes farther. */
   const laden = SIDES.filter((side) => skin.held.some((h) => h.side === side));
   const stiff = SIDES.filter((side) => !limbs[`arm${side}`].swings);
-  const holder = [laden, stiff].find(({ length }) => length === 1)?.[0] ?? free;
+  const holder =
+    [laden, stiff, beyond(skin)].find(({ length }) => length === 1)?.[0] ??
+    free;
 
   function anglesOf(
     limb: LimbName,
