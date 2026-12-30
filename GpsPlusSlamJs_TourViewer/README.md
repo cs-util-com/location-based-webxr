@@ -545,7 +545,7 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `characters/`: the character maker (`characters.html`) and its library on the
   device. A character is handed on as one PNG that shows all its poses, with
   its record inside (`characters/character-exchange.ts` says in which forms).
-  It takes a sheet of four drawings, of two rows of four, or a square one of
+  It takes a sheet of four drawings, of two rows of four, or one of
   4 x 4 (`characters/sheet-grid.ts`), whose last eight (strike to defeated)
   are kept but not played yet: `action` of `characters/character-library.ts`
   gives one of them.

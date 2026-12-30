@@ -1,5 +1,5 @@
 /**
- * The character-sheet cut, a square sheet of 4 x 4 drawings: whether a picture
+ * The character-sheet cut, a sheet of 4 x 4 drawings: whether a picture
  * is one, and which pixels are whose. It is cut by its grid and not by the
  * shapes in it: who lies is no figure as tall as the others, and the knife
  * beside them is not part of their shape.
@@ -13,25 +13,26 @@ import { CutError } from "./sheet-cut.js";
 import {
   findPieces,
   largePieces,
+  MOST_JOINED,
+  shapesInRow,
   type FigureRun,
   type Piece,
   type Pieces,
 } from "./sheet-pieces.js";
+import { areAlike, medianOf } from "./sheet-rows.js";
 
 /** Cells in a row, and rows. */
 const SIDE = 4;
-/** Width and height of a square picture differ by no more than this share. */
-const SQUARE = 0.02;
-/** A drawing may reach out of its cell by this share of it and still say that
- *  there is a grid: then it is refused by its name. */
-const OVER = 0.1;
-/** So many of the 16 cells have a drawing of their own in a sheet of 16. Eight
+/** So many of the 16 cells have a drawing of their own in a sheet of 16, so
+ *  that one with a few missing or joined is refused by their names. Eight
  *  figures have it in at most eight, unless each is in two pieces. */
 const FEWEST = 12;
-/** Then still they are eight, unless the last three lie: at least two of them
- *  are so many times as wide as high. What is left of a figure under a lost
- *  belt is not. */
-const LYING = { from: 13, atLeast: 2, wide: 1.5 } as const;
+/** One of the last four lies: so many times as wide as high, and as long as
+ *  this share of a standing figure. Below a lost belt nothing is both. */
+const LYING = { wide: 1.5, long: 0.75 } as const;
+/** Seen from above it is less wide than that. Then this is enough where the
+ *  second four are figures like the first: under a lost belt they are legs. */
+const LOW = 1.1;
 
 export interface SheetGrid {
   /** The box of each of the 16 drawings, row by row. */
@@ -40,33 +41,59 @@ export interface SheetGrid {
   readonly owner: Uint8Array;
 }
 
-/** The cell in which the middle of `p` lies, and how far `p` reaches out of
- *  it, in cells. */
-function placeOf(p: FigureRun, w: number, h: number) {
-  const [cw, ch] = [w / SIDE, h / SIDE];
-  const column = Math.floor((p.x0 + p.x1 + 1) / 2 / cw);
-  const row = Math.floor((p.y0 + p.y1 + 1) / 2 / ch);
-  const over = Math.max(
-    column - p.x0 / cw,
-    (p.x1 + 1) / cw - column - 1,
-    row - p.y0 / ch,
-    (p.y1 + 1) / ch - row - 1,
-  );
-  return { cell: row * SIDE + column, over };
+/** Where the rows end but for the last. In equal rows, unless a drawing
+ *  crosses such a line and all four rows are clearly apart: then in the middle
+ *  between them, less than half a cell away. */
+function rowEnds(large: readonly Piece[], h: number): number[] {
+  const equal = [1, 2, 3].map((n) => (n * h) / SIDE);
+  if (!large.some((p) => equal.some((y) => p.y0 < y && p.y1 >= y))) {
+    return equal;
+  }
+  const rows: { y0: number; y1: number }[] = [];
+  for (const { y0, y1 } of [...large].sort((a, b) => a.y0 - b.y0)) {
+    const last = rows.at(-1);
+    if (last !== undefined && y0 <= last.y1 + 1) {
+      last.y1 = Math.max(last.y1, y1);
+    } else rows.push({ y0, y1 });
+  }
+  const ends = rows.slice(1).map(({ y0 }, i) => (y0 + rows[i]!.y1 + 1) / 2);
+  const isNear = ends.every((y, i) => Math.abs(y - equal[i]!) < h / SIDE / 2);
+  return rows.length === SIDE && isNear ? ends : equal;
 }
 
-/** `large` pieces lie as the drawings of a sheet of 16 do. */
-function isGrid(large: readonly Piece[], w: number, h: number): boolean {
+const highOf = (p: FigureRun): number => p.y1 - p.y0 + 1;
+
+/** The `large` pieces are the drawings of a sheet of 16 with these rows. */
+function isGrid(
+  found: Pieces,
+  large: readonly Piece[],
+  w: number,
+  ends: readonly number[],
+): boolean {
+  if (large.length > MOST_JOINED) return false;
+  const rows: Piece[][] = Array.from({ length: SIDE }, () => []);
   const cells = new Set<number>();
-  const lying = new Set<number>();
   for (const p of large) {
-    const { cell, over } = placeOf(p, w, h);
-    if (over > OVER) continue;
-    cells.add(cell);
-    const isWide = p.x1 - p.x0 + 1 >= LYING.wide * (p.y1 - p.y0 + 1);
-    if (isWide && cell >= LYING.from) lying.add(cell);
+    const row = ends.filter((y) => (p.y0 + p.y1 + 1) / 2 >= y).length;
+    const column = Math.floor((((p.x0 + p.x1 + 1) / 2) * SIDE) / w);
+    rows[row]!.push(p);
+    cells.add(row * SIDE + column);
   }
-  return cells.size >= FEWEST && lying.size >= LYING.atLeast;
+  if (cells.size < FEWEST) return false;
+  const [first, second, , last] = rows.map(shapesInRow);
+  const [a, b] = [first!, second!].map((row) =>
+    row.length === 0 ? 0 : medianOf(row.map(({ shape }) => highOf(shape))),
+  );
+  const long = LYING.long * Math.max(a!, b!);
+  // Whole drawings: hips alone are wide, too, but have legs below them.
+  const lies = (wide: number, atLeast: number): boolean =>
+    last!.some(({ shape: p }) => {
+      const across = p.x1 - p.x0 + 1;
+      return across >= wide * highOf(p) && across >= atLeast;
+    });
+  return (
+    lies(LYING.wide, long) || (lies(LOW, 0) && areAlike(found, first!, second!))
+  );
 }
 
 const named = (drawings: readonly number[]): string =>
@@ -91,7 +118,7 @@ const refusal = (
 function massInCells(
   { runs, pieces }: Pieces,
   w: number,
-  h: number,
+  rowAt: Uint8Array,
 ): Uint32Array {
   const mass = new Uint32Array(pieces.length * SIDE * SIDE);
   for (let r = 0; r < runs.length; r += 4) {
@@ -101,7 +128,7 @@ function massInCells(
       runs[r + 2]!,
       runs[r + 3]!,
     ];
-    const row = Math.floor((y * SIDE) / h);
+    const row = rowAt[y]!;
     for (let x = x0; x <= x1; x++) {
       const at = (piece * SIDE + row) * SIDE + Math.floor((x * SIDE) / w);
       mass[at] = mass[at]! + 1;
@@ -110,10 +137,11 @@ function massInCells(
   return mass;
 }
 
-function cellMap(w: number, h: number): Uint8Array {
+function cellMap(w: number, rowAt: Uint8Array): Uint8Array {
+  const h = rowAt.length;
   const owner = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
-    const row = Math.floor((y * SIDE) / h) * SIDE;
+    const row = rowAt[y]! * SIDE;
     for (let x = 0; x < w; x++) {
       owner[y * w + x] = row + Math.floor((x * SIDE) / w) + 1;
     }
@@ -121,7 +149,7 @@ function cellMap(w: number, h: number): Uint8Array {
   return owner;
 }
 
-/** The 16 drawings of a square sheet of 4 x 4, or `null` when the picture is
+/** The 16 drawings of a sheet of 4 x 4, or `null` when the picture is
  *  none. All in a cell is of its drawing, loose pieces too, but for specks of
  *  fewer than `islandMin` pixels, which make no box larger. Throws `CutError`
  *  with the names of the drawings that reach out of their cells
@@ -132,11 +160,16 @@ export function sheetGrid(
   h: number,
   s: CutSettings,
 ): SheetGrid | null {
-  if (Math.abs(w - h) > SQUARE * Math.max(w, h)) return null;
   const found = findPieces(alpha, w, h);
-  if (!isGrid(largePieces(found.pieces, s), w, h)) return null;
+  const large = largePieces(found.pieces, s);
+  const ends = rowEnds(large, h);
+  if (!isGrid(found, large, w, ends)) return null;
 
-  const mass = massInCells(found, w, h);
+  const rowAt = Uint8Array.from(
+    { length: h },
+    (_, y) => ends.filter((end) => y >= end).length,
+  );
+  const mass = massInCells(found, w, rowAt);
   const count = SIDE * SIDE;
   const crossed = new Set<number>();
   const runs = Array.from({ length: count }, () => {
@@ -162,6 +195,15 @@ export function sheetGrid(
     run.mass += p.mass;
   });
   const inOrder = [...crossed].sort((a, b) => a - b);
+  if (inOrder.length > SIDE) {
+    // Names of more than a row say less than what is wrong with all.
+    throw new CutError(
+      "poses",
+      "cell-crossed",
+      "The drawings are not in four equal rows of four equal cells",
+      { drawings: inOrder.map((i) => i + 1) },
+    );
+  }
   if (inOrder.length > 0) {
     throw refusal(
       "cell-crossed",
@@ -176,5 +218,5 @@ export function sheetGrid(
   if (empty.length > 0) {
     throw refusal("cell-empty", ["is missing", "are missing"], empty);
   }
-  return { runs, owner: cellMap(w, h) };
+  return { runs, owner: cellMap(w, rowAt) };
 }
