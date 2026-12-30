@@ -6,13 +6,14 @@ Decides when a measured point is done. The app sets it by itself and asks for th
 
 ## Public API
 
-- `doesPointEnd(quality, rayCount): boolean`: `quality` is `measurePoint(rays)`. Never throws.
+- `doesPointEnd(quality, rayCount, isOwnView?): boolean`: `quality` is `measurePoint(rays)`, `isOwnView` (default true) whether the last ray came from a place of its own (`isGoodPlace` of `aim.ts`). Never throws.
 - `MAX_RAYS` (6): the last ray of a point.
 
 ## The rule
 
 - **Two rays** never set a point. Even when they pass within 0.3 degrees, a ray aimed at a wrong spot went unnoticed in 18 to 23 % of simulated tries: a miss to the side only moves the meeting point nearer or farther.
 - **A good point** sets itself with three rays when none misses it by more than 0.5 degrees, otherwise with four. A ray that is left out does not count.
+- **A ray from the place of an earlier one** ends no point before the 5th: it only repeats that ray, also a wrong one. Who insists on such a shot keeps it, and needs one from another place as well.
 - **A weak point** sets itself on the 5th ray and stays marked weak.
 - **Rays that disagree or do not meet** never set a point. After the 6th only taking one back helps.
 

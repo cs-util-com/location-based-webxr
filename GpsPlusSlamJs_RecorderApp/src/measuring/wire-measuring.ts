@@ -60,7 +60,7 @@ const TICK_MS = 80;
 const STEADY_WAIT_MS = 600;
 /** A second press within this time shoots although the phone did not move. */
 const INSIST_MS = 4000;
-/** A second tap this soon after a shot or a warning belongs to the first. */
+/** A second tap this soon after the shutter did something belongs to the first. */
 const DOUBLE_TAP_MS = 400;
 /** A finger is less exact than the crosshair. */
 const CROSSHAIR_REACH_PX = 24;
@@ -107,7 +107,8 @@ export function wireMeasuring({
   /** When the shutter was pressed; null once the shot is taken. */
   let askedAt: number | null = null;
   let warnedAt = -Infinity;
-  let shotAt = -Infinity;
+  /** When the shutter last shot or took a shot back. */
+  let shutterAt = -Infinity;
   let lastTickAt = -Infinity;
   /** What the person sees, so that a press does what its button says. */
   let shown: { advice: Advice; aim: Aim; target: Target | null } | null = null;
@@ -165,6 +166,7 @@ export function wireMeasuring({
       case 'wait':
         return warnOrShoot(advice);
       case 'undo':
+        shutterAt = now();
         return undo();
       case 'close':
         return openCard(target);
@@ -177,7 +179,7 @@ export function wireMeasuring({
 
   /** Never for a clock that was set back, or the shutter would be dead. */
   function isDoubleTap(): boolean {
-    return [shotAt, warnedAt].some((at) => {
+    return [shutterAt, warnedAt].some((at) => {
       const sinceMs = now() - at;
       return sinceMs >= 0 && sinceMs < DOUBLE_TAP_MS;
     });
@@ -213,13 +215,14 @@ export function wireMeasuring({
   function shoot(): void {
     const shot = steady.shot();
     if (!shot) return;
-    shotAt = now();
+    shutterAt = now();
     const { open } = view();
     const { origin, direction, capturedAt } = shot;
     const ray = { origin, direction, capturedAt, frame: mode().frame };
     const rays = [...(open?.rays ?? []), ray];
     const quality = measurePoint(rays);
-    const completesPoint = doesPointEnd(quality, rays.length);
+    const { isGoodPlace } = readAim(open, shot, shown?.aim.isGoodPlace);
+    const completesPoint = doesPointEnd(quality, rays.length, isGoodPlace);
     store.dispatch(rayFired({ ray, completesPoint }));
     if (completesPoint) return sayPointSet(quality, open?.isRetake === true);
     vibrate([14]);

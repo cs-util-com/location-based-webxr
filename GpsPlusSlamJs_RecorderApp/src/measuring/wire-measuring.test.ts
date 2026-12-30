@@ -144,6 +144,42 @@ describe('a point', () => {
     expect(view().open!.rays).toHaveLength(2);
   });
 
+  // Why: after one big step the second shot could confirm itself, and a wrong
+  // aim would become a good point.
+  it('sets no point with a shot that repeats the one before', () => {
+    phone.shoot(A, -30);
+    phone.shoot(A, 30);
+    phone.shoot(A, 30);
+    phone.shoot(A, 30);
+    expect(view().open!.rays).toHaveLength(3);
+    expect(phone.text('detail')).toMatch(/another place/);
+    phone.shoot(A, 0);
+    expect(phone.text('text')).toBe('Point set');
+  });
+
+  // Why: the second half of the tap would fire the shot again, and Undo
+  // would seem to do nothing.
+  it('takes a double tap on "Undo shot" as one', () => {
+    const at = (up: number): [number, number, number] => [
+      A[0],
+      A[1] + up,
+      A[2],
+    ];
+    [0, 1, 0, 1, 0, 1].forEach((up, i) => {
+      const [mark, turn] = [at(up), -60 + 24 * i];
+      phone.shoot(mark, turn);
+      if (view().open!.rays.length > i) return;
+      phone.aim(mark, turn);
+      phone.shoot(mark, turn);
+    });
+    phone.aim(at(1), 60);
+    expect(phone.text('shutter-label')).toBe('Undo shot');
+    phone.press('.ms-shutter');
+    phone.press('.ms-shutter');
+    phone.aim(at(1), 60);
+    expect(view().open!.rays).toHaveLength(5);
+  });
+
   // Why: "good place" has to come by itself while the person walks.
   it('says when a shot from here helps', () => {
     phone.shoot(A);
