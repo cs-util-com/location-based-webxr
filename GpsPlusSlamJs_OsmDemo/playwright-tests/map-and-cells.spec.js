@@ -1457,7 +1457,7 @@ test.describe("the cell layer toggle", () => {
     // The houses come with the widest ring, the fifth pass: over ten seconds
     // on a slow machine that draws without a graphics card.
     await expect
-      .poll(async () => (await late()).raised, { timeout: 30_000 })
+      .poll(async () => (await late()).raised, { timeout: 60_000 })
       .toBeGreaterThan(0);
     await expect
       .poll(async () => (await late()).gridsSince, REPAINT)
