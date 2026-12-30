@@ -20,7 +20,9 @@ dispose() }`.
 
 - **A run that was never saved is not lost by looking at a saved splat.** The run only gives its
   view away (`stepAside`) and gets it back; nothing it stored is touched, and its state stays.
-  A refused file changes nothing of it either.
+  A refused file changes nothing of it either. A recording chosen while such a run is out of the
+  picture (behind a saved splat, or left by another tab) is not opened: the run comes into the
+  picture, whose card says what another recording does, and the next choice opens it.
 - **The pieces of a run have the picture only once somebody touches the line.** Until then the
   newest splat stays, and nothing is loaded for a line nobody uses. When the run goes on, the
   picture and its memory go back to it at once.

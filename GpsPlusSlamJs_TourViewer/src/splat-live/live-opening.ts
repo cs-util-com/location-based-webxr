@@ -261,11 +261,15 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
       // It looks into the storage once more, as another tab may have left a run.
       await looked();
       if (disposed) return;
+      const unseen = wasAtStart || live().open === "saved";
       if (live().open === "saved") leaveSaved();
       if (live().walks) leaveWalk({}, false);
       store.dispatch(A.sorted("recording"));
-      // Then that one is shown, and not replaced unseen.
-      if (wasAtStart && live().phase !== "start") return;
+      // A run nobody has seen is shown first, and replaced by the next choice.
+      if (unseen && live().phase !== "start") {
+        log.line("recording not opened: a run that is not saved is there");
+        return run.comeForward();
+      }
       return run.open(file);
     },
     play() {

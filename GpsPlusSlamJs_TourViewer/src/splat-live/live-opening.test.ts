@@ -199,6 +199,42 @@ describe("a saved splat over a run that was never saved", () => {
     expect(await again.shown[0]?.text()).toBe("splat 3000");
   });
 
+  // Why: the page says that another recording takes the run's place only while
+  // the run is in the picture. Behind a saved splat nobody can know.
+  it("is shown before a recording may take its place", async () => {
+    const bed = await died();
+    const keys = await bed.keys();
+    const p = await onPage(visit(bed));
+    await p.open(await walk());
+    await p.phase("view");
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    await p.open(file, "other.zip");
+    await idle();
+    expect(p.live()).toMatchObject({
+      ...{ phase: "returned", open: "run", sorting: false },
+    });
+    expect(p.v.read).not.toHaveBeenCalled();
+    expect(await bed.keys()).toEqual(keys);
+    expect(await p.v.shown.at(-1)?.text()).toBe("splat 3000");
+    expect(p.shows("other")).toBe(true);
+    expect(p.shows("knob")).toBe(true);
+    // Chosen once more, with that in view, it does.
+    await p.open(file, "other.zip");
+    expect(p.v.read).toHaveBeenCalledOnce();
+    expect(p.live().phase).toBe("preparing");
+  });
+
+  // Why: "Go on" pressed while the file is looked into would start the run
+  // that the file is about to replace or cover.
+  it("offers nothing of the run while a file is looked into", async () => {
+    const p = await onPage(visit(await died()));
+    expect(p.shows("knob")).toBe(true);
+    p.v.whole.dispatch(A.sortingStarted());
+    expect(p.shows("knob")).toBe(false);
+    p.v.whole.dispatch(A.sorted("recording"));
+    expect(p.shows("knob")).toBe(true);
+  });
+
   // Why: a damaged file, or a recording this browser cannot train, must not
   // cost the splat that is there either.
   it("stays when the file is refused", async () => {

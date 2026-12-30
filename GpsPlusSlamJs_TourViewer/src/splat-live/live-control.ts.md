@@ -14,6 +14,7 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 
 ## Invariants & assumptions
 
+- Nothing is offered while a chosen file is looked into: it may take the run's place.
 - At most one main action. Asking: Make all, and Only the first with its minutes beside it.
   Came back: Go on, and Good enough beside it; the other way
   round once it stopped twice in a row; Good enough alone where the card is refused.
