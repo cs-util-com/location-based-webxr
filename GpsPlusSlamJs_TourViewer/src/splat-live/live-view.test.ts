@@ -139,4 +139,33 @@ describe("createLiveView", () => {
     expect(moves.at(-1)).toBe(false);
     expect(held.slice(2)).toEqual(["add 2", "drawn 2", "remove 1"]);
   });
+
+  // Why this test matters: the next piece of a walk is somewhere else. The
+  // splat of the one before must be gone there, also one that was still on its
+  // way, and home must be where the new one begins.
+  it("begins again elsewhere, without the splat from before", async () => {
+    const { view, held, turn, store } = setup();
+    await view.show(ply());
+    await vi.advanceTimersByTimeAsync(1000);
+    turn(0.5);
+    await vi.advanceTimersByTimeAsync(50);
+    const late = view.show(ply());
+    await vi.advanceTimersByTimeAsync(10);
+    held.length = 0;
+    view.begin(
+      { close() {} } as ImageBitmap,
+      { ...POSE, position: [30, 0, 0] },
+      CAMERA,
+    );
+    expect(held).toEqual(["remove 1"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    await late;
+    expect(held).toEqual(["remove 1"]);
+    expect(store.getState().free?.view.position).toEqual([30, 0, 0]);
+    await view.show(ply());
+    expect(held.slice(1)).toEqual(["add 2", "drawn 2"]);
+    turn(1);
+    view.home();
+    expect(store.getState().free?.view.position).toEqual([30, 0, 0]);
+  });
 });

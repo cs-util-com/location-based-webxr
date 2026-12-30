@@ -6,6 +6,8 @@
  * @see poses-file.ts.md
  */
 
+import { isJsonObject } from "gps-plus-slam-app-framework/utils/json-guards";
+
 import type { LensBend } from "../splat-trainer/camera-lens.js";
 import type { WindowPhoto } from "../splat-trainer/splat-inputs.js";
 
@@ -43,5 +45,34 @@ export function posesFile(run: RunPoses): string {
       position: run.positions,
     };
   });
-  return `${JSON.stringify({ format: "splat-poses", version: 1, photos })}\n`;
+  return fileOf(photos);
+}
+
+const fileOf = (photos: readonly unknown[]): string =>
+  `${JSON.stringify({ format: "splat-poses", version: 1, photos })}\n`;
+
+/** The photos of such a text; none for one that cannot be read. */
+function photosIn(text: string): readonly object[] {
+  try {
+    const file: unknown = JSON.parse(text);
+    const photos = isJsonObject(file) ? file["photos"] : null;
+    return Array.isArray(photos) ? photos.filter(isJsonObject) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The files of several pieces in one, each photo with the number of its piece
+ *  as `stretch`; that of one piece as it is, null without any. Never throws. */
+export function joinPoses(
+  files: readonly { readonly number: number; readonly text: string }[],
+): string | null {
+  const [first] = files;
+  if (first === undefined) return null;
+  if (files.length === 1) return first.text;
+  return fileOf(
+    files.flatMap(({ number, text }) =>
+      photosIn(text).map((photo) => ({ ...photo, stretch: number })),
+    ),
+  );
 }

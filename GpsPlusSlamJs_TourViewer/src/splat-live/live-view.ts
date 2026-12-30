@@ -58,7 +58,8 @@ export interface LiveViewDeps {
 }
 
 export interface LiveView {
-  /** Stands at `pose` with the photo taken there in front. */
+  /** Stands at `pose` with the photo taken there in front; what was in the
+   *  picture before goes. */
   begin(photo: ImageBitmap, pose: CameraPose, camera: SplatCameraEntry): void;
   /** Swaps the splat in; resolves once it is in the picture. One that comes
    *  while the view moves waits for it to rest, but for the first. Rejects
@@ -124,7 +125,11 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
   let drawn: PathPose | null = null;
   let place: Place | null = null;
   let board: Mesh | null = null;
+  /** The splat asked for last, and the one that is in the picture. */
   let number = 0;
+  let inPicture: number | null = null;
+  /** Raised at each beginning: a splat from before must not come after. */
+  let begun = 0;
   let rested: (() => void)[] = [];
   /** One splat after the other. */
   let queue: Promise<void> = Promise.resolve();
@@ -202,21 +207,24 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
   };
 
   async function swapIn(ply: Blob): Promise<void> {
+    const from = begun;
     const bytes = await ply.arrayBuffer();
-    if (moving && number > 0) {
+    if (moving && inPicture !== null) {
       await new Promise<void>((resolve) => rested.push(resolve));
     }
-    if (disposed) return;
+    const isPast = (): boolean => disposed || begun !== from;
+    if (isPast()) return;
     const splat = splatOf(bytes);
-    const mine = number + 1;
+    const mine = ++number;
     const loaded = await layer.add(mine, splat);
     if (loaded.kind === "failed") throw new Error(loaded.reason);
     if (loaded.kind === "removed" || disposed) return;
     // The older one stays until a picture held the newer.
-    await layer.drawn(mine);
+    if (!isPast()) await layer.drawn(mine);
     if (disposed) return;
-    if (number > 0) layer.remove(number);
-    number = mine;
+    if (isPast()) return layer.remove(mine);
+    if (inPicture !== null) layer.remove(inPicture);
+    inPicture = mine;
     place = placeOf(splat.solid, [splat.bounds]);
     dropBoard();
     wake();
@@ -238,6 +246,10 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
 
   return {
     begin(photo, pose, camera) {
+      begun++;
+      if (inPicture !== null) layer.remove(inPicture);
+      inPicture = null;
+      dropBoard();
       board = photoBoard(photo, pose, camera);
       layer.group.add(board);
       drawn = start = viewOf(camera, pose);

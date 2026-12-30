@@ -24,7 +24,8 @@ say }) -> Promise<...>`. **Never rejects.**
 1. **The recording's zip,** `photo-positions/1.json` in the recording's own folder.
    What the browser kept is not asked then.
 2. **The browser's storage** (`kept-positions.ts`), under the recording's content key.
-3. **The calculation** (`line-up.ts`). A usable result is then kept in the browser.
+3. **The calculation** (`line-up.ts`). A usable result is then kept in the browser, beside
+   those of the recording's other pieces.
 
 - Text of the first two goes through `storedPiece` and then through `correctedJob`,
   as a fresh result does, so all three give the same job. What does not fit, cannot

@@ -12,6 +12,7 @@ import {
   PHOTO_POSITIONS_CALCULATION,
   type PhotoPositionsPiece,
   readPhotoPositions,
+  writePhotoPositions,
 } from "gps-plus-slam-app-framework/ar/photo-positions-file";
 
 import type { CameraPose } from "./splat-inputs.js";
@@ -94,4 +95,40 @@ export function storedPiece(
       : unfit("a photo lies too far from where it was recorded");
   }
   return unfit("they are of other photos");
+}
+
+/** The most pieces kept of one recording: a walk of 5 km, or fewer cut in more
+ *  than one way. */
+const MOST_PIECES = 60;
+
+/**
+ * The pieces of several such texts in one, each once: of two with the same
+ * photos the first. What cannot be read, or is of another calculation than
+ * today's, is left out; null when nothing is left. Throws a RangeError where
+ * the whole is too large for such a file.
+ */
+export function joinPositions(
+  texts: readonly (string | null)[],
+): string | null {
+  const files = texts.flatMap((text) => {
+    const read = text === null ? null : readPhotoPositions(text);
+    return read?.kind === "read" &&
+      read.positions.calculation === PHOTO_POSITIONS_CALCULATION
+      ? [read.positions]
+      : [];
+  });
+  const [first] = files;
+  if (first === undefined) return null;
+  const pieces = new Map<string, PhotoPositionsPiece>();
+  for (const piece of files.flatMap((f) => f.pieces)) {
+    const photos = piece.photos
+      .map((p) => `${p.file} ${String(p.heldOut)}`)
+      .sort()
+      .join("|");
+    if (!pieces.has(photos)) pieces.set(photos, piece);
+  }
+  return writePhotoPositions({
+    ...first,
+    pieces: [...pieces.values()].slice(0, MOST_PIECES),
+  });
 }

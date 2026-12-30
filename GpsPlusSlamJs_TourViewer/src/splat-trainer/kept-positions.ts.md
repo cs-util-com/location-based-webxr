@@ -23,8 +23,8 @@ not take minutes again at its next opening. The recording's zip is never changed
   characters a photo, so 20 of them take a few megabytes at most.
 - The order of use lies beside the texts under `order`. Two tabs can overwrite each
   other's; a text it does not name counts as the oldest.
-- One recording has one text: another plan of its walk (`metres` in the address)
-  replaces it.
+- One recording has one text, with all its pieces (`joinPositions` of
+  `stored-positions.ts`).
 
 ## Tests
 

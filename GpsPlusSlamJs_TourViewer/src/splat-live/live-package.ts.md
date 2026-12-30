@@ -2,19 +2,22 @@
 
 ## Purpose
 
-The zip the live page saves: the trainer page's package with one stretch, the photos'
-poses and the run's log.
+The zip the live page saves: the trainer page's package with the pieces of the walk, the
+photos' poses and the run's log.
 
 ## Public API
 
-- `livePackage(p, { splat, kind, logText, poses, positionsFile }) -> Promise<Blob>`; `p` is
-  `LivePackage`.
-  - `splat`, `kind`: the file and what it is. An SPZ makes the package version 2, a PLY
-    version 1, which older pages open too.
-  - `poses`: the text for `poses.json` (`poses-file.ts.md`).
-  - `positionsFile`: the text for `photo-positions/1.json`, where the splat was
-    trained on corrected positions: every photo's exact position and the lens, so
-    that whoever gets the file has them. Null writes no such entry.
+- `livePackage(walk, pieces, logText) -> Promise<Blob>`; `walk` is the recording's census and
+  line and the settings that judge a score, `pieces` lie along the walk.
+  - `LivePiece`: a piece with its `splat` (`file` and `kind`). One SPZ makes the package
+    version 2, PLYs alone version 1, which older pages open too.
+    - `poses`: the text for `poses.json` (`poses-file.ts.md`).
+    - `positionsFile`: the text for `photo-positions/1.json`, where the splat was trained on
+      corrected positions: every photo's exact position and the lens, so that whoever gets
+      the file has them. Null writes no such entry.
+  - `MissingPiece`: one without a splat, and `why`. The manifest lists it with `splat: null`
+    and the reason, so that a viewer shows where the walk has a hole.
+  - Of several pieces both texts are joined, each photo or piece as it was.
 
 ## Invariants & assumptions
 
@@ -31,5 +34,5 @@ poses and the run's log.
 
 ## Tests
 
-`live-package.test.ts`: with an SPZ and with a PLY, opened by the viewer's own reader, with and without
+`live-package.test.ts`: several pieces with one left out; with an SPZ and with a PLY, opened by the viewer's own reader, with and without
 positions, with and without a score; refused as a recording.

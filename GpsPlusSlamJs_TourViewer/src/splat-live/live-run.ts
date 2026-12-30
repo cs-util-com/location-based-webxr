@@ -632,17 +632,18 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     pack() {
       const splat = store.getState().kept;
       if (kept === null || splat === null || source === null) return null;
-      const { file, poses, ...rest } = source;
+      const { file, stretch, positions, poses, ...walk } = source;
       return filesOf(kept).then(({ ply, spz }) =>
         livePackage(
-          {
-            ...rest,
-            ...{ result: splat.result, settings },
-          },
-          {
-            ...{ splat: spz ?? ply, kind: spz === null ? "ply" : "spz" },
-            ...{ logText: log.text(), poses, positionsFile: file },
-          },
+          { ...walk, settings },
+          [
+            {
+              ...{ stretch, positions, poses, result: splat.result },
+              splat: { file: spz ?? ply, kind: spz === null ? "ply" : "spz" },
+              positionsFile: file,
+            },
+          ],
+          log.text(),
         ),
       );
     },
