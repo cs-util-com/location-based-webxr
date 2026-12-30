@@ -1,0 +1,30 @@
+/**
+ * When a measured point is done, so that the person never has to decide it.
+ *
+ * @see point-end.ts.md
+ */
+import type { PointQuality } from 'gps-plus-slam-app-framework/utils/measured-point';
+
+/** The last ray of a point; after it only a step back helps. */
+export const MAX_RAYS = 6;
+
+/** Three rays are enough when none misses the point by more than this. One
+ *  aimed 2 degrees off then goes unnoticed in 1 to 4 % of simulated tries. */
+const CLOSE_DEG = 0.5;
+/** With this many rays a good point needs no such agreement. */
+const CONFIRMED_RAYS = 4;
+/** A point that is still weak is kept as it is: five rays are the most one
+ *  spot is worth. */
+const WEAK_RAYS = 5;
+
+/**
+ * Whether the point of these rays sets itself now. Rays that disagree or do
+ * not meet never make a point.
+ */
+export function doesPointEnd(quality: PointQuality, rayCount: number): boolean {
+  if (quality.state !== 'good' && quality.state !== 'weak') return false;
+  if (rayCount >= WEAK_RAYS) return true;
+  if (quality.state === 'weak') return false;
+  // A ray that is left out confirms nothing.
+  return quality.used >= CONFIRMED_RAYS || quality.residualDeg <= CLOSE_DEG;
+}
