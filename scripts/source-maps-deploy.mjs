@@ -23,17 +23,16 @@ export const SOURCE_MAP_FREE_APPS = /** @type {const} */ ([
 ]);
 
 /**
- * Throws when SENTRY_AUTH_TOKEN is set and a `*.map` file is left at any depth
+ * Throws when a `*.map` file is left at any depth
  * under one of {@link SOURCE_MAP_FREE_APPS}, naming every such file, or when
- * one of those folders is missing (a check of nothing must not pass). Without
- * the token nothing was uploaded or deleted, the maps are wanted, and it
- * returns at once.
+ * one of those folders is missing (a check of nothing must not pass). With
+ * the upload token the maps are deleted after the upload, without it none are
+ * built, so there is never one to deploy.
  *
- * @param {{ siteDir: string, env?: Record<string, string | undefined> }} options
+ * @param {{ siteDir: string }} options
  *   `siteDir` is the combined deploy folder (`dist-site`)
  */
-export function assertNoSourceMapsDeployed({ siteDir, env = process.env }) {
-  if (!env.SENTRY_AUTH_TOKEN) return;
+export function assertNoSourceMapsDeployed({ siteDir }) {
   /** @type {string[]} */
   const left = [];
   for (const app of SOURCE_MAP_FREE_APPS) {

@@ -12,21 +12,12 @@ up error reporting's source maps.
   127.0.0.1 finds the server on Windows (see the comment in the file).
 - `build.rollupOptions.input`: both pages, so the gallery is in `dist` and
   not only in the dev server.
-- `build.sourcemap: 'hidden'`: maps are written for the error service, but
-  no bundle carries a `sourceMappingURL` comment, so a visitor's browser
-  never fetches them. With the token the plugin deletes them after the
-  upload, so they are not deployed; a build without the token keeps them
-  beside the bundles.
-- `plugins`: the error service's Vite plugin (`@sentry/vite-plugin`),
-  created by the framework's shared `scripts/sentry-vite-plugins.mjs`, only
-  when `SENTRY_AUTH_TOKEN` is set. In a production build it gives every
-  bundle a debug id, sets the release (the commit), uploads the source maps
-  to the Recorder's project and then deletes every `.map` under the
-  resolved output folder (the site build's `--outDir` included); the
-  reports carry an `app: osm-demo` tag (the framework's
-  `utils/sentry-options.ts.md`). No build telemetry. Without the token
-  (local, CI, a contributor) nothing runs and the build does not fail; a
-  failed upload only warns.
+- `plugins`: the error service's helper (`scripts/sentry-vite-plugins.mjs` of the framework):
+  it writes the version of the reports (the full commit) into the bundle and
+  puts their start into chunks that run first. When `SENTRY_AUTH_TOKEN` is set
+  it also builds hidden source maps, gives every bundle a debug id, uploads the
+  maps to the Recorder's project and deletes them; A FAILED UPLOAD FAILS THE
+  BUILD. Without the token no map is made. No build telemetry.
 - `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the repository
   root), also in `plugins`: serves the licences of the libraries the pages and
   the worker bundle from `third-party-licenses/`, and fails the build for a
@@ -45,10 +36,7 @@ up error reporting's source maps.
 
 - No unit test reads this file; the build (`pnpm run build`) and the e2e
   suite exercise it, both without the token. The token path was run once by
-  hand: a production build with a dummy token and `SENTRY_URL` pointed at
-  an unreachable local port, written to an `--outDir` outside the package.
-  The config loaded under the installed Vite, the build exited 0, the
-  upload failed and only warned, every page chunk and the worker bundle
-  carried a debug id, and no `.map` was left in the output folder. Not
-  verified: a real upload, and whether reports arrive with readable stacks,
-  which is checked on a deployed preview with the `sentry-test` page flag.
+  hand, with a dummy token and an unreachable upload address: the build failed
+  with exit 1. Not verified: a real upload, and whether reports arrive with
+  readable stacks, which is checked on a deploy with the `sentry-test` page
+  flag.

@@ -56,18 +56,13 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   `dist-site/globe-assets/` (about 12.6 MB), shared with the look-dev
   labs, so the deployed `/tour/edit.html` resolves the same
   absolute paths. No visitor page's bundle names them
-  (`src/app-bundle.test.ts`). Then the error service's Vite plugin
-  (`@sentry/vite-plugin`), created by the framework's shared
-  `scripts/sentry-vite-plugins.mjs`, only when `SENTRY_AUTH_TOKEN` is set:
-  in a production build it gives every bundle a debug id, sets the release
-  (the commit), uploads the source maps to the Recorder's project and then
-  deletes every `.map` under the resolved output folder (the site build's
-  `--outDir` included); the reports carry an `app: tour-viewer` tag (the
-  framework's `utils/sentry-options.ts.md`). No build telemetry. Without
-  the token (local, CI, a contributor) nothing runs and the build does not
-  fail; a failed upload only warns. The token path was run by hand once,
-  for the map demo's build only (its `vite.config.ts.md`); this build with
-  the token is not verified.
+  (`src/app-bundle.test.ts`). Then
+  the error service's helper (`scripts/sentry-vite-plugins.mjs` of the framework):
+  it writes the version of the reports (the full commit) into the bundle and
+  puts their start into chunks that run first. When `SENTRY_AUTH_TOKEN` is set
+  it also builds hidden source maps, gives every bundle a debug id, uploads the
+  maps to the Recorder's project and deletes them; A FAILED UPLOAD FAILS THE
+  BUILD. Without the token no map is made. No build telemetry.
   Last, `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the
   repository root): serves the licences of the libraries the pages and the
   workers bundle from `third-party-licenses/` (README, "Third-party
@@ -77,10 +72,6 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   Vite bundles on their own: it gives them their debug ids. Their maps are
   emitted into the page build's output folder, uploaded and deleted by the
   page build's instance.
-- `build.sourcemap: "hidden"`: maps are written for the upload, but no
-  bundle carries a `sourceMappingURL` comment, so a visitor's browser never
-  fetches them. With the token they are deleted after the upload; a build
-  without the token keeps them beside the bundles.
 
 ## Invariants & assumptions
 
