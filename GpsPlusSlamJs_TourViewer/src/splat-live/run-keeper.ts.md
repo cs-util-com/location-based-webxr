@@ -8,12 +8,18 @@ write after the other, under a lock.
 ## Public API
 
 - `createRunKeeper({ nav, now, log, logText, onKept }) -> RunKeeper`; `nav` is `navigator` in
-  the page, `onKept(kept)` hears whether the newest stored splat outlives a crash.
+  the page, `onKept(kept)` hears whether a crash would leave every splat of the run.
   - `look()` - what an earlier visit left (`Found` of `kept-run.ts`), `held` when another
     tab has a run, or `unavailable`.
-  - `begin(start)` - a new run trains.
-  - `splat(splat, "now"?)`, `flush()` - the newest splat, and "store it if it is not yet".
-  - `goOn()` - notes a try; `enough()` - notes that the run ends with the splat it has.
+  - `begin(start, recording?)` - a new run trains its first piece; the recording is for the
+    pieces after it.
+  - `next(start)` - the run goes on with this piece, a new one or one that was found.
+  - `leaveOut({ number, why })` - the run goes on without this piece; what is stored of it
+    goes.
+  - `splat(splat, "now"?)`, `flush()` - the newest splat of the piece in progress, and "store
+    every one that is not yet".
+  - `goOn()` - notes a try; `enough()` - notes that the piece that was found ends with the
+    splat it has.
   - `saved()` - deletes the run for good; nothing is stored after it until the next `begin`.
 
 Example: `keeper.begin(start); keeper.splat(newest);`
@@ -25,6 +31,13 @@ Example: `keeper.begin(start); keeper.splat(newest);`
 - **When:** the first splat at once, then one that comes a minute or more after the last
   was asked for, and at `"now"` and `flush()`. So up to a minute and one renewal are lost.
   A minute is not measured: it weighs 60 MB of writing against the work lost.
+- **Pieces are stored each by itself.** One that does not fit is tried again with every later
+  write, the others are stored all the same, and `onKept(false)` stands until all are there.
+- **The photos of a piece go once it is over,** and the recording once every piece has a splat
+  or was left out: nothing needs them then.
+- **The recording is stored after the first splat,** once. It is worth less than a splat: it
+  can be opened again. So it makes room for one that does not fit, but for a run that came
+  back, which reads it from the disk. Without it a crash leaves the pieces that were begun.
 - **Never two writes at once.** While one runs, the next waits, and of several only the
   newest splat is written.
 - **One lock for the one run,** taken when a run is found or begun and held until the page

@@ -1,9 +1,10 @@
 /**
- * Why this property matters: single tests hold one order of events each. A
+ * Why these properties matter: single tests hold one order of events each. A
  * phone kills, reloads and refuses in any order, a second tab is opened in
  * between, and another recording is chosen. After all of it there must be a
  * whole splat where one was stored, never an older one than the last whole one,
- * and never one of a tab that did not hold the run.
+ * and never one of a tab that did not hold the run. Of a run of several pieces
+ * every one that was finished must be there, whole, until it is saved.
  */
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -134,6 +135,125 @@ it("never loses the last whole splat, in any order of events", async () => {
         tab.die();
         const last = bed.tab();
         expect(may).toContain(shortly(await told(await keeperIn(last).look())));
+      },
+    ),
+    { numRuns: 120 },
+  );
+}, 60_000);
+
+const step = fc.oneof(
+  { weight: 4, arbitrary: fc.record({ do: fc.constant("splat" as const) }) },
+  { weight: 3, arbitrary: fc.record({ do: fc.constant("ends" as const) }) },
+  fc.record({ do: fc.constant("fails" as const) }),
+  fc.record({ do: fc.constant("enough" as const) }),
+  fc.record({ do: fc.constant("reload" as const) }),
+  fc.record({ do: fc.constant("other" as const) }),
+);
+/** What goes wrong while it is done. */
+const trouble = fc.oneof(
+  { weight: 3, arbitrary: fc.constant({ how: "none" as const, at: 0 }) },
+  fc.record({
+    how: fc.constantFrom("dies", "refuses", "unread", "torn", "full"),
+    at: small,
+  }),
+);
+const PLAN = 4;
+
+it("never loses a finished piece, in any order of events", async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.tuple(step, trouble), { minLength: 1, maxLength: 16 }),
+      async (events) => {
+        const bed = keptBed(LIVE_DIR);
+        let tab: Tab = bed.tab();
+        let keeper = keeperIn(tab);
+        let recording = 0;
+        let number = 1;
+        let at = 0;
+        /** The finished pieces that the disk has confirmed, by their number:
+         *  the splats that may lie there. */
+        let safe = new Map<number, number>();
+        const name = () => `walk-${String(recording)}.zip`;
+        const zip = () => new Blob([`zip of ${name()}`]);
+        const begin = (): void => {
+          recording++;
+          number = 1;
+          safe = new Map();
+          keeper.begin(runStart(name(), 1, PLAN), zip());
+        };
+        /** What is there must have every safe piece, as it was. */
+        const check = async (): Promise<void> => {
+          const look = await keeper.look();
+          const text = await told(look);
+          for (const [n, splat] of safe)
+            expect(text).toContain(`${String(n)}: splat ${String(splat)} `);
+          if (look.kind !== "found") {
+            expect(safe.size).toBe(0);
+            begin();
+            return;
+          }
+          const { parts, leftOut } = look.run;
+          const over = parts.filter((p) => p.splat.over !== null);
+          safe = new Map(over.map((p) => [p.number, p.splat.step]));
+          const [first] = parts;
+          recording = Number(/walk-(\d+)/.exec(first?.start.name ?? "")?.[1]);
+          const gone = new Set([...over, ...leftOut].map((p) => p.number));
+          number = 1;
+          while (gone.has(number)) number++;
+          if (number <= PLAN) keeper.next(runStart(name(), number, PLAN));
+        };
+        const reload = async (): Promise<void> => {
+          tab.die();
+          tab = bed.tab();
+          keeper = keeperIn(tab);
+          await check();
+        };
+        const next = (): void => {
+          number++;
+          while (safe.has(number)) number++;
+          if (number <= PLAN) keeper.next(runStart(name(), number, PLAN));
+        };
+        begin();
+        for (const [{ do: what }, { how, at: when }] of events) {
+          if (how === "dies") tab.dieAt = tab.steps.length + when;
+          if (how === "refuses") tab.failAt = tab.steps.length + when;
+          if (how === "torn") tab.tornOf = /^record$/;
+          if (how === "full") tab.failOf = /^write .*(ply|start|zip)$/;
+          if (how === "unread")
+            Object.assign(tab, {
+              failLookAt: tab.looks.length + when,
+              failLooks: 3,
+            });
+          const works = number <= PLAN;
+          at += 500;
+          const mine = number;
+          if (what === "splat" && works) keeper.splat(runSplat(at), "now");
+          if (what === "ends" && works) {
+            keeper.kept.length = 0;
+            keeper.splat(runSplat(at, { over: "itself" }), "now");
+            next();
+          }
+          if (what === "fails" && works) {
+            keeper.leaveOut({ number, why: "no memory" });
+            next();
+          }
+          if (what === "enough" && works) keeper.enough();
+          if (what === "other") begin();
+          await idle();
+          // Only what the disk confirmed is promised.
+          if (what === "ends" && works && keeper.kept.at(-1) === true)
+            safe.set(mine, at);
+          Object.assign(tab, {
+            ...{ failAt: null, tornOf: null, failOf: null, failLookAt: null },
+          });
+          if (how === "dies" || what === "reload" || what === "enough")
+            await reload();
+        }
+        await reload();
+        // Nothing that no record names stays for good.
+        await idle();
+        const starts = (await bed.keys()).filter((k) => k.endsWith(".start"));
+        expect(starts.length).toBeLessThanOrEqual(PLAN);
       },
     ),
     { numRuns: 120 },

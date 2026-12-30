@@ -1,7 +1,8 @@
 /**
  * What the live page stores of its run, and the check of what comes back: one
- * record that names two files, the run's start (its photos and all it was
- * begun with) and its newest splat. Pure but for reading a file's text.
+ * record that names two files for each piece of the walk, the piece's start
+ * (its photos and all it was begun with) and its newest splat, and the
+ * recording while pieces wait. Pure but for reading a file's text.
  *
  * @see kept-run-format.ts.md
  */
@@ -34,7 +35,7 @@ import type { RunSpeed } from "./train-loop.js";
 
 /** RAISE IT when a field of either file changes its meaning or a new one is
  *  required, and keep a reader for the version left behind. */
-export const RUN_VERSION = 1;
+export const RUN_VERSION = 2;
 
 /** What the saved zip says of the recording. */
 export interface RunSource {
@@ -51,7 +52,7 @@ export interface RunSource {
   readonly poses: string;
 }
 
-/** What a run was begun with: enough to go on without the recording. */
+/** What one piece was begun with: enough to go on without the recording. */
 export interface RunStart {
   /** The recording's file name. */
   readonly name: string;
@@ -61,15 +62,35 @@ export interface RunStart {
   /** One for each photo of the job, in its order. */
   readonly photos: readonly Blob[];
   readonly source: RunSource;
-  /** Pieces the walk was planned in, of which this is the first. */
+  /** Pieces the walk was planned in; missing, it was one. */
   readonly pieces?: number;
+  /** The pieces this run makes, along the walk; missing, this one alone. */
+  readonly plan?: readonly StretchSummary[];
 }
 
-/** How a run ended, or null for one that did not. */
+/** The piece's number along the walk, from 1. */
+export const numberOf = ({ source }: Pick<RunStart, "source">): number =>
+  source.stretch.index + 1;
+/** The numbers of all pieces the run makes. */
+export const plannedNumbers = (
+  start: Pick<RunStart, "source" | "plan">,
+): readonly number[] =>
+  (start.plan ?? [start.source.stretch]).map(({ index }) => index + 1);
+
+/** The start of a piece that is over: the first photo, where the view stands,
+ *  and what a saved file says. The other photos are only for training. */
+export const withoutPhotos = (start: RunStart): RunStart => ({
+  ...start,
+  job: { ...start.job, photos: start.job.photos.slice(0, 1) },
+  photos: start.photos.slice(0, 1),
+});
+
+/** How a piece ended, or null for one that did not. */
 export type RunOver = "itself" | "enough" | null;
 
-export interface RunRecord {
-  readonly version: number;
+/** What is stored of one piece. */
+export interface PartRecord {
+  readonly number: number;
   /** The start's file, its size, and how much of it is its text. */
   readonly start: string;
   readonly startBytes: number;
@@ -80,7 +101,24 @@ export interface RunRecord {
   readonly carry: RunCarry;
   readonly over: RunOver;
   readonly result: RunResult | null;
-  /** How often it went on since this splat was stored. */
+}
+
+/** A piece that gave no splat, and why. */
+export interface LeftOut {
+  readonly number: number;
+  readonly why: string;
+}
+
+export interface RunRecord {
+  readonly version: number;
+  /** Tells this run from any other. */
+  readonly run: string;
+  /** The pieces that have a splat; none while the first ones were left out. */
+  readonly parts: readonly PartRecord[];
+  readonly leftOut: readonly LeftOut[];
+  /** While pieces wait to be begun. */
+  readonly recording: { readonly file: string; readonly bytes: number } | null;
+  /** How often it went on since a splat was stored. */
   readonly tries: number;
   readonly log: string;
 }
@@ -96,8 +134,16 @@ const isOptional =
   (v: unknown): boolean =>
     v === undefined || check(v);
 
-const isRecord = shaped<RunRecord>({
-  version: isNumber,
+/** A list of what passes `check`, each piece of the walk once at most. */
+const eachOnce =
+  (check: (v: unknown) => boolean) =>
+  (v: unknown): boolean =>
+    listOf(check)(v) &&
+    new Set((v as { number: number }[]).map((p) => p.number)).size ===
+      (v as unknown[]).length;
+
+const isPart = shaped<PartRecord>({
+  number: isPositive,
   start: fileOf(".start"),
   startBytes: isPositive,
   textBytes: isPositive,
@@ -120,18 +166,52 @@ const isRecord = shaped<RunRecord>({
       }),
     }),
   ),
+});
+
+const isRecord = shaped<RunRecord>({
+  version: isNumber,
+  run: isText,
+  parts: eachOnce(isPart),
+  leftOut: eachOnce(shaped<LeftOut>({ number: isPositive, why: isText })),
+  recording: orNull(
+    shaped<NonNullable<RunRecord["recording"]>>({
+      file: fileOf(".zip"),
+      bytes: isPositive,
+    }),
+  ),
   tries: isCount,
   log: isText,
 });
 
+/** A record of the version that knew one piece only, the walk's first. */
+function ofOnePiece({ tries, log, ...part }: Json): Json {
+  return {
+    ...{ version: RUN_VERSION, run: part["start"], tries, log },
+    parts: [{ ...part, number: 1 }],
+    ...{ leftOut: [], recording: null },
+  };
+}
+
+const checked = (raw: Json): RunRecord | null =>
+  isRecord(raw) ? (raw as unknown as RunRecord) : null;
+
 export const RUN_READERS: Readers<RunRecord> = {
-  1: (raw) => (isRecord(raw) ? (raw as unknown as RunRecord) : null),
+  1: (raw) => checked(ofOnePiece(raw)),
+  2: checked,
 };
 
 /** The start's text: all but the photos, of which it has the sizes. */
 type StartText = Omit<RunStart, "photos"> & {
   readonly photoBytes: readonly number[];
 };
+
+const isStretch = shaped<StretchSummary>({
+  id: isText,
+  index: isCount,
+  fromM: isNumber,
+  toM: isNumber,
+  frames: isNumber,
+});
 
 const isStart = shaped<StartText>({
   name: isText,
@@ -188,6 +268,7 @@ const isStart = shaped<StartText>({
     etaMinIterations: isNumber,
   }),
   pieces: isOptional(isCount),
+  plan: isOptional(listOf(isStretch)),
   bend: isOptional(shaped<LensBend>({ k: isNumber, k2: isNumber })),
   source: shaped<RunSource>({
     census: shaped<RunSource["census"]>({
@@ -197,13 +278,7 @@ const isStart = shaped<StartText>({
       frameHeight: isNumber,
     }),
     line: isWalkedLine,
-    stretch: shaped<StretchSummary>({
-      id: isText,
-      index: isCount,
-      fromM: isNumber,
-      toM: isNumber,
-      frames: isNumber,
-    }),
+    stretch: isStretch,
     positions: oneOf("recorded", "corrected"),
     file: orNull(isText),
     poses: isText,

@@ -21,7 +21,7 @@ import { summaryOf, type WindowPlanner } from "../splat-trainer/window-plan.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { createCourse, type RequestAr } from "./ar-course.js";
 import { createRunNumbers } from "./live-log.js";
-import type { FoundRun } from "./kept-run.js";
+import type { FoundPart } from "./kept-run.js";
 import type { RunSource, RunStart } from "./kept-run-format.js";
 import { livePackage } from "./live-package.js";
 import { posesFile } from "./poses-file.js";
@@ -372,8 +372,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         return false;
     }
     store.dispatch(A.earlierRun("opening"));
+    const [part] = found.run.parts;
+    if (part === undefined) return false;
     try {
-      await showReturned(found.run);
+      await showReturned(part);
     } catch (err) {
       view?.dispose();
       view = null;
@@ -384,7 +386,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       return false;
     }
     if (!atStart()) return false;
-    const { start, splat, stopped } = found.run;
+    const { start, splat } = part;
+    const { stopped } = found.run;
     returned = start;
     ({ source, name: recording } = start);
     kept = splat.ply;
@@ -401,7 +404,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     return true;
   }
 
-  async function showReturned({ start, splat }: FoundRun): Promise<void> {
+  async function showReturned({ start, splat }: FoundPart): Promise<void> {
     openedAt = now();
     const [photo] = start.photos;
     const [first] = start.job.photos;
