@@ -73,8 +73,8 @@ describe('ViewCoverage properties', () => {
         ([shots, shuffled]) => {
           const grid = gridFrom(shots);
           const count = (order: readonly Shot[]) => {
-            // More than there are photos: a finished cell counts no more, so
-            // that alone would depend on the order.
+            // More than there are photos: once a cell has enough, what counts
+            // depends on the photos before.
             const c = new ViewCoverage({ enough: 13 });
             for (const s of order) {
               c.addPhoto(s.pose, depthFrom(s.pose, s.readings), grid, 1);

@@ -128,6 +128,41 @@ describe('ViewCoverage', () => {
     }
   });
 
+  // Why: whoever has stood at a spot for half a minute and then walks to its
+  // other side has seen it well. If the many photos from the first side
+  // weighed as much as each new one, it would take dozens more to say so.
+  it.each([40, 45, 60])(
+    'after 100 photos from one side needs few from %s degrees',
+    (side) => {
+      const p: Vector3 = [0, 0, -2];
+      const grid = gridOf(p);
+      const coverage = new ViewCoverage();
+      photos(coverage, grid, p, new Array<number>(100).fill(0));
+      expect(levelAt(coverage, grid, p)).toBeLessThan(0.01);
+      let more = 0;
+      while (levelAt(coverage, grid, p) < 1 && more < 200) {
+        photos(coverage, grid, p, [side]);
+        more++;
+      }
+      expect(more).toBeLessThanOrEqual(ENOUGH_PHOTOS);
+    }
+  );
+
+  // Why: what is close is a part of the spread asked for. As a fixed angle it
+  // would leave out the very photos that a smaller spread is made of.
+  it.each([5, 10, 40, 80])(
+    'after 100 photos from one side can reach a spread of %s degrees',
+    (enoughDeg) => {
+      const p: Vector3 = [0, 0, -2];
+      const grid = gridOf(p);
+      const coverage = new ViewCoverage({ enoughDeg });
+      photos(coverage, grid, p, new Array<number>(100).fill(0));
+      const side = enoughDeg * 2.05;
+      photos(coverage, grid, p, new Array<number>(ENOUGH_PHOTOS).fill(side));
+      expect(levelAt(coverage, grid, p)).toBe(1);
+    }
+  );
+
   it('turns green for a person who walks round', () => {
     const p: Vector3 = [0, 0, -2];
     const grid = gridOf(p);

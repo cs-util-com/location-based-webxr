@@ -35,6 +35,14 @@ export const ENOUGH_PHOTOS = 8;
  */
 export const ENOUGH_SPREAD_DEG = 20;
 
+/**
+ * Once a cell has enough photos, one within this share of the spread asked for
+ * from the mean direction adds nothing: a hundred photos from one side would
+ * outweigh the few from another. A share and not an angle, because it must
+ * stay below the spread itself, which else could never be reached.
+ */
+const CLOSE_SHARE = 0.5;
+
 /** Farther away a photo shows too little of a cell to count for it, metres. */
 const SEEN_WITHIN_M = 5;
 
@@ -89,6 +97,8 @@ interface Seen {
 export class ViewCoverage {
   private readonly enough: number;
   private readonly enoughDeg: number;
+  /** Cosine of the angle within which a photo is one more of the same side. */
+  private readonly closeCos: number;
   private readonly maxCells: number;
   /** By packed cell key; only cells that a photo saw. */
   private seen = new Map<number, Seen>();
@@ -103,6 +113,7 @@ export class ViewCoverage {
         `enoughDeg must be above 0 and at most 90, got ${this.enoughDeg}`
       );
     }
+    this.closeCos = Math.cos((this.enoughDeg * CLOSE_SHARE * Math.PI) / 180);
     this.maxCells = positiveInteger('maxCells', options.maxCells ?? MAX_CELLS);
   }
 
@@ -125,7 +136,8 @@ export class ViewCoverage {
    * Counts nothing without a usable pose, lens or depth grid: a surface that
    * may be hidden is not a seen one. A complete cell counts no more: photos
    * from one side only would bring its mean direction back to that side, and
-   * a finished spot would turn pale.
+   * a finished spot would turn pale. A cell with enough photos counts no more
+   * from the side it was mostly seen from.
    *
    * @returns whether any level changed.
    */
@@ -158,14 +170,12 @@ export class ViewCoverage {
         seen = { n: 0, x: 0, y: 0, z: 0, level: 0 };
         this.seen.set(key, seen);
       }
-      const x = photo.position[0] - point[0];
-      const y = photo.position[1] - point[1];
-      const z = photo.position[2] - point[2];
-      const away = Math.sqrt(x * x + y * y + z * z);
+      const toCamera = directionFrom(point, photo.position);
+      if (this.isMoreOfTheSame(seen, toCamera)) continue;
       seen.n++;
-      seen.x += x / away;
-      seen.y += y / away;
-      seen.z += z / away;
+      seen.x += toCamera[0];
+      seen.y += toCamera[1];
+      seen.z += toCamera[2];
       const before = seen.level;
       seen.level = this.levelOf(seen);
       changed ||= seen.level !== before;
@@ -218,14 +228,23 @@ export class ViewCoverage {
     this.seen.clear();
   }
 
+  /** Whether a cell with enough photos was mostly seen from there already:
+   *  the unit direction `to` lies close to the mean of those so far. */
+  private isMoreOfTheSame({ n, x, y, z }: Seen, to: Vector3): boolean {
+    if (n < this.enough) return false;
+    const along = x * to[0] + y * to[1] + z * to[2];
+    return along >= this.closeCos * Math.sqrt(x * x + y * y + z * z);
+  }
+
   private levelOf({ n, x, y, z }: Seen): number {
     // One direction has no spread; rounding would make it a hair more.
     if (n < 2) return 0;
     const mean = Math.min(1, Math.sqrt(x * x + y * y + z * z) / n);
     const spreadDeg = (Math.acos(mean) * 180) / Math.PI;
-    return (
-      Math.min(1, n / this.enough) * Math.min(1, spreadDeg / this.enoughDeg)
-    );
+    // Two sides exactly far enough apart are enough, whatever rounding says.
+    const wide =
+      spreadDeg > this.enoughDeg - 1e-6 ? 1 : spreadDeg / this.enoughDeg;
+    return Math.min(1, n / this.enough) * wide;
   }
 
   /** Drop the cells the grid no longer has, then the farthest ones. */
@@ -242,6 +261,14 @@ export class ViewCoverage {
       .slice(0, Math.max(1, Math.floor(this.maxCells * KEPT_SHARE)));
     this.seen = new Map(kept.map(({ key, seen }) => [key, seen]));
   }
+}
+
+function directionFrom(point: Vector3, to: Vector3): Vector3 {
+  const x = to[0] - point[0];
+  const y = to[1] - point[1];
+  const z = to[2] - point[2];
+  const away = Math.sqrt(x * x + y * y + z * z);
+  return [x / away, y / away, z / away];
 }
 
 function positiveInteger(name: string, value: number): number {
