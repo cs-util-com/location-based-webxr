@@ -120,7 +120,7 @@ export interface ActionPoses {
 /** The scale of the eight against that of the first four. At a half a square
  *  frame shows as much height as a cell of those does, and twice the width: who
  *  lies fits in it. */
-const ACTION_SCALE = 0.5;
+export const ACTION_SCALE = 0.5;
 /** The first of the eight that is centred by its middle and not by its legs:
  *  who kneels or lies does not stand on them. */
 const FIRST_LOW = 11;

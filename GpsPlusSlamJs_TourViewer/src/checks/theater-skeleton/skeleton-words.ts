@@ -39,6 +39,8 @@ const PARTS: Readonly<Record<string, readonly [name: string, use: string]>> = {
   arm: ["arm", ""],
   leg: ["leg", ""],
 };
+/** At a copy whose drawing its skeleton cannot bend. */
+export const OTHER_STANCE = "Another stance: shown as drawn";
 const GUESSED = "This one is only a guess. Please check it.";
 
 /** The figure's own right and left. */

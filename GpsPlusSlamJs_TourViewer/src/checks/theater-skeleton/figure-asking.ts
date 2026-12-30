@@ -6,7 +6,8 @@
  */
 
 interface Choice<Found> {
-  readonly load: () => Promise<Found>;
+  /** `tell`: what it is doing, in words. */
+  readonly load: (tell: (words: string) => void) => Promise<Found>;
 }
 
 export interface FigureAsking<Found> {
@@ -22,6 +23,8 @@ export interface FigureAsking<Found> {
 export function createFigureAsking<Found>(work: {
   /** Says so on the page. What is slow begins after it. */
   readonly asked: () => Promise<void>;
+  /** What takes so long. */
+  readonly tell: (words: string) => void;
   /** What it throws counts as a fault of the figure. */
   readonly show: (found: Found) => void;
   readonly failed: (words: string) => void;
@@ -34,7 +37,9 @@ export function createFigureAsking<Found>(work: {
     const own = ++count;
     await work.asked();
     try {
-      const found = await load();
+      const found = await load((words) => {
+        if (own === count) work.tell(words);
+      });
       if (own === count) work.show(found);
       return false;
     } catch (e) {

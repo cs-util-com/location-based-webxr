@@ -14,12 +14,8 @@ import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 
-import {
-  exchangeBytes,
-  exchangeFileName,
-  isCharacterFile,
-} from "./character-exchange.js";
-import { createImportFlow, IMPORT_MAX_BYTES } from "./character-import.js";
+import { exchangeBytes, exchangeFileName } from "./character-exchange.js";
+import { createImportFlow } from "./character-import.js";
 import {
   actionSizes,
   type CharacterAction,
@@ -30,6 +26,7 @@ import { type CharacterRecord, POSE_NAMES } from "./character-record.js";
 import { stackRows } from "./character-rows.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
 import { CutFailed, createCutClient } from "./cut-client.js";
+import { whyNotCut } from "./cut-words.js";
 import { bottomToSave, LOWER_LABELS } from "./maker-bottom.js";
 import {
   CUT_SLIDERS,
@@ -739,32 +736,6 @@ function renderPhases(states: Partial<Record<string, PhaseState>>): void {
   }
 }
 
-const EXPLAIN: Readonly<Record<string, string>> = {
-  joined:
-    "The image AI drew two poses so close together that they touch. This page needs a little empty space between all poses.",
-  missing:
-    "This page could not tell the figures apart in this picture. It takes a square picture with four rows of four, or two rows of four, or one row of four (resting, two talking, and pointing). If you see fewer, ask the image AI for a new picture. If you see all of them, ask for more empty space between them, so that no hand or tool touches the next figure.",
-  extra:
-    "One row has four figures, and here are more separate shapes than that. Often that is text, a label or a small extra drawing.",
-  rows: "This page saw two rows here. If your picture has 16 drawings, ask the image AI for a square one with four equal rows and empty space around each drawing. A picture with two rows needs four figures in each: resting, two talking and pointing above; from behind, a step, an arm raised and hurt below. Ask the image AI for a new picture, or for more empty space if you see all eight.",
-  "rows-joined":
-    "A figure of one row touches one of the other, often with a raised tool. Ask the image AI for more empty space between the rows.",
-  checkerboard:
-    "The image AI painted a grey and white checkerboard to look like transparency. It is part of the picture, so it cannot be cut away.",
-  busy: "The background is not one plain colour, so the figures cannot be cut out cleanly.",
-  empty: "No figure was found in this picture.",
-  "not-image":
-    "This file is not a picture. Choose a PNG, JPEG or WebP picture.",
-  decode:
-    "This picture could not be opened. Choose a PNG, JPEG or WebP picture.",
-  "too-big":
-    "This picture is very large. Choose a smaller copy (about 2048 x 2048 pixels is plenty).",
-  "too-small": "This picture is too small to hold four clear poses.",
-};
-/** What to do about a sheet of 16, after the words that name its drawings. */
-const EXPLAIN_GRID =
-  "Each of the 16 drawings needs a cell of its own, with all that belongs to it. Ask the image AI for a new picture: a square one with four equal rows and more empty space around each drawing.";
-
 function resultOf(r: {
   frames: readonly RgbaImage[];
   steadyFrames: readonly RgbaImage[];
@@ -828,28 +799,14 @@ async function runImport(blob: Blob): Promise<void> {
       makerStore.dispatch(A.cutAborted());
       return;
     }
-    // A character's own file is whole: the image AI cannot help with it.
-    // Read only now, so that a picture that is cut costs no second read.
-    const isFinished =
-      blob.size <= IMPORT_MAX_BYTES &&
-      (await blob.arrayBuffer().then(
-        (bytes) => isCharacterFile(new Uint8Array(bytes)),
-        () => false,
-      ));
     const known = e instanceof CutFailed;
+    // Read only now, so that a picture that is cut costs no second read.
+    const words = await whyNotCut(e, blob);
     makerStore.dispatch(
       A.cutFailed(known ? e.message : "Something went wrong"),
     );
     if (!known) console.error(e);
     const card = $("#cutErr");
-    const words = isFinished
-      ? "This is the file of a finished character. Go to your characters and choose Import character: it then comes with its name and all its poses."
-      : (known && e.code.startsWith("cell-")
-          ? `${e.message}. ${EXPLAIN_GRID}`
-          : known && EXPLAIN[e.code]) ||
-        (known
-          ? e.message
-          : "Something unexpected went wrong while cutting the picture.");
     card.innerHTML = `<h3>This picture did not work - and here is what to do</h3><p>${esc(words)}</p><div class="row"><button class="btn primary small" type="button" data-again>Choose another picture</button><button class="btn small" type="button" data-go-prompt>See the prompt again</button></div>`;
     card.hidden = false;
     $("[data-again]", card).addEventListener("click", () => picFile.click());
