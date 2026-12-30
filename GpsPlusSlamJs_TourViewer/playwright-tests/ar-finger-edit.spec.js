@@ -71,7 +71,7 @@ const card = (page) =>
  * south of it, and waits for the fingers' layer.
  * @param {Page} page
  * @param {string} id
- * @param {{ back: number, eyeM?: number }} stand
+ * @param {{ back: number, eyeM?: number, groundUp?: number }} stand
  */
 async function takeInHand(page, id, stand) {
   const drawn = await lookAtItem(page, id, stand);
@@ -441,7 +441,9 @@ test("a move into another station's circle asks above the layer, and both answer
   await page.setViewportSize(UPRIGHT);
   await installTourViewerArFakes(page, { camera: true });
   await creatorInAr(page, "blocks-tour.zip");
-  await takeInHand(page, "gate-arch", { back: 9, eyeM: 2.4 });
+  // On its own ground, 1.5 m over that of the ring: one that hung there would
+  // keep that height, and the way below is measured for one that stands.
+  await takeInHand(page, "gate-arch", { back: 9, eyeM: 2.4, groundUp: 401.5 });
   // To a spot in no station's circle, 8 m before that of the well: a
   // finger does not reach from one station to the other.
   const [WELL_NORTH, WELL_EAST] = [30, 0];

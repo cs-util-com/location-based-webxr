@@ -17,6 +17,8 @@ import { ZERO_STAGE_TIMINGS } from "./snapshot-timings-fixture.js";
 import { describe, it, expect, vi } from "vitest";
 
 import {
+  housesDueChanged,
+  selectHousesDue,
   ambientOcclusionChanged,
   cityShadowsChanged,
   selectCityShadows,
@@ -482,6 +484,35 @@ describe("the forests switch", () => {
     expect(selectForests(plain.store.getState())).toBe(false);
     expect(selectInventedRoofs(plain.store.getState())).toBe(true);
     expect(selectMarkings(plain.store.getState())).toBe(true);
+  });
+});
+
+describe("whether the houses are due", () => {
+  // WHY: the status line says "building the houses" from this. Left standing
+  // after a failure or a jump to another place, it promises houses that nobody
+  // builds, over a map that is empty.
+  it("holds from the areas until the houses, a data failure or another place", () => {
+    const { store, actions } = createDemoStore({
+      start: { lat: 0, lng: 0 },
+      category: "walkable",
+    });
+    const due = () => selectHousesDue(store.getState());
+    expect(due()).toBe(false);
+    store.dispatch(housesDueChanged(true));
+    // A step on the map and a notice take nothing drawn away.
+    store.dispatch(actions.positionChanged({ lat: 0, lng: 0.001 }));
+    store.dispatch(actions.nonFatalError("no location"));
+    expect(due()).toBe(true);
+    store.dispatch(housesDueChanged(false));
+    expect(due()).toBe(false);
+    for (const ends of [
+      actions.fetchFailed("the worker died"),
+      actions.placeChanged({ lat: 1, lng: 1 }),
+    ]) {
+      store.dispatch(housesDueChanged(true));
+      store.dispatch(ends);
+      expect(due(), ends.type).toBe(false);
+    }
   });
 });
 

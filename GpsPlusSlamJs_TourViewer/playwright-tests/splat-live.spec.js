@@ -37,3 +37,31 @@ test("opens the page that makes a splat, from this site alone", async ({
   expect(elsewhere).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+/**
+ * Why this test matters: the page's policy, its styles and the question to the
+ * browser meet only here. On a phone the scan must be the one thing that looks
+ * like a button, and must lead to the recorder in the same tab.
+ */
+test("begins with the scan where the browser has AR", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "xr", {
+      value: { isSessionSupported: async () => true },
+    }),
+  );
+  await page.route("**/recorder/?for=splat", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>The recorder</h1>" }),
+  );
+  await page.goto("/splat/");
+  const start = page.locator("#open");
+  await expect(
+    start.getByRole("button", { name: "I have a recording or a splat" }),
+  ).toBeVisible();
+  const scan = start.getByRole("link", { name: "Start scanning" });
+  await expect(scan).toBeInViewport();
+  await scan.click();
+  await expect(page.getByRole("heading")).toHaveText("The recorder");
+  await page.goBack();
+  await expect(scan).toBeVisible();
+});

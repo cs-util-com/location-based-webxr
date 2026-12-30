@@ -19,8 +19,9 @@ every 250 ms, and one that is no longer wanted ends there.
   uses them next.
 - **The length of a piece is a trade.** Shorter ones answer a tap sooner and
   slow the whole city down; the numbers are beside `PIECE_MS`.
-- A step longer than `PIECE_MS` is not cut: the wait of a tap is at most the
-  longest step.
+- A step is not cut, however long it is, and the clock is read between two
+  steps. So a tap waits at most `PIECE_MS` plus the longest step: a step that
+  starts just before the piece is full still runs to its end.
 
 ## Tests
 

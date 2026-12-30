@@ -52,7 +52,8 @@ interface RpcCallOptions<K extends WorkerCallKind> {
   readonly signal?: AbortSignal;
   /**
    * Receives what the worker has ready before the reply, in its order and
-   * always before the call settles; never after an abort.
+   * always before the call settles; never after an abort. When it throws, the
+   * call rejects with that error and the worker is told to stop.
    */
   readonly onStep?: (step: WorkerStepOf<K>) => void;
 }
@@ -129,7 +130,15 @@ export function createRpcClient(
       return;
     }
     if (isWorkerStep(data)) {
-      pending.get(data.id)?.step(data.step);
+      const taker = pending.get(data.id);
+      if (taker === undefined) return;
+      try {
+        taker.step(data.step);
+      } catch (error) {
+        // THE CALL FAILS, NOT THE LISTENER: an error that left it would reach
+        // nobody who waits, and the call would go on as if the step were taken.
+        end(data.id, error instanceof Error ? error : new Error(String(error)));
+      }
       return;
     }
     // GUARDED rather than cast. A worker's message channel is shared with
@@ -152,6 +161,19 @@ export function createRpcClient(
       entry.reject(error);
     }
   });
+
+  /** Ends a call from this side, and the worker's work on it. */
+  function end(id: number, reason: Error): void {
+    const entry = pending.get(id);
+    if (entry === undefined) return;
+    pending.delete(id);
+    entry.cleanup();
+    // Tell the worker, THEN reject. The order does not matter to the
+    // caller, but posting first means a slow rejection handler cannot delay
+    // the cancellation reaching the work being cancelled.
+    transport.post({ id: nextId++, kind: "abort", target: id });
+    entry.reject(reason);
+  }
 
   function call<K extends WorkerCallKind>(
     kind: K,
@@ -179,15 +201,7 @@ export function createRpcClient(
 
     return new Promise<WorkerCalls[K]["result"]>((resolve, reject) => {
       const onAbort = (): void => {
-        const entry = pending.get(id);
-        if (entry === undefined) return;
-        pending.delete(id);
-        entry.cleanup();
-        // Tell the worker, THEN reject. The order does not matter to the
-        // caller, but posting first means a slow rejection handler cannot delay
-        // the cancellation reaching the work being cancelled.
-        transport.post({ id: nextId++, kind: "abort", target: id });
-        reject(new RpcAbortError());
+        end(id, new RpcAbortError());
       };
 
       pending.set(id, {

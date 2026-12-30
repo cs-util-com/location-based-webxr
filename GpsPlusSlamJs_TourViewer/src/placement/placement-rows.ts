@@ -107,6 +107,9 @@ export interface ViewPlacement {
    *  circle, a hint's ring, a ground arrow, a cut-out video), so it is not
    *  pushed into it. Absent: it can be. */
   readonly onGround?: true;
+  /** Its pose is the middle of what shows (a picture, a video), so it stands
+   *  on the ground lifted by its lower part. Absent: it stands on its pose. */
+  readonly middle?: true;
   /** How high over its pose it reaches at least, whatever the item says (m):
    *  one in the ground is not switched to it deeper than that allows. Absent:
    *  nothing is lower than what it replaces, or it depends on the item. */
@@ -149,6 +152,7 @@ const MODEL: ViewPlacement = {
  *  the two kinds share). */
 const WIDE: ViewPlacement = {
   ...TURNING,
+  middle: true,
   extent: {
     kind: "size",
     field: "widthM",

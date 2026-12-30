@@ -150,8 +150,9 @@ worker can answer something else in between.
 
 ```ts
 const builder = createCityBuilder(sources);
-const first = builder.forUpdate(request); // the user's cell
-const next = builder.forNextCell({ ...request, drawn }); // a neighbour
+// Both give steps; `runSteps` runs them to the end, `inPieces` with rests.
+const first = runSteps(builder.forUpdate(request)); // the user's cell
+const next = runSteps(builder.forNextCell({ ...request, drawn })); // a neighbour
 ```
 
 ## Tests

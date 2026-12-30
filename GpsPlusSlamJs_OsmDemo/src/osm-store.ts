@@ -151,6 +151,12 @@ export interface DemoRootState {
    * failures in a row are two changes and nothing has to reset it.
    */
   readonly dataFailures: number;
+  /**
+   * The areas of the place are drawn and the pass that brought them still
+   * builds the houses. Written by the refresh cycle; a data failure and
+   * another place clear it, since nothing drawn is left to complete.
+   */
+  readonly housesDue: boolean;
 }
 
 /** The sun on screen. */
@@ -314,8 +320,8 @@ export function inventedRoofsChanged(on: boolean): {
 }
 
 /**
- * A switch's reducer (the roofs, the markings, the forests); a payload that
- * is not a boolean is ignored.
+ * The reducer of one yes or no (the roofs, the markings, the forests, whether
+ * houses are due); a payload that is not a boolean is ignored.
  */
 function booleanChoiceReducer(type: string, initial: boolean) {
   return (
@@ -535,6 +541,21 @@ export function selectPaintedWeight(state: DemoRootState): number {
   );
 }
 
+const HOUSES_DUE_CHANGED = "housesDue/changed";
+
+/** A pass brought the areas and still builds the houses, or it is done. */
+export function housesDueChanged(due: boolean): {
+  readonly type: typeof HOUSES_DUE_CHANGED;
+  readonly payload: boolean;
+} {
+  return { type: HOUSES_DUE_CHANGED, payload: due };
+}
+
+/** Whether the houses of the drawn areas are still being built. */
+export function selectHousesDue(state: DemoRootState): boolean {
+  return state.housesDue;
+}
+
 /** How often the data step has failed; a notice of another flow never counts. */
 export function selectDataFailures(state: DemoRootState): number {
   return state.dataFailures;
@@ -652,6 +673,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
   const sun = bootSunOf(options);
   const override = lookWeightsOverrideOf(options);
   const paintedEvening = paintedEveningOf(options);
+  const housesDue = booleanChoiceReducer(HOUSES_DUE_CHANGED, false);
   const slice = createOsmViewSlice<DemoSnapshot, GeoEvent>({
     initialPosition: options.start,
     initialCategory: options.category,
@@ -713,6 +735,14 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
         action: { readonly type: string },
       ): number =>
         action.type === slice.actions.fetchFailed.type ? state + 1 : state,
+      housesDue: (
+        state: boolean | undefined,
+        action: { readonly type: string; readonly payload?: unknown },
+      ): boolean =>
+        action.type === slice.actions.fetchFailed.type ||
+        action.type === slice.actions.placeChanged.type
+          ? false
+          : housesDue(state, action),
     },
     // RESTORED AFTER THE MIGRATION DROPPED IT. The old bare store passed this
     // as ; the factory hardcoded its own and had no

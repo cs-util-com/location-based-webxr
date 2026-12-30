@@ -15,6 +15,12 @@
   before it rejects as before: a page that only shows the reason still has it in
   its error reports.
 
+### Fixed
+
+- **The ZIP of a session that is still being written no longer fails** with a
+  `NotFoundError` (`storage/zip-export`): the browser's own files of unfinished
+  writes (`.crswap`) are left out.
+
 ## [1.34.0] - 2026-12-30
 
 ### ⚠️ Breaking changes
@@ -58,6 +64,9 @@
 
 ### Added
 
+- **`checkAllPermissions`, `requestAllPermissions` and `subscribePermissionChanges`**
+  (`sensors/permission-checker`) take the permissions that `allMandatoryReady`
+  insists on (`MandatoryPermission[]`). Without it they insist on all four, as before.
 - **`utils/app-monitor`** (deep import): `startMonitor` starts an app's error
   reports with a switch, a limit per page load and the full commit as version;
   nothing is sent from an automated browser or from a host that is not named.

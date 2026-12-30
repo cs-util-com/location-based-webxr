@@ -14,9 +14,11 @@ the houses last. Out of `demo-worker.ts`, which a test cannot import.
      areas on that ground.
   4. A pass that builds sends them as a step, then calls `build()`, which holds
      the worker for seconds (with rests), and returns only the city. When
-     `groundVersion()` has moved meanwhile, the areas come again on the new
+     `ground.version` has moved meanwhile, the areas come again on the new
      heights.
-  5. A pass that builds nothing returns the scene: one message, no step.
+  5. A pass that builds nothing returns the scene. That is one message without
+     a step when the heights stand already; when they were still on their way,
+     the snapshot has gone out as a step before it (1).
 - `buildsWithThisPass(radius, widestCells, isHeld): boolean`: whether the pass
   of this radius builds the city or leaves it to a wider one.
 
@@ -35,5 +37,5 @@ the houses last. Out of `demo-worker.ts`, which a test cannot import.
 ## Tests
 
 `update-pass.test.ts`: the order of the events with and without a wait for the
-ground, the single answer of a pass that builds nothing, nothing after a
+ground, a pass that builds nothing with and without that wait, nothing after a
 rejected wait, the areas again after better heights, and which passes build.

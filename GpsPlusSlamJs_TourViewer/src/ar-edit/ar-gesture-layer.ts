@@ -49,8 +49,10 @@ import layerCss from "./ar-gesture-layer.css?inline";
 import { hasEdit, nextHint, valueText } from "./ar-gesture-words.js";
 import { createArGestureWriter } from "./ar-gesture-write.js";
 import {
+  AR_GROUND,
   groundAround,
   groundBelow,
+  heightOn,
   searchGround,
   type Ground,
 } from "./ar-ground.js";
@@ -636,6 +638,12 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       else hand.item = next.item;
     },
     frame,
+    heightAtRing(id, ringY, ringUp) {
+      if (hand?.id !== id || hand.item.groundM !== null) return null;
+      // A wall's spot is the item's own.
+      if (ringUp < AR_GROUND.leastUp) return null;
+      return heightOn(ringY, hand.item, hand.shape.edgeM, hand.ground);
+    },
     end() {
       letGo();
       dropStage();

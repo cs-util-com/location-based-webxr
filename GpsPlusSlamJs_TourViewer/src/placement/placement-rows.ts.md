@@ -40,10 +40,12 @@ a porthole, a window or a stand-here projection free, a card in a story).
   note under a size field).
   `min` and `max` are inclusive; metres for `size` and `reach`, a ratio for
   `factor`.
-- `ViewPlacement` - `{ posed, turns, lifts, onGround?, leastTopM?, linedUp?, extent?, bends? }`;
+- `ViewPlacement` - `{ posed, turns, lifts, onGround?, middle?, leastTopM?, linedUp?, extent?, bends? }`;
   `onGround`: what shows lies or stands on the ground wherever the pose is (a
   sound, an edge hint, a ground arrow, a cut-out video), so a finger in AR
-  does not push it in; `leastTopM`: how high over its pose it reaches at
+  does not push it in; `middle`: its pose is the middle of what shows (a
+  picture that turns, a video), so it stands on the ground lifted by its lower
+  part; `leastTopM`: how high over its pose it reaches at
   least, so that an item in the ground is raised when it is switched to a lower
   view (a stand 1.78 m, a sign 0.99 m: its board's lower edge, for how high the
   board is depends on its text); `bends`: a

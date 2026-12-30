@@ -226,7 +226,7 @@ describe('the measuring mode in the app', () => {
     phone.pressCard('Next measurement');
     expect(marks()).toBeDefined();
 
-    phone.press('.ms-done');
+    phone.press('.ms-exit');
     expect(isMeasuring()).toBe(false);
     expect(isButtonShown()).toBe(true);
     // The marks stay, so they can be checked from other sides.

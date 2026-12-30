@@ -126,6 +126,35 @@ describe("createRpcClient", () => {
     ]);
   });
 
+  it("ends a call whose step could not be taken, and the worker's work on it", async () => {
+    // WHY: an error that leaves the listener reaches nobody who waits. The
+    // call stayed out, the worker went on for seconds, and its reply passed
+    // for success although the areas had failed to draw.
+    const fake = fakeTransport();
+    const client = createRpcClient(fake.transport);
+    const steps: unknown[] = [];
+    const broken = new Error("no room for the areas");
+    const call = client.call(
+      "update",
+      { position: { lat: 0, lng: 0 }, category: "walkable" },
+      {
+        onStep: (step) => {
+          steps.push(step);
+          throw broken;
+        },
+      },
+    );
+    const id = fake.posted[0]?.id;
+    expect(() => fake.reply({ id, step: { snapshot: 1 } })).not.toThrow();
+    // Neither a further step nor the reply may bring the call back.
+    fake.reply({ id, step: { snapshot: 2 } });
+    fake.reply({ id, ok: true, value: "houses" });
+    await expect(call).rejects.toBe(broken);
+    expect(steps).toHaveLength(1);
+    // Nobody waits for the houses any more.
+    expect(fake.posted[1]).toMatchObject({ kind: "abort", target: id });
+  });
+
   it("rejects on a failure reply rather than leaving the call pending", async () => {
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);

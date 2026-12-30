@@ -117,6 +117,8 @@ export interface LiveState {
   /** A splat of this run is on the disk for sure. */
   readonly stored: boolean;
   readonly gpu: "probing" | GpuProbe["kind"];
+  /** Whether this device can scan: its browser has AR. */
+  readonly scans: "asking" | "here" | "elsewhere";
   readonly refusal: Refusal | null;
   /** 0 to 1 of the recording's text entries. */
   readonly read: number;
@@ -175,7 +177,7 @@ const initialLiveState: LiveState = {
   phase: "start",
   ...{ earlier: "none", back: null, stopped: 0 },
   ...{ unkept: false, stored: false },
-  gpu: "probing",
+  ...{ gpu: "probing", scans: "asking" },
   refusal: null,
   read: 0,
   stage: "photos",
@@ -253,6 +255,10 @@ const liveSlice = createSlice({
     },
     probed(s, a: PayloadAction<GpuProbe["kind"]>) {
       s.gpu = a.payload;
+    },
+    /** The browser said whether it has AR. */
+    scanAsked(s, a: PayloadAction<boolean>) {
+      s.scans = a.payload ? "here" : "elsewhere";
     },
     /** A file was chosen or dropped. */
     sortingStarted(s) {
@@ -356,8 +362,11 @@ const liveSlice = createSlice({
       // place unseen.
       if (s.earlier === "looking" || s.earlier === "opening") return;
       if (canReplace(s)) {
-        const { gpu, ar } = s;
-        Object.assign(s, { ...initialLiveState, gpu, ar, earlier: "left" });
+        const { gpu, scans, ar } = s;
+        Object.assign(s, {
+          ...{ ...initialLiveState, gpu, scans, ar },
+          earlier: "left",
+        });
       }
       if (s.phase !== "start") return;
       s.phase = "reading";

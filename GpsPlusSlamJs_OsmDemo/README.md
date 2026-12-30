@@ -382,8 +382,8 @@ Read-only link keys, read once at boot and never written back:
     then in 3D once the ground stands; the houses of the cell follow. They wait
     for the wider rings of areas too, unless one of those needs a download.
   - A tap comes first: a build gives way every 250 ms, but for the ground paint,
-    the water and the details near the camera, which are one step each (up to
-    about a second in a big city in a browser on a desktop). The old city stays on
+    the water and the details near the camera, which are one step each (0.5
+    to 1.5 s in a big city in a browser on a desktop). The old city stays on
     screen until each cell's new part replaces it, which a move, better heights
     and another colour scheme need for every cell.
     If a rebuild fails, the cell keeps its last drawing until a retry

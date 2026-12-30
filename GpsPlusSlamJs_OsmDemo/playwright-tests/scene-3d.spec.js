@@ -1550,6 +1550,14 @@ const meanGreenExcess = (page) =>
     return sum / (data.length / 4);
   });
 
+/**
+ * How long a switch of the city's look may take to end. It ends once the city
+ * is built again and drawn, twice per pass (the areas, then the houses), and a
+ * slow machine that draws in software needs more than 5 s for that. The limit
+ * only ends a hang: how fast a switch is, no test here says.
+ */
+const REBUILT = { timeout: 60_000 };
+
 test.describe("the read-only boot overrides (roofs, markings, furniture, ao, scheme)", () => {
   // WHY THIS TEST MATTERS: `?roofs=off`, `?markings=off`, `?furniture=off`
   // and `?ao=off` are read-only boot overrides for a side-by-side
@@ -1615,7 +1623,7 @@ test.describe("the read-only boot overrides (roofs, markings, furniture, ao, sch
         const box = page.locator(id);
         await expect(box).not.toBeChecked();
         await setting(page, id, (c) => c.check());
-        await expect(page.locator(`${id}-status`)).toHaveText("");
+        await expect(page.locator(`${id}-status`)).toHaveText("", REBUILT);
         await expect(box).toBeEnabled();
         await expect(box).toBeChecked();
         await expect(page).toHaveURL(new RegExp(`[?&]${key}=off(&|$)`));
@@ -1685,7 +1693,7 @@ test.describe("the city-look section", () => {
     ]) {
       await expect(page.locator(box)).toBeChecked();
       await setting(page, box, (c) => c.uncheck());
-      await expect(page.locator(status)).toHaveText("");
+      await expect(page.locator(status)).toHaveText("", REBUILT);
       await expect(page.locator(box)).toBeEnabled();
       await expect(page.locator(box)).not.toBeChecked();
       await expect(page).not.toHaveURL(new RegExp(`[?&]${key}=`));
@@ -1693,7 +1701,7 @@ test.describe("the city-look section", () => {
     const select = page.locator("#colour-scheme");
     await setting(page, "#colour-scheme", (c) => c.selectOption("night"));
     await expect(page).toHaveURL(/[?&]scheme=night(&|$)/);
-    await expect(page.locator("#colour-scheme-status")).toHaveText("");
+    await expect(page.locator("#colour-scheme-status")).toHaveText("", REBUILT);
     await expect(select).toBeEnabled();
     const status = page.locator("#status");
     await expect(status).toContainText(/[1-9]\d* furniture/);
