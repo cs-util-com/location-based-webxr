@@ -38,6 +38,9 @@ none and only the index's data is drawn.
 - `RingStatus`: `{ wanted, held, failed, settled, version }`; `settled`
   when every wanted cell is held or failed, `version` the held data's, which
   a failure does not move (the page asks for a cell only for a new one).
+- `noNeighbourDue(ring, skipNeighbours)`: whether each neighbour is held or failed; true
+  without a ring and with the data saver. The city's builder waits for it with what it
+  builds once for all cells.
 - `ringPrefetchFetch(fetchTile, ring, { changed, refused, dropped })`: the prefetch queue's
   `fetchTile` with the ring on. A result goes to `accept`, also after an
   abort (`accept` refuses a cell the ring no longer wants); a rejection
@@ -129,6 +132,8 @@ const data = cells.map(
   without a ring the index alone, versioned by its tile count); the tiles the
   drawing covers (held cells only, none without a ring); and a forest
   tile over a ring cell answering from the ring's data instead of waiting.
+- `bridges-last.test.ts`: `noNeighbourDue` with a neighbour that is refused and one that
+  never answers.
 - `playwright-tests/data-and-caching.spec.js` ("the neighbour ring"): the
   browser run of the default page and of `ring=off`. It also pins the
   worker's two uses of `drawnTiles` (the painted ground's extent and the

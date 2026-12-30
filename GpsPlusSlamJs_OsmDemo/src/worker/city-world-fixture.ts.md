@@ -20,7 +20,7 @@ the app's bundle.
     pass), `next` (one more cell), `settle` (until nothing is owed), and
     `visit` (a move with every file of a city, settled).
   - What can be read: `held` (the page's city), `cells` (those to draw), `position`, `wanted`, `extent`
-    (the window and the drawn ground), `request`, `sources`, `builder`.
+    (the window and the drawn ground), `request`, `sources`, `ring`, `builder`.
 
 ## Invariants & assumptions
 
@@ -43,5 +43,5 @@ world.held().parts;
 
 ## Tests
 
-Used by `city-builder.test.ts` and `city-builder.property.test.ts`;
+Used by `city-builder.test.ts`, `bridges-last.test.ts` and `city-builder.property.test.ts`;
 `city-extracts.test.ts` cuts real extracts with `fileOf`.
