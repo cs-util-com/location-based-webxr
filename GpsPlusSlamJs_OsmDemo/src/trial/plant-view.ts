@@ -16,6 +16,7 @@ import {
 } from "osm-h3";
 
 import type { PartShift } from "../held-city.js";
+import { cropOf } from "./crop-of.js";
 import { PLANT_FIELDS, PlantLayer, type PlantRun } from "./plant-layer.js";
 import {
   cereal,
@@ -106,14 +107,14 @@ const LAYERS: readonly (readonly [
   boolean,
   number,
 ])[] = [
-  ["lawn", () => tuft(10, 0.16, 0.07, 0.74, 3).build(), false, 40000],
-  ["grass", () => tuft(10, 0.4, 0.06, 0.62, 4).build(), false, 30000],
+  ["lawn", () => tuft(12, 0.18, 0.08, 0.56, 3, true).build(), false, 40000],
+  ["grass", () => tuft(8, 0.4, 0.065, 0.62, 4).build(), false, 30000],
   ["flower", () => flowers(5, 0.1).build(), false, 7000],
   ["bed", () => flowers(9, 0.105, 6, 8).build(), false, 15000],
   ["shrub", () => shrub(11, false).build(), true, 4000],
   ["hedge", () => hedge(12).build(), true, 4000],
   ["fern", () => fern().build(), false, 5000],
-  ["cereal", () => cereal().build(), false, 24000],
+  ["cereal", () => cereal().build(), false, 16000],
   ["maize", () => maize().build(), false, 6000],
   ["beet", () => tuft(8, 0.34, 0.24, 0.62, 7).build(), false, 8000],
   ["vine", () => vine().build(), true, 9000],
@@ -231,9 +232,7 @@ export class PlantView {
     this.coarse.tiles.clear();
     this.chosen = undefined;
     this.trees.object.visible = this.tries.has("trees");
-    this.surface.setLevel(
-      this.tries.has("surface") ? 2 : this.tries.has("gardens") ? 1 : 0,
-    );
+    this.surface.show((name) => this.tries.has(name));
   }
 
   get castsTreeShadows(): boolean {
@@ -250,6 +249,7 @@ export class PlantView {
       drawCalls: shown.length,
       plants: Object.fromEntries(shown.map((l) => [l.name, l.count])),
       triangles: shown.reduce((sum, l) => sum + l.triangles, 0),
+      areas: this.built === undefined ? 0 : this.built.areas.length,
       chooseMs: Math.round(this.lastMs * 10) / 10,
       tiles: this.fine.tiles.size + this.coarse.tiles.size,
       trees: this.showsTrees ? this.trees.stats() : undefined,
@@ -437,7 +437,7 @@ export class PlantView {
     };
   }
 
-  private spot(x: number, y: number, sink = 0.02): Rgb {
+  private spot(x: number, y: number, sink = 0): Rgb {
     return [x, this.heightAt(x, y) - sink, -y];
   }
 
@@ -510,7 +510,7 @@ export class PlantView {
           hash(wx, wy, 10 + k * 5 + s),
         ) as [number, number, number, number];
         // TUFTS where the mower does not come: patches grow higher.
-        const tall = 0.06 + 0.06 * d + 0.08 * Math.max(0, wild - 0.55);
+        const tall = 0.12 + 0.08 * d + 0.08 * Math.max(0, wild - 0.55);
         const wide = 0.27 + 0.26 * (1 - c);
         out.add(
           "lawn",
@@ -596,22 +596,10 @@ export class PlantView {
     }
   }
 
-  /** What a field grows: as mapped, else by its seed and how warm it is. */
-  private cropOf(id: number, value: number) {
+  private cropAt(id: number, value: number) {
     const { kind, seed } = this.areaOf(id);
-    const lat = Math.abs(this.built!.latDeg);
-    const K = TRIAL_AREA_KIND;
-    // EACH PARCEL HAS ITS OWN COLOUR, and with it its own crop.
-    const tone = value - this.built!.classNames.length - 1;
-    const pick = (seed * 97 + tone * 0.37) % 1;
-    if (kind === K.maize) return "maize";
-    if (kind === K.cereal) return "cereal";
-    if (kind === K.rice) return "rice";
-    if (lat < 28) return pick < 0.45 ? "rice" : pick < 0.75 ? "maize" : "beet";
-    if (pick < 0.42) return "cereal";
-    if (pick < 0.62) return "maize";
-    if (pick < 0.8) return "beet";
-    return pick < 0.88 ? "rape" : "cereal";
+    const { classNames, latDeg } = this.built!;
+    return cropOf(kind, seed, value - classNames.length - 1, latDeg);
   }
 
   /** The rows of a field that cross one tile. */
@@ -671,7 +659,7 @@ export class PlantView {
           );
           continue;
         }
-        const crop = this.cropOf(id, g.value);
+        const crop = this.cropAt(id, g.value);
         const base = this.palette[g.value] ?? this.palette[0]!;
         if (isCoarse) {
           if (crop !== "maize") continue;
@@ -882,10 +870,11 @@ export class PlantView {
   private sowPoints(out: Sower, row: number, col: number): void {
     const { points } = this.built!;
     for (const i of this.pointsAt.get(row * 4096 + col) ?? []) {
-      const [kind, x, up, y, turn, long, tall, seed] = points.subarray(
+      const [kind, x, up, y, turn, long, tall, deep, seed] = points.subarray(
         i,
         i + TRIAL_POINT_FIELDS,
       ) as unknown as readonly [
+        number,
         number,
         number,
         number,
@@ -901,7 +890,7 @@ export class PlantView {
           "hedge",
           at,
           turn,
-          [long * 1.03, tall * (0.97 + 0.07 * seed), 0.95],
+          [long * 1.03, 0.12 + tall * (1.05 + 0.08 * seed), deep * 1.25],
           330,
           times(HEDGE[0]!, 0.94 + 0.16 * seed),
         );

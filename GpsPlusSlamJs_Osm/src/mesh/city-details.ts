@@ -34,7 +34,7 @@ export interface CityDetailsOptions {
   /** Gravestones. Default true. */
   readonly graves?: boolean;
   /** What grows where, for the plant trials. Default false. */
-  readonly trial?: boolean;
+  readonly trial?: { readonly centre: { x: number; y: number } };
 }
 
 export interface CityDetails {
@@ -81,8 +81,15 @@ export function buildCityDetails(
   return {
     mesh: out.build(),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
-    ...(options.trial === true
-      ? { trial: buildTrialGround(features, { ...plain, box, colours }) }
+    ...(options.trial !== undefined
+      ? {
+          trial: buildTrialGround(features, {
+            ...plain,
+            box,
+            colours,
+            centre: options.trial.centre,
+          }),
+        }
       : {}),
   };
 }

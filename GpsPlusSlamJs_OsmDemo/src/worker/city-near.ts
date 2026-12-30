@@ -53,6 +53,6 @@ export function buildCityNear(job: CityNearJob): CityDetails {
     roadLiftM: groundLift("roads"),
     laneLines: detail.laneLines,
     graves: detail.graves,
-    ...(detail.trial === true ? { trial: true } : {}),
+    ...(detail.trial === true ? { trial: { centre: { x, y } } } : {}),
   });
 }

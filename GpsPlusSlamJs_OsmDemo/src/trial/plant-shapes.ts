@@ -64,6 +64,17 @@ export class Shape {
     this.tri(d, c, tip, [mid, mid, 1.16], part, true);
   }
 
+  /** A blade of one triangle, for grass that is short or far. */
+  spike(foot: P, tip: P, width: number, turn: number, low = 0.72): void {
+    const [wx, wz] = [
+      (Math.cos(turn) * width) / 2,
+      (Math.sin(turn) * width) / 2,
+    ];
+    const a: P = [foot[0] - wx, foot[1], foot[2] - wz];
+    const b: P = [foot[0] + wx, foot[1], foot[2] + wz];
+    this.tri(a, b, tip, [low, low, 1.14], 0, true);
+  }
+
   /** A lumpy ball. */
   ball(c: P, r: P, rand: () => number, detail = 0, part = 0, jitter = 0.16) {
     const ico = new THREE.IcosahedronGeometry(1, detail);
@@ -181,6 +192,7 @@ export function tuft(
   width: number,
   low = 0.72,
   seed = 1,
+  isPlain = false,
 ): Shape {
   const s = new Shape();
   const rand = dice(seed);
@@ -189,7 +201,8 @@ export function tuft(
     const r = 0.1 + rand() * 0.34;
     const tall = 0.62 + rand() * 0.38;
     const out = r + lean * (0.5 + rand() * 0.5);
-    s.blade(
+    (isPlain ? s.spike : s.blade).call(
+      s,
       [Math.cos(a) * r, 0, Math.sin(a) * r],
       [Math.cos(a) * out, tall, Math.sin(a) * out],
       width,
@@ -344,14 +357,13 @@ export function maize(): Shape {
 
 /** Corn on the stalk: a dense tuft with pale heads. */
 export function cereal(): Shape {
-  const s = tuft(8, 0.16, 0.05, 0.62, 31);
+  const s = tuft(8, 0.16, 0.06, 0.62, 31, true);
   const rand = dice(37);
-  for (let i = 0; i < 9; i += 1) {
+  for (let i = 0; i < 7; i += 1) {
     const a = rand() * 6.28;
     const r = 0.1 + rand() * 0.42;
     const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
     const y = 0.8 + rand() * 0.18;
-    s.blade([x, 0.3, z], [x, y, z], 0.02, a, 0.8);
     s.blade([x, y - 0.12, z], [x + 0.06, y + 0.08, z], 0.055, a, 0.95, 1);
   }
   return s;

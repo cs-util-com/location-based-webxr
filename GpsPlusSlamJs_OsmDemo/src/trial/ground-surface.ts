@@ -7,20 +7,17 @@
  */
 import * as THREE from "three";
 import { chainShaderPatch } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
-import {
-  TRIAL_AREA_FIELDS,
-  TRIAL_AREA_KIND,
-  TRIAL_COVER,
-  type TrialGround,
-} from "osm-h3";
+import { TRIAL_AREA_FIELDS, TRIAL_COVER, type TrialGround } from "osm-h3";
+
+import { CROPS, cropOf } from "./crop-of.js";
 
 export interface GroundSurface {
   /** Patches the ground's lit material, once, after every other patch. */
   install(material: THREE.Material): void;
   setGround(ground: TrialGround): void;
   setShift(x: number, z: number): void;
-  /** 0 nothing, 1 the gardens' lawn alone, 2 everything. */
-  setLevel(level: 0 | 1 | 2): void;
+  /** Which grounds are painted, by the names in the link. */
+  show(isOn: (name: string) => boolean): void;
 }
 
 /** What the shader tells apart. */
@@ -41,6 +38,7 @@ const DECLARE = `
 uniform sampler2D surfaceMap;
 uniform vec4 surfaceAt;
 uniform float surfaceOn;
+uniform vec3 surfaceParts;
 float surfHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -67,7 +65,11 @@ vec3 surfacePaint(vec3 base, vec2 worldAt) {
   vec2 wander = (vec2(surfNoise(at * 1.3), surfNoise(at * 1.3 + 40.0)) - 0.5) * 0.9;
   vec4 m = texelFetch(surfaceMap, ivec2(at + wander), 0);
   int look = int(m.r * 255.0 + 0.5);
-  if (look == ${LOOK.none} || (surfaceOn < 1.5 && look != ${LOOK.yard})) return base;
+  if (look == ${LOOK.none}) return base;
+  if (surfaceOn < 1.5) {
+    float isShown = look == ${LOOK.yard} ? surfaceParts.x : look == ${LOOK.bed} ? surfaceParts.y : look == ${LOOK.field} ? surfaceParts.z : 0.0;
+    if (isShown < 0.5) return base;
+  }
   float turn = m.g * 3.14159265;
   vec2 dir = vec2(cos(turn), sin(turn));
   float along = dot(at, dir), across = dot(at, vec2(-dir.y, dir.x));
@@ -86,9 +88,12 @@ vec3 surfacePaint(vec3 base, vec2 worldAt) {
     }
   } else if (look == ${LOOK.field}) {
     vec3 soil = vec3(0.31, 0.225, 0.14);
-    float crop = m.a;
+    int crop = int(m.a * 255.0 + 0.5);
+    // THE CROP'S OWN COLOUR over the paint: from afar a field is what grows.
+    vec3 leaf = crop == 1 ? vec3(0.60, 0.47, 0.235) : crop == 2 ? vec3(0.17, 0.29, 0.065) : crop == 3 ? vec3(0.12, 0.235, 0.06) : crop == 4 ? vec3(0.70, 0.55, 0.07) : crop == 5 ? vec3(0.27, 0.42, 0.10) : c;
+    c = mix(c, leaf, 0.72);
     float row = surfLine(across, 0.75, 0.2, pixelM) * surfKeep(0.75, pixelM) + 0.5 * (1.0 - surfKeep(0.75, pixelM));
-    float bare = crop > 0.66 ? 0.7 : crop > 0.33 ? 0.4 : 0.22;
+    float bare = crop == 2 || crop == 3 ? 0.55 : 0.2;
     c = mix(mix(c, soil, bare), c * 1.06, row);
     c *= 0.94 + big * 0.12 + (fine - 0.5) * 0.2;
     // THE WHEELS of the tractor leave two lines every 18 m.
@@ -130,6 +135,7 @@ export function createGroundSurface(): GroundSurface {
     surfaceMap: { value: blank as THREE.Texture },
     surfaceAt: { value: new THREE.Vector4(0, 0, 0, 0) },
     surfaceOn: { value: 0 },
+    surfaceParts: { value: new THREE.Vector3() },
   };
   let origin = { x: 0, y: 0 };
   return {
@@ -223,11 +229,11 @@ export function createGroundSurface(): GroundSurface {
         if (turn < 0) turn += Math.PI;
         data[i * 4 + 1] = Math.round((turn / Math.PI) * 255) % 255;
         data[i * 4 + 2] = Math.round(seed * 255);
-        const crop =
-          kind === TRIAL_AREA_KIND.vineyard
-            ? 0.9
-            : (seed * 97 + (cover[i]! - names.length - 1) * 0.37) % 1;
-        data[i * 4 + 3] = Math.round(Math.abs(crop) * 255);
+        const tone = cover[i]! - names.length - 1;
+        data[i * 4 + 3] =
+          data[i * 4] === LOOK.field
+            ? CROPS.indexOf(cropOf(kind, seed, tone, ground.latDeg))
+            : 0;
       }
       const texture = new THREE.DataTexture(data, side, side);
       texture.magFilter = THREE.NearestFilter;
@@ -243,8 +249,18 @@ export function createGroundSurface(): GroundSurface {
       uniforms.surfaceAt.value.x = origin.x + x;
       uniforms.surfaceAt.value.y = origin.y - z;
     },
-    setLevel(level) {
-      uniforms.surfaceOn.value = level;
+    show(isOn) {
+      const part = (name: string) => (isOn(name) || isOn("surface") ? 1 : 0);
+      uniforms.surfaceParts.value.set(
+        part("gardens"),
+        part("flowers"),
+        part("crops"),
+      );
+      uniforms.surfaceOn.value = isOn("surface")
+        ? 2
+        : uniforms.surfaceParts.value.lengthSq() > 0
+          ? 1
+          : 0;
     },
   };
 }

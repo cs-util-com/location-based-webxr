@@ -11,6 +11,7 @@ import {
   type OsmTags,
 } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
+import { resolveBarrier } from "./barriers.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
 import type { CityColourScheme } from "./colour-scheme.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
@@ -36,8 +37,8 @@ export const TRIAL_HALF_M = 700;
 export const TRIAL_HEIGHT_STEP_M = 4;
 /** Numbers per area: its direction (x, y), its kind, its seed. */
 export const TRIAL_AREA_FIELDS = 4;
-/** Numbers per point: kind, x, height, y, the turn, and three sizes. */
-export const TRIAL_POINT_FIELDS = 8;
+/** Numbers per point: kind, x, height, y, the turn, three sizes, a seed. */
+export const TRIAL_POINT_FIELDS = 9;
 
 /** Ground values over the tint's palette: what no paint names. */
 export const TRIAL_COVER = {
@@ -100,6 +101,8 @@ export interface TrialGroundOptions {
   readonly frame: EnuFrame;
   readonly groundHeightM?: (position: LatLng) => number;
   readonly box: EnuBox;
+  /** The middle of what is worked out: where the user is. */
+  readonly centre: EnuPoint;
   readonly colours: CityColourScheme;
 }
 
@@ -181,8 +184,8 @@ export function buildTrialGround(
   const side = TRIAL_HALF_M * 2;
   // WHOLE METRES OF THE EARTH, so that a move of the scene moves no plant.
   const snap = (v: number) => Math.round(v);
-  const originX = snap((box.minX + box.maxX) / 2) - TRIAL_HALF_M;
-  const originY = snap((box.minY + box.maxY) / 2) - TRIAL_HALF_M;
+  const originX = snap(options.centre.x) - TRIAL_HALF_M;
+  const originY = snap(options.centre.y) - TRIAL_HALF_M;
   const near: EnuBox = {
     minX: originX,
     minY: originY,
@@ -315,6 +318,7 @@ export function buildTrialGround(
         seed * 6.283,
         1,
         1,
+        1,
         seed,
       );
       continue;
@@ -356,9 +360,8 @@ export function buildTrialGround(
         TRIAL_COVER.taken,
       );
     } else if (f.tags["barrier"] === "hedge") {
-      const height = Number.parseFloat(f.tags["height"] ?? "");
       const seed = stableHash(featureKey(f));
-      hedgeAlong(points, line, inside, heightAt, seed, height);
+      hedgeAlong(points, line, inside, heightAt, seed, resolveBarrier(f.tags));
       fillPolylineBand(raster, line, false, 0.6, TRIAL_COVER.taken);
     } else if (f.tags["railway"] !== undefined) {
       fillPolylineBand(raster, line, false, 2.2, TRIAL_COVER.taken);
@@ -482,7 +485,7 @@ function hedgeAlong(
   inside: (p: EnuPoint) => boolean,
   heightAt: (x: number, y: number) => number,
   seed: number,
-  heightM: number,
+  { heightM, thicknessM }: { heightM: number; thicknessM: number },
 ): void {
   const tall = heightM > 0.3 && heightM < 8 ? heightM * 1.04 : 2;
   for (let i = 1; i < line.length; i += 1) {
@@ -500,7 +503,8 @@ function hedgeAlong(
         p.y,
         Math.atan2(b.y - a.y, b.x - a.x),
         length / count,
-        tall,
+        heightM,
+        thicknessM,
         mixedBits(seed + i * 977 + k),
       );
     }
@@ -545,6 +549,7 @@ function wallPlaces(
         Math.atan2(uy, ux),
         1,
         size,
+        1,
         seed,
       );
     }
