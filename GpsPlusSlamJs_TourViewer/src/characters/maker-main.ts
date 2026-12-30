@@ -14,24 +14,26 @@ import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 
-import { exchangeBytes, exchangeFileName } from "./character-exchange.js";
+import { giveCharacterFile } from "./character-file.js";
 import {
   afterImport,
   createImportFlow,
   saveRequestOf,
 } from "./character-import.js";
-import {
-  actionSizes,
-  type CharacterAction,
-  type CharacterLibrary,
-  createCharacterLibrary,
-} from "./character-library.js";
+import type { CharacterLibrary } from "./character-library.js";
 import { type CharacterRecord, POSE_NAMES } from "./character-record.js";
-import { stackRows } from "./character-rows.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
+import {
+  PASTED_TEXT,
+  pictureInClipboard,
+  pictureInPaste,
+} from "./clipboard-picture.js";
 import { CutFailed, createCutClient } from "./cut-client.js";
+import { picturesToSave } from "./cut-pictures.js";
 import { whyNotCut } from "./cut-words.js";
-import { bottomToSave, LOWER_LABELS } from "./maker-bottom.js";
+import { createDeviceLibrary } from "./device-library.js";
+import { keepDraft, storedDraft } from "./draft-storage.js";
+import { LOWER_LABELS } from "./maker-bottom.js";
 import {
   CUT_SLIDERS,
   type CutSliderKey,
@@ -51,15 +53,15 @@ import {
   createAnimSet,
   drawFeet,
   drawFigure,
-  pngOf,
   talkIndex,
 } from "./maker-preview.js";
 import {
   IDEAS,
-  PROMPT_BODY,
-  PROMPT_EMPTY,
-  PROMPT_HEAD,
+  PROMPT_COPIED,
+  PROMPT_SELECTED,
+  promptHtml,
   promptText,
+  selectAllOf,
 } from "./maker-prompt.js";
 import {
   asksForPictureAgain,
@@ -71,9 +73,7 @@ import {
 } from "./maker-slice.js";
 import { sleep } from "../sleep.js";
 import { busy, offerUndo } from "./maker-ui.js";
-import { LibraryUnavailable, opfsLibraryStore } from "./opfs-library-store.js";
 import type { RgbaImage } from "./rgba-image.js";
-import { composeSheet } from "./sheet-align.js";
 import { spawnCutWorker } from "./spawn-cut-worker.js";
 import {
   CUT_PHASES,
@@ -98,7 +98,6 @@ const $$ = <T extends HTMLElement = HTMLElement>(
 ): T[] => Array.from(root.querySelectorAll<T>(sel));
 
 const EMBEDDED = new URLSearchParams(location.search).get("in") === "editor";
-const DRAFT_KEY = "characters:maker-draft";
 const ERROR_LINGER_MS = 9000;
 
 const toastLine = createToast($("#toasts"));
@@ -112,26 +111,12 @@ const undoBox = $("#undoBox");
 
 // ------------------------------------------------------------ state
 
-function storedDraft(): unknown {
-  try {
-    const text = localStorage.getItem(DRAFT_KEY);
-    return text ? JSON.parse(text) : null;
-  } catch {
-    return null; // private mode, or a broken entry: start fresh
-  }
-}
 const stored = storedDraft();
 // The draft, the step and the cut status live in the store (maker-slice.ts);
 // its listener keeps the draft in local storage.
 const makerStore = createMakerStore({
   stored,
-  save: (d) => {
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
-    } catch {
-      // private mode: the page works without memory
-    }
-  },
+  save: (d) => keepDraft(d),
 });
 const page = () => makerStore.getState().characterMaker;
 /** The draft as the store holds it now: read it again after a dispatch. */
@@ -168,18 +153,9 @@ const chosenRaw = (): readonly RgbaImage[] | null =>
 
 const cutClient = createCutClient(spawnCutWorker);
 
-let libraryPromise: Promise<CharacterLibrary> | null = null;
-function library(): Promise<CharacterLibrary> {
-  libraryPromise ??= opfsLibraryStore().then((store) =>
-    createCharacterLibrary(store),
-  );
-  libraryPromise.catch(() => {
-    libraryPromise = null;
-  });
-  return libraryPromise;
-}
+const library = createDeviceLibrary();
 const reason = (e: unknown): string =>
-  e instanceof LibraryUnavailable || e instanceof Error ? e.message : String(e);
+  e instanceof Error ? e.message : String(e);
 
 // ------------------------------------------------------------ views
 
@@ -365,74 +341,11 @@ async function entryRow(
   fileBtn.addEventListener(
     "click",
     () =>
-      void busy(fileBtn, "Making the file...", async () => {
-        try {
-          const { how, isRowLost } = await giveFile(lib, e.libraryId);
-          if (how === "cancelled") return;
-          if (isRowLost) {
-            toast(
-              `Only the upper four poses of ${e.name} are in the file: its lower row is missing on this device.`,
-              true,
-            );
-            return;
-          }
-          toast(
-            `${e.name} saved as a file. Send it as a file, not as a photo, so it keeps its see-through background.`,
-          );
-        } catch (err) {
-          toast(`The file could not be made: ${reason(err)}`, true);
-        }
-      }),
+      void busy(fileBtn, "Making the file...", () =>
+        giveCharacterFile(library, e, toast),
+      ),
   );
   return li;
-}
-
-/** The exchange file: shared on a phone when the browser can, else downloaded. */
-async function giveFile(
-  lib: CharacterLibrary,
-  id: string,
-): Promise<{ how: "shared" | "saved" | "cancelled"; isRowLost: boolean }> {
-  const { record, frames, bottom, skeleton } = await lib.files(id);
-  const isRowLost = record.bottomRow !== undefined && !bottom;
-  const actions: (CharacterAction | null)[] = [];
-  for (const i of (record.actions ?? []).keys()) {
-    actions.push(await lib.action(id, i));
-  }
-  // The record of the file tells of those that are there.
-  const { actions: _told, ...told } = record;
-  const drawn = actionSizes(actions);
-  const picture =
-    bottom || drawn.actions
-      ? await stackRows(frames, bottom?.picture, drawn.actions && actions)
-      : frames;
-  const bytes = exchangeBytes(
-    new Uint8Array(await picture.arrayBuffer()),
-    { ...told, ...drawn },
-    skeleton,
-  );
-  const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
-    type: "image/png",
-  });
-  if (
-    matchMedia("(pointer: coarse)").matches &&
-    navigator.canShare?.({ files: [file] })
-  ) {
-    try {
-      await navigator.share({ files: [file] });
-      return { how: "shared", isRowLost };
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError")
-        return { how: "cancelled", isRowLost };
-    }
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  return { how: "saved", isRowLost };
 }
 
 $("#makeBtn").addEventListener("click", () => {
@@ -474,19 +387,6 @@ async function importIntoLibrary(file: File): Promise<void> {
     }
   });
   void renderHome();
-}
-
-// ------------------------------------------------------------ the prompt
-
-function promptHtml(): string {
-  const t = draft().desc.trim();
-  return (
-    esc(PROMPT_HEAD) +
-    (t
-      ? `<mark>${esc(t)}</mark>`
-      : `<mark class="empty">${esc(PROMPT_EMPTY)}</mark>`) +
-    esc(PROMPT_BODY)
-  );
 }
 
 // ------------------------------------------------------------ previews
@@ -594,7 +494,7 @@ function render(): void {
   if (desc.value !== S.desc) desc.value = S.desc;
   backBtn.hidden = S.step === 0 || (S.step === 5 && !!S.savedId);
   if (S.step === 1) {
-    $("#prompt").innerHTML = promptHtml();
+    $("#prompt").innerHTML = promptHtml(S.desc);
     renderCopy();
   }
   if (S.step === 3) {
@@ -684,7 +584,7 @@ function renderCopy(): void {
   }
   if (S.copiedAt) {
     m.className = "copy-msg ok";
-    m.textContent = "Copied. Now paste it into your image AI.";
+    m.textContent = PROMPT_COPIED;
   } else if (!m.classList.contains("bad")) m.textContent = "";
 }
 copyBtn.addEventListener(
@@ -699,15 +599,10 @@ copyBtn.addEventListener(
         toast("Prompt copied");
       } catch {
         // The browser did not let the page copy: select the text for the author.
-        const sel = getSelection();
-        const range = document.createRange();
-        range.selectNodeContents($("#prompt"));
-        sel?.removeAllRanges();
-        sel?.addRange(range);
+        selectAllOf($("#prompt"));
         makerStore.dispatch(A.copyRefused());
         m.className = "copy-msg bad";
-        m.textContent =
-          "Your browser did not let this page copy. The text is selected: press Ctrl+C, or on a phone tap Copy.";
+        m.textContent = PROMPT_SELECTED;
         toast("Could not copy by itself - the text is selected for you", true);
       }
     }).then(() => {
@@ -831,33 +726,11 @@ pasteBtn.addEventListener(
   "click",
   () =>
     void busy(pasteBtn, "Reading the clipboard...", async () => {
-      if (typeof navigator.clipboard?.read !== "function") {
-        toast(
-          "This browser cannot hand a copied picture to the page. Save the picture and choose it instead.",
-          true,
-        );
-        return;
-      }
       try {
-        for (const item of await navigator.clipboard.read()) {
-          const type = item.types.find((t) => t.startsWith("image/"));
-          if (type) {
-            const blob = await item.getType(type);
-            setTimeout(() => void runImport(blob), 0);
-            return;
-          }
-        }
-        toast(
-          "The clipboard holds no picture. In your image AI, copy the picture itself, then tap Paste picture again.",
-          true,
-        );
+        const picture = await pictureInClipboard();
+        setTimeout(() => void runImport(picture), 0);
       } catch (e) {
-        toast(
-          e instanceof DOMException && e.name === "NotAllowedError"
-            ? "This page was not allowed to read the clipboard. Allow it when the browser asks, or choose the picture instead."
-            : "The clipboard could not be read. Save the picture and choose it instead.",
-          true,
-        );
+        toast(reason(e), true);
       }
     }),
 );
@@ -886,19 +759,13 @@ app.addEventListener("drop", (e) => {
   else void runImport(f);
 });
 document.addEventListener("paste", (e) => {
-  const target = e.target;
-  if (target instanceof Element && target.closest("textarea, input")) return;
-  const f = Array.from(e.clipboardData?.files ?? []).find((x) =>
-    x.type.startsWith("image/"),
-  );
+  const f = pictureInPaste(e);
+  if (f === "for a field") return;
   if (f) {
     e.preventDefault();
     void runImport(f);
   } else if (draft().step === 3 && document.body.dataset.view === "steps") {
-    toast(
-      "That was text, not a picture. Copy the picture itself, then paste again.",
-      true,
-    );
+    toast(PASTED_TEXT, true);
   }
 });
 
@@ -1168,8 +1035,7 @@ async function save(): Promise<void> {
   // this draft: Discard or a new picture can put another in its place.
   const steady = draft().choice === "steady";
   const { leftOut } = draft();
-  const lower = bottomToSave(R?.bottom, leftOut);
-  const drawn = R?.actions;
+  const { bottom, actions } = R ?? {};
   const generation = page().generation;
   // Start over and Discard wait; the generation guards a new picture. No
   // render: the save starts on step 6, where only Start over (set below)
@@ -1179,18 +1045,9 @@ async function save(): Promise<void> {
   restartBtn.disabled = true;
   await busy(nextBtn, "Saving...", async () => {
     try {
-      const frames = await pngOf(canvasOf(composeSheet(raw)));
-      const image = await pngOf(canvasOf(raw[0]!));
-      const bottom = lower && {
-        sizes: lower.sizes,
-        picture: await pngOf(canvasOf(composeSheet(lower.frames))),
-      };
-      const actions: (CharacterAction | null)[] = [];
-      for (const [i, size] of (drawn?.sizes ?? []).entries()) {
-        const isOut = leftOut.includes(i + 4);
-        const picture = isOut ? null : await pngOf(drawn!.pictures[i]!);
-        actions.push(picture && { size, picture });
-      }
+      const pictures = await picturesToSave({
+        ...{ upper: raw, bottom, actions, leftOut },
+      });
       const lib = await library();
       if (page().generation !== generation) {
         toast(
@@ -1205,10 +1062,7 @@ async function save(): Promise<void> {
         name: S.name,
         steady,
         describedAs: S.desc.trim(),
-        frames,
-        image,
-        ...(bottom && { bottom }),
-        ...(drawn && { actions }),
+        ...pictures,
       });
       makerStore.dispatch(
         A.saved({ id: rec.libraryId, name: rec.name, generation }),
