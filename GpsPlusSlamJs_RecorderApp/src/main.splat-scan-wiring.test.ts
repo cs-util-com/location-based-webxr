@@ -30,6 +30,9 @@ const harness = vi.hoisted(() => {
     wireArScene: vi.fn(),
     stop: vi.fn(() => Promise.resolve([])),
     webxr: true,
+    checkAll: vi.fn(),
+    requestAll: vi.fn(),
+    subscribe: vi.fn(),
     depthSamples: 0,
   });
 });
@@ -97,12 +100,9 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({
   requestOrientationPermission: () => Promise.resolve(true),
 }));
 vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
-  checkAllPermissions: () =>
-    Promise.resolve({
-      allMandatoryReady: true,
-      webxr: { supported: harness.webxr },
-    }),
-  subscribePermissionChanges: () => ({ unsubscribe: () => {} }),
+  checkAllPermissions: harness.checkAll,
+  requestAllPermissions: harness.requestAll,
+  subscribePermissionChanges: harness.subscribe,
 }));
 vi.mock('./replay/replay-handlers', () => ({
   createReplayHandlers: () => ({
@@ -171,6 +171,16 @@ beforeEach(() => {
     pendingExportStore: { list: () => Promise.resolve([]) },
   }));
   harness.webxr = true;
+  const permissions = () =>
+    Promise.resolve({
+      allMandatoryReady: true,
+      webxr: { supported: harness.webxr },
+      geolocation: { granted: false },
+      camera: { granted: true },
+    });
+  harness.checkAll.mockImplementation(permissions);
+  harness.requestAll.mockImplementation(permissions);
+  harness.subscribe.mockReturnValue({ unsubscribe: () => {} });
   localStorage.clear();
   localStorage.setItem(STORAGE_KEY, OWN);
   document.body.innerHTML = `<div id="app"><div id="hud"><div id="hud-pill">
@@ -178,7 +188,31 @@ beforeEach(() => {
     <div id="hud-info"></div></div></div></div>`;
 });
 
+/** What each question about permissions was told to insist on. */
+async function insistedOn(search: string) {
+  const { hud } = await open(search);
+  const main = await import('./main');
+  await main.handleRequestPermissionsForTesting();
+  return [
+    harness.checkAll.mock.calls[0]![0],
+    harness.requestAll.mock.calls[0]![0],
+    harness.subscribe.mock.calls[0]![1],
+    ...vi.mocked(hud.updatePermissionStatus).mock.calls.map((c) => c[1]),
+  ] as unknown[];
+}
+
 describe('?for=splat', () => {
+  // Why: indoors the location adds nothing to a splat. One question that still
+  // insists would lock Enter AR again, at the latest when the page gets the
+  // focus back.
+  it('asks for the location and goes on without it, everywhere', async () => {
+    const insisted = await insistedOn('?for=splat');
+    expect(insisted).toHaveLength(5);
+    for (const needed of insisted) {
+      expect(needed).toEqual(['webxr', 'camera', 'fileSystem']);
+    }
+  });
+
   it('records with its own options and leaves the stored ones byte-equal', async () => {
     const { hud } = await open('?for=splat&positions=exact');
     const expected = splatScanOptions({
@@ -221,6 +255,12 @@ describe('?for=splat', () => {
 });
 
 describe('any other address', () => {
+  // Why: a normal recording without a position is worth nothing.
+  it('insists on the location, as every caller that names nothing', async () => {
+    const insisted = await insistedOn('');
+    expect(insisted).toEqual(insisted.map(() => undefined));
+  });
+
   it.each(['', '?for=mesh', '?for='])(
     'is the normal recorder for "%s"',
     async (search) => {

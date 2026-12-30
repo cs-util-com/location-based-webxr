@@ -9,6 +9,7 @@ The recorder's splat mode: its switch in the page address, and the recording opt
 - `splatScanFromSearch(search) -> boolean`: true when the `for` parameter is `splat`, in any case and with spaces around it. Any other value gives the normal recorder. Never throws.
 - `splatScanOptions(own) -> RecordingOptions`: the options of a scan. Of `own`, the user's stored options, only `arCrashIsolation` is taken over. Returns a new object that shares nothing with `own` or the defaults.
 - `SPLAT_SCAN_SCENARIO`: the scenario name every scan is recorded under.
+- `SPLAT_SCAN_PERMISSIONS`: what Enter AR insists on in a scan: AR, the camera and the storage. The location is asked for, but not needed.
 
 ## Invariants and assumptions
 

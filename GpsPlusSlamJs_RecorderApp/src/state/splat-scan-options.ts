@@ -4,6 +4,7 @@
  *
  * @see splat-scan-options.ts.md
  */
+import type { MandatoryPermission } from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import {
   DEFAULT_RECORDING_OPTIONS,
   SPLAT_CAPTURE_IMAGE_PRESET,
@@ -12,6 +13,16 @@ import {
 
 /** The scenario every scan for a splat is recorded under. */
 export const SPLAT_SCAN_SCENARIO = 'Splat scans';
+
+/**
+ * What a scan for a splat cannot do without. The location is asked for and
+ * recorded when it is there, but a splat is made without it.
+ */
+export const SPLAT_SCAN_PERMISSIONS: readonly MandatoryPermission[] = [
+  'webxr',
+  'camera',
+  'fileSystem',
+];
 
 /** True when the page was opened to scan for a splat. */
 export function splatScanFromSearch(search: string): boolean {

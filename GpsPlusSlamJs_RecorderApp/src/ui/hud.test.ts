@@ -2507,6 +2507,50 @@ describe('updatePermissionStatus — Grant Permissions button visibility', () =>
     expect(btn.classList.contains('hidden')).toBe(false);
   });
 
+  // Why this test matters: a scan for a splat goes on without the location.
+  // What the setup says must follow that: it may offer it, never demand it or
+  // call the refusal an error, and it must still insist on the others.
+  describe('when the location is not needed', () => {
+    const NEEDED = ['webxr', 'camera', 'fileSystem'] as const;
+    const shown = (geolocation: boolean | null, camera = true) => {
+      setupPermissionDOM();
+      initUI(createMockCallbacks());
+      updatePermissionStatus(
+        {
+          ...makeResult({ geolocation, camera }),
+          allMandatoryReady: camera,
+        },
+        NEEDED
+      );
+      const visible = (id: string) =>
+        !document.getElementById(id)!.classList.contains('hidden');
+      return {
+        button: visible('btn-request-permissions'),
+        error: visible('permission-error')
+          ? document.getElementById('permission-error')!.textContent
+          : null,
+        row: document.getElementById('perm-gps-status')!.textContent,
+      };
+    };
+
+    it('offers it while it was not asked for', () => {
+      const optional = { button: true, error: null, row: '⏳ Optional' };
+      expect(shown(null)).toEqual(optional);
+    });
+
+    it('lets a refusal be', () => {
+      const refused = { button: false, error: null, row: 'Not needed' };
+      expect(shown(false)).toEqual(refused);
+    });
+
+    it('names only what is needed in an error', () => {
+      expect(shown(false, false)).toMatchObject({
+        button: true,
+        error: 'Camera access denied. Please enable in browser settings.',
+      });
+    });
+  });
+
   // Why: Same rule applied symmetrically — camera-denied must not hide the
   // button either, otherwise the user gets stuck in a dead-end.
   it('keeps button visible when camera is denied', () => {

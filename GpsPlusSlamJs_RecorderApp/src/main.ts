@@ -227,6 +227,7 @@ import {
   type RecordingOptions,
 } from './state/recording-options';
 import {
+  SPLAT_SCAN_PERMISSIONS,
   SPLAT_SCAN_SCENARIO,
   splatScanFromSearch,
   splatScanOptions,
@@ -256,6 +257,8 @@ function handleWriteFailure(error: Error): void {
 // A scan for a splat (`?for=splat`): the same recorder with fixed options and
 // another surface. Read once, like the other parameters.
 const splatScan = splatScanFromSearch(window.location.search);
+/** What Enter AR insists on; undefined for the usual, which has the location. */
+const neededPermissions = splatScan ? SPLAT_SCAN_PERMISSIONS : undefined;
 /** The Stop button's word; undefined for its usual one. */
 const stopWord = splatScan ? 'Done' : undefined;
 const debugUiWanted =
@@ -1300,18 +1303,18 @@ async function main(): Promise<void> {
 
   // Check all permissions early and update UI
   // This provides immediate feedback on what's available/needed
-  const initialPermissions = await checkAllPermissions();
-  updatePermissionStatus(initialPermissions);
+  const initialPermissions = await checkAllPermissions(neededPermissions);
+  updatePermissionStatus(initialPermissions, neededPermissions);
 
   // Subscribe to out-of-band permission changes so a user flipping
   // location/camera in browser settings is reflected in the setup modal
   // without requiring a page reload.
   subscribePermissionChanges((result) => {
-    updatePermissionStatus(result);
+    updatePermissionStatus(result, neededPermissions);
     if (result.allMandatoryReady) {
       updateStatus('Ready - Configure scenario');
     }
-  });
+  }, neededPermissions);
 
   // Update status based on permission state
   if (!initialPermissions.webxr.supported) {
@@ -1374,15 +1377,15 @@ async function handleRequestPermissions(): Promise<void> {
   updateStatus('Requesting permissions...');
 
   try {
-    const result = await requestAllPermissions();
-    updatePermissionStatus(result);
+    const result = await requestAllPermissions(neededPermissions);
+    updatePermissionStatus(result, neededPermissions);
 
     if (result.allMandatoryReady) {
       updateStatus('Ready - Configure scenario');
     } else {
       // Some permissions were denied
       const deniedList: string[] = [];
-      if (result.geolocation.granted === false) {
+      if (!splatScan && result.geolocation.granted === false) {
         deniedList.push('Location');
       }
       if (result.camera.granted === false) {
