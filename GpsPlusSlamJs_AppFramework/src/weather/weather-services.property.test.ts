@@ -165,7 +165,21 @@ describe('any answer', () => {
           const answer = checkedAnswer(raw, ['met-norway'], 1000);
           if (answer !== undefined) expectInRange(answer.hours);
         }
-      )
+      ),
+      {
+        // Why: JSON keeps the sign of -0, so a stored stamp can be one; found
+        // with seed 1991142598.
+        examples: [
+          [
+            {
+              service: 'met-norway',
+              fetchedAtMs: 0,
+              expiresAtMs: 0,
+              hours: [{ atMs: -0, kind: 'measured' }],
+            },
+          ],
+        ],
+      }
     );
   });
 });
