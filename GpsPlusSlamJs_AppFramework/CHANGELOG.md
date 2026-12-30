@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-30
+
 ### ⚠️ Breaking changes
 
 - **`DraftFileStore` reads reject when a file is there and cannot be read**
@@ -13,8 +15,29 @@
 - **`DraftFileStore.clear` is gone** (`storage/opfs-draft-store`): nothing
   empties a whole draft any more. Remove the keys with `remove`.
 - **`utils/sentry-options`** (deep import) no longer starts the SDK:
-  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting` and
-  `workerSentryOptions` are gone, use `utils/app-monitor`.
+  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting`,
+  `workerSentryOptions` and the type `ErrorReportingStart` are gone, use
+  `utils/app-monitor`.
+- **Requires `gps-plus-slam-js` 1.33.0 or later** (was 1.31.0). Local metres
+  are true metres of the ellipsoid at the zero point now, up to 0.7 % different
+  from before. An app that draws its own map in metres takes them from
+  `metersPerDegreeAt` of that library, or from `osm-h3`, whose `enuFrameAt`
+  follows. Reference points and anchors stored earlier shift by up to 0.27 m per
+  100 m from their zero point at 51 degrees; they are not converted. Since 1.31.1
+  the licence limits the liability by statute instead of by an amount.
+- **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
+  (`visualization/occluder-sink`): a hand-written handle (a test double) must
+  add it.
+- **The `subscribe` option of `createMeshSurface` must return a feed with
+  `reset()`** (`ar/mesh-surface`), as `subscribeReplayOccupancy` now does: a
+  hand-written one (a test double) that returns a plain function must add it.
+- **`PerfTimeline` has a new required field `unjudgedIntervals`**
+  (`utils/perf-recorder`): code that builds a timeline for `summarizeFrames`
+  or `buildPerfReport` by hand must set it, to 0 when the governor judged every
+  frame.
+- **`MockOPFSDirectoryHandle.removeEntry` rejects for a folder that is not
+  empty** (`test-utils/browser-mocks`), with an `InvalidModificationError` as in
+  a browser, unless `recursive` is set (was: it removed the folder).
 
 ### Added
 
@@ -154,20 +177,10 @@
   as blue as water. It samples two more textures, and the sky's own only
   while `setAlongView(false)` switches it off. A haze without the option is
   unchanged.
-- **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
-  (`visualization/occluder-sink`): a hand-written handle (a test double) must
-  add it.
 - **The physics demo's mesh is filled through the occluder sink**, so its
   `OcclusionMesh.getAabbs()` is always empty: that list comes only from
   `OcclusionMesh.update`. Take the boxes from the mesher
   (`meshOccupiedCells(...).aabbs`) and the triangles from `getTriangles()`.
-- **Requires `gps-plus-slam-js` 1.33.0 or later** (was 1.31.0). Local metres
-  are true metres of the ellipsoid at the zero point now, up to 0.7 % different
-  from before. An app that draws its own map in metres takes them from
-  `metersPerDegreeAt` of that library, or from `osm-h3`, whose `enuFrameAt`
-  follows. Reference points and anchors stored earlier shift by up to 0.27 m per
-  100 m from their zero point at 51 degrees; they are not converted. Since 1.31.1
-  the licence limits the liability by statute instead of by an amount.
 
 ### Fixed
 
