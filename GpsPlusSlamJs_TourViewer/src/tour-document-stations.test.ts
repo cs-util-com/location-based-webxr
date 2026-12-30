@@ -812,6 +812,42 @@ describe("objectDuplicated", () => {
   });
 });
 
+describe("a station raised", () => {
+  const groundsAfter = (offsetM: number, byHand: boolean) => {
+    const before = open();
+    const { station, geo } = objectOf(before, "a");
+    const far = { ...geo, lat: geo.lat + offsetM / 111_320 };
+    const sunk = { ...objectOf(before, "a"), geo: far, groundM: 0.5 };
+    const placed = reduce(before, act.edited({ object: sunk, what: "sink" }));
+    const frame = placed.stations.find((s) => s.id === station)!;
+    const after = reduce(
+      placed,
+      act.stationMoved({
+        stationId: frame.id,
+        geo: { ...frame.geo, alt: frame.geo.alt + 0.2 },
+        ...(byHand ? { byHand } : {}),
+        what: "raise",
+      }),
+    );
+    return (objectOf(after, "a") as { groundM?: number }).groundM;
+  };
+
+  // Why: a visit that measures a code better corrects its stations' heights
+  // too. The ground of their items was off by as much, so their depth stays.
+  it("by a visit's settle leaves its items as deep in the ground as they were", () => {
+    expect(groundsAfter(0, false)).toBe(0.5);
+  });
+
+  // Why: an item's place is computed anew through the frame, and less exactly
+  // far from it. Taken for a move it would keep its depth and be cut in the air.
+  it.each([0, 100, 2000])(
+    "by hand takes an item %s m from it out of the ground",
+    (offsetM) => {
+      expect(groundsAfter(offsetM, true)).toBeCloseTo(0.3, 6);
+    },
+  );
+});
+
 describe("itemsGrounded", () => {
   // Why: the item stands on the ground then. One that kept the ground it was
   // pushed into would be cut on every visitor's page, and whole on this one.

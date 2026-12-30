@@ -4,13 +4,19 @@
 
 Says which environment an error report comes from, by the page's host
 name, for the `environment` option of the apps' error reporting
-(`sentry-options.ts`). Branch previews deploy the same production build as the
+(`sentry-options.ts`), and whether that page may send reports at all. Branch
+previews deploy the same production build as the
 live site and send reports too; the label keeps their reports, and those
 of a production build run on this machine, apart from the live site's.
 
 ## Public API
 
-- `errorReportEnvironment(hostname)` (a `string | null | undefined`) returns
+- `isReportingHost(hostname, ownHosts?)` - true for the live site, a branch or
+  commit preview and the exact names in `ownHosts`; false for this machine,
+  every other host and a value that is no string. The apps are open source:
+  the visitors of a copy were never told about our error service.
+- `errorReportEnvironment(hostname, ownHosts?)` (a `string | null | undefined`;
+  `ownHosts` are further live hosts, `production` too) returns
   `production`, `preview` or `development`:
   - `production`: exactly one of `PRODUCTION_HOSTS`;
   - `development`: this machine - `localhost`, `127.0.0.1`, `[::1]`,

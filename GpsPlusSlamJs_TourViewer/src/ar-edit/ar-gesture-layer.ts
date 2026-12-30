@@ -21,6 +21,11 @@ import {
 } from "../creator-selection-slice.js";
 import type { ScreenPoint, WorldPoint } from "../editor3d/gizmo-maths.js";
 import { cutAtGround } from "../ground-cut.js";
+import {
+  deepestM,
+  LEAST_OVER,
+  LEAST_OVER_M,
+} from "../placement/item-ground.js";
 import { STATION_PREFIX } from "../station-key.js";
 import { gestureTimed } from "../tour-authoring-actions.js";
 import {
@@ -90,6 +95,8 @@ interface AtHand {
   readonly id: string;
   item: ArItem;
   ground: Ground;
+  /** Where it stood when `ground` was found. */
+  seenAt: Spot;
   shape: DrawnShape;
   /** When its ground is looked for next, on the layer's clock. */
   groundDueS: number;
@@ -109,15 +116,6 @@ interface Stage {
   readonly axes: Group;
   readonly controls: ArControls;
 }
-
-/** So much of an item stays over the ground, to be seen and grabbed: this
- *  share of its height, and this much (m). */
-const LEAST_OVER = 0.1;
-const LEAST_OVER_M = 0.05;
-
-/** How deep an item of this height may be pushed into the ground (m). */
-const deepestM = (heightM: number): number =>
-  Math.max(0, Math.min(heightM * (1 - LEAST_OVER), heightM - LEAST_OVER_M));
 
 /** How small an item may get where it stands (`liftM` under 0: in the
  *  ground), as a share of its size: enough of it stays over the ground. It
@@ -365,11 +363,9 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     if (outcome === "written") {
       leave();
       now.moved = true;
-      if (edit.kind === "move" && !sameSpot(now.item.foot, edit)) {
-        // What was seen where it stood says nothing about where it stands.
-        now.ground = { ...now.ground, guessed: true };
-      }
       now.item = wanted()?.item ?? now.item;
+      // A second finger may go on from here before the next look.
+      doubtGround(now);
       store.dispatch(creatorSelectionActions.gestureUsed({ kind: edit.kind }));
       return;
     }
@@ -494,14 +490,24 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
 
   function found(now: AtHand, ground: Ground): void {
     now.ground = ground;
+    // Many small moves must not carry it along.
+    if (!sameSpot(now.seenAt, now.item.foot)) now.seenAt = now.item.foot;
     now.shape = shapeOf(host.rootOf(now.id), now.item.sizeM);
     now.groundDueS = clockS + GROUND_EVERY_S;
     now.search = null;
     now.moved = false;
   }
 
+  /** Whoever moved the item: what was seen where it stood says nothing about
+   *  where it stands. */
+  function doubtGround(now: AtHand): void {
+    if (sameSpot(now.seenAt, now.item.foot)) return;
+    now.ground = { ...now.ground, guessed: true };
+  }
+
   /** The look at the ground of an item no finger is on. */
   function keepLooking(now: AtHand, from: ArView): void {
+    doubtGround(now);
     if (now.moved) {
       lookAround(now, from, now.ground);
       return;
@@ -542,6 +548,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     const taken: AtHand = {
       ...{ id, item, groundDueS: 0 },
       ground: { y: item.foot.y, guessed: false },
+      seenAt: item.foot,
       shape: shapeOf(null, item.sizeM),
       ...{ search: null, moved: false },
     };

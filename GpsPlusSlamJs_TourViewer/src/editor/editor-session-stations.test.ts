@@ -1002,6 +1002,51 @@ it("raises an unsaved copy in a scaled folder out of the ground by the folder's 
   await session.close();
 });
 
+// Why: raised with its station, an item that stood in the ground comes out of
+// it, as one raised alone does. Left as it was, visitors see it cut in the air
+// and its author, who sees it whole, nothing wrong.
+it("raises a station's items out of the ground with it, and only when it rises", async () => {
+  const { session, manifest } = await opened();
+  const store = editorStore();
+  const editor = createEditorSession({
+    ...{ session, manifest, store },
+    levels: new Map(),
+  });
+  const act = tourDocumentActions;
+  const doc = () => store.getState().tourDocument;
+  const itemOf = (id: string) =>
+    tourObjects(manifestToWrite(doc())!).find((o) => o.id === id)!;
+  store.dispatch(
+    act.folderGrouped({
+      ...{ folderId: "grp", title: "Benches", ids: ["b"] },
+      what: "group",
+    }),
+  );
+  expect(editor.scaleFolder("grp", 2)).toEqual({ kind: "resized" });
+  const sunk = { ...itemOf("b"), groundM: 0.5 };
+  store.dispatch(act.edited({ object: sunk, what: "sink" }));
+  const { id, geo } = doc().stations.find((s) => s.id === sunk.station)!;
+  const steps = doc().past.length;
+  const raised = { ...geo, alt: geo.alt + 0.2 };
+  expect(editor.moveStation(id, raised)).toEqual({ kind: "moved" });
+  // Its folder draws it twice as large: 0.2 m are 0.1 of its own.
+  expect(itemOf("b").groundM).toBeCloseTo(0.4, 6);
+  expect(itemOf("b").geo.alt).toBeCloseTo(sunk.geo.alt + 0.2, 6);
+  expect(doc().past.length).toBe(steps + 1);
+  expect(editor.undo().kind).toBe("undone");
+  expect(itemOf("b").groundM).toBe(0.5);
+  // The control: lowered, or moved elsewhere, it takes its depth along.
+  for (const to of [
+    { ...geo, alt: geo.alt - 0.2 },
+    { ...geo, lat: geo.lat + 1e-4, alt: geo.alt + 3 },
+  ]) {
+    expect(editor.moveStation(id, to)).toEqual({ kind: "moved" });
+    expect(itemOf("b").groundM).toBe(0.5);
+    editor.undo();
+  }
+  await session.close();
+});
+
 describe("the station edits across a reload", () => {
   it("renamed, added, copied, deleted and reordered stations come back from the draft as the save had them", async () => {
     const { session, manifest } = await opened();

@@ -7,8 +7,9 @@
  * write is dispatched through the document's handle, logged into the
  * recording, and its outcome said.
  *
- * No edit here changes where something stands: a pose in AR is written by
- * `ar-pose-write.ts` alone.
+ * No edit here changes where something stands, but for a view that lies on the
+ * ground: it raises an item that was pushed into it. Every other pose in AR is
+ * written by `ar-pose-write.ts` alone.
  *
  * @see ar-edit-commands.ts.md
  */
@@ -41,6 +42,7 @@ import {
 import { objectEdited, stationEdited } from "../tour-authoring-actions.js";
 import type { StationEdit, StationFrame } from "../tour-document.js";
 import type { TourViewerSession } from "../tour-viewer-session.js";
+import type { VisitPlacement } from "../visit-settle.js";
 
 /** The edits of the inspector that AR offers. */
 export type ArEditCommands = Required<
@@ -156,9 +158,13 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
     if (made.kind === "unchanged") return unchanged();
     const { what } = made;
     if (made.kind === "item") {
-      const taken = tour.edit(made.after, what);
-      if (taken === null) return refuse(NOT_APPLIED);
       const { before, after } = made;
+      const raised = placementRaised(after.id, after.geo.alt - before.geo.alt);
+      const taken =
+        raised === null
+          ? tour.edit(after, what)
+          : tour.move(after, what, raised);
+      if (taken === null) return refuse(NOT_APPLIED);
       follow(what, taken, {
         log: (at) => objectEdited({ before, after, ...at }),
         readable: () => deps.pictureKept(after.id),
@@ -192,6 +198,27 @@ export function createArEditCommands(deps: ArEditCommandsDeps): ArEditCommands {
       );
     }
     return "written";
+  }
+
+  /** The placement of the item `id` for an edit that raises it by `byM`; null
+   *  where its place needs none: not raised, or standing at its geo. One
+   *  placed in this visit stands at its placement, and the visit's end makes
+   *  its geo from that. */
+  function placementRaised(id: string, byM: number): VisitPlacement | null {
+    const was = tour.objects().find((o) => o.object.id === id)
+      ?.placed?.placement;
+    if (
+      byM === 0 ||
+      was?.visit !== ctx.arSessionGeneration ||
+      was.place === "geo"
+    ) {
+      return null;
+    }
+    const [north, up, east] = was.local.position;
+    return {
+      ...was,
+      local: { ...was.local, position: [north, up + byM, east] },
+    };
   }
 
   /** Offer the edit just `taken` to the page's one Undo. `back`: the action

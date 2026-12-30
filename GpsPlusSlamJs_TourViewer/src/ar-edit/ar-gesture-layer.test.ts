@@ -167,6 +167,10 @@ function setUp(search = "") {
   const down = (...at: At[]) => {
     at.forEach((p, id) => fire("pointerdown", id, p, timeMs));
   };
+  /** A second finger comes down beside the first. */
+  const join = (at: At) => {
+    fire("pointerdown", 1, at, timeMs);
+  };
   /** The fingers move, and no frame comes. */
   const slide = (...at: At[]) => {
     at.forEach((p, id) => fire("pointermove", id, p, timeMs));
@@ -193,6 +197,7 @@ function setUp(search = "") {
       select,
       frame,
       down,
+      join,
       move,
       slide,
       lift,
@@ -713,6 +718,61 @@ describe("an item pushed into the ground", () => {
     page.frame();
     push(page, 420);
     expect(stand.groundM ?? null).toBeNull();
+  });
+
+  // Why: a creator moves an item and sets its height in one go, the first
+  // finger never leaving the screen. No look at the ground comes between.
+  it("is not pushed there either when a second finger joins the move", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    page.page.surfaceAt = () => null;
+    const stand = page.stands.get("free-model")!;
+    const before = [...stand.at];
+    page.drag([[160, 600]], [[160, 480]], false);
+    // Past the time in which both fingers count as one gesture's start.
+    for (let i = 0; i < 20; i++) page.frame();
+    page.join([260, 480]);
+    expect(
+      Math.hypot(stand.at[0] - before[0]!, stand.at[2] - before[2]!),
+    ).toBeGreaterThan(0.1);
+    for (let y = 480; y <= 900; y += 42) page.move([160, y], [260, y]);
+    page.up([160, 900], [260, 900]);
+    expect(stand.groundM ?? null).toBeNull();
+  });
+
+  // Why: "Move to the ring" and Undo move the selected item without a finger,
+  // and the ring reaches farther than the scan. Cut at the height of the floor
+  // it stood on before, the item is cut wrong for every visitor.
+  it.each([
+    ["by the page", [6, 0.8, 2]],
+    ["by an Undo", [2, 0.8, 0.5]],
+  ] as const)(
+    "is not pushed into the ground of where it stood before it was moved %s",
+    (_, there) => {
+      const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => 0);
+      const stand = page.stands.get("free-model")!;
+      page.take("free-model");
+      page.page.surfaceAt = () => null;
+      stand.at = [...there];
+      page.frame();
+      push(page, 700);
+      push(page, 700);
+      expect(stand.groundM ?? null).toBeNull();
+    },
+  );
+
+  // Why: the control. Looking away from a floor that was seen does not unsee
+  // it, or an item could be pushed in only while the scan is on the screen.
+  it("is pushed into a ground that was seen where it still stands", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.take("free-model");
+    page.page.surfaceAt = () => null;
+    for (let i = 0; i < 80; i++) page.frame();
+    push(page, 420);
+    expect(page.stands.get("free-model")!.groundM).toBeGreaterThan(0.1);
   });
 
   // Why: low things are where that is easiest got wrong: a bench, a step, a

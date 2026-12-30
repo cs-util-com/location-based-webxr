@@ -169,7 +169,7 @@ cap), share of svh)`); the page uses `l`,
   stage ("What happens?" `#visitor-what`, whose "Stays on your phone"
   says the app does not upload the camera image or the location, and that
   when something goes wrong it sends an error or warning report
-  (`startErrorReporting` in `src/main.ts`) whose contents the privacy page
+  (`src/monitor-start.ts`) whose contents the privacy page
   describes (the scrubber removes only the coordinate forms it knows, so the
   sentence names no removal), and links the privacy page; hidden on a phone without AR and for a
   tour not finished yet, whose Start is withheld (`#enter-ar`

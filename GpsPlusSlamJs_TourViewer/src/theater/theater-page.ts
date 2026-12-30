@@ -6,7 +6,7 @@
  * Sidecar: `theater-page.ts.md`.
  */
 
-import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
+import "./monitor-start";
 import { createBackSteps } from "./back-steps";
 import { createCastPage } from "./cast-page";
 import { layersOf } from "./cast-slice";
@@ -35,10 +35,6 @@ import { theaterDevice, type TheaterDevice } from "./theater-device";
 import { createTheaterDirector } from "./theater-director";
 import type { FlowState } from "./theater-session-slice";
 import { createStrip, laneColour } from "./timeline-strip";
-
-// First, so that an error of this page is reported from here on. What a
-// report may carry: the framework's `utils/sentry-options.ts.md`.
-startErrorReporting({ app: "tour-viewer", prod: import.meta.env.PROD });
 
 /** What a page that goes would cut off. */
 const GOES_ON: readonly FlowState[] = ["recording", "saving"];

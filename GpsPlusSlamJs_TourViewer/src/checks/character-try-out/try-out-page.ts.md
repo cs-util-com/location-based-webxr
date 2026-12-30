@@ -15,6 +15,10 @@ Wires the page: the store to the markup, and the finger, the phone or the small 
 - The hold ends when the thumb slides 40 px, as everywhere in the theater (`hold-area.ts`).
 - The Squirrel is 0.65 of a person in the small play. In a real play it is 0.3 m tall.
 
+## Error reporting
+
+`monitor-start.ts` is the first import: errors are reported under the app name `character-try-out` (the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `try-out-page.test.ts` with a stage and a sensor of its own; `playwright-tests/character-try-out.spec.js`.
