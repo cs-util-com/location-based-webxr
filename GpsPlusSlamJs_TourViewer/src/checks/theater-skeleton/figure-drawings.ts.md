@@ -6,9 +6,9 @@ All drawings of a sheet beside the figure that is made of it, and which of them 
 
 ## Public API
 
-- `figureOfCut(analysis)`: the figure of a sheet that was just cut. Throws when nobody is in its first drawing.
-- `figureOfSaved(library, id)`: that of a saved character. Rejects when it is gone or cannot be read.
-- Both give `{ sheet, sure, drawings }`. `drawings.shown`: every drawing without the air around it, with its name and its size in heights of the figure. `drawings.own`: the strike, cast and guard, how much of the outline each shares with the first drawing (`stance.ts`), whether it is bent, and its picture with its `Frame` (`drawing-place.ts`).
+- `figureOfSaved(library, id)`: the figure of a saved character. Rejects when it is gone, cannot be read, or when nobody is in its first drawing.
+- `drawingsToSave(request)`: the pictures of a character that is about to be saved, for `figureOfSaved` to read.
+- It gives `{ sheet, sure, drawings }`. `drawings.shown`: every drawing without the air around it, with its name and its size in heights of the figure. `drawings.own`: the strike, cast and guard, how much of the outline each shares with the first drawing (`stance.ts`), whether it is bent, and its picture with its `Frame` (`drawing-place.ts`).
 - `skeletonIn(skeleton, frame)`: the skeleton of the figure for a picture that reaches further than the first one.
 - `NO_DRAWINGS`: for a figure that is no sheet.
 

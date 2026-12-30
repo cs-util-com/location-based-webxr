@@ -56,6 +56,8 @@ export interface PictureFigures {
 
 const WAITING = "The picture before this one comes first…";
 const ALONE = "A picture of one figure alone is fine, too.";
+const NOT_A_CHARACTER =
+  "This is taken for one figure alone: it is shown here, and not saved as a character.";
 
 /** The same file is known again. */
 const fileKey = ({ name, size, lastModified }: File): string =>
@@ -180,7 +182,9 @@ export function createPictureFigures({
         if (state === "running") tell(`${steps.get(phase)!}…`);
       });
     } catch (cause) {
-      if (!isBrokenSheet(cause)) return alone(file);
+      if (!isBrokenSheet(cause)) {
+        return { ...(await alone(file)), news: NOT_A_CHARACTER };
+      }
       throw new Error(`${await whyNotCut(cause, file)} ${ALONE}`, { cause });
     }
     // Writing the pictures is most of the work of a save.
@@ -221,10 +225,10 @@ export function createPictureFigures({
     name: file.name,
     load: (tell) => inTurn(() => load(tell), tell),
     late: {
-      found({ name, news, unsaved }) {
+      found({ name, news = "", unsaved, libraryId }) {
         if (unsaved) {
           say(`${name} was not saved: ${unsaved.reason}. Open it again.`, true);
-        } else if (news === undefined) {
+        } else if (libraryId === undefined) {
           say(`${name} is not shown, as you chose another figure meanwhile.`);
         } else {
           say(`${news.replace(/\.$/, "")}. You find it in your characters.`);

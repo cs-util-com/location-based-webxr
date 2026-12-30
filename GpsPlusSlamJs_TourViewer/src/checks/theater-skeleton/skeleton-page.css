@@ -444,6 +444,7 @@ header .btn:disabled {
 .one small {
   color: var(--theater-dim);
   font-size: var(--size-body);
+  white-space: normal;
 }
 .thumb {
   flex: none;
@@ -571,6 +572,10 @@ dialog a {
   gap: 12px;
   width: auto;
   max-width: min(30rem, 100%);
+  /* It lies over text here, which would be read through it. */
+  background:
+    linear-gradient(var(--surface-inverse), var(--surface-inverse)),
+    var(--theater-floor);
   overflow-wrap: anywhere;
   pointer-events: auto;
 }

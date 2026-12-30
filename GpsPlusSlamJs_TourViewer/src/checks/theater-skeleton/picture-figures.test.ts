@@ -200,7 +200,8 @@ describe("a picture that is no sheet", () => {
   it("of one figure is shown and not saved", async () => {
     const { open, names, cut } = page();
     cut.mockRejectedValue(new CutFailed("poses", "missing", "one", {}));
-    expect(await open()).toMatchObject({ name: "alone" });
+    const news = expect.stringContaining("not saved");
+    expect(await open()).toMatchObject({ name: "alone", news });
     expect(await names()).toEqual([]);
   });
 

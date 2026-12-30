@@ -902,6 +902,8 @@ export function startSkeletonPage(root: Document): void {
   }
   store.subscribe(follow);
 
+  /** What the last picture of the stage was drawn for. */
+  let seen: Pick<SkeletonPageState, "view" | "size"> | null = null;
   function frame(): void {
     requestAnimationFrame(frame);
     const { skeleton, strength, before } = getState();
@@ -927,6 +929,11 @@ export function startSkeletonPage(root: Document): void {
       const aside = asideOf(state);
       overlay.draw({ state, free, places, aside, below, isHeld });
     }
+    // The copies stand still while a figure is made ready: a browser writes the
+    // pictures of a save only when it is idle, which it hardly is while they
+    // move, and each of a dozen would wait for a second.
+    if (state.isBusy && view === seen?.view && size === seen.size) return;
+    seen = { view, size };
     cost = stage.frame({
       ...{ view, size, places },
       chosen: selected?.is === "copy" ? selected.id : null,

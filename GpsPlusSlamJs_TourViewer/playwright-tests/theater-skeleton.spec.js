@@ -1,4 +1,5 @@
 // @ts-check
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { drawGuardSheet, makeCharacter } from "./character-sheet.js";
 
@@ -609,6 +610,20 @@ test("a deleted character comes back with Undo, and goes without it", async ({
   await expect(page.locator("#saved")).toContainText("No characters are saved");
 });
 
+/** The picture alone. @param {Buffer} png */
+function withoutRecord(png) {
+  const parts = [png.subarray(0, 8)];
+  for (let at = 8; at < png.length;) {
+    const end = at + 12 + png.readUInt32BE(at);
+    const type = png.toString("latin1", at + 4, at + 8);
+    if (["IHDR", "IDAT", "IEND"].includes(type)) {
+      parts.push(png.subarray(at, end));
+    }
+    at = end;
+  }
+  return Buffer.concat(parts);
+}
+
 /** Why this test matters: a character's own file given to the button for
  *  pictures lost its corrected skeleton without a word, and a missing name was
  *  not asked for. */
@@ -631,18 +646,28 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
   ]);
   const file = await download.path();
   await page.locator("#file").setInputFiles(file);
-  const question = page.locator("#asks");
-  await expect(question).toBeVisible();
-  await question.getByRole("textbox").fill("Gerd");
-  await question.getByRole("textbox").press("Enter");
-  await expect(page.locator("#figure")).toHaveText("Gerd", {
+  await expect(page.getByText("Imported Guide 1 onto")).toBeVisible({
     timeout: 20_000,
   });
   await isReady(page);
   expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
     corrected,
   );
-  await expect(await listed(page)).toHaveText(["Gerd", "Guide 1"]);
+  await expect(await listed(page)).toHaveText(["Guide 1", "Guide 1"]);
+
+  // Without its record it has no name any more.
+  await page.locator("#character-file").setInputFiles({
+    name: "nameless.png",
+    mimeType: "image/png",
+    buffer: withoutRecord(readFileSync(file)),
+  });
+  const question = page.locator("#asks").getByRole("textbox");
+  await expect(question).toBeFocused({ timeout: 20_000 });
+  await question.fill("Gerd");
+  await question.press("Enter");
+  await expect(page.locator("#figure")).toHaveText("Gerd", {
+    timeout: 20_000,
+  });
 });
 
 /** Why this test matters: the description of the old page has to be here, and

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A page on which a person puts the points of a figure's rough skeleton where they belong and sees at once how it moves. A build entry linked from nothing (`/tour/theater-skeleton.html` on the site).
+A page on which a person makes characters: puts the points of a figure's rough skeleton where they belong and sees at once how it moves. A build entry linked from nothing (`/tour/theater-skeleton.html` on the site).
 
 ## What it does
 
@@ -12,9 +12,13 @@ A page on which a person puts the points of a figure's rough skeleton where they
 - A tapped point says what it is for. For an arm or a leg it asks whether it moves in a walk and what is before what, where that changes anything.
 - A tapped hand asks what it holds. "Something stiff" has three points: its two ends and its side, such as the corner of a blade. All between them stays in shape and moves with the hand.
 - "How far it moves" goes from calm to wild. "More" has the way back to the guess, the first arrangement of the copies, and the skeleton as JSON.
-- "Open a picture file" takes a sheet of the character maker (4, 8 or 16 drawings) or a picture of one figure. A saved character comes with its drawings, too. They lie small beside the copies, each with its name.
+- "Open a picture file", a paste or a drop takes a sheet of the character maker (4, 8 or 16 drawings), the file of a character, or a picture of one figure. A sheet is saved at once as "Guide N" and a character's file is imported with its skeleton; one figure alone is only shown. A second picture waits for the first.
+- What could not be saved is there with the reason and "Save it again".
+- "Choose a figure" is the library: the characters of this device with picture and age, each with rename, save as file and delete with Undo. The pencil names the one that is shown.
+- "New character" has the description, which is that of `characters.html`, and the prompt to copy.
+- A saved character comes with its drawings, too. They lie small beside the copies, each with its name.
 - The copies of strike, cast and guard show the drawing of that name while their arms are up or the weapon comes down: bent by the skeleton where it stands as the first drawing does, or as it is, which is said there.
-- The skeleton is kept on this device for each figure, and the places of the copies for all. That of a saved character goes with its file ("Save as file" of `characters.html`) and is removed with it.
+- The skeleton is kept on this device for each figure, and the places of the copies for all. That of a saved character goes with its file ("Save as file") and is removed with it.
 
 ## Code and tests
 

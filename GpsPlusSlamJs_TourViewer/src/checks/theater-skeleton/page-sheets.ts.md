@@ -1,0 +1,19 @@
+# page-sheets.ts
+
+## Purpose
+
+The sheets that come up from the lower edge of the page, and the place of the short notes.
+
+## Public API
+
+- `createPageSheets(sheets, notes)` gives `open(sheet)`, `closeAll(other?)` (all but `other`) and `isAnyOpen()`.
+- The ✕ of a sheet and a tap beside it close it.
+
+## Invariants & assumptions
+
+- Nothing outside of the uppermost open dialog can be tapped or is read out, so `notes`, with its Undo, is always moved into that one, and back to the page after the last.
+- Each sheet has an element `.close`; else this throws.
+
+## Tests
+
+`playwright-tests/theater-skeleton.spec.js` presses Undo over the open list.

@@ -191,9 +191,12 @@ describe("a figure that could not be saved", () => {
   it("changes nothing of another one that is shown by now", () => {
     const other = after(
       after(unsaved, pageActions.savedAgain()),
-      figureShown({ figure: { ...figure, key: "k" }, guess, kept: null }),
+      pageActions.figureShown({
+        ...{ figure: { ...figure, key: "k" }, guess, kept: null },
+        // The disk is full for this one, too.
+        unsaved: "no room",
+      }),
     );
-    expect(other.unsaved).toBeNull();
     const end = pageActions.savingEnded({ key: "sheet:a", saved });
     expect(after(other, end)).toBe(other);
   });

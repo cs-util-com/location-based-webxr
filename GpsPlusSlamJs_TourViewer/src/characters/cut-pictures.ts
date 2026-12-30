@@ -37,23 +37,19 @@ export async function picturesToSave({
   const rowOf = (frames: readonly RgbaImage[]): Promise<Blob> =>
     pngOf(canvasOf(composeSheet(frames)));
   const lower = bottomToSave(bottom, leftOut);
-  const actionOf = async (
-    size: number,
-    i: number,
-  ): Promise<CharacterAction | null> =>
-    leftOut.includes(i + 4)
-      ? null
-      : { size, picture: await pngOf(actions!.pictures[i]!) };
-  // All at once: a browser writes a picture when it is idle, which a page that
-  // moves all the time hardly ever is. One after the other, each would wait
-  // for a second of its own.
-  const [frames, image, row, drawn] = await Promise.all([
-    rowOf(upper),
-    pngOf(canvasOf(upper[0]!)),
-    lower &&
-      rowOf(lower.frames).then((picture) => ({ sizes: lower.sizes, picture })),
-    Promise.all((actions?.sizes ?? []).map(actionOf)),
-  ]);
+  const drawn: (CharacterAction | null)[] = [];
+  const frames = await rowOf(upper);
+  const image = await pngOf(canvasOf(upper[0]!));
+  const row = lower && {
+    sizes: lower.sizes,
+    picture: await rowOf(lower.frames),
+  };
+  for (const [i, size] of (actions?.sizes ?? []).entries()) {
+    const isOut = leftOut.includes(i + 4);
+    drawn.push(
+      isOut ? null : { size, picture: await pngOf(actions!.pictures[i]!) },
+    );
+  }
   return {
     ...{ frames, image },
     ...(row && { bottom: row }),
