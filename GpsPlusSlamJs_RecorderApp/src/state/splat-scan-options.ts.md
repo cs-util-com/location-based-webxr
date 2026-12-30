@@ -31,3 +31,4 @@ const options = splatScanFromSearch(location.search)
 
 - `splat-scan-options.test.ts`: the accepted spellings, the value of every group against a user who changed them all, the crash workaround, no shared objects.
 - `main.splat-scan-wiring.test.ts`: the stored options are byte-equal after a visit, and AR gets these options.
+- `splat-scan-options.property.test.ts`: whatever the user has set, only the crash workaround reaches a scan.
