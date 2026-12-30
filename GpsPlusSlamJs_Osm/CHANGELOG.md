@@ -151,8 +151,8 @@
 
 - **Walls and roofs no longer flicker where two buildings share a face** (`mesh`):
   the face is drawn once, by the more special of the two. A building part that
-  starts higher up is raised with the slope of the ground, as its roof was; it hung
-  down over the wall of the part below it.
+  starts higher up, on another part, is raised with the slope of the ground, as its
+  roof was; it hung down over the wall of the part below it.
 - **A map cell with a very large water area is drawn** (`mesh`): a river mouth of
   hundreds of kilometres made the whole cell fail.
 - **The Eiffel Tower is no solid pyramid any more** (`mesh`): a building outline

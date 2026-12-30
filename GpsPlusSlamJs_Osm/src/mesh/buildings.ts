@@ -419,6 +419,8 @@ export function buildBuildings(
     outlineByKey.set(featureKey(outline.feature), [outline]);
   }
 
+  const isDrawnOutline = ({ feature }: Footprint) =>
+    !claimed.has(featureKey(feature));
   for (const [outlineKey, list] of partsByOutline) {
     // ONE GROUND FOR THE WHOLE BUILDING, sampled over the outline AND every
     // part, and handed to each of them unchanged.
@@ -436,10 +438,15 @@ export function buildBuildings(
       [...(outlineByKey.get(outlineKey) ?? []), ...list],
       options,
     );
+    const below = [
+      ...(outlineByKey.get(outlineKey) ?? []).filter(isDrawnOutline),
+      ...list,
+    ];
     for (const part of list) {
       volumes.push(
         volumeFor(part.feature, part.polygons, outlineKey, options, group, {
           baseM: bases.get(part),
+          carried: isCarried(part, below, bases),
         }),
       );
     }
@@ -1330,6 +1337,8 @@ function volumeFor(
   override: {
     readonly heightM?: number;
     readonly baseM?: number | undefined;
+    /** Whether another volume of the building lies under it. */
+    readonly carried?: boolean;
   } = {},
 ): BuildingVolume {
   const { heightM: overrideHeightM, baseM } = override;
@@ -1358,8 +1367,15 @@ function volumeFor(
   // things (a building without a wall around its plot), and it would lose its
   // walls.
   const omitWalls = isBuildingPart(feature) && feature.tags["wall"] === "no";
+  // WITH NOTHING UNDER IT a part keeps its height over the lowest ground: over
+  // the highest it would hover above the street on the low side.
+  const hangs =
+    heights.minHeightM > 0 &&
+    override.carried !== true &&
+    !gapIsMeant(feature.tags);
+  const baseRise = hangs ? 0 : ground.rise;
   const meshes = polygons.map((rings) =>
-    extrudeOne(rings, heights, ground, omitWalls),
+    extrudeOne(rings, heights, ground, omitWalls, baseRise),
   );
   return assembleVolume(feature, polygons, parentFeature, heights, meshes, {
     ground,
@@ -1594,13 +1610,14 @@ function extrudeOne(
   heights: BuildingHeights,
   ground: { lowest: number; rise: number },
   omitWalls = false,
+  baseRise = ground.rise,
 ): ExtrudedBuilding {
   return extrudeBuilding(rings, {
     omitWalls,
     // A PART THAT STARTS HIGHER UP IS RAISED AS THE ROOFS ARE: left at its
     // height over the lowest ground it reached down over the wall of the part
     // below, by the whole rise, and the two walls flickered in one plane.
-    minHeightM: heights.minHeightM + (heights.minHeightM > 0 ? ground.rise : 0),
+    minHeightM: heights.minHeightM + (heights.minHeightM > 0 ? baseRise : 0),
     // THE WALLS RUN DOWN TO THE LOWEST GROUND, THE ROOF STAYS ABOVE THE HIGHEST.
     // Both halves are needed and neither alone is right: basing at the minimum
     // without lengthening the walls drops the roof below its tagged height on the
@@ -1671,4 +1688,44 @@ function representativePoint(ring: readonly PlanarPoint[]): PlanarPoint {
   // building parts. A concave part whose centroid falls outside is assigned to
   // no outline and extruded standalone — visible, and not wrong.
   return { x: x / ring.length, y: y / ring.length };
+}
+
+/** Whether another volume of the building lies under most of `part`. */
+function isCarried(
+  part: Footprint,
+  others: readonly Footprint[],
+  bases: ReadonlyMap<Footprint, number>,
+): boolean {
+  const baseOf = (f: Footprint) =>
+    bases.get(f) ?? resolveHeights(f.feature.tags).minHeightM;
+  const base = baseOf(part);
+  if (base <= 0) return false;
+  const under = others
+    .filter((o) => o !== part && baseOf(o) < base)
+    .flatMap((o) => o.polygons.map((p) => p[0] ?? []))
+    .map((ring) => ({ ring, bounds: ringBounds(ring) }));
+  let inside = 0;
+  let held = 0;
+  for (const polygon of part.polygons) {
+    const ring = polygon[0] ?? [];
+    const b = ringBounds(ring);
+    for (let i = 0; i < 8; i += 1) {
+      for (let j = 0; j < 8; j += 1) {
+        const p = {
+          x: b.minX + ((i + 0.5) / 8) * (b.maxX - b.minX),
+          y: b.minY + ((j + 0.5) / 8) * (b.maxY - b.minY),
+        };
+        if (!containsPoint(ring, p)) continue;
+        inside += 1;
+        if (
+          under.some(
+            (u) => withinBounds(u.bounds, p) && containsPoint(u.ring, p),
+          )
+        ) {
+          held += 1;
+        }
+      }
+    }
+  }
+  return held * 2 >= inside;
 }

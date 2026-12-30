@@ -135,7 +135,9 @@ describe("withoutDoubledFaces", () => {
 
   it("keeps a roof vertex a roof vertex", () => {
     // Why: the ranges paint the roof's colour; one vertex off paints a wall.
-    const low = drawn("a", block(0, 0, 40, 30, 10), 1200);
+    // The lower block stands clear of the ground, so it has an underside too,
+    // whose vertices come after the roof's and are none.
+    const low = drawn("a", block(0, 0, 40, 30, 10, 4), 1200);
     const high = drawn("b", block(10, 5, 20, 15, 10), 100, 2);
     const [cut] = withoutDoubledFaces([low, high]);
     const { mesh, roofVertexRanges } = cut!;
