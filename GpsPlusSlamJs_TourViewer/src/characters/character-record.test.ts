@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { madeSkeleton } from "../test-support/made-skeleton.js";
 import {
   CHARACTER_FORMAT,
   importedRecordOf,
@@ -114,6 +115,28 @@ describe("character-record", () => {
         [null, null, null, null],
       ]) {
         expect(of(bad)).toBeUndefined();
+      }
+    });
+
+    // Why: the skeleton of a file is anyone's text. Half of one stops the page
+    // of the skeletons, and the character is whole without it.
+    it("tells of a skeleton only where all of it reads", () => {
+      const of = (skeleton: unknown) =>
+        importedRecordOf({ format: 1, name: "Pip", skeleton });
+      const plain = importedRecordOf({ format: 1, name: "Pip" });
+      expect(plain).not.toHaveProperty("skeleton");
+      const good = { version: 2, ...madeSkeleton() };
+      expect(of(good)).toEqual({ ...plain, skeleton: madeSkeleton() });
+      for (const bad of [
+        ...[null, "all", 7, [], {}, JSON.stringify(good)],
+        { ...good, version: 1 },
+        { ...good, version: 3 },
+        { ...good, points: { ...good.points, kneeL: undefined } },
+        { ...good, points: { ...good.points, kneeL: [0, 99] } },
+        { ...good, held: { R: {} } },
+        madeSkeleton(),
+      ]) {
+        expect(of(bad)).toEqual(plain);
       }
     });
 

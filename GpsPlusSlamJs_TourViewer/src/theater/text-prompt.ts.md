@@ -21,4 +21,4 @@ await navigator.clipboard.writeText(promptFor(["King", "Ada"]));
 
 ## Tests
 
-- `text-prompt.test.ts` - the names, the form, that it begins with a question and gives the text last, and that the page reads its own example.
+- `text-prompt.test.ts` - the names, the form, that it begins with a question and gives the text last, and that the page reads its own example, also inside a code block.

@@ -12,6 +12,7 @@ import {
   TEXT_KEY,
 } from "./character-exchange.js";
 import type { CharacterRecord } from "./character-record.js";
+import { madeSkeleton } from "../test-support/made-skeleton.js";
 import { readChunks, readTextChunk } from "./png-text.js";
 import { blankImage, type RgbaImage } from "./rgba-image.js";
 import { chunk, png, withLowerRowChunk } from "./test-support/png-file.js";
@@ -261,6 +262,34 @@ describe("character-exchange", () => {
       expect(hashOf(exchangeBytes(png(2048, 2048), both))).toBe(
         "5cb87f19f7f992f7",
       );
+    });
+
+    // Why: it is in no other place that a person could send, and a page that
+    // does not know it must still open the file.
+    it("carries a skeleton in the record, whose format stays 1", () => {
+      const record: CharacterRecord = {
+        ...{ format: 1, libraryId: "c1", name: "Pip", autoName: false },
+        ...{ createdAtIso: "2026-11-10T08:00:00.000Z", steady: false },
+        ...{ describedAs: "", tool: "character maker" },
+      };
+      const sheet = png(2048, 1024);
+      const plain = exchangeBytes(sheet, record);
+      const file = exchangeBytes(sheet, record, madeSkeleton());
+      const told = (bytes: Uint8Array): unknown =>
+        JSON.parse(readTextChunk(readChunks(bytes), TEXT_KEY)!);
+      expect(told(file)).toEqual({
+        ...(told(plain) as object),
+        skeleton: { version: 2, ...madeSkeleton() },
+      });
+      expect(told(file)).toMatchObject({ format: 1 });
+      expect(inspectExchange(file, "image/png").skeleton).toEqual(
+        madeSkeleton(),
+      );
+      expect(inspectExchange(plain, "image/png")).not.toHaveProperty(
+        "skeleton",
+      );
+      // Written over the old file it is as if there had never been one.
+      expect(exchangeBytes(file, record)).toEqual(plain);
     });
 
     // Why: a character that is sent on would lose its back, and nobody would

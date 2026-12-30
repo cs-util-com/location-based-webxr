@@ -15,9 +15,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TourCharacter } from "gps-plus-slam-app-framework/ar/tour-characters";
 
 import type * as CharacterImport from "../characters/character-import.js";
-import type { CharacterLibrary } from "../characters/character-library.js";
+import {
+  type CharacterLibrary,
+  createCharacterLibrary,
+} from "../characters/character-library.js";
 import type { CharacterRecord } from "../characters/character-record.js";
 import { ImportRefusal } from "../characters/character-exchange.js";
+import { memoryLibraryStore } from "../characters/test-support/memory-library-store.js";
+import { madeSkeleton } from "../test-support/made-skeleton.js";
+import { memoryStorage } from "../test-support/memory-storage.js";
+import { keptSkeleton, savedFigure } from "../theater/kept-skeleton.js";
 import {
   createCharactersPanel,
   type CharactersPanelDom,
@@ -909,6 +916,68 @@ describe("Import character...", () => {
     expect(s.library.lib.save).toHaveBeenCalledWith(
       expect.objectContaining(more),
     );
+  });
+
+  // Why: the editor has an import of its own. What a person set by hand on
+  // one device has to arrive through this one, too, in the real library.
+  it("keeps the skeleton that came with the file, and says when it could not", async () => {
+    for (const isFull of [false, true]) {
+      const s = setup({ lib: [] });
+      const skeletons = memoryStorage();
+      skeletons.isFull = isFull;
+      const lib = createCharacterLibrary(
+        memoryLibraryStore(),
+        undefined,
+        skeletons,
+      );
+      s.reach.library = () => Promise.resolve(lib);
+      s.panel.open();
+      await settled();
+      const skeleton = madeSkeleton();
+      readFile.mockResolvedValue({ ...accepted("Rita"), skeleton });
+      choose(s);
+      await settled(20);
+      const { entries } = await lib.list();
+      expect(entries.map((e) => e.name)).toEqual(["Rita"]);
+      const { libraryId } = entries[0]!;
+      expect(keptSkeleton(savedFigure(libraryId), skeletons)).toEqual(
+        isFull ? null : skeleton,
+      );
+      expect(s.toasts()).toBe(
+        `Imported Rita: it is in this tour, and kept on this device${isFull ? ". Its skeleton could not be kept on this device." : ""}`,
+      );
+    }
+  });
+
+  // Why: the character is on the device although the tour refused it, so what
+  // it lost on the way has to be said here, too. There is one line for both.
+  it("says so also when the tour refuses the character", async () => {
+    const s = setup({ lib: [] });
+    const skeletons = memoryStorage();
+    skeletons.isFull = true;
+    const lib = createCharacterLibrary(
+      memoryLibraryStore(),
+      undefined,
+      skeletons,
+    );
+    s.reach.library = () => Promise.resolve(lib);
+    s.panel.open();
+    await settled();
+    readFile.mockResolvedValue({
+      ...accepted("Rita"),
+      skeleton: madeSkeleton(),
+    });
+    const lost = "Its skeleton could not be kept on this device.";
+    for (const reason of ["the tour is full", "the tour is full."]) {
+      s.t.refuseNext(reason);
+      choose(s);
+      await settled(20);
+      expect(s.toasts()).toBe(`Rita was not added: the tour is full. ${lost}`);
+    }
+    vi.spyOn(s.t.tour, "declare").mockRejectedValueOnce(new Error("no room"));
+    choose(s);
+    await settled(20);
+    expect(s.toasts()).toBe(`Adding did not work: no room. Try again. ${lost}`);
   });
 
   // Why: an import that joined a look started before its save took that
