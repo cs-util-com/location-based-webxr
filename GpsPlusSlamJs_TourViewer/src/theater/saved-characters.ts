@@ -35,6 +35,10 @@ export interface SavedCharacters {
   /** One of the eight drawings below those, 0 for the strike; `null` when it
    *  is not there. Rejects when the character is gone. */
   actionOf(id: string, i: number): Promise<CharacterAction | null>;
+  /** Drawing `index` of `POSE_NAMES`, when a person left it out and can take it
+   *  in again, else `null`: one of the lower row with the whole row. Rejects
+   *  when the character is gone. */
+  leftOutOf(id: string, index: number): Promise<CharacterAction | null>;
   /** Paints head and shoulders over the whole of `face`, also of one that this
    *  page paints itself. Nothing is painted when nobody is in the picture. */
   paintFace(id: string, face: HTMLCanvasElement): Promise<void>;
@@ -64,6 +68,7 @@ export function createSavedCharacters(
     },
     picturesOf,
     actionOf: async (id, i) => (await opened()).action(id, i),
+    leftOutOf: async (id, index) => (await opened()).leftOut(id, index),
     async paintFace(id, face) {
       const painted = characterOf(id);
       if (painted !== undefined) {

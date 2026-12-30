@@ -54,20 +54,41 @@ function pixelsOf(source: { width: number; height: number }): RgbaImage {
 function copy(
   from: RgbaImage,
   to: RgbaImage,
-  [sx, sy, w, h, dx, dy]: readonly number[],
+  [fromX, fromY, w0, h0, toX, toY]: readonly number[],
 ): void {
-  const wide = Math.min(w!, from.width - sx!, to.width - dx!);
-  const high = Math.min(h!, from.height - sy!, to.height - dy!);
+  // What is drawn over the left or the upper edge is cut off, too.
+  const [cutX, cutY] = [Math.max(0, -toX!), Math.max(0, -toY!)];
+  const [sx, sy] = [fromX! + cutX, fromY! + cutY];
+  const [dx, dy] = [toX! + cutX, toY! + cutY];
+  const [w, h] = [w0! - cutX, h0! - cutY];
+  const wide = Math.min(w, from.width - sx, to.width - dx);
+  const high = Math.min(h, from.height - sy, to.height - dy);
   for (let y = 0; y < high; y++) {
-    const at = ((sy! + y) * from.width + sx!) * 4;
+    const at = ((sy + y) * from.width + sx) * 4;
     to.data.set(
       from.data.subarray(at, at + wide * 4),
-      ((dy! + y) * to.width + dx!) * 4,
+      ((dy + y) * to.width + dx) * 4,
     );
   }
 }
 
+/** `from` on a picture of its own, `w` times `h`, each pixel the nearest. */
+function scaled(from: RgbaImage, w: number, h: number): RgbaImage {
+  const to = blankImage(Math.round(w), Math.round(h));
+  for (let y = 0; y < to.height; y++) {
+    for (let x = 0; x < to.width; x++) {
+      const column = Math.floor(((x + 0.5) * from.width) / to.width);
+      const row = Math.floor(((y + 0.5) * from.height) / to.height);
+      const at = (row * from.width + column) * 4;
+      to.data.set(from.data.subarray(at, at + 4), (y * to.width + x) * 4);
+    }
+  }
+  return to;
+}
+
 type Sized = { width: number; height: number };
+
+let doesScale = false;
 
 function contextOf(canvas: Sized) {
   return {
@@ -75,6 +96,13 @@ function contextOf(canvas: Sized) {
       const from = pixelsOf(source);
       const [sx, sy, w, h, dx, dy, dw, dh] =
         at.length === 2 ? [0, 0, from.width, from.height, ...at] : at;
+      if (doesScale && at.length === 4) {
+        const [x, y, wide, high] = at as [number, number, number, number];
+        const all = scaled(from, wide, high);
+        const place = [0, 0, all.width, all.height, x, y].map(Math.round);
+        copy(all, pixelsOf(canvas), place);
+        return;
+      }
       if (at.length !== 2 && (dw !== w || dh !== h)) {
         throw new Error("this canvas does not scale");
       }
@@ -91,7 +119,10 @@ function contextOf(canvas: Sized) {
   };
 }
 
-export function installPixelCanvas(): void {
+/** `scales`: a whole picture can be drawn at another size. Without it that
+ *  throws, so that a test sees where pixels are not taken one to one. */
+export function installPixelCanvas({ scales = false } = {}): void {
+  doesScale = scales;
   const page = globalThis as unknown as Record<string, unknown>;
   page.createImageBitmap = async (file: Blob) => {
     const img = pixelsOfPng(new Uint8Array(await file.arrayBuffer()));
