@@ -62,9 +62,9 @@ describe("the start page with a scan", () => {
     expect(text(card())).toMatch(/my scan\.zip stays/);
   });
 
-  it("says that an earlier try did not end", () => {
-    expect(text(card())).not.toMatch(/last try/);
-    expect(text(card({}, scan({ tries: 1 })))).toMatch(/last try/);
+  it("says that an earlier try did not make all of it", () => {
+    expect(text(card())).not.toMatch(/earlier try/);
+    expect(text(card({}, scan({ tries: 1 })))).toMatch(/earlier try/);
   });
 
   it.each(["left", "not-shown", "damaged"] as const)(
@@ -102,6 +102,11 @@ describe("the start page with a scan", () => {
       });
       expect(c?.second).toBeNull();
       expect(card({}, scan({ look }))?.main?.does).toBe("choose");
+      // It takes the place of a splat like the copy does.
+      for (const reopens of [true, false])
+        expect(
+          card({ earlier: "left" }, scan({ look, reopens }))?.main?.text,
+        ).toBe("Open my scan.zip again instead of the old one");
       expect(card({}, scan({ look, fileName: null }))?.main).toEqual({
         ...{ does: "choose", text: "Open a zip file" },
       });
@@ -164,6 +169,16 @@ describe("a scan beside a splat that is not saved", () => {
     expect(words(l).line).toMatch(/Your new scan is waiting\.$/);
     expect(startsScan(l, scan())).toBe(true);
     expect(insteadText(l, scan())).toBeNull();
+  });
+
+  // Why: the splat may be in no file, whatever the browser started instead.
+  it("lets the splat stay after a save whose file could not be written", () => {
+    for (const back of ["over", null] as const) {
+      const l = live({ ...over, back, save: "unproven" });
+      expect(words(l).line).toMatch(/download was started.*scan is waiting/);
+      expect(startsScan(l, scan())).toBe(false);
+      expect(insteadText(l, scan())).toMatch(/let this splat go/);
+    }
   });
 
   it("is not spoken of where it is the splat's own", () => {

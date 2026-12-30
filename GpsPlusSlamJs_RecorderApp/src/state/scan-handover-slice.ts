@@ -1,6 +1,7 @@
 /**
  * `scanHandover` slice: how far the finished scan is on its way to the page
- * that makes a splat of it. Only a scan for a splat ever leaves `none`.
+ * that makes a splat of it, and whether a splat can be made of it at all. Only
+ * a scan for a splat ever leaves `none`.
  *
  * Not persisted into recordings, and gone with the next recording.
  *
@@ -8,19 +9,23 @@
  */
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { createSlice } from '@reduxjs/toolkit';
+import { CAPTURE_ACTION } from 'gps-plus-slam-app-framework/ar/walk-captures';
+import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 
 export interface ScanHandoverState {
   /** `ready`: the recording is safe in its file, and the way on is open. */
   status: 'none' | 'saving' | 'ready';
   scanId: string | null;
-  /** The copy is there too; else the splat page asks for the file. */
-  copied: boolean;
+  /** The recording has one photo at least, and one depth sample. */
+  hasPhotos: boolean;
+  hasDepth: boolean;
 }
 
 const initialState: ScanHandoverState = {
   status: 'none',
   scanId: null,
-  copied: false,
+  hasPhotos: false,
+  hasDepth: false,
 };
 
 const waitsFor = (state: ScanHandoverState, scanId: string): boolean =>
@@ -30,22 +35,28 @@ const scanHandoverSlice = createSlice({
   name: 'scanHandover',
   initialState,
   reducers: {
-    handoverBegun: (_state, action: PayloadAction<string>) => ({
-      status: 'saving' as const,
-      scanId: action.payload,
-      copied: false,
-    }),
-    handoverEnded(
-      state,
-      { payload }: PayloadAction<{ scanId: string; copied: boolean }>
-    ) {
-      if (!waitsFor(state, payload.scanId)) return;
-      state.status = 'ready';
-      state.copied = payload.copied;
+    handoverBegun(state, action: PayloadAction<string>) {
+      state.status = 'saving';
+      state.scanId = action.payload;
+    },
+    handoverEnded(state, action: PayloadAction<string>) {
+      if (waitsFor(state, action.payload)) state.status = 'ready';
     },
     /** The zip is not proven whole: there is nothing to go on with. */
-    handoverRefused: (state, action: PayloadAction<string>) =>
-      waitsFor(state, action.payload) ? initialState : state,
+    handoverRefused(state, action: PayloadAction<string>) {
+      if (!waitsFor(state, action.payload)) return;
+      state.status = 'none';
+      state.scanId = null;
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(CAPTURE_ACTION, (state) => {
+        state.hasPhotos = true;
+      })
+      .addCase(recordDepthSample, (state) => {
+        state.hasDepth = true;
+      });
   },
 });
 
@@ -57,3 +68,10 @@ export const scanHandoverReducer = scanHandoverSlice.reducer;
 export const selectScanHandover = (state: {
   scanHandover?: ScanHandoverState;
 }): ScanHandoverState => state.scanHandover ?? initialState;
+
+/** What this recording has none of although a splat needs it, or null. */
+export const scanLacks = ({
+  hasPhotos,
+  hasDepth,
+}: ScanHandoverState): 'photos' | 'depth' | null =>
+  hasPhotos ? (hasDepth ? null : 'depth') : 'photos';

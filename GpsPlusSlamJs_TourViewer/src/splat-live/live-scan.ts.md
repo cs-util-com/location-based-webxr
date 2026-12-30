@@ -11,8 +11,9 @@ by itself where that is allowed or at a tap, and lets the copy go once its splat
   is the scan the page's address asks for (`askedScan`), or null. It looks at once.
   - `use("make" | "reopen" | "remove" | "share")` - a tap on what the page offers. Does nothing
     while another one is still at work.
-  - `lookAgain()` - somebody came back to the page. Nothing while the page works.
-  - `splatSaved(id)` - the splat made of this scan is whole in a file: its copy goes.
+  - `lookAgain()` - somebody came back to the page. Nothing while the page works. On the start page
+    it looks for a run too: one can have been left since, also where there was none.
+  - `splatSaved(id)` - all splats of this scan are in a file: its copy goes.
 - Nothing rejects. What did not work is `trouble` in the store and a line in the log.
 
 Example: `createLiveScan(askedScan(location.search), deps).use("make")`.
@@ -33,6 +34,8 @@ Example: `createLiveScan(askedScan(location.search), deps).use("make")`.
   reader. It goes when no run came of it, and when another recording takes the run's place.
 - The address asks for the scan until its run trains, or until the scan is removed or its splat saved:
   up to then a reload asks again, and from then on the run itself comes back.
+  - It is asked for no more either once a file the person chose trains while the scan's copy is gone or
+    damaged. A file with another name than the scan's is another recording: the scan stays asked for.
 - Without a usable copy the way is the person's own file: through the handle that the recorder
   kept, which may ask for permission, else through the file dialog. An asked scan whose file is known
   is offered as its file even where an older copy lies here.

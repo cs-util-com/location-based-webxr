@@ -124,8 +124,8 @@ export interface LiveRunDeps extends Pick<
 export interface LiveRun {
   /** `scan`: the scan of this phone the file is of. */
   open(file: Blob & { readonly name?: string }, scan?: string): Promise<void>;
-  /** Looks once more for a run of an earlier visit where another tab had one;
-   *  nothing beside a run. */
+  /** Looks once more for a run of an earlier visit where another tab had one, or
+   *  there was none; nothing beside a run. */
   lookAgain(): Promise<void>;
   /** The recording's file name, also of a run that came back. */
   name(): string;
@@ -226,6 +226,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   let keeping = false;
   /** The zip made last was one from the pause. */
   let packedPart = false;
+  /** It has a splat of each piece of the walk. */
+  let packedWalk = false;
   const stop = new AbortController();
   let worker: LiveWorker | null = null;
   /** The worker has a piece to train. */
@@ -1049,7 +1051,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     async lookAgain() {
       const { phase, earlier, sorting } = store.getState();
       if (keeper === undefined || phase !== "start") return;
-      if (earlier === "held" && !sorting) await comeBack(keeper);
+      if ((earlier === "held" || earlier === "none") && !sorting)
+        await comeBack(keeper);
     },
     pause() {
       asked(A.paused(), { type: "pause", paused: true }, "paused");
@@ -1077,8 +1080,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       // What is stored is still needed for the pieces that are to come.
       if (packedPart) return;
       const { scan } = store.getState();
+      // The rest of the walk can be made only from the scan.
+      const done = packedWalk ? scan : null;
       void keeper?.saved(async () => {
-        if (scan !== null) await deps.scanDone?.(scan);
+        if (done !== null) await deps.scanDone?.(done);
       });
     },
     async startAr(request) {
@@ -1104,6 +1109,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const all = savable();
       if (!canSave(s) || !all.some(isMade)) return null;
       packedPart = !isOver(s) || (s.goal > 1 && nextPiece(s) !== null);
+      packedWalk = all.filter(isMade).length >= s.pieces;
       return files.pack(all, () => log.text());
     },
     files() {

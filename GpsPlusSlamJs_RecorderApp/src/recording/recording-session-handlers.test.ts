@@ -1886,6 +1886,28 @@ describe('handleStopRecording', () => {
       await stopWith(file);
       expect(handOverScan).not.toHaveBeenCalled();
     });
+
+    // Why: Retry builds the zip in a second job. Without the hand-over there,
+    // a scan whose first try failed would never get its way on.
+    it('hands the zip over that a Retry has built', async () => {
+      const file = { size: 9, lastModified: 7 };
+      mockSyncToExternalZip.mockRejectedValueOnce(new Error('disk full'));
+      handlers = createRecordingSessionHandlers({ ...deps, handOverScan });
+      await handlers.handleStartRecording();
+      mockGetSaveFileHandle.mockReturnValue({
+        name: 'p.zip',
+        getFile: () => Promise.resolve(file),
+      });
+      await handlers.handleStopRecording();
+      await vi.waitFor(() => expect(packaging()).toBe('failed'));
+      expect(handOverScan).not.toHaveBeenCalled();
+
+      mockSyncToExternalZip.mockResolvedValueOnce({ blob: zip, fileCount: 2 });
+      await handlers.handleSharePressed();
+      await vi.waitFor(() => expect(packaging()).toBe('ready'));
+      expect(handOverScan).toHaveBeenCalledOnce();
+      expect(handOverScan.mock.calls[0]![0]).toMatchObject({ blob: zip });
+    });
   });
 
   // Why: the photo positions are written into the same file a second time.

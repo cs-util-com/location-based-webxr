@@ -71,8 +71,6 @@ it('no order of pages, crashes and failures loses a complete copy', async () => 
       const b = steppedStorage(SCAN_HANDOVER);
       /** Complete copies nobody asked to remove, the newest last. */
       let there: string[] = [];
-      /** The removal was asked for, but the page may have died in it. */
-      const mayGo = new Set<string>();
       let made = 0;
       for (const { does, which, clock, trouble: t } of all) {
         const page = tabWith(b, t);
@@ -88,14 +86,12 @@ it('no order of pages, crashes and failures loses a complete copy', async () => 
             { now: () => clock, timer: () => 0 }
           );
           if (done.kind === 'kept') there = [mine];
-          else mayGo.add(mine);
         } else if (does === 'find') await findScan(page.nav, null);
         else if (does === 'clear') await clearBrokenHandOvers(page.nav);
         else if (does === 'try') {
           const got = await takeScan(page.nav, id);
           if (got.kind === 'taken') await got.noteTry();
         } else {
-          mayGo.add(id);
           there = there.filter((x) => x !== id);
           await removeScan(page.nav, id);
         }

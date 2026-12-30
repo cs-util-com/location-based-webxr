@@ -15,6 +15,7 @@ The live page's state and rules.
 - `canSave(state)`, `isOver(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
   `canReplace(state)` (another recording may take the place of a run that came back),
   `canStartNext(state)` (all of the run is in a file, so a scan of this phone may follow it),
+  `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
   `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
   through: whenever it can be saved and has a line).
 
@@ -33,6 +34,8 @@ Example: `store.dispatch(liveActions.paused())`.
   chose. A refusal at the start clears it, a run that comes back brings its own.
   - Only a scan may follow a run that is over and saved whole (`sortingStarted("scan")`,
     `opening({ scan })`); an unsaved one it replaces like any recording (`canReplace`).
+  - **`save: "unproven"` is no save:** the chosen file could not be written. A scan may take the
+    place of such a run too, also of one of this visit, but only as one that lets the splat go (`canLetGo`).
 - No graphics card is no refusal at the start: a saved splat needs none.
 - **The line of a run:** `walkOffered` says how long it is and keeps the place, `walkEntered` that its pieces have the
   picture, `walkLeft` that the run's own is back, where the line goes on, and whether it failed.

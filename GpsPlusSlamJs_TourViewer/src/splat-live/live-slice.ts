@@ -171,7 +171,9 @@ export interface LiveState {
   } | null;
   /** Why it stopped for good. */
   readonly failure: string | null;
-  readonly save: "idle" | "saving" | "saved" | "failed";
+  /** `unproven`: the chosen file could not be written, and what the download
+   *  in its place came to is not known. */
+  readonly save: "idle" | "saving" | "saved" | "unproven" | "failed";
   readonly export: LiveExport;
 }
 
@@ -268,7 +270,7 @@ const liveSlice = createSlice({
     /** A file was chosen or dropped; `scan`: it is one of this phone, which
      *  may also follow a run that is saved. */
     sortingStarted(s, a: PayloadAction<"scan" | undefined>) {
-      if (!canOpen(s) && (a.payload !== "scan" || !canStartNext(s))) return;
+      if (!canOpen(s) && (a.payload !== "scan" || !canTakeScan(s))) return;
       s.sorting = true;
       s.refusal = null;
     },
@@ -371,7 +373,7 @@ const liveSlice = createSlice({
       // place unseen.
       if (s.earlier === "looking" || s.earlier === "opening") return;
       const follows = scan !== null && canStartNext(s);
-      if (follows || canReplace(s)) {
+      if (follows || (scan === null ? canReplace(s) : canLetGo(s))) {
         const { gpu, scans, ar } = s;
         Object.assign(s, {
           ...{ ...initialLiveState, gpu, scans, ar },
@@ -637,8 +639,17 @@ export const canReplace = (
   (s.phase === "returned" && s.save !== "saving") ||
   (s.phase === "ended" &&
     s.back === "over" &&
-    (s.save === "idle" || s.save === "failed") &&
+    s.save !== "saving" &&
+    s.save !== "saved" &&
     !busyExport(s));
+
+/** Whether a scan of this phone may take the place of the run at a tap that
+ *  says so, though the splat may be in no file: also of one of this visit once
+ *  its save came to nothing certain. */
+export const canLetGo = (
+  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
+): boolean =>
+  canReplace(s) || (isOver(s) && s.save === "unproven" && !busyExport(s));
 
 /** Whether a scan of this phone may follow the run: once all of it is in a
  *  file. */
@@ -653,6 +664,10 @@ export const canStartNext = (
   !busyExport(s) &&
   // The pieces that a failure kept from being made can still be.
   (s.phase === "ended" || s.goal === 1 || nextPiece(s) === null);
+
+/** Whether a scan of this phone may be opened beside the run. */
+export const canTakeScan = (s: LiveState): boolean =>
+  canStartNext(s) || canLetGo(s);
 
 /** Whether a file can be chosen now: not beside a run, nor before it is known
  *  what an earlier visit left. */

@@ -84,7 +84,9 @@ describe("a scan the address asks for", () => {
     await first.dies();
     const p = await open(bed, ASKS);
     expect(p.live().phase).toBe("start");
-    expect(p.text()).toMatch(/from today is here.*last try did not get/);
+    expect(p.text()).toMatch(
+      /from today is here.*earlier try did not make all/,
+    );
     await p.tap("use");
     expect(p.live()).toMatchObject({ phase: "preparing", scan: "one" });
   });
@@ -198,6 +200,47 @@ describe("a scan and an earlier splat", () => {
     expect(await bed.keys()).toEqual([]);
   });
 
+  // Why: the zip may have gone nowhere at all, so what lies in the browser can
+  // be the only one there is.
+  it("does not take the place of a splat whose file could not be written", async () => {
+    const bed = keptBed(LIVE_DIR);
+    await handOver(bed, "one");
+    const p = await open(bed, ASKS);
+    await p.v.splat(500);
+    await p.v.end();
+    const was = await bed.keys();
+    await handOver(bed, "two", { at: 2000 });
+    await p.scan.lookAgain();
+    p.disk.full = true;
+    await p.tap("main");
+    expect(p.live().save).toBe("unproven");
+    expect(p.text()).toMatch(/file could not be written/);
+    expect(p.ref("main").textContent).toBe("Save again");
+    expect(await bed.keys()).toEqual(was);
+    expect(await copies(bed)).toEqual(expect.arrayContaining(BOTH));
+    expect(p.ref("instead").textContent).toMatch(/let this splat go/);
+    p.disk.full = false;
+    await p.tap("main");
+    expect(await bed.keys()).toEqual([]);
+    expect(p.ref("main").textContent).toBe("Start the new scan");
+    expect(p.shows("instead")).toBe(false);
+  });
+
+  it("takes its place then only at the tap that lets it go", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const p = await open(bed);
+    await p.v.open("walk.zip");
+    await p.v.end();
+    const was = await bed.keys();
+    await handOver(bed, "one");
+    await p.scan.lookAgain();
+    p.disk.full = true;
+    await p.tap("main");
+    await p.tap("instead");
+    expect(p.live()).toMatchObject({ phase: "preparing", scan: "one" });
+    expect(await bed.keys()).toEqual(expect.arrayContaining(was));
+  });
+
   it("takes the splat's place at a tap that says so, once it has one itself", async () => {
     const bed = await withRun("old");
     const was = await bed.keys();
@@ -261,6 +304,23 @@ describe("a scan and an earlier splat", () => {
     // Its one start by itself is over: it waits for a tap.
     expect(p.v.read).not.toHaveBeenCalled();
     expect(p.shows("use")).toBe(true);
+  });
+
+  // Why: the browser brings back the page as it was left, and a tap there would
+  // replace a splat that was made since.
+  it("shows a run that was left while the page was away", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const p = await open(bed);
+    expect(p.live()).toMatchObject({ phase: "start", earlier: "none" });
+    const other = await open(bed);
+    await other.v.open("walk.zip", 6);
+    await other.v.splat(500);
+    await p.scan.lookAgain();
+    expect(p.live().earlier).toBe("held");
+    await other.dies();
+    await p.scan.lookAgain();
+    await p.settle();
+    expect(p.live().phase).toBe("returned");
   });
 
   // Why: the tap was on a page that knew of no splat, so it does not mean one
@@ -337,6 +397,39 @@ describe("a copy that cannot be used", () => {
     const dialog = vi.spyOn(p.ref("file"), "click");
     await p.tap("use");
     expect(dialog).toHaveBeenCalledOnce();
+  });
+
+  // Why: the page would go on to say that a scan waits which is just made, or
+  // drop the word of one that still does.
+  it.each([
+    ["one.zip", "", false],
+    ["another.zip", ASKS.search, true],
+  ] as const)(
+    "is asked for no more once %s trains",
+    async (name, to, waits) => {
+      const files = fileShelf();
+      files.put("one", await recordingOf(), "denied");
+      const p = await open(keptBed(LIVE_DIR), { ...ASKS, files });
+      await p.tap("use");
+      await p.opening.choose(new File([await recordingOf()], name));
+      await p.settle();
+      expect(p.address.search).toBe(ASKS.search);
+      await p.v.splat(500);
+      expect(p.live()).toMatchObject({ phase: "training", scan: null });
+      expect(p.address.search).toBe(to || "?positions=recorded");
+      await p.v.end();
+      expect(/scan is waiting/.test(p.text())).toBe(waits);
+    },
+  );
+
+  // Why: "Go on" with an earlier splat makes nothing of the asked scan.
+  it("stays asked for while an earlier run goes on", async () => {
+    const bed = await withRun();
+    const p = await open(bed, ASKS);
+    await p.tap("main");
+    await p.v.splat(3500);
+    expect(p.live().phase).toBe("training");
+    expect(p.address.search).toBe(ASKS.search);
   });
 
   // Why: an older scan under the words of the new one would be made in its

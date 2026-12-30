@@ -11,6 +11,7 @@ import {
 } from "../splat-viewer/viewer-slice.js";
 import type { Look } from "../splat-viewer/viewer-words.js";
 import {
+  canReplace,
   canSave,
   canTrain,
   isOver,
@@ -382,6 +383,18 @@ function afterSave(s: LiveState): Words | null {
                 : "",
             )
           : `${capital(named(s.finished))} ${s.finished.length > 1 ? "are" : "is"} in your downloads, or on the way. The others can still be made.`,
+      );
+    case "unproven":
+      return words(
+        "The chosen file could not be written",
+        joined(
+          orPart(
+            s,
+            "A download was started instead. Check that it arrived, or save again.",
+            PART,
+          ),
+          canReplace(s) ? REPLACES : "",
+        ),
       );
     case "failed":
       return words("Saving did not work", "Try again.");

@@ -6,7 +6,7 @@
  */
 
 import {
-  canReplace,
+  canLetGo,
   canStartNext,
   canTrain,
   type LiveState,
@@ -64,9 +64,11 @@ const replacedLine = (scan: ScanState): readonly string[] =>
 /** What becomes of a splat of an earlier visit that is not in the picture. */
 const goes = (live: LiveState): boolean =>
   ["left", "not-shown", "damaged"].includes(live.earlier);
+const insteadOf = (live: LiveState): string =>
+  goes(live) ? " instead of the old one" : "";
 const make = (live: LiveState): ScanButton => ({
   does: "make",
-  text: goes(live) ? "Make the splat instead of the old one" : "Make the splat",
+  text: `Make the splat${insteadOf(live)}`,
 });
 
 const waiting = (head: string): ScanCard => ({
@@ -114,7 +116,7 @@ export function scanCard(
           text:
             scan.fileName === null
               ? "Open a zip file"
-              : `Open ${scan.fileName} again`,
+              : `Open ${scan.fileName} again${insteadOf(live)}`,
         },
         ...{ second: null, busy: false },
       };
@@ -154,7 +156,7 @@ function found(
     body: [
       ...(refusal === null
         ? scan.tries > 0
-          ? ["The last try did not get to its end."]
+          ? ["An earlier try did not make all of it."]
           : []
         : [...refusal.body, `${head}.`]),
       ...replacedLine(scan),
@@ -184,8 +186,10 @@ export function besideScan(
     const line = has ? waits : `${waits} Reload the page to open it.`;
     return { ...words, line: `${words.line} ${line}` };
   }
-  if (live.save !== "idle" || live.export.status !== "closed") return words;
-  if (live.phase === "failed")
+  const unproven = live.save === "unproven";
+  if ((live.save !== "idle" && !unproven) || live.export.status !== "closed")
+    return words;
+  if (live.phase === "failed" || unproven)
     return { ...words, line: `${words.line} ${waits}` };
   return {
     head: "Save this splat first",
@@ -193,10 +197,11 @@ export function besideScan(
   };
 }
 
-/** Whether the main button starts the scan: once the splat is saved. */
+/** Whether the main button starts the scan, or did so just now: once the splat
+ *  is saved. */
 export const startsScan = (live: LiveState, scan: ScanState): boolean =>
   scan.look === "found" &&
-  scan.busy === null &&
+  (scan.busy === null || scan.busy === "opening") &&
   waitsBeside(live, scan) &&
   canStartNext(live) &&
   canTrain(live);
@@ -207,7 +212,7 @@ export const insteadText = (live: LiveState, scan: ScanState): string | null =>
   scan.look === "found" &&
   scan.busy === null &&
   waitsBeside(live, scan) &&
-  canReplace(live) &&
+  canLetGo(live) &&
   !live.sorting &&
   canTrain(live)
     ? "Use the new scan, and let this splat go"

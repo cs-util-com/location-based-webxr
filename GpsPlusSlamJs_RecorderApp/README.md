@@ -136,7 +136,9 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
 - **The summary** offers **Continue** first. It opens the splat page, which starts to make the splat of this scan by itself.
   - Until the scan is safe in the chosen file and handed over it says "Saving your scan...". For the splat page the zip is copied once more into the browser's private storage, so no file has to be chosen there.
   - When that copy fails, Continue is there all the same and the splat page asks for the file.
-  - When the zip is not proven whole in the file, there is no Continue: Retry and Share stay, and the recording stays in the browser.
+  - When the zip is not proven whole in the file, there is no Continue. The page says so: tap Share to save the scan, then choose that file on the splat page. The recording also stays in the browser.
+  - When packing the zip failed, Share becomes Retry packaging, and Continue comes once that worked.
+  - A scan without a photo or without depth has no Continue either, and the page says that no splat can be made of it. An older scan that waits for the splat page is kept.
   - Back from the splat page leads to where the scan began, not into the recorder.
 
 The code starts in [`src/state/splat-scan-options.ts`](src/state/splat-scan-options.ts.md) and [`src/ui/splat-scan-surface.ts`](src/ui/splat-scan-surface.ts.md).

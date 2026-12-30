@@ -48,8 +48,10 @@ export interface LiveScanDeps {
   };
   readonly log: Pick<RunLog, "fact" | "line">;
   readonly opening: Pick<LiveOpening, "choose">;
-  /** Looks again for a run that another tab had. */
+  /** Looks again for a run that another tab had, or left meanwhile. */
   readonly lookForRun: () => Promise<void>;
+  /** The file name of the recording the run is made from. */
+  readonly runName: () => string | null;
   /** Hands the recording over; rejects when that did not work. */
   readonly share: (file: File) => Promise<unknown>;
   /** The part of the page's address after the path. */
@@ -66,7 +68,7 @@ export interface LiveScan {
   /** Somebody came back to the page: another tab may have changed all of it.
    *  Nothing while the page works. */
   lookAgain(): Promise<void>;
-  /** The splat made of this scan is whole in a file: its copy goes. */
+  /** All splats of this scan are in a file: its copy goes. */
   splatSaved(id: string): Promise<void>;
   dispose(): void;
 }
@@ -276,6 +278,15 @@ export function createLiveScan(
     if (!disposed) store.dispatch(S.done(trouble));
   }
 
+  /** The asked scan, where its copy cannot be used and the file the person
+   *  chose instead can be the scan's; null for one with another name. */
+  function chosenFor(): string | null {
+    const { asked: wanted, look: what, fileName } = scan();
+    if (what !== "gone" && what !== "damaged") return null;
+    // An earlier run that goes on is none of it.
+    if (live().back !== null) return null;
+    return fileName === null || fileName === deps.runName() ? wanted : null;
+  }
   const follow = (): void => {
     if (disposed) return;
     if (scan().mayStart) {
@@ -290,7 +301,8 @@ export function createLiveScan(
     if (mine !== null && scan().busy === null && its !== mine.scan.id)
       void letGo();
     // From now on a reload finds the run, and must not ask for the scan.
-    if (phase === "training" && its !== null) unask(its);
+    const made = phase === "training" ? (its ?? chosenFor()) : null;
+    if (made !== null) unask(made);
   };
   const unsubscribe = store.subscribe(follow);
   store.dispatch(S.visited(asked));
@@ -311,10 +323,13 @@ export function createLiveScan(
     },
     async lookAgain() {
       const { look: what, busy } = scan();
-      const { phase, sorting, earlier } = live();
+      const { phase, sorting, earlier, open } = live();
       if (busy !== null || what === "looking" || sorting) return;
       if (phase !== "start" && phase !== "returned" && !isOver(live())) return;
-      if (earlier === "held") await deps.lookForRun();
+      // One that was left since must not be replaced unseen. A saved splat has
+      // the picture for itself.
+      if ((earlier === "held" || earlier === "none") && open === "run")
+        await deps.lookForRun();
       await look();
     },
     async splatSaved(id) {

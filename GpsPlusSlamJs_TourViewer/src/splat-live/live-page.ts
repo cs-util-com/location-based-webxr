@@ -37,6 +37,7 @@ import {
   wordsOf,
   wordsOfSaved,
 } from "./live-words.js";
+import type { SaveOutcome } from "./save-run.js";
 import type { ScanState } from "./scan-slice.js";
 import {
   besideScan,
@@ -162,11 +163,12 @@ export interface LivePageDeps {
   /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
-   *  browser's dialog. Rejects when it did not work. */
-  readonly onSave: () => Promise<boolean>;
+   *  browser's dialog, `unproven` when the file they chose could not be
+   *  written. Rejects when it did not work. */
+  readonly onSave: () => Promise<SaveOutcome>;
   /** Makes the files of the splat alone and says how large they are. */
   readonly onExportFiles: () => Promise<FileSizes>;
-  /** Hands one of them over, with the answers of `onSave`. */
+  /** Hands one of them over: false and a rejection as with `onSave`. */
   readonly onExport: (kind: SplatFileKind) => Promise<boolean>;
   readonly onCopyLog: (button: HTMLButtonElement) => void;
 }
@@ -233,7 +235,12 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const save = (): void => {
     store.dispatch(A.saveChanged("saving"));
     deps.onSave().then(
-      (done) => store.dispatch(A.saveChanged(done ? "saved" : "idle")),
+      (done) =>
+        store.dispatch(
+          A.saveChanged(
+            done === "unproven" ? done : done === true ? "saved" : "idle",
+          ),
+        ),
       () => store.dispatch(A.saveChanged("failed")),
     );
   };
@@ -282,17 +289,21 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       at: guards && action !== null ? performance.now() : -Infinity,
     };
   }
+  const controlNow = (s: LiveState): Control | null => {
+    const scan = deps.scan();
+    return controlOf(s, startsScan(s, scan), scan.busy === "opening");
+  };
   const tap = (at: "main" | "second") => (): void => {
     const now = performance.now();
     if (now < settled || now - offered[at].at < OPENING_MS) return;
     const s = store.getState();
-    const button = controlOf(s, startsScan(s, deps.scan()))?.[at];
+    const button = controlNow(s)?.[at];
     if (!button) return;
     if (s.phase === "returned") settled = now + OPENING_MS;
     does[button.does]();
   };
-  /** What the start page's buttons do with the scan, and since when: one that
-   *  comes up under a finger must not take its tap. */
+  /** What the quiet buttons do with the scan, and since when: one that comes up
+   *  under a finger must not take its tap. */
   const forScan = new Map<HTMLElement, { does: ScanAction; at: number }>();
   function offerScan(button: HTMLButtonElement, what: ScanButton | null): void {
     button.hidden = what === null;
@@ -301,14 +312,13 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     button.textContent = what.text;
     forScan.set(button, { does: what.does, at: performance.now() });
   }
-  for (const button of [els.use, els.drop])
+  for (const button of [els.use, els.drop, els.instead])
     button.addEventListener("click", () => {
       const its = forScan.get(button);
       if (its === undefined || performance.now() - its.at < OPENING_MS) return;
       if (its.does === "choose") els.file.click();
       else deps.onScan(its.does);
     });
-  els.instead.addEventListener("click", () => deps.onScan("make"));
   els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
@@ -495,8 +505,9 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     saved.render(s);
     els.panel.hidden = phaseOf(s) !== "view";
     els.log.hidden = false;
-    for (const name of ["knob", "now", "instead", "other", "rescan"] as const)
+    for (const name of ["knob", "now", "other", "rescan"] as const)
       els[name].hidden = true;
+    offerScan(els.instead, null);
     els.results.hidden = true;
     walkLine.render(lineOf(s));
     const note = wordsOfSaved(s);
@@ -517,10 +528,9 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.other.hidden = !canReplace(s) || s.sorting;
     els.rescan.hidden = els.other.hidden || s.scans !== "here";
     const scan = deps.scan();
-    const instead = insteadText(s, scan);
-    els.instead.hidden = instead === null;
-    setText(els.instead, instead ?? "");
-    const control = controlOf(s, startsScan(s, scan));
+    const text = insteadText(s, scan);
+    offerScan(els.instead, text === null ? null : { does: "make", text });
+    const control = controlNow(s);
     // What is finished, while the run is held: the control saves the rest.
     els.now.hidden =
       s.sorting ||

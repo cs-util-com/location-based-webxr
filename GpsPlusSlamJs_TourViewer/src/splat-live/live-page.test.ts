@@ -8,6 +8,7 @@ import { type FileSizes, liveActions as A, liveReducer } from "./live-slice.js";
 import { scanReducer, type ScanState } from "./scan-slice.js";
 import { initialViewerState } from "../splat-viewer/viewer-slice.js";
 import type { RunResult } from "./live-trainer.js";
+import type { SaveOutcome } from "./save-run.js";
 
 const result: RunResult = {
   ...{ step: 8000, splats: 10, heldOutDb: 21, atCameraDb: 25, photosUsed: 20 },
@@ -29,7 +30,7 @@ function mounted(itsScan: ScanState = noScan) {
   document.body.replaceChildren();
   const root = document.createElement("div");
   document.body.append(root);
-  let end: { resolve(done: boolean): void; reject(err: Error): void } = {
+  let end: { resolve(done: never): void; reject(err: Error): void } = {
     resolve() {},
     reject() {},
   };
@@ -40,7 +41,9 @@ function mounted(itsScan: ScanState = noScan) {
   const deps = {
     onSave: vi.fn(
       () =>
-        new Promise<boolean>((resolve, reject) => (end = { resolve, reject })),
+        new Promise<SaveOutcome>(
+          (resolve, reject) => (end = { resolve, reject }),
+        ),
     ),
     onPause: vi.fn(() => void store.dispatch(A.paused())),
     onContinue: vi.fn(() => void store.dispatch(A.continued())),
@@ -100,9 +103,9 @@ function mounted(itsScan: ScanState = noScan) {
   const settle = () => vi.advanceTimersByTimeAsync(1000);
   return {
     ...{ store, ...deps, page, el, shows, control, prepare, train, settle },
-    saveEnds: async (how: boolean | Error) => {
+    saveEnds: async (how: SaveOutcome | Error) => {
       if (how instanceof Error) end.reject(how);
-      else end.resolve(how);
+      else end.resolve(how as never);
       await vi.advanceTimersByTimeAsync(0);
     },
     filesMade: async (how: FileSizes | Error) => {
@@ -120,6 +123,57 @@ function mounted(itsScan: ScanState = noScan) {
 const OVER = {
   ...{ main: "Save", second: "Export splatfor an editor", wait: null },
 };
+
+describe("a scan of this phone beside a splat", () => {
+  const waits: ScanState = { ...noScan, look: "found", id: "a" };
+  const back = (its: ScanState) => {
+    const p = mounted(its);
+    p.store.dispatch(A.probed("ready"));
+    p.store.dispatch(A.earlierRun("opening"));
+    p.store.dispatch(
+      A.cameBack({
+        ...{ step: 8000, until: 8000, over: "itself", result, stopped: 0 },
+      }),
+    );
+    return p;
+  };
+
+  // Why this test matters: the button comes up where "Open another zip file"
+  // or nothing was, and its tap lets a splat go that is in no file.
+  it("takes no tap in the moment the way that lets the splat go comes up", async () => {
+    const p = back(waits);
+    expect(p.shows("instead")).toBe(true);
+    p.el("instead").click();
+    await vi.advanceTimersByTimeAsync(300);
+    p.el("instead").click();
+    expect(p.onScan).not.toHaveBeenCalled();
+    await p.settle();
+    // Behind a saved splat it was not there: it comes up anew.
+    p.store.dispatch(A.sortingStarted());
+    p.store.dispatch(A.sorted("saved"));
+    p.store.dispatch(A.savedClosed());
+    p.el("instead").click();
+    expect(p.onScan).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("instead").click();
+    expect(p.onScan.mock.calls).toEqual([["make"]]);
+  });
+
+  // Why this test matters: reading the copy takes seconds on a phone. "Save
+  // again" under the finger that just started the scan looks like a tap that
+  // did nothing.
+  it("shows that the new scan is on its way after its button was tapped", () => {
+    const p = back({ ...waits, busy: "opening" });
+    p.store.dispatch(A.saveChanged("saving"));
+    p.store.dispatch(A.saveChanged("saved"));
+    expect(p.control()).toEqual({
+      main: "One moment",
+      second: null,
+      wait: null,
+    });
+    expect(p.el("main").disabled).toBe(true);
+  });
+});
 
 describe("a scan of this phone on the start page", () => {
   // Why this test matters: both buttons come up by themselves, where a moment
@@ -628,6 +682,22 @@ describe("saving", () => {
     await p.saveEnds(new Error("no room"));
     expect(p.words()).toMatch(/did not work/);
     expect(p.control().main).toBe("Save");
+    p.el("main").click();
+    await p.saveEnds(true);
+    expect(p.words()).toMatch(/^Saved/);
+  });
+
+  // Why this test matters: nobody knows what became of the download, so the page
+  // must not say "Saved", and another try stays what it waits for.
+  it("says that the chosen file was not written, and offers to save again", async () => {
+    const p = ended();
+    p.el("main").click();
+    await p.saveEnds("unproven");
+    expect(p.words()).toMatch(
+      /^The chosen file could not be written .*download was started instead/,
+    );
+    expect(p.control().main).toBe("Save again");
+    expect(p.el("main").classList.contains("strong")).toBe(true);
     p.el("main").click();
     await p.saveEnds(true);
     expect(p.words()).toMatch(/^Saved/);
