@@ -321,7 +321,7 @@ export interface CreatorSetup {
   /** A creator's AR visit ends: settle it (before the store teardown). */
   endAuthorVisit: () => void;
   /** A tour opened and its manifest settled: load any draft for it, and
-   *  either offer what is not already hosted or delete a spent one. */
+   *  offer what the tour does not hold yet. */
   presentDraftForTour: (tourUrl: string) => void;
   /** A tap in AR (an XR `select` the overlay did not cancel): select the
    *  object under the tap (its target ray; the screen centre when null),
@@ -1564,7 +1564,7 @@ export function wireCreatorSetup(deps: {
       // list (M4 - an author reopening a tour sees what is already there).
       previews.sync();
       editing.render();
-      // Then its draft: offered, swept as spent, or started.
+      // Then its draft: offered, or started.
       draft.present(tourUrl);
       // Often the last moment with a good connection before the walk.
       if (guardInput().arAvailable) arEdit?.ahead();

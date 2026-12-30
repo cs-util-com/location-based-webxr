@@ -4,16 +4,15 @@
  * opened file stops reading. Its failure modes are quiet, and each of
  * these was missed once by its first design:
  *
- * - ONE base per object loses work (an in-place save then an edit; a save
- *   built but never put in place) - the two-list base (#1);
- * - clearing on a download loses work: "delivered" only means the browser
- *   started it (#2);
+ * - clearing on a save loses work: the file from before it is opened again
+ *   when the save never arrived, and "delivered" only means that the browser
+ *   started the download;
  * - sharing the phone's namespace lets each page's sweeps take the other's
- *   records (#3);
+ *   records;
  * - a key that moves at the wrong time, or a move racing queued writes,
- *   strands the draft under a key no file opens as (#5);
- * - a second tab writing the same draft (#6);
- * - an offer that loses records the creator never answered (#7).
+ *   strands the draft under a key no file opens as;
+ * - a second tab writing the same draft;
+ * - an offer that loses records the creator never answered.
  *
  * In-memory stores with the OPFS store's contract, one per namespace, so
  * two drafts made in turn behave like two page loads of one browser.
@@ -892,7 +891,7 @@ describe("createEditorDraft", () => {
  * that does (an in-place write that landed, or a copy put in place),
  * carried along by a key move, thrown away by "Delete it" unless changed
  * since the open. A boolean has no versions beyond its two values, so the
- * objects' bases reduce to "the file's value differs from the record's"
+ * rule comes down to "the file's value differs from the record's"
  * (`editor-draft.ts`, THE SETTINGS).
  */
 describe("createEditorDraft, the tour's settings", () => {
@@ -2441,8 +2440,15 @@ describe("createEditorDraft, Delete it while the draft moves to another key", ()
     await draft.idle();
     draft.close();
     await draft.letGo();
-    const { offer } = await draftIn(b).open(K2, ORIGINAL);
-    expect(offer?.objects.map(captionOf)).toEqual(["offered"]);
+    // The file as it was, and the saved one: each is a file the creator may
+    // open next.
+    for (const key of [K1, K2]) {
+      const next = draftIn(b);
+      const { offer } = await next.open(key, ORIGINAL);
+      expect(offer?.objects.map(captionOf), key).toEqual(["offered"]);
+      next.close();
+      await next.letGo();
+    }
   });
 
   // Why: the page had said that the draft was not deleted, while the old

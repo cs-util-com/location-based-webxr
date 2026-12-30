@@ -101,8 +101,8 @@ export function withWorldObjects(
   return { ...manifest, objects: tourObjects(manifest) };
 }
 
-/** `object` as a file holding it (`tourOf`) reads it back: the version a
- *  draft's base records as seen or written. */
+/** `object` as a file holding it (`tourOf`) reads it back: what a draft's
+ *  record is compared with. */
 export function asHosted(object: TourObject): TourObject {
   return tourObjects(tourOf([object]))[0]!;
 }
