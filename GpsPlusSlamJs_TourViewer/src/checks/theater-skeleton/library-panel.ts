@@ -219,7 +219,9 @@ export function createLibraryPanel(
         );
       } else {
         list.replaceChildren(
-          ...entries.map((one) => rowOf(one, made.includes(one.libraryId))),
+          ...entries.map((entry) =>
+            rowOf(entry, made.includes(entry.libraryId)),
+          ),
         );
       }
     },

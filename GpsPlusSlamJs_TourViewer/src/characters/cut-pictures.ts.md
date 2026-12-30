@@ -10,7 +10,7 @@
 
 - `upper` is written as it is given: whether the body stays still while talking is the caller's choice, and `steady` of the request has to say the same.
 - `leftOut` counts from 0 (back) to 11 (defeated face down). An action that was left out is `null`; a lower row with nothing in it is not written.
-- One picture is written after the other, so that a phone holds one canvas at a time.
+- All pictures are written at once. A browser writes one when it is idle, which a page that moves all the time hardly is: one after the other, each of eleven waited for about a second. The canvases are there anyway, so this costs no more memory than their bytes.
 
 ## Tests
 

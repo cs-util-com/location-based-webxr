@@ -153,11 +153,11 @@ export function createPictureFigures({
     tell: Tell,
     news: (rec: SavedRecord) => string,
   ): Promise<FoundFigure> {
+    tell("Saving…");
     // Before the save: what cannot be shown does not become a character.
     const figure = await figureOf(request);
     const key = sheetKey(file);
     const skeleton = keptSkeleton(key, storage) ?? request.skeleton ?? null;
-    tell("Saving…");
     try {
       const rec = await save(key, request, skeleton);
       const { libraryId, name } = rec;
@@ -183,6 +183,8 @@ export function createPictureFigures({
       if (!isBrokenSheet(cause)) return alone(file);
       throw new Error(`${await whyNotCut(cause, file)} ${ALONE}`, { cause });
     }
+    // Writing the pictures is most of the work of a save.
+    tell("Saving…");
     return kept(
       file,
       await requestOf(cut),

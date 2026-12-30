@@ -13,10 +13,7 @@ import {
   createImportFlow,
   type AcceptedCharacter,
 } from "../../characters/character-import";
-import type {
-  CharacterLibrary,
-  SaveRequest,
-} from "../../characters/character-library";
+import type { SaveRequest } from "../../characters/character-library";
 import type { CharacterRecord } from "../../characters/character-record";
 import {
   compassDeg,
@@ -211,12 +208,16 @@ export function startSkeletonPage(root: Document): void {
   const slider = elementIn<HTMLInputElement>(root, "#strength");
   const button = (id: string): HTMLButtonElement =>
     elementIn<HTMLButtonElement>(root, id);
-  const sheet = (id: string): HTMLDialogElement =>
+  const dialog = (id: string): HTMLDialogElement =>
     elementIn<HTMLDialogElement>(root, id);
-  const [who, menu, asks] = [sheet("#who"), sheet("#menu"), sheet("#asks")];
+  const [who, menu, question] = [
+    dialog("#who"),
+    dialog("#menu"),
+    dialog("#asks"),
+  ];
   const notes = elementIn(root, "#notes");
   const sheets = createPageSheets(
-    [who, menu, asks, sheet("#one"), sheet("#name-it"), sheet("#new")],
+    [who, menu, question, dialog("#one"), dialog("#name-it"), dialog("#new")],
     notes,
   );
   const toast = createToast(notes);
@@ -419,37 +420,37 @@ export function startSkeletonPage(root: Document): void {
   /** The question for a name is open. */
   let isAsking = false;
   const importFlow = createImportFlow({
-    errBox: elementIn(asks, ".errcard"),
-    askBox: elementIn(asks, ".askcard"),
+    errBox: elementIn(question, ".errcard"),
+    askBox: elementIn(question, ".askcard"),
     chooseAgain() {
-      asks.close();
+      question.close();
       ways.chooseCharacter();
     },
     toast: say,
     async during(phase, work) {
       if (phase === "reading") return work();
       isAsking = true;
-      sheets.open(asks);
-      elementIn(asks, "[data-name]").focus();
+      sheets.open(question);
+      elementIn(question, "[data-name]").focus();
       try {
         return await work();
       } finally {
         isAsking = false;
-        asks.close();
+        question.close();
       }
     },
   });
-  asks.addEventListener("close", () => {
+  question.addEventListener("close", () => {
     if (!isAsking) return;
     importFlow.cancel();
     say("Not imported");
   });
-  elementIn(asks, ".errcard").addEventListener("click", ({ target }) => {
-    if ((target as Element).closest("[data-dismiss]")) asks.close();
+  elementIn(question, ".errcard").addEventListener("click", ({ target }) => {
+    if ((target as Element).closest("[data-dismiss]")) question.close();
   });
   async function accept(file: File): Promise<AcceptedCharacter | null> {
     const accepted = await importFlow(file);
-    if (!elementIn(asks, ".errcard").hidden) sheets.open(asks);
+    if (!elementIn(question, ".errcard").hidden) sheets.open(question);
     return accepted;
   }
 
@@ -464,11 +465,11 @@ export function startSkeletonPage(root: Document): void {
   const ways = listenForPictures(root, {
     say,
     open(files) {
-      sheets.closeAll(asks);
+      sheets.closeAll(question);
       for (const file of files) void figures.ask(pictures.open(file));
     },
     take(file) {
-      sheets.closeAll(asks);
+      sheets.closeAll(question);
       void figures.ask(pictures.take(file));
     },
   });

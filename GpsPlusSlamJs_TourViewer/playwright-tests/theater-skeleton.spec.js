@@ -188,7 +188,7 @@ test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words",
   await page.goto("/theater-skeleton.html");
   await isReady(page);
   await openSheet(page, {});
-  await expect(page.locator("#figure")).toHaveText("guard", {
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
     timeout: 20_000,
   });
   await isReady(page);
@@ -313,7 +313,7 @@ test("a corrected point goes with the character's file and comes back with it", 
     await page.locator("#figure").click();
     await page
       .locator("#who")
-      .getByRole("button", { name: "Ranger Rita" })
+      .getByRole("button", { name: /^Ranger Rita/ })
       .click();
     await expect(page.locator("#figure")).toHaveText("Ranger Rita");
     await isReady(page);
@@ -392,4 +392,281 @@ test("an import whose skeleton finds no room says so", async ({ page }) => {
     page.getByText("Its skeleton could not be kept on this device."),
   ).toBeVisible();
   await expect(row).toHaveCount(2);
+});
+
+/** Every file that is written waits until `release` is called.
+ *  @param {Page} page */
+async function holdWrites(page) {
+  await page.evaluate(() => {
+    const all = /** @type {any} */ (window);
+    const { prototype } = FileSystemFileHandle;
+    const write = prototype.createWritable;
+    /** @type {Promise<void>} */
+    const held = new Promise((done) => {
+      all.release = () => {
+        prototype.createWritable = write;
+        done();
+      };
+    });
+    prototype.createWritable = async function (...args) {
+      await held;
+      return write.apply(this, args);
+    };
+  });
+}
+/** @param {Page} page */
+const release = (page) =>
+  page.evaluate(() => /** @type {any} */ (window).release());
+
+/** The names in the list, with the list left open. @param {Page} page */
+async function listed(page) {
+  await page.locator("#figure").click();
+  return page.locator("#saved b");
+}
+
+/** Moves the right hand and gives its new place. @param {Page} page */
+async function correctHand(page) {
+  const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
+  const hand = () => ask(page, (p) => p.state().skeleton.points.handR);
+  const guessed = await hand();
+  await drag(page, at, { x: at.x + 14, y: at.y - 24 });
+  await page.mouse.up();
+  expect(await hand()).not.toEqual(guessed);
+  return hand();
+}
+
+/** Why this test matters: a sheet that was only opened used to be gone with the
+ *  page. The character, its name and what a finger corrected have to be there
+ *  again, and there has to be one of it. */
+test("a sheet that is opened is a character, also after a reload", async ({
+  page,
+}) => {
+  // Several figures are made ready, each for seconds without a graphics card.
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await expect(page.locator("#rename")).toBeHidden();
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const corrected = await correctHand(page);
+
+  await page.getByRole("button", { name: "Give it a name" }).click();
+  await page.locator("#name").fill("Gerd");
+  await page.locator("#name").press("Enter");
+  await expect(page.locator("#figure")).toHaveText("Gerd");
+
+  await page.reload();
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("Gerd");
+  expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
+    corrected,
+  );
+  await expect(await listed(page)).toHaveText(["Gerd"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
+  // Each thing to tap is as large as a finger.
+  const small = await page
+    .locator("#who button:visible")
+    .evaluateAll((all) =>
+      all
+        .map((one) => one.getBoundingClientRect())
+        .filter(({ width, height }) => width < 44 || height < 44),
+    );
+  expect(small).toEqual([]);
+});
+
+/** Why this test matters: a full disk must cost neither the work on the figure
+ *  nor leave two of it once there is room. */
+test("a save that fails can be repeated, with what was corrected", async ({
+  page,
+}) => {
+  // Several figures are made ready, each for seconds without a graphics card.
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await page.evaluate(() => {
+    const { prototype } = FileSystemFileHandle;
+    const write = prototype.createWritable;
+    /** @type {any} */ (window).release = () => {
+      prototype.createWritable = write;
+    };
+    prototype.createWritable = () =>
+      Promise.reject(new DOMException("disk full", "QuotaExceededError"));
+  });
+  await openSheet(page, {});
+  const card = page.locator("#unsaved");
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("guard");
+  const corrected = await correctHand(page);
+  const again = card.getByRole("button");
+  await again.click();
+  await expect(page.getByText(/^Saving did not work/)).toBeVisible();
+  await expect(again).toHaveText("Save it again");
+
+  await release(page);
+  await again.click();
+  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(card).toBeHidden();
+  await page.reload();
+  await isReady(page);
+  expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
+    corrected,
+  );
+  await expect(await listed(page)).toHaveText(["Guide 1"]);
+});
+
+/** Why this test matters: whoever drops a second picture while the first is
+ *  still written has both afterwards, each with its own drawings and name. */
+test("a second picture during a save waits, and both are kept", async ({
+  page,
+}) => {
+  // Several figures are made ready, each for seconds without a graphics card.
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await holdWrites(page);
+  await openSheet(page, {});
+  const status = page.locator("#status");
+  await expect(status).toHaveText("Saving…", { timeout: 20_000 });
+  const second = await page.evaluate(drawGuardSheet, { lunge: true });
+  await page.evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const all = new DataTransfer();
+    all.items.add(new File([bytes], "second.png", { type: "image/png" }));
+    const how = { dataTransfer: all, bubbles: true, cancelable: true };
+    document.body.dispatchEvent(new DragEvent("drop", how));
+  }, second);
+  await expect(status).toHaveText(/^The picture before this one comes first/);
+  await release(page);
+  await expect(page.locator("#figure")).toHaveText("Guide 2", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const strike = () => ask(page, (p) => p.drawings().own.strike.is);
+  expect(await strike()).toBe("as it is");
+  await expect(await listed(page)).toHaveText(["Guide 2", "Guide 1"]);
+  await page
+    .locator("#saved")
+    .getByRole("button", { name: /^Guide 1/ })
+    .click();
+  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await isReady(page);
+  expect(await strike()).toBe("bent");
+});
+
+/** Why this test matters: a file that was removed cannot be read back, so the
+ *  character may only go once nobody can undo it any more. */
+test("a deleted character comes back with Undo, and goes without it", async ({
+  page,
+}) => {
+  // Several figures are made ready, each for seconds without a graphics card.
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const corrected = await correctHand(page);
+  const kept = () =>
+    page.evaluate(
+      () =>
+        Object.keys(localStorage).filter((key) =>
+          key.startsWith("theater-skeleton.saved:"),
+        ).length,
+    );
+  const remove = async () => {
+    await page.getByRole("button", { name: "More for Guide 1" }).click();
+    await expect(page.getByText(/keep their own copy/)).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+  };
+  const rows = await listed(page);
+  await expect(rows).toHaveCount(1);
+  await remove();
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator("#figure")).toHaveText("King");
+  await page.locator("#offers").getByRole("button", { name: "Undo" }).click();
+  await expect(rows).toHaveText(["Guide 1"]);
+  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await isReady(page);
+  expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
+    corrected,
+  );
+
+  await remove();
+  await expect.poll(kept, { timeout: 15_000 }).toBe(0);
+  await page.reload();
+  await isReady(page);
+  await expect(await listed(page)).toHaveCount(0);
+  await expect(page.locator("#saved")).toContainText("No characters are saved");
+});
+
+/** Why this test matters: a character's own file given to the button for
+ *  pictures lost its corrected skeleton without a word, and a missing name was
+ *  not asked for. */
+test("a character's file opened as a picture is imported", async ({ page }) => {
+  // Several figures are made ready, each for seconds without a graphics card.
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const corrected = await correctHand(page);
+  await listed(page);
+  await page.getByRole("button", { name: "More for Guide 1" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save as file" }).click(),
+  ]);
+  const file = await download.path();
+  await page.locator("#file").setInputFiles(file);
+  const question = page.locator("#asks");
+  await expect(question).toBeVisible();
+  await question.getByRole("textbox").fill("Gerd");
+  await question.getByRole("textbox").press("Enter");
+  await expect(page.locator("#figure")).toHaveText("Gerd", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
+    corrected,
+  );
+  await expect(await listed(page)).toHaveText(["Gerd", "Guide 1"]);
+});
+
+/** Why this test matters: the description of the old page has to be here, and
+ *  whoever has no clipboard needs the text selected to copy it by hand. */
+test("a new character: the kept description, and the prompt by hand", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", { value: undefined }),
+  );
+  await page.goto("/characters.html?start=new");
+  await page.locator("#desc").fill("a guard with a lamp");
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await page.locator("#figure").click();
+  await page.getByRole("button", { name: "New character" }).click();
+  const text = page.locator("#description");
+  await expect(text).toHaveValue("a guard with a lamp");
+  await text.fill("a guard with a bell");
+  await page.getByRole("button", { name: "Copy the prompt" }).click();
+  await expect(page.locator("#copy-note")).toBeVisible();
+  expect(await page.evaluate(() => String(getSelection()))).toContain(
+    "a guard with a bell",
+  );
+  await page.goto("/characters.html?start=new");
+  await expect(page.locator("#desc")).toHaveValue("a guard with a bell");
 });
