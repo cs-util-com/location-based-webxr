@@ -99,14 +99,8 @@ export class ViewCoverage {
     grid: CoverageGrid,
     minObservations: number
   ): boolean {
-    const lens = depth.projectionMatrix;
-    const side = Math.sqrt(depth.points.length);
-    if (lens?.length !== 16 || !Number.isInteger(side) || side < 1) {
-      return false;
-    }
-    const picture = worldToClip(photo.position, photo.rotation, lens);
-    const sensor = worldToClip(depth.cameraPos, depth.cameraRot, lens);
-    if (!picture || !sensor) return false;
+    const sees = sightOf(photo, depth);
+    if (!sees) return false;
 
     const cells = grid.getOccupiedCellsWithinFlat(
       photo.position,
@@ -123,11 +117,7 @@ export class ViewCoverage {
       const count = this.counts.get(key) ?? 0;
       if (count >= this.enough) continue;
       const point = grid.getCellPoint(cell);
-      if (
-        point &&
-        isInPicture(picture, point) &&
-        !isHidden(sensor, depth.points, side, point)
-      ) {
+      if (point && sees(point)) {
         this.counts.set(key, count + 1);
         changed = true;
       }
@@ -185,6 +175,21 @@ function positiveInteger(name: string, value: number): number {
     throw new RangeError(`${name} must be a positive integer, got ${value}`);
   }
   return value;
+}
+
+/** Whether the photo sees a point, or null without a usable pose, lens or depth. */
+function sightOf(
+  photo: Pose,
+  depth: DepthSample
+): ((point: Vector3) => boolean) | null {
+  const lens = depth.projectionMatrix;
+  const side = Math.sqrt(depth.points.length);
+  if (lens?.length !== 16 || !Number.isInteger(side) || side < 1) return null;
+  const picture = worldToClip(photo.position, photo.rotation, lens);
+  const sensor = worldToClip(depth.cameraPos, depth.cameraRot, lens);
+  if (!picture || !sensor) return null;
+  return (point) =>
+    isInPicture(picture, point) && !isHidden(sensor, depth.points, side, point);
 }
 
 /** Raw WebXR world to clip space (column-major), or null for a broken pose. */

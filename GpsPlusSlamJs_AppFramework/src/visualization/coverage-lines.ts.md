@@ -10,7 +10,7 @@ Draws a meshed surface as the sides of its quads and shows on them how far each 
 - `mesh`: the `THREE.Mesh` to put under the AR world group.
 - `setSurface(positions, indices, cells, level)`: a new surface. `indices` are quads as every mesher emits them (`a b c`, `a c d`), `cells` the packed cell key per vertex (`vertexCells` of the mesher). Without `cells` everything is drawn at level 0.
 - `setLevels(level)`: the levels changed, the surface did not. Nothing is sent to the GPU when none did.
-- `dispose()`: frees the geometry and the material; the owner removes the mesh.
+- `dispose()`: frees the geometry and the material. Take the mesh out of the scene yourself.
 - `CellLevel`: `(key) => number`, 0 to 1. `FOLLOW_MS`: 260, the time constant of a step.
 
 No method throws for the meshers' own output; other index layouts are not checked.

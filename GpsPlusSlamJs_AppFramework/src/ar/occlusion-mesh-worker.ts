@@ -37,7 +37,7 @@ export interface MeshWorkerRequest {
    */
   readonly centroids: Float64Array | null;
   /** Also answer with the cell of each vertex (`'smooth'` only). */
-  readonly includeVertexCells?: true;
+  readonly includeVertexCells?: boolean | undefined;
 }
 
 /** Worker → main thread: the meshed geometry (typed arrays, transferable). */
@@ -82,7 +82,7 @@ export function packMeshRequest(
   cellSizeM: number,
   mode: MeshMode,
   getCellPoint?: (cell: GridCell) => Vector3 | null,
-  includeVertexCells = false
+  includeVertexCells?: boolean
 ): { request: MeshWorkerRequest; transfer: ArrayBufferLike[] } {
   let flat: Int32Array;
   let n: number;
@@ -139,7 +139,7 @@ export function packMeshRequest(
     cellSizeM,
     mode,
     centroids,
-    ...(includeVertexCells ? { includeVertexCells } : {}),
+    includeVertexCells,
   };
   const transfer: ArrayBufferLike[] = [flat.buffer];
   if (centroids) {
