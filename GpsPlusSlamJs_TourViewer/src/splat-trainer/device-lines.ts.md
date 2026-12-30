@@ -2,8 +2,8 @@
 
 ## Purpose
 
-What the splat trainer's log says about the device: the browser, the
-window, the memory, the graphics card's name and limits, and the battery.
+What the splat page's log says about the device: the browser, the
+window, the memory, and the graphics card's name and limits.
 
 ## Public API
 
@@ -17,10 +17,7 @@ window, the memory, the graphics card's name and limits, and the battery.
   limits and features a training run can hit; the first alone without an
   adapter. Phones often name only a family in WebGPU ("adreno-8xx") and the
   exact card in WebGL.
-- `batteryText(read)` - "battery 83 %, not charging", or null where
-  `navigator.getBattery` is missing, refuses or gives no number.
-- `AdapterFacts`, `BatteryFacts` - what is read of the adapter and the
-  battery.
+- `AdapterFacts` - what is read of the adapter.
 
 ## Invariants & assumptions
 
@@ -39,4 +36,4 @@ log.fact(graphicsLines(await navigator.gpu.requestAdapter(), null)[0]);
 ## Tests
 
 `device-lines.test.ts`: each line with what the browser says and with what
-it hides, no adapter, and the battery refused or without a level.
+it hides, and no adapter.

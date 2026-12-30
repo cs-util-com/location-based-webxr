@@ -24,18 +24,30 @@ export interface SiteWorkerEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
-/** An old address of the splat pages, with or without the last slash or
- *  `index.html`: `/tour/splat/` and `/tour/splat/view/`, whose page is the
- *  first group, and `/splat/live/`, also under `/tour`, now `/splat/`. */
-const OLD_SPLAT_PAGE =
-  /^(?:\/tour(\/splat(?:\/view)?)|(?:\/tour)?(\/splat)\/live)(?:\/|\/index\.html)?$/;
+/** An old address of the splat page, with or without the last slash or
+ *  `index.html`: `/tour/splat/` and `/splat/live/`, also under `/tour`. */
+const MOVED_SPLAT_PAGE =
+  /^(?:\/tour\/splat|(?:\/tour)?\/splat\/live)(?:\/|\/index\.html)?$/;
 
-/** Where an old address leads now, on the same origin with its query; null for
- *  any other address. The browser keeps the fragment by itself. */
-function movedTo(url: URL): string | null {
-  const found = OLD_SPLAT_PAGE.exec(url.pathname);
-  const page = found?.[1] ?? found?.[2];
-  return page === undefined ? null : `${url.origin}${page}/${url.search}`;
+/** A splat page that is gone, written in the same ways: the viewer and the
+ *  older maker, whose work `/splat/` does. */
+const GONE_SPLAT_PAGE =
+  /^(?:(?:\/tour)?\/splat\/view|\/splat\/old)(?:\/|\/index\.html)?$/;
+
+/** The answer to an address a page has left, on the same origin; null for any
+ *  other address. The browser keeps the fragment by itself. */
+function forwarded({ origin, pathname, search }: URL): Response | null {
+  // Temporary: a browser keeps a permanent redirect for good, which would
+  // block any later use of the address.
+  if (MOVED_SPLAT_PAGE.test(pathname)) {
+    return Response.redirect(`${origin}/splat/${search}`, 302);
+  }
+  // Permanent: these pages do not come back. Their switches mean nothing on
+  // `/splat/`, or something else, so the query is dropped.
+  if (GONE_SPLAT_PAGE.test(pathname)) {
+    return Response.redirect(`${origin}/splat/`, 301);
+  }
+  return null;
 }
 
 export function routeRequest(
@@ -67,11 +79,10 @@ export function routeRequest(
       ),
     );
   }
-  const moved = movedTo(url);
-  // Temporary: a browser keeps a permanent redirect for good, which would
-  // block any later use of the address.
-  if (moved !== null) return Promise.resolve(Response.redirect(moved, 302));
-  return env.ASSETS.fetch(request);
+  const forward = forwarded(url);
+  return forward === null
+    ? env.ASSETS.fetch(request)
+    : Promise.resolve(forward);
 }
 
 export default {

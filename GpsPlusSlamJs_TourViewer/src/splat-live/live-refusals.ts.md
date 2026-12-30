@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The live page's words for a device or a recording it cannot use, the same as the
-trainer page's (`src/splat-trainer/refusal-words.ts`).
+The live page's words for a device or a recording it cannot use, from
+`src/splat-trainer/refusal-words.ts`.
 
 ## Public API
 
@@ -18,5 +18,5 @@ trainer page's (`src/splat-trainer/refusal-words.ts`).
 
 ## Tests
 
-The words are checked with the trainer page (`trainer-page.test.ts`), which file gets which in
+Which file gets which in
 `live-opening.test.ts`.

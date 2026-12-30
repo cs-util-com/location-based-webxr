@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = 'a97eea2803cf2f6c81d00675f1a68b46bb717fd505713e03d18e6a355dc59f6c';
+const PINNED_SHA256 = 'c172d983aff35d7fe8307c51e2cf0ebc724f227fc53aeb3e34979ceafd6d64b4';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -239,8 +239,6 @@ function packageFolders() {
 const EXTRA_PAGES = [
   'GpsPlusSlamJs_TourViewer/edit.html',
   'GpsPlusSlamJs_TourViewer/splat/index.html',
-  'GpsPlusSlamJs_TourViewer/splat/view/index.html',
-  'GpsPlusSlamJs_TourViewer/splat/old/index.html',
 ];
 
 const LINK = /href="\/legal\/(#[\w-]+)?"/;

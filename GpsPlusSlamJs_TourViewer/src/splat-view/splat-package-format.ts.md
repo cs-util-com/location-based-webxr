@@ -25,8 +25,8 @@ package is: the README's "Splat packages".
   `{ atM, position, look }`. True when that shape holds, every number is
   finite, every `look` is 0.9 to 1.1 long and `atM` never falls within a
   piece (two photos at one place share it); an empty list is a line of no
-  piece. The kept stretches
-  (`src/splat-trainer/kept-records.ts`) store the same type.
+  piece. A stored run
+  (`src/splat-live/kept-run-format.ts`) holds the same type.
   - `atM`: the walked metre, counted as a stretch's `fromM` and `toM` are,
     over the jumps too.
   - `position`: where the camera was, in the frame of the splats.

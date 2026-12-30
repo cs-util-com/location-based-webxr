@@ -3,8 +3,8 @@
 ## Purpose
 
 Tells a phone, a tablet or a headset from a computer, so that the splat
-trainer page trains with settings that fit the device's memory. Pure: the
-page's entry (`splat-main.ts`) reads the values from the browser.
+page trains with settings that fit the device's memory. Pure: the
+page's entry (`../splat-live/live-main.ts`) reads the values from the browser.
 
 ## Public API
 
@@ -59,7 +59,4 @@ isHandheld({
 
 `trainer-device.test.ts`: phones, tablets and a headset (the Android tablet
 that says `mobile: false`, the one that calls itself a Linux computer and the
-iPad that calls itself a Macintosh among them), desktops and touch laptops. The
-e2e `playwright-tests/splat-trainer.spec.js` reads the settings line of the
-run's log on a phone, on a Linux computer with a touch screen, with a coarse
-and with a fine pointer, and in a computer's narrow window.
+iPad that calls itself a Macintosh among them), desktops and touch laptops.
