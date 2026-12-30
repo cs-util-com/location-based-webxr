@@ -56,11 +56,11 @@ import {
 } from "./ar-ground.js";
 import {
   createHeldItem,
-  itemIn,
   shapeOf,
   type DrawnShape,
   type StandsAt,
 } from "./ar-held-item.js";
+import { itemIn } from "../selection-mark.js";
 import { arItemOf, overGround, type ArItem } from "./ar-item.js";
 import { listenToFingers } from "./ar-pointers.js";
 import type { ArView } from "./ar-view.js";

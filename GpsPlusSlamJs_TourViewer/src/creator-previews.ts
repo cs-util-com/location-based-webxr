@@ -22,6 +22,7 @@ import { selectZeroReference } from "gps-plus-slam-app-framework/state";
 import { decodeFrameTexture } from "gps-plus-slam-app-framework/visualization/frame-texture-decoder";
 import { Group, Quaternion, Vector3, type Object3D } from "three";
 import {
+  objectPoseNue,
   renderStationBlocks,
   renderTourObjects,
   type ObjectPoseNue,
@@ -140,6 +141,11 @@ function frameUnder(placed: NuePose, inStation: TourLocalPose): ObjectPoseNue {
     rotationNue: [turn.x, turn.y, turn.z, turn.w],
   };
 }
+
+const inNue = ({ position, rotation }: NuePose): ObjectPoseNue => ({
+  positionNue: position,
+  rotationNue: rotation,
+});
 
 export interface CreatorPreviews {
   /** Bring the previews in line with the tour's objects now. */
@@ -439,6 +445,84 @@ export function wireCreatorPreviews(deps: {
   }
 
   /**
+   * The drawings that a changed pose can move (`moveDrawing`): of models,
+   * their file read, and no newer drawing asked for since.
+   */
+  const movable = new WeakMap<
+    RenderedTourObjects,
+    { readonly look: string; readonly item: Object3D }
+  >();
+
+  /** All that a model's drawing depends on but its pose. */
+  function lookOf(entry: AuthoringObject): string {
+    const scale = stationOf(entry)?.scale ?? null;
+    return JSON.stringify([{ ...entry.object, geo: null }, scale]);
+  }
+
+  /**
+   * Moves the drawing of a model of which only the pose changed to where a
+   * new one would stand, so that its file is not read again.
+   *
+   * @returns false when it has to be drawn anew.
+   */
+  function moveDrawing(
+    entry: AuthoringObject,
+    zero: LatLong,
+    fromGeo: Object3D,
+  ): boolean {
+    const { id, geo } = entry.object;
+    const rendered = ctx.placedPreviews.get(id);
+    const drawn = rendered && movable.get(rendered);
+    if (rendered === undefined || drawn?.look !== lookOf(entry)) return false;
+    const { root } = rendered;
+    const put = (
+      node: Object3D,
+      { positionNue, rotationNue }: ObjectPoseNue,
+    ) => {
+      node.position.set(...positionNue);
+      node.quaternion.set(...rotationNue);
+    };
+    const hosting = stationOf(entry);
+    const { scene, at } = previewFrame(entry, fromGeo, zero);
+    if (hosting === null) {
+      // It may be shifted: it followed its geo.
+      root.position.set(0, 0, 0);
+      put(drawn.item, at === null ? objectPoseNue(geo, zero) : inNue(at));
+    } else {
+      const { pose, station } = hosting;
+      put(drawn.item, inNue(pose));
+      put(
+        root,
+        at === null ? objectPoseNue(station.geo, zero) : frameUnder(at, pose),
+      );
+    }
+    // A finger may have left it at a matrix of its own.
+    root.matrixAutoUpdate = true;
+    if (root.parent !== scene) scene.add(root);
+    previewKeys.set(id, previewKey(entry));
+    settleIn(entry, root, at);
+    return true;
+  }
+
+  /** A drawing that stands `at` its pose joins what moves it from now on:
+   *  its code's frame, or the visit's alignment. */
+  function settleIn(
+    entry: AuthoringObject,
+    root: Object3D,
+    at: NuePose | null,
+  ): void {
+    attach(entry, root);
+    if (at === null || placementNow(entry)?.place !== "geo") return;
+    following.set(entry.object.id, {
+      entry,
+      root,
+      rootAt: root.position.clone(),
+      itemAt: new Vector3(...at.position),
+    });
+    followPlaces();
+  }
+
+  /**
    * New drawings of items that are drawn already, by id: hidden, and in
    * the old one's place once their files are read, so that an edit does not
    * make the item blink. Not in `ctx.placedPreviews` yet.
@@ -493,8 +577,10 @@ export function wireCreatorPreviews(deps: {
     previewsWaitForZero = zero === null;
     if (zero === null) return;
     for (const entry of desired.values()) {
-      if (!previewKeys.has(entry.object.id)) {
-        renderPreview(entry, zero, frameFor(entry.object.geo) ?? scene);
+      if (previewKeys.has(entry.object.id)) continue;
+      const fromGeo = frameFor(entry.object.geo) ?? scene;
+      if (!moveDrawing(entry, zero, fromGeo)) {
+        renderPreview(entry, zero, fromGeo);
       }
     }
     // A place that changed with no new render (a settle moved the station
@@ -506,7 +592,8 @@ export function wireCreatorPreviews(deps: {
   }
 
   /** Dispose each preview whose object is gone. One that no longer looks or
-   *  sits as it was rendered stays until its new drawing is there. */
+   *  sits as it was rendered stays until its new drawing is there, or until it
+   *  is moved. */
   function dropStalePreviews(
     desired: ReadonlyMap<string, AuthoringObject>,
   ): void {
@@ -591,6 +678,9 @@ export function wireCreatorPreviews(deps: {
     const id = entry.object.id;
     const key = previewKey(entry);
     previewKeys.set(id, key);
+    const look = lookOf(entry);
+    const old = ctx.placedPreviews.get(id);
+    if (old !== undefined) movable.delete(old);
     const generation = ctx.arSessionGeneration;
     const blob = entry.placed?.blob ?? finishedPhotoBlobs.get(id);
     const session = ctx.session;
@@ -654,14 +744,7 @@ export function wireCreatorPreviews(deps: {
       hosting === null
         ? renderTourObjects([object], {
             scene,
-            ...(at === null
-              ? {}
-              : {
-                  poseOf: () => ({
-                    positionNue: at.position,
-                    rotationNue: at.rotation,
-                  }),
-                }),
+            ...(at === null ? {} : { poseOf: () => inNue(at) }),
             ...drawing,
           })
         : // Its station's frame is the root: `attach` moves it into a
@@ -701,7 +784,12 @@ export function wireCreatorPreviews(deps: {
             // for: one that fails then never left the list.
             Promise.all(parts.flatMap((part) => part.ready ?? [])).then(
               () => {
-                if (wanted()) missing.delete(id);
+                if (!wanted()) return;
+                missing.delete(id);
+                const item = parts[0]?.object;
+                if (object.kind === "model" && item !== undefined) {
+                  movable.set(rendered, { look, item });
+                }
               },
               // Said where the part was made (`worldPart`).
               () => undefined,
@@ -730,17 +818,7 @@ export function wireCreatorPreviews(deps: {
         for (const part of framed) ticked.add(part);
         // Its code's frame, or the visit's alignment, may have changed while
         // it rendered.
-        attach(entry, rendered.root);
-        if (at !== null && placementNow(entry)?.place === "geo") {
-          const { root } = rendered;
-          following.set(id, {
-            entry,
-            root,
-            rootAt: root.position.clone(),
-            itemAt: new Vector3(...at.position),
-          });
-          followPlaces();
-        }
+        settleIn(entry, rendered.root, at);
       },
       () => {
         // A throwing label or plane: said, then forgotten, so a later

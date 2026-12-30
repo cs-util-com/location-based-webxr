@@ -16,12 +16,8 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { drawInherited } from "../placement/place-scale.js";
-import {
-  createHeldItem,
-  itemIn,
-  shapeOf,
-  type StandsAt,
-} from "./ar-held-item.js";
+import { createHeldItem, shapeOf, type StandsAt } from "./ar-held-item.js";
+import { itemIn } from "../selection-mark.js";
 
 const RAD = Math.PI / 180;
 /** The odometry's node, somewhere and turned, as an aligned visit has it. */
@@ -142,6 +138,32 @@ describe("an item in the hand", () => {
     held.release();
     expect(seen(root, group).at[2]).toBeCloseTo(3, 5);
   });
+
+  // Why: an Undo or a settle while a finger holds the item moves the same
+  // drawing. The finger goes on from its new place: held from where it was
+  // left before, or not held at all, the item would jump.
+  it.each([false, true])(
+    "holds a drawing the page moved meanwhile (left before: %s)",
+    (leftBefore) => {
+      const { group } = visit();
+      const root = drawnUnder(group, group);
+      const held = createHeldItem();
+      held.show(root, group, from, to);
+      if (leftBefore) {
+        held.leave();
+        held.show(root, group, to, from);
+      }
+      root.position.y += 0.25;
+      root.matrixAutoUpdate = true;
+      const higher = { ...from, foot: { ...from.foot, y: 0.75 } };
+      held.show(root, group, higher, to);
+      expect(root.matrixAutoUpdate).toBe(false);
+      const { at } = seen(root, group);
+      [5, 1.5, 3].forEach((v, i) => expect(at[i]).toBeCloseTo(v, 5));
+      held.release();
+      expect(seen(root, group).at[1]).toBeCloseTo(0.75, 5);
+    },
+  );
 
   it("lets one drawing go when another takes its place", () => {
     const { group } = visit();

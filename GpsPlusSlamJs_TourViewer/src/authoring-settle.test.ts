@@ -3284,9 +3284,9 @@ describe(
       ]);
       await flush();
       const ringOn = (id: string) =>
-        (a.ctx.placedPreviews.get(id)?.root.children ?? []).some(
-          (c) => c.name === SELECTION_MARK_NAME,
-        );
+        a.ctx.placedPreviews
+          .get(id)
+          ?.root.getObjectByName(SELECTION_MARK_NAME) !== undefined;
       expect(a.ctx.placedPreviews.has("h2")).toBe(true);
       a.pick.fn = () => "h2";
       a.setup.selectInView(null);
@@ -10623,9 +10623,9 @@ describe(
     const selection = ({ a }: Set) =>
       a.ctx.store.getState().creatorSelection.selected;
     const ringOn = ({ a }: Set, id: string) =>
-      (a.ctx.placedPreviews.get(id)?.root.children ?? []).some(
-        (c) => c.name === SELECTION_MARK_NAME,
-      );
+      a.ctx.placedPreviews
+        .get(id)
+        ?.root.getObjectByName(SELECTION_MARK_NAME) !== undefined;
 
     it("hands it the item that is drawn, and takes its taps", async () => {
       const set = await withFingers();
