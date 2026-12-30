@@ -39,4 +39,5 @@ store.dispatch(rayFired({ ray, completesPoint: isEnd }));
 ## Tests
 
 - `measurements-slice.test.ts`: every rule above.
+- `measurements-slice.property.test.ts`: any order of actions keeps ids, frames and the active line sound; undo takes back exactly one step; junk from a file changes nothing.
 - `measurements-replay.test.ts`: a replayed recording gives the same, also after an origin reset it does not hold; a recording without measurements; the next recording.

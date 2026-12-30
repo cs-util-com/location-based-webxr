@@ -102,6 +102,8 @@ export function wireMeasuring({
   const steady = createSteadyAim();
   let sight: Sight | null = null;
   let steadyFrame: number | null = null;
+  /** The phone only guesses where it is, which the store does not know. */
+  let isGuessed = false;
   /** When the shutter was pressed; null once the shot is taken. */
   let askedAt: number | null = null;
   let warnedAt = -Infinity;
@@ -112,6 +114,8 @@ export function wireMeasuring({
 
   const mode = (): MeasuringModeState => selectMeasuringMode(store.getState());
   const view = (): MeasurementsView => selectMeasurementsView(store.getState());
+
+  const isBlind = (): boolean => mode().isLost || isGuessed;
 
   // ------------------------------------------------------------ the guard
 
@@ -141,6 +145,7 @@ export function wireMeasuring({
   function forgetAim(): void {
     steady.clear();
     sight = null;
+    isGuessed = false;
     askedAt = null;
     warnedAt = -Infinity;
     shown = null;
@@ -325,7 +330,7 @@ export function wireMeasuring({
     pose,
     elapsed,
   }: Pick<XrFrameContext, 'pose' | 'elapsed'>): void {
-    const { isOpen, isLost, frame } = mode();
+    const { isOpen, frame } = mode();
     if (!isOpen) return;
     if (frame !== steadyFrame) {
       steady.clear();
@@ -334,8 +339,8 @@ export function wireMeasuring({
     dropOldRays(frame);
     // With a guessed position the phone only turns, and a ray would start
     // from where it no longer is.
-    const isBlind = isLost || pose?.emulatedPosition === true;
-    const seen = isBlind ? undefined : pose?.views[0];
+    isGuessed = pose?.emulatedPosition === true;
+    const seen = isBlind() ? undefined : pose?.views[0];
     if (seen) {
       sight = sightOf(seen);
       const capturedAt = timeOriginMs + elapsed * 1000;
@@ -376,7 +381,8 @@ export function wireMeasuring({
   });
 
   function render(): void {
-    const { isOpen, isLost, notice, card } = mode();
+    const { isOpen, notice, card } = mode();
+    const isLost = isBlind();
     if (!isOpen) {
       if (shown) forgetAim();
       hud.render(null);

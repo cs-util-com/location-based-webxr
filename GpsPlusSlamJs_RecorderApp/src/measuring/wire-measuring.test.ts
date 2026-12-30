@@ -174,8 +174,11 @@ describe('a point', () => {
     const pose = phone.aim(A);
     phone.press('.ms-shutter');
     phone.frame({ ...pose, emulatedPosition: true });
+    expect(phone.text('text')).toBe('View lost');
     phone.frame(pose);
     expect(view().open).toBeNull();
+    phone.frame(pose);
+    expect(phone.text('text')).toBe('Aim at a corner or an edge');
   });
 
   // Why: a shaking hand must not block the shutter for ever.
