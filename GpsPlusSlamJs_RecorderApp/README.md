@@ -94,12 +94,14 @@ SETUP ----------------+                                         |
 | Start Recording         | hidden                            | visible                           | hidden                 | hidden  |
 | Stop, pulsing indicator | hidden                            | hidden                            | visible                | hidden  |
 | Mark Point              | hidden                            | hidden                            | visible                | hidden  |
+| Measure                 | hidden                            | hidden                            | visible                | hidden  |
 | Map buttons (+, -, map) | hidden                            | visible                           | visible                | hidden  |
 | Summary panel           | hidden                            | hidden                            | hidden                 | visible |
 | Status text             | "Grant permissions to continue"\* | "AR active - Tap Start to record" | "Recording: {session}" |         |
 
 \* The setup status changes with the progress, up to the scenario name with its number of reference points. While recording it shows "Waiting for GPS signal..." until the first fix, and after 30 s without one an error advises to move outdoors.
 
+- While [measuring](#measuring), the shutter takes the place of Stop, Mark Point and the map buttons; "Done" brings them back.
 - The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
 - `?debug=1` adds the developer panels to the HUD menu.
 - `?positions=exact` adds a line to the summary: the exact photo positions, calculated after the recording (see [Session Summary Panel](#session-summary-panel-summary-state)).
@@ -127,9 +129,10 @@ When a recording stops, the summary shows:
    - first and last GPS coordinates
    - distance traveled, computed from the odometry positions
    - a map of the recorded path: raw GPS with accuracy circles, the fused path, the alignment snapshots (red) and the reference points (earlier ones green, those of this recording red)
-3. **QR codes**, when any were seen: what became of each code. Declined codes are named, because in the zip a declined code looks the same as one that was never seen.
-4. **Errors and warnings:** images or actions that were not saved, failed captures, a `session.json` that was not written, and last writes that did not finish. GPS errors and tracking losses are in the full log.
-5. **Actions:**
+3. **Measurements**, when anything was [measured](#measuring): every line and area with its numbers and doubts, and "Copy as text".
+4. **QR codes**, when any were seen: what became of each code. Declined codes are named, because in the zip a declined code looks the same as one that was never seen.
+5. **Errors and warnings:** images or actions that were not saved, failed captures, a `session.json` that was not written, and last writes that did not finish. GPS errors and tracking losses are in the full log.
+6. **Actions:**
    - **Share Session** opens the share sheet or saves the zip. It shows the packaging progress first, and offers a retry when packaging failed.
    - **New Recording** returns to a fresh setup screen without a reload (the folder permission is kept).
    - **View Full Logs** opens the scrollable log.
@@ -290,6 +293,21 @@ A trial, only with `?surveyPoints=1` in the address: while a recording runs, the
 
 The code is in [`src/survey-points/`](src/survey-points/); start with [`survey-point-source.ts`](src/survey-points/survey-point-source.ts.md) to add another state.
 
+### Measuring
+
+While a recording runs, the **Measure** button (a ruler, in the middle above the recording row) opens a mode that measures real things like with a tape: a distance, a line with corners, or an area.
+
+- **A point is where your shots meet.** Aim the crosshair at a spot, press the shutter, walk to the side and shoot the same spot again. The ring around the crosshair fills with the angle you have come around, an arrow says where to walk, and "Good place" comes as soon as a shot from there helps.
+- **The point sets itself:** after three shots when they agree within 0.5 degrees, otherwise after four, and as a weak point after five. Two are never enough, because a shot at a wrong spot would go unnoticed. One missed shot is left out and named; shots that do not agree are asked for again, up to six.
+- **Lines and areas:** every point joins the line. "Finish line" ends it. Back at the first point, from three points on, the shutter offers "Close area". An area always says which of its two sizes it is: the level one (floors, plots) or that of the surface (walls, roofs).
+- **Corrections:** Undo takes back the last shot or step. "Edit point" measures a point again, which keeps its place in the line, or deletes it. A tap on a length shows its height difference and level distance.
+- **When the tracking is lost or jumps,** the open point starts again. Finished points stay, moved by the correction of a relocalization where there is one, and lengths across the jump are marked as not certain.
+- **Done** closes the mode and brings the recording controls back; until then Stop is hidden. It asks nothing, because everything measured is in the recording. The marks stay in the room.
+- **How exact it is:** centimeters, not millimeters. With three shots over 60 degrees and an aiming error of 0.3 degrees, a point 5 m away is expected within 8 cm. That aiming error is assumed, not measured, and the drift of the tracking over a long way comes on top.
+- **In the recording:** the shots and steps as `measurements/*` actions, so a replay shows the same marks and a better calculation also improves old recordings. There is no separate file; the summary lists everything and copies it as text.
+
+The code is in [`src/measuring/`](src/measuring/); start with [`wire-measuring.ts`](src/measuring/wire-measuring.ts.md). The stored form is in [`src/state/measurements-slice.ts`](src/state/measurements-slice.ts.md).
+
 ### Map and markers
 
 - **Live map:** the map button toggles a map that floats below the user in the 3D scene and follows them, turned to the heading. It shows the recorded path and the reference points, earlier ones in green and those of this recording in red. Only the map tiles need a network; recording does not.
@@ -365,7 +383,7 @@ Without WebXR AR the app shows the replay screen instead of a dead end. A notice
 
 The camera is in the `scene` root in a replay so that its controls work in a frame that does not move with the alignment.
 
-Alignment, GPS markers and reference points are drawn by the same store subscribers in both modes. Recorded revisit corrections move the frame tiles and the fused GPS markers and update the alignment as they did live; a replay draws no QR debug objects. One known difference: for a recording that was not the first in its AR session, live corrections move only what belongs to the segments of that recording, while a replay has no such bound. An object placed in its first moment can therefore move in the replay and not live.
+Alignment, GPS markers, reference points and measurements are drawn by the same store subscribers in both modes. Recorded revisit corrections move the frame tiles and the fused GPS markers and update the alignment as they did live; a replay draws no QR debug objects. One known difference: for a recording that was not the first in its AR session, live corrections move only what belongs to the segments of that recording, while a replay has no such bound. An object placed in its first moment can therefore move in the replay and not live.
 
 The wiring is in [`src/replay/replay-mode.ts`](src/replay/replay-mode.ts.md).
 
@@ -501,6 +519,7 @@ GpsPlusSlamJs_RecorderApp/
     main.ts            entry point: builds the store, wires the handlers, chooses record or replay
     ar/                wiring of the AR scene; the session itself is in the framework
     colmap/            COLMAP export
+    measuring/         measuring lengths and areas while recording
     qr/                recording of QR codes
     recording/         life cycle of a recording: start, stop, summary data, zip, incomplete zips
     ref-points/        marking and re-observing reference points
@@ -510,7 +529,7 @@ GpsPlusSlamJs_RecorderApp/
     storage/           OPFS, zip and folder access, finding, loading and migrating recordings,
                        reference point files
     ui/                HUD, setup, settings, map browser, summary, dialogs
-    visualization/     reference points, frame tiles, occupancy stack, worker client of the occluder
+    visualization/     reference points, measurements, frame tiles, occupancy stack, worker client of the occluder
     workers/           occlusion mesher, revisit correction
     timing/            alignment-timing.html
     anchors-check/     ar-anchors-check.html

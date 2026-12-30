@@ -76,6 +76,15 @@ import {
   surveyPointsReducer,
   type SurveyPointsState,
 } from './survey-points-slice';
+import {
+  measurementsReducer,
+  rayFired,
+  type MeasurementsState,
+} from './measurements-slice';
+import {
+  measuringModeReducer,
+  type MeasuringModeState,
+} from './measuring-mode-slice';
 
 // --- Recorder-owned types ---
 
@@ -100,6 +109,8 @@ export interface CombinedRootState extends LibraryRootState {
   recordingCounter: RecordingCounterState;
   replayNotes: ReplayNotesState;
   surveyPoints: SurveyPointsState;
+  measurements: MeasurementsState;
+  measuringMode: MeasuringModeState;
 }
 
 /**
@@ -243,9 +254,12 @@ export function createRecorderStore(
     // refPointsV2/ regression. `slicePrefixOf(recordQrDetection.type)` is
     // `qrDetected`, so every `qrDetected/*` action is whitelisted (matching the
     // refPoints pattern); only `recordQrDetection` is dispatched during recording.
+    // The rays of the measuring mode are recorded too: a recording is the one
+    // place a measurement is kept.
     persistedExtraPrefixes: [
       slicePrefixOf(addRefPointEntry.type),
       slicePrefixOf(recordQrDetection.type),
+      slicePrefixOf(rayFired.type),
     ],
     extraReducers: {
       refPoints: refPointsReducer,
@@ -273,6 +287,11 @@ export function createRecorderStore(
       // Official boundary points around the user; empty unless the page was
       // opened with `?surveyPoints=1`, and never persisted.
       surveyPoints: surveyPointsReducer,
+      // Lengths and areas measured while recording: rays only, the rest is
+      // worked out in `measurements-view.ts`.
+      measurements: measurementsReducer,
+      // What the measuring mode has open on the screen; not persisted.
+      measuringMode: measuringModeReducer,
     },
   });
 

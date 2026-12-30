@@ -78,6 +78,11 @@
   one draw.
 - **`utils/within`** (deep import): a time limit for a promise that may never
   settle, which a blocked thread does not use up.
+- **`utils/measured-point`** (deep import): `measurePoint`, the point where rays
+  aimed at one spot from several places meet, with its expected error and with
+  one missed ray left out.
+- **`utils/measured-shape`** (deep import): the length, level distance, height
+  difference and area of points in space.
 - **`weather`** (new entry `gps-plus-slam-app-framework/weather`):
   `createWeatherSource` gives the weather of a place and an hour as plain numbers
   from MET Norway or Bright Sky and keeps it on the device for use without a

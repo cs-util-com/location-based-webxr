@@ -29,6 +29,7 @@ interface SessionSummaryData {
   rawGpsPath?: GpsCoord[]; // from types/geo-types
   fusedPath?: GpsCoord[]; // from types/geo-types
   referencePointsForMap?: RefPointMarkerInput[]; // from ./draw-ref-point-markers; carries timestamp for prior/current classification
+  measurements?: readonly MeasurementListItem[]; // drawn by ./summary-measurements; no block without any
   alignmentSnapshotPath?: GpsCoord[]; // Red dot positions from alignment snapshots
 }
 ```
