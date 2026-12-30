@@ -1,5 +1,5 @@
 /**
- * Feeds the count of the photos that saw each spot (`ViewCoverage`) from a
+ * Feeds what is known of how the photos saw each spot (`ViewCoverage`) from a
  * running recording: its depth samples and tracking jumps out of the store,
  * its photos as they are captured.
  *

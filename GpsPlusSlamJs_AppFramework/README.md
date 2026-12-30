@@ -382,7 +382,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `createEnvironmentMesh({ parent, mesh, feed, ... })` from [`ar/environment-mesh`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/environment-mesh.ts.md): The reconstructed surface as one unit (grid, mesh and depth feed with one lifetime), for occlusion, picking or a physics collider. Start here; the parts below are what it is built from.
   - `OccupancyGrid`: Voxel occupancy accumulated from the depth stream.
   - `meshOccupiedCells(cells, cellSizeM, options?)`: Turns a sparse voxel set into a face-culled surface + AABB list.
-  - `ViewCoverage` from [`ar/view-coverage`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/view-coverage.ts.md): Counts per cell the photos that saw it.
+  - `ViewCoverage` from [`ar/view-coverage`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/view-coverage.ts.md): Keeps per cell how many photos saw it and from how far apart.
   - `bresenham3d(...)`: Voxel ray traversal.
 - **Replay scene**
   - `initReplayScene(container)` / `disposeReplayScene()`: Create and tear down a 3D replay scene with orbit/FPS controls.

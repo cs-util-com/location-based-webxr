@@ -19,7 +19,7 @@ Feeds the framework's [`ViewCoverage`](../../../GpsPlusSlamJs_AppFramework/src/a
 
 - **Photos come from the capture, not from the store.** The store keeps them with the GPS data, which do not exist before the first fix, and a scan works without one.
 - **A photo meets the depth of its own moment:** the nearest of the last 6 samples, at most 1 s away. A photo arrives when it is encoded, after later samples. Without such a sample it does not count.
-- **After a tracking jump** the counts move with the surface, and photos and samples from before it are not used: their poses belong to a frame that is gone.
+- **After a tracking jump** the counts and directions move with the surface, and photos and samples from before it are not used: their poses belong to a frame that is gone.
 - **Each recording starts from nothing** (`followRecordings`).
 - It only reads: no action is dispatched, so a recording is the same with and without it.
 

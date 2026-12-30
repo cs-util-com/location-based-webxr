@@ -73,29 +73,35 @@ describe('ViewCoverage properties', () => {
         ([shots, shuffled]) => {
           const grid = gridFrom(shots);
           const count = (order: readonly Shot[]) => {
-            const c = new ViewCoverage({ enough: 5 });
+            // More than there are photos: a finished cell counts no more, so
+            // that alone would depend on the order.
+            const c = new ViewCoverage({ enough: 13 });
             for (const s of order) {
               c.addPhoto(s.pose, depthFrom(s.pose, s.readings), grid, 1);
             }
             return levels(c, grid);
           };
-          expect(count(shuffled)).toEqual(count(shots));
+          const expected = count(shots);
+          count(shuffled).forEach((level, i) => {
+            expect(level).toBeCloseTo(expected[i]!, 6);
+          });
         }
       ),
       { numRuns: 60 }
     );
   });
 
-  // Why: a level outside 0 to 1, or one that falls, would flicker on screen;
-  // the return value decides whether the lines are drawn anew at all.
-  it('levels only rise, stay within 0 to 1, and report every change', () => {
+  // Why: a level outside 0 to 1, or a finished one that falls, would flicker
+  // on screen; the return value decides whether the lines are drawn anew.
+  it('levels stay within 0 to 1, a finished one stays, every change is reported', () => {
     fc.assert(
       fc.property(
         fc.array(shot, { minLength: 1, maxLength: 12 }),
-        fc.integer({ min: 1, max: 12 }),
-        (shots, enough) => {
+        fc.integer({ min: 1, max: 4 }),
+        fc.double({ min: 1, max: 90, noNaN: true }),
+        (shots, enough, enoughDeg) => {
           const grid = gridFrom(shots);
-          const c = new ViewCoverage({ enough });
+          const c = new ViewCoverage({ enough, enoughDeg });
           let before = levels(c, grid);
           for (const s of shots) {
             const changed = c.addPhoto(
@@ -107,8 +113,9 @@ describe('ViewCoverage properties', () => {
             const after = levels(c, grid);
             expect(after.some((v, i) => v !== before[i])).toBe(changed);
             after.forEach((v, i) => {
-              expect(v).toBeGreaterThanOrEqual(before[i]!);
+              expect(v).toBeGreaterThanOrEqual(0);
               expect(v).toBeLessThanOrEqual(1);
+              expect(before[i] === 1 && v !== 1).toBe(false);
             });
             before = after;
           }

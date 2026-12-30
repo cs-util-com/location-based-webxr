@@ -14,7 +14,10 @@ import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-s
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
 import type { DepthSample } from 'gps-plus-slam-app-framework/types/ar-types';
 import { createRecorderStore } from '../state/recorder-store';
-import { wireViewCoverage } from './wire-view-coverage';
+import {
+  wireViewCoverage,
+  type ViewCoverageHandle,
+} from './wire-view-coverage';
 
 /** 90 degrees both ways, near 0.1 m, far 100 m. */
 const LENS = [
@@ -77,11 +80,17 @@ describe('wireViewCoverage', () => {
       onError,
     });
 
-  it('counts a photo without any GPS, and says that the levels changed', () => {
+  /** Two photos of the spot from sides far enough apart: half of enough. */
+  const fromBothSides = (lines: ViewCoverageHandle, t: number) => {
+    lines.onCapture(photo(t, -1));
+    lines.onCapture(photo(t, 1));
+  };
+
+  it('counts photos without any GPS, and says that the levels changed', () => {
     const lines = wire();
     store.dispatch(recordDepthSample(sample(1000)));
-    lines.onCapture(photo(1010));
-    expect(levelAt(AHEAD)).toBe(0.25);
+    fromBothSides(lines, 1010);
+    expect(levelAt(AHEAD)).toBe(0.5);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
   });
@@ -91,10 +100,10 @@ describe('wireViewCoverage', () => {
     const lines = wire();
     store.dispatch(recordDepthSample(sample(1000, 2)));
     store.dispatch(recordDepthSample(sample(1200, 0.5)));
-    lines.onCapture(photo(1010));
-    expect(levelAt(AHEAD)).toBe(0.25);
-    lines.onCapture(photo(1190));
-    expect(levelAt(AHEAD)).toBe(0.25);
+    fromBothSides(lines, 1010);
+    expect(levelAt(AHEAD)).toBe(0.5);
+    fromBothSides(lines, 1190);
+    expect(levelAt(AHEAD)).toBe(0.5);
   });
 
   // Why: without depth of its moment nobody knows what hid the spot.
@@ -110,10 +119,10 @@ describe('wireViewCoverage', () => {
   it('takes the counts along when the tracking jumps', () => {
     const lines = wire();
     store.dispatch(recordDepthSample(sample(1000)));
-    lines.onCapture(photo(1010));
+    fromBothSides(lines, 1010);
     store.dispatch(jumpTo(1, 1100));
     expect(levelAt(AHEAD)).toBe(0);
-    expect(levelAt([1, 0, -2])).toBe(0.25);
+    expect(levelAt([1, 0, -2])).toBe(0.5);
     expect(onChanged).toHaveBeenCalledTimes(2);
   });
 
@@ -143,10 +152,10 @@ describe('wireViewCoverage', () => {
   it('follows nothing after dispose', () => {
     const lines = wire();
     store.dispatch(recordDepthSample(sample(1000)));
-    lines.onCapture(photo(1010));
+    fromBothSides(lines, 1010);
     lines.dispose();
     store.dispatch(jumpTo(1, 1100));
-    expect(levelAt(AHEAD)).toBe(0.25);
+    expect(levelAt(AHEAD)).toBe(0.5);
   });
 
   // Why: the lines are a help. A fault in them must not cost the recording.
