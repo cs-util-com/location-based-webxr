@@ -1,0 +1,614 @@
+/**
+ * Why these tests matter: this is code that can lose a quarter of an hour of a
+ * phone's work, or bring back something else than was there. Every test is
+ * about one way to do so: a crash or a refusal after any single step, a second
+ * tab, a disk that does not answer, a damaged or a newer record.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { keptBed } from "../test-support/kept-stretches-bed.js";
+import {
+  idle,
+  keeperIn,
+  LIVE_DIR,
+  runSplat,
+  runStart,
+  told,
+} from "../test-support/live-run-bed.js";
+
+const RESULT = {
+  ...{ step: 8000, splats: 9, heldOutDb: null, atCameraDb: 25, photosUsed: 2 },
+  speed: { steps: 1, s: 1, restedS: 0 },
+};
+
+/** A browser in which a run with a splat of step 500 was left. */
+async function left(name = "walk.zip") {
+  const bed = keptBed(LIVE_DIR);
+  const tab = bed.tab();
+  const keeper = keeperIn(tab);
+  keeper.begin(runStart(name));
+  keeper.splat(runSplat(500));
+  await idle();
+  tab.die();
+  return bed;
+}
+const foundIn = async (bed: ReturnType<typeof keptBed>) => {
+  const tab = bed.tab();
+  const found = await told(await keeperIn(tab).look());
+  tab.die();
+  return found;
+};
+
+describe("what an earlier visit left", () => {
+  // Why this test matters: this is the promise. All that going on and saving
+  // need must be there, as it was, without the recording.
+  it("comes back whole", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    const start = runStart();
+    const depth = [{ points: [1, 2, 3] }] as never;
+    const photos = start.job.photos.map((p) => ({ ...p, depth }));
+    keeper.begin({ ...start, job: { ...start.job, photos } });
+    keeper.splat(runSplat(500));
+    const carry = { radius: 2.5, lastRefine: 2503 };
+    keeper.splat(runSplat(3000, { carry }), "now");
+    await idle();
+    tab.die();
+    const found = await keeperIn(bed.tab()).look();
+    if (found.kind !== "found") throw new Error(found.kind);
+    const { run } = found;
+    const { photos: blobs, ...rest } = run.start;
+    const { photos: were, ...sent } = start;
+    // Its text knows no -0.
+    const was: unknown = JSON.parse(JSON.stringify(sent));
+    // The depth readings only make start splats: they stay behind.
+    expect(rest).toEqual(was);
+    expect(await Promise.all(blobs.map((b) => b.text()))).toEqual(
+      await Promise.all(were.map((b) => b.text())),
+    );
+    expect(run.splat).toMatchObject({ step: 3000, carry, over: null });
+    expect(await run.splat.ply.text()).toBe("splat 3000");
+    expect(run.log).toMatch(/stored 3 photos.*\n?.*/);
+    expect(await bed.keys()).toHaveLength(3);
+  });
+
+  // Why this test matters: a run that ended is not to be calculated again, and
+  // its score belongs into the saved file.
+  it("says that a run had ended, with its score", async () => {
+    const bed = await left();
+    const keeper = keeperIn(bed.tab());
+    await keeper.look();
+    keeper.splat(runSplat(8000, { over: "itself", result: RESULT }), "now");
+    await idle();
+    expect(await foundIn(bed)).toBe("held");
+    const again = keptBed(LIVE_DIR);
+    const tab = again.tab();
+    const other = keeperIn(tab);
+    other.begin(runStart());
+    other.splat(runSplat(8000, { over: "itself", result: RESULT }), "now");
+    await idle();
+    tab.die();
+    const found = await keeperIn(again.tab()).look();
+    expect(found).toMatchObject({
+      run: { splat: { over: "itself", result: RESULT }, stopped: 0 },
+    });
+  }, 10_000);
+
+  // Why this test matters: twice in a row at the same splat means that going on
+  // is what kills the page. Counted wrongly, the page offers it for ever, or
+  // warns of a run that only needed a second visit.
+  it("counts how often it stopped since the newest splat", async () => {
+    const bed = await left();
+    const visit = async (then: (k: ReturnType<typeof keeperIn>) => unknown) => {
+      const tab = bed.tab();
+      const keeper = keeperIn(tab);
+      const found = await told(await keeper.look());
+      await then(keeper);
+      await idle();
+      tab.die();
+      return found;
+    };
+    // Looked at and left again: nothing was calculated, nothing stopped.
+    expect(await visit(() => {})).toBe("walk.zip splat 500 null 1");
+    expect(await visit((k) => k.goOn())).toBe("walk.zip splat 500 null 1");
+    expect(await visit((k) => k.goOn())).toBe("walk.zip splat 500 null 2");
+    const newer = async (k: ReturnType<typeof keeperIn>) => {
+      await k.goOn();
+      k.splat(runSplat(1000));
+    };
+    expect(await visit(newer)).toBe("walk.zip splat 500 null 3");
+    expect(await visit((k) => k.enough())).toBe("walk.zip splat 1000 null 1");
+    expect(await visit(() => {})).toBe("walk.zip splat 1000 enough 0");
+  });
+});
+
+/** Steps of the disk that storing one splat takes, and that a test's tab made
+ *  before. */
+async function eachStep(
+  prepare: () => Promise<ReturnType<typeof keptBed>>,
+  act: (keeper: ReturnType<typeof keeperIn>) => void,
+  check: (bed: ReturnType<typeof keptBed>, at: number) => Promise<void>,
+  fault: "dieAt" | "failAt",
+): Promise<number> {
+  for (let at = 0; ; at++) {
+    const bed = await prepare();
+    const tab = bed.tab();
+    tab[fault] = at;
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    act(keeper);
+    await idle();
+    const took = tab.steps.length;
+    tab.die();
+    await check(bed, at);
+    if (took < at) return took;
+  }
+}
+
+describe.each(["dieAt", "failAt"] as const)(
+  "a step that goes wrong (%s)",
+  (fault) => {
+    // Why this test matters: whatever the moment, one whole splat must be there,
+    // the old or the new, and nothing of the other may stay for ever.
+    it("leaves the splat before or the new one", async () => {
+      const seen = new Set<unknown>();
+      const steps = await eachStep(
+        () => left(),
+        (k) => k.splat(runSplat(1000), "now"),
+        async (bed) => {
+          const found = await foundIn(bed);
+          expect([
+            "walk.zip splat 500 null 1",
+            "walk.zip splat 1000 null 1",
+          ]).toContain(found);
+          seen.add(found);
+          expect(await bed.keys()).toHaveLength(3);
+        },
+        fault,
+      );
+      // Creating, writing and closing two files, and deleting one.
+      expect(steps).toBeGreaterThanOrEqual(6);
+      expect(seen.size).toBe(2);
+    });
+
+    // Why this test matters: before its first splat a run is worth nothing; the
+    // run of another recording that lies there is.
+    it("leaves the other recording's run until this one's splat is there", async () => {
+      await eachStep(
+        () => left("old.zip"),
+        (k) => {
+          k.begin(runStart("new.zip"));
+          k.splat(runSplat(500));
+        },
+        async (bed) => {
+          expect([
+            "old.zip splat 500 null 1",
+            "new.zip splat 500 null 1",
+          ]).toContain(await foundIn(bed));
+          expect(await bed.keys()).toHaveLength(3);
+        },
+        fault,
+      );
+    });
+
+    // Why this test matters: the first run of a browser has nothing to fall back
+    // on. A record that was never filled must not be told of as a damaged splat.
+    it("leaves nothing or the first splat of the first run", async () => {
+      await eachStep(
+        () => Promise.resolve(keptBed(LIVE_DIR)),
+        (k) => {
+          k.begin(runStart());
+          k.splat(runSplat(500));
+        },
+        async (bed) => {
+          const found = await foundIn(bed);
+          expect(["none", "walk.zip splat 500 null 1"]).toContain(found);
+          expect(await bed.keys()).toHaveLength(found === "none" ? 0 : 3);
+        },
+        fault,
+      );
+    });
+
+    // Why this test matters: a saved run must be gone; one whose deletion was cut
+    // short may come back whole, but never as half a run.
+    it("leaves the run or nothing when it is saved", async () => {
+      await eachStep(
+        () => left(),
+        (k) => void k.saved(),
+        async (bed) => {
+          expect(["none", "walk.zip splat 500 null 1"]).toContain(
+            await foundIn(bed),
+          );
+        },
+        fault,
+      );
+    });
+  },
+);
+
+describe("a disk that cannot be read", () => {
+  // Why this test matters: "could not be read" taken for "not there" deletes or
+  // replaces a splat that is fine. Every single look fails in turn.
+  it.each([1, 1000])(
+    "never costs the splat that lies there, for %i looks",
+    async (failLooks) => {
+      for (let at = 0; ; at++) {
+        const bed = await left();
+        const tab = bed.tab();
+        Object.assign(tab, { failLookAt: at, failLooks });
+        const keeper = keeperIn(tab);
+        const found = await told(await keeper.look());
+        expect(["unreadable", "walk.zip splat 500 null 1"]).toContain(found);
+        keeper.splat(runSplat(1000), "now");
+        await idle();
+        const looks = tab.looks.length;
+        tab.die();
+        expect([
+          "walk.zip splat 500 null 1",
+          "walk.zip splat 1000 null 1",
+        ]).toContain(await foundIn(bed));
+        if (looks <= at) break;
+      }
+    },
+  );
+
+  // Why this test matters: a second recording's run would write over a record
+  // nobody has seen, which may be a whole splat's or a newer page's.
+  it("is not written over by another recording's run", async () => {
+    const bed = await left("old.zip");
+    const tab = bed.tab();
+    tab.garbled = /^record$/;
+    const keeper = keeperIn(tab);
+    expect((await keeper.look()).kind).toBe("unreadable");
+    keeper.begin(runStart("new.zip"));
+    keeper.splat(runSplat(500));
+    await idle();
+    expect(keeper.kept).toEqual([false]);
+    tab.die();
+    expect(await foundIn(bed)).toBe("old.zip splat 500 null 1");
+  });
+
+  // Why this test matters: a write can land and report an error all the same.
+  // Taking the new file back then would leave a record that names nothing.
+  it("believes the disk, not the error of the record's write", async () => {
+    const bed = await left();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    tab.tornOf = /^record$/;
+    keeper.splat(runSplat(1000), "now");
+    await idle();
+    expect(keeper.kept).toEqual([true]);
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip splat 1000 null 1");
+  });
+
+  // Why this test matters: the record landed, reported an error and then could
+  // not be read back. Whoever tidied up now would delete the splat it names.
+  it("deletes nothing when it cannot tell what the record says", async () => {
+    const bed = await left();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    tab.tornOf = /^record$/;
+    // The first look asks what lies there, the second what became of it.
+    Object.assign(tab, { failLookAt: tab.looks.length + 1, failLooks: 1 });
+    keeper.splat(runSplat(1000), "now");
+    await idle();
+    expect(keeper.kept).toEqual([false]);
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip splat 1000 null 1");
+  });
+});
+
+describe("what cannot be used", () => {
+  const change = async (
+    bed: ReturnType<typeof keptBed>,
+    make: (record: Record<string, unknown>) => unknown,
+  ) => {
+    const text = (await bed.text("record")) ?? "";
+    const record = JSON.parse(text) as Record<string, unknown>;
+    await bed.write("record", JSON.stringify(make(record)));
+  };
+
+  // Why this test matters: a page kept open over an update must not destroy
+  // what the newer page stores.
+  it("leaves a newer page's record and all files alone", async () => {
+    const bed = await left();
+    await change(bed, () => ({ version: 2, what: "ever" }));
+    await bed.write("something-new", "x");
+    const keys = await bed.keys();
+    const keeper = keeperIn(bed.tab());
+    expect((await keeper.look()).kind).toBe("newer");
+    keeper.begin(runStart("new.zip"));
+    keeper.splat(runSplat(500));
+    await idle();
+    expect(keeper.kept).toEqual([false]);
+    await keeper.saved();
+    expect(await bed.keys()).toEqual(keys);
+  });
+
+  // Why this test matters: what comes back is untrusted. A torn or edited file
+  // must be told of, not shown or trained on; and it may be replaced.
+  it("tells a damaged run, and lets a new one take its place", async () => {
+    const splatOf = (r: Record<string, unknown>) => String(r["splat"]);
+    const startOf = (r: Record<string, unknown>) => String(r["start"]);
+    const damages: ((bed: ReturnType<typeof keptBed>) => Promise<void>)[] = [
+      (bed) => bed.write("record", "{ not json"),
+      (bed) => change(bed, (r) => ({ ...r, step: "500" })),
+      (bed) => change(bed, (r) => ({ ...r, splat: "gone.ply" })),
+      (bed) => change(bed, (r) => ({ ...r, splatBytes: 3 })),
+      (bed) =>
+        change(bed, (r) => ({ ...r, carry: { radius: 0, lastRefine: 0 } })),
+      (bed) =>
+        change(bed, (r) => ({ ...r, carry: { radius: 1, lastRefine: 501 } })),
+      (bed) => change(bed, (r) => ({ ...r, textBytes: 20 })),
+      async (bed) => {
+        const r = JSON.parse((await bed.text("record")) ?? "") as Record<
+          string,
+          unknown
+        >;
+        expect(splatOf(r)).toMatch(/\.ply$/);
+        const text = (await bed.text(startOf(r))) ?? "";
+        // As long as before, with a camera that has no focal length.
+        await bed.write(startOf(r), text.replace('"fx":50', '"fx":-5'));
+      },
+    ];
+    for (const damage of damages) {
+      const bed = await left();
+      await damage(bed);
+      const tab = bed.tab();
+      const keeper = keeperIn(tab);
+      expect((await keeper.look()).kind).toBe("damaged");
+      keeper.begin(runStart("new.zip"));
+      keeper.splat(runSplat(500));
+      await idle();
+      tab.die();
+      expect(await foundIn(bed)).toBe("new.zip splat 500 null 1");
+      expect(await bed.keys()).toHaveLength(3);
+    }
+  });
+});
+
+describe("two tabs", () => {
+  // Why this test matters: a second tab that offered or replaced the run would
+  // take the first one's splat while it still trains.
+  it("leave a run to the one that works on it", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const first = bed.tab();
+    const working = keeperIn(first);
+    working.begin(runStart("first.zip"));
+    working.splat(runSplat(500));
+    await idle();
+    const second = keeperIn(bed.tab());
+    expect((await second.look()).kind).toBe("held");
+    second.begin(runStart("second.zip"));
+    second.splat(runSplat(500));
+    await second.saved();
+    await idle();
+    expect(second.kept).toEqual([false]);
+    expect(second.lines.join()).toMatch(/another tab/);
+    working.splat(runSplat(1000), "now");
+    await idle();
+    first.die();
+    expect(await foundIn(bed)).toBe("first.zip splat 1000 null 1");
+  }, 10_000);
+
+  // Why this test matters: the run of a tab that crashed is what this is for. A
+  // tab that was open beside it, and never showed that run, gets the lock then.
+  it.each([true, false])(
+    "do not replace a run the other one never saw (looked while held: %s)",
+    async (held) => {
+      const bed = keptBed(LIVE_DIR);
+      const second = keeperIn(bed.tab());
+      const before = held ? null : await second.look();
+      const first = bed.tab();
+      const working = keeperIn(first);
+      working.begin(runStart("first.zip"));
+      working.splat(runSplat(500));
+      await idle();
+      const looked = before ?? (await second.look());
+      expect(looked.kind).toBe(held ? "held" : "none");
+      second.begin(runStart("second.zip"));
+      second.splat(runSplat(500));
+      await idle();
+      first.die();
+      second.splat(runSplat(1000), "now");
+      await idle();
+      expect(new Set(second.kept)).toEqual(new Set([false]));
+      expect(second.lines.join()).toMatch(/another run/);
+      await second.saved();
+      expect(await foundIn(bed)).toBe("first.zip splat 500 null 1");
+      expect(await bed.keys()).toHaveLength(3);
+    },
+    10_000,
+  );
+
+  // Why this test matters: a page that reloads can meet its own old lock. Given
+  // up at once, the splat would seem to be gone.
+  it("wait a moment for a lock that is just let go", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const old = bed.tab();
+    const working = keeperIn(old);
+    working.begin(runStart());
+    working.splat(runSplat(500));
+    await idle();
+    setTimeout(() => old.die(), 300);
+    const found = await told(await keeperIn(bed.tab()).look());
+    expect(found).toBe("walk.zip splat 500 null 1");
+  });
+
+  // Why this test matters: a page that found nothing must not keep the only
+  // place from the tab in which somebody really opens a recording.
+  it("do not hold the place while nothing is kept", async () => {
+    const bed = keptBed(LIVE_DIR);
+    expect((await keeperIn(bed.tab()).look()).kind).toBe("none");
+    const second = keeperIn(bed.tab());
+    second.begin(runStart());
+    second.splat(runSplat(500));
+    await idle();
+    expect(second.kept).toEqual([true]);
+  });
+});
+
+describe("when a splat is stored", () => {
+  // Why this test matters: a splat is up to 60 MB. Stored at each renewal it
+  // wears the storage and takes time from the phone; too seldom, work is lost.
+  it("is at once for the first, then once a minute, and when it is asked for", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const keeper = keeperIn(bed.tab());
+    keeper.begin(runStart());
+    const steps = () =>
+      keeper.lines.flatMap((l) => /splat of step (\d+)/.exec(l)?.[1] ?? []);
+    const at = async (ms: number, step: number) => {
+      keeper.clock.ms = ms;
+      keeper.splat(runSplat(step));
+      await idle();
+    };
+    await at(0, 500);
+    await at(30_000, 1000);
+    expect(steps()).toEqual(["500"]);
+    await at(61_000, 1500);
+    await at(90_000, 2000);
+    expect(steps()).toEqual(["500", "1500"]);
+    keeper.flush();
+    await idle();
+    keeper.flush();
+    await idle();
+    expect(steps()).toEqual(["500", "1500", "2000"]);
+    expect(keeper.lines.at(-1)).toMatch(/0\.0 MB in 0\.0 s/);
+  });
+
+  // Why this test matters: a slow disk must not pile up splats of 60 MB each,
+  // and two writes at once could leave the older one as the newest.
+  it("waits for a write that still runs, and then takes only the newest", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart());
+    keeper.splat(runSplat(500));
+    await idle();
+    tab.holdOf = /^close .*ply$/;
+    for (const step of [1000, 1500, 2000, 2500]) {
+      keeper.splat(runSplat(step), "now");
+      await idle();
+    }
+    const plys = () => tab.steps.filter((s) => /^create .*ply$/.test(s)).length;
+    expect(plys()).toBe(2);
+    tab.release();
+    await idle();
+    expect(plys()).toBe(3);
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip splat 2500 null 1");
+  });
+});
+
+describe("a storage that does not do it", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  // Why this test matters: the run must go on as if nothing was, the log must
+  // say why, and one sentence a minute would bury everything else in it.
+  it("is told once, whether it is missing or full, and tried again", async () => {
+    const none = keeperIn({ ...keptBed(LIVE_DIR).tab(), nav: {} });
+    expect((await none.look()).kind).toBe("unavailable");
+    none.begin(runStart());
+    none.splat(runSplat(500));
+    none.splat(runSplat(1000), "now");
+    await idle();
+    expect(none.lines).toHaveLength(1);
+    expect(new Set(none.kept)).toEqual(new Set([false]));
+    await none.saved();
+
+    const tab = keptBed(LIVE_DIR).tab();
+    const full = keeperIn(tab);
+    tab.failOf = /^write/;
+    full.begin(runStart());
+    full.splat(runSplat(500));
+    await idle();
+    expect(full.lines).toEqual([
+      "not stored: the browser's storage is full or refuses",
+    ]);
+    // Somebody made room: the photos and the splat are written after all.
+    tab.failOf = null;
+    full.splat(runSplat(1000), "now");
+    await idle();
+    expect(full.kept.at(-1)).toBe(true);
+  });
+
+  // Why this test matters: a storage that never answers must not hold up the
+  // page's opening, nor the tap on "Go on".
+  it("is not waited for when it is silent", async () => {
+    vi.useFakeTimers();
+    const silent = new Promise<never>(() => {});
+    const nav = {
+      ...keptBed(LIVE_DIR).tab().nav,
+      storage: { getDirectory: () => silent },
+    };
+    const keeper = keeperIn({ ...keptBed(LIVE_DIR).tab(), nav });
+    const look = keeper.look();
+    await vi.advanceTimersByTimeAsync(5500);
+    expect((await look).kind).toBe("unreadable");
+    const goes = keeper.goOn();
+    await vi.advanceTimersByTimeAsync(5500);
+    await goes;
+    keeper.begin(runStart());
+    keeper.splat(runSplat(500));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(keeper.kept).toEqual([false]);
+    expect(keeper.lines).toEqual([
+      "not stored: the browser's storage does not answer",
+    ]);
+  });
+});
+
+describe("a saved run", () => {
+  // Why this test matters: whoever saved must not be asked about it again, and
+  // a write that was still on its way must not bring it back.
+  it("is gone, also when a splat was about to be stored", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart());
+    keeper.splat(runSplat(500));
+    keeper.splat(runSplat(1000), "now");
+    await keeper.saved();
+    keeper.splat(runSplat(1500), "now");
+    keeper.flush();
+    await idle();
+    expect(await bed.keys()).toEqual([]);
+    expect(await foundIn(bed)).toBe("none");
+  });
+
+  // Why this test matters: after a save the next run in the same tab looked kept
+  // and was not: a crash lost it without a word.
+  it("does not stop the next run from being kept", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("first.zip"));
+    keeper.splat(runSplat(500));
+    await idle();
+    await keeper.saved();
+    keeper.begin(runStart("second.zip"));
+    keeper.splat(runSplat(500));
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toMatch(/^second\.zip splat 500/);
+  });
+
+  // Why this test matters: when the second run could not be stored, the first
+  // one is still what lies there, and it was never saved.
+  it("does not take another recording's run with it", async () => {
+    const bed = await left("old.zip");
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    keeper.begin(runStart("new.zip"));
+    await idle();
+    await keeper.saved();
+    tab.die();
+    expect(await foundIn(bed)).toBe("old.zip splat 500 null 1");
+    expect(await bed.keys()).toHaveLength(3);
+  });
+});

@@ -11,7 +11,7 @@ AR for the puppet page: the phone's pose in each frame and the room's mesh from 
 
 ## Invariants & assumptions
 
-- The framework's `createEnvironmentMesh`, fed from the depth at `MESH_DEPTH`: 4 m around the phone, built anew at most twice a second in a worker. `mesh-surface.ts` itself only answers rays of the camera, and the figure asks straight down.
+- The mesh is that of `src/theater/room-depth.ts`, read from the start of AR to its end. `mesh-surface.ts` of the framework only answers rays of the camera, and the figure asks straight down.
 - `onReset` comes when the phone finds its place anew; the mesh is emptied before.
 - Without depth there is no mesh, and the figure only hangs from the hand.
 

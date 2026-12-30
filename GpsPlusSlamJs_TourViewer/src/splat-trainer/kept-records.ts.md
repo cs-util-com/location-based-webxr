@@ -22,6 +22,9 @@ may it be used, may it be replaced, or must it be left alone. Pure.
   2. a version above `own`: `newer`, whatever else the record holds;
   3. a version without a reader: `older`;
   4. fields missing or wrong by that version's rules: `damaged`; else `ok`.
+- `isNumber`, `isPositive`, `isText`, `isFlag`, `oneOf`, `orNull`, `listOf`,
+  `fileOf`, `shaped` - the checks of a field, for this and other records
+  (`../splat-live/kept-run-format.ts`). `shaped` must be given every field.
 - `JOB_READERS`, `STRETCH_READERS` - a reader per version, into today's
   form.
 

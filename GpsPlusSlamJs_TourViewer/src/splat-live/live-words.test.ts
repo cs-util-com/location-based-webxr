@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { liveReducer, type LiveState } from "./live-slice.js";
-import { wordsOf } from "./live-words.js";
+import { earlierLine, wordsOf } from "./live-words.js";
 
 const base = liveReducer(undefined, { type: "none" });
 const state = (
@@ -43,7 +43,7 @@ describe("the words of the run", () => {
       "The card gave up. Reload the page to try again.",
     );
     expect(wordsOf(state({ ...failed, kept })).line).toMatch(
-      /^The card gave up\. .*still be saved/,
+      /^The card gave up\. .*save it/,
     );
   });
 
@@ -59,13 +59,28 @@ describe("the words of the run", () => {
   });
 
   // Why this test matters: of a long walk only the first part is there, which
-  // looks like a loss when nobody said so.
-  it("say that only the first part of a long walk is trained", () => {
-    const line = (pieces: number) =>
-      wordsOf(state({ phase: "preparing", pieces })).line;
-    expect(line(3)).toMatch(/first part/);
-    expect(line(1)).not.toMatch(/first part/);
-  });
+  // looks like a loss when nobody said so: before the minutes of work, and
+  // again where the file is taken for the whole walk.
+  it.each([
+    ["while it prepares", { phase: "preparing" }],
+    ["as it starts to train", { phase: "training" }],
+    ["at the end", { phase: "ended", kept }],
+    ["at an early end by hand", { phase: "ended", kept, enough: true }],
+    ["after a stop", { phase: "failed", failure: "It stopped.", kept }],
+    ["once it is saved", { phase: "ended", kept, save: "saved" }],
+    [
+      "once it is exported",
+      { phase: "ended", kept, export: { status: "done" } },
+    ],
+  ] as const)(
+    "say that only the first part of a long walk is trained, %s",
+    (_when, over) => {
+      const line = (pieces: number) => wordsOf(state({ ...over, pieces })).line;
+      expect(line(3)).toMatch(/first part/);
+      expect(line(3)).not.toMatch(/whole walk/);
+      expect(line(1)).not.toMatch(/first part/);
+    },
+  );
 });
 
 describe("the words of the AR measurement", () => {
@@ -97,5 +112,64 @@ describe("the words of the AR measurement", () => {
     expect(wordsOf(state(training, { ...done, early: true })).head).toMatch(
       /early/,
     );
+  });
+});
+
+describe("the words of a run that came back", () => {
+  const back = { phase: "returned", kept } as const;
+  // Why this test matters: whoever finds the page changed must learn that the
+  // splat is there, and that going on is safe or has failed twice already.
+  it("say that it is still there, and when it stopped twice", () => {
+    const once = wordsOf(state({ ...back, stopped: 1 }));
+    expect(once).toEqual({
+      head: "Your splat is still here",
+      line: "Go on where it stopped, or keep it like this. Another recording takes its place.",
+    });
+    expect(wordsOf(state({ ...back, stopped: 2 })).line).toMatch(/twice/);
+    expect(wordsOf(state({ ...back, stopped: 4 })).line).toMatch(/4 times/);
+    const gone = state({ ...back, stopped: 1, gpu: "no-adapter" });
+    expect(wordsOf(gone).line).toMatch(/cannot go on/);
+  });
+
+  // Why this test matters: "ready" would sound as if it had just been made.
+  it("say of an ended one that it was never saved", () => {
+    const over = state({ phase: "ended", back: "over", kept });
+    expect(wordsOf(over)).toEqual({
+      head: "Your splat is still here",
+      line: "It was never saved. Save it to keep it. Another recording takes its place.",
+    });
+  });
+
+  // Why this test matters: a person who knows that no copy is kept may charge
+  // the phone or close other apps first; a card on it all the time would hide
+  // the picture.
+  it("say while it trains that a crash would lose the splat, only where it would", () => {
+    const line = (unkept: boolean) =>
+      wordsOf(state({ phase: "training", unkept })).line;
+    expect(line(true)).toMatch(/crash would lose/);
+    expect(line(false)).not.toMatch(/crash/);
+  });
+
+  // Why this test matters: a save ends the way back into the training, so
+  // whoever could still go on must hear of it before.
+  it("say after a failure that it can go on, only where it is stored", () => {
+    const line = (unkept: boolean) =>
+      wordsOf(state({ phase: "failed", failure: "Gone.", kept, unkept })).line;
+    expect(line(false)).toMatch(/reload the page to go on/);
+    expect(line(true)).not.toMatch(/reload/);
+  });
+
+  // Why this test matters: "none" and "could not be read" are not the same to
+  // somebody who left a splat here.
+  it("say on the start page what became of an earlier splat", () => {
+    const line = (earlier: LiveState["earlier"]) =>
+      earlierLine(state({ earlier }));
+    expect(line("none")).toBe("");
+    expect(line("opening")).toMatch(/earlier visit/);
+    expect(line("unreadable")).toMatch(/could not be read.*Reload/);
+    expect(line("newer")).toMatch(/newer version.*Reload/);
+    expect(line("not-shown")).toMatch(/could not be shown.*Reload.*place/);
+    expect(line("left")).toMatch(/still here.*Reload.*place/);
+    expect(line("damaged")).toMatch(/damaged/);
   });
 });

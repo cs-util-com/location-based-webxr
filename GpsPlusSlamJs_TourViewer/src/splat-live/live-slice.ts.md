@@ -9,7 +9,8 @@ The live page's state and rules.
 - `liveReducer`, `liveActions`, `LiveState`, `Refusal`.
 - `progressOf(state)` - 0 to 1 for the ring: a fifth for the preparation, the rest for
   the plan; the finish has the ring to itself.
-- `canSave(state)`, `busyAr(state)`.
+- `canSave(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
+  `canReplace(state)` (another recording may take the place of a run that came back).
 
 Example: `store.dispatch(liveActions.paused())`.
 
@@ -18,6 +19,15 @@ Example: `store.dispatch(liveActions.paused())`.
 - The course is start, reading, preparing, training, then paused and back, or from
   paused to finishing, then ended. An action out of its turn changes nothing: Good
   enough only while paused, Pause neither in the finish nor while AR starts or runs.
+- **`returned`** is a run of an earlier visit that had stopped. It is reached only from the
+  start, while no recording is chosen (`earlierRun("opening")`, then `cameBack`). `wentOn`
+  leads through the preparation again; Good enough ends it at once; another recording
+  clears it. A run that was over comes back as `ended` with `back: "over"`.
+- A refused graphics card does not take a run that came back away.
+- No recording can be chosen while `earlier` is `looking` or `opening`: it would replace a
+  splat nobody has seen. After another recording was opened it is `left`.
+- `earlier` is what the start page tells of an earlier splat, `stopped` how often the run
+  stopped in a row, `unkept` that nothing of it can be stored just now.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the
   finish.
 - `kept` is what can be saved: it never becomes an older splat, start splats (step 0) are

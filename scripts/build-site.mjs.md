@@ -13,9 +13,9 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
 - `dist-site/starter/` — `GpsPlusSlamJs_AnchorStarter`, built with `base=/starter/`.
 - `dist-site/minimal/` — `GpsPlusSlamJs_MinimalExample`, built with `base=/minimal/`.
 - `dist-site/tour/` — `GpsPlusSlamJs_TourViewer`, built with `base=/tour/`.
-- `dist-site/splat/` - three pages of the Tour Viewer's build, make a splat and
-  (`splat/view/`) look at one, and the live test page (`splat/live/`), moved out of `tour/` with their scripts left in
-  `tour/assets/` (`scripts/splat-pages-deploy.mjs`).
+- `dist-site/splat/` - three pages of the Tour Viewer's build, make a splat,
+  look at one (`splat/view/`) and the older maker (`splat/old/`), moved out of
+  `tour/` with their scripts left in `tour/assets/` (`scripts/splat-pages-deploy.mjs`).
 - `dist-site/qr-demo/` — `GpsPlusSlamJs_QrTrackingDemo`, built with `base=/qr-demo/`.
 - `dist-site/physics/` — `GpsPlusSlamJs_PhysicsDemo`, built with `base=/physics/`.
 - `dist-site/wayfinding/` — `GpsPlusSlamJs_WayfindingHudDemo`, built with
@@ -153,7 +153,7 @@ npx serve dist-site   # or any static server
 source map left under `tour/` or `osm/` (whose builds upload and delete
 their maps) fails the build; see `scripts/source-maps-deploy.mjs.md`.
 
-`scripts/splat-csp-deploy.test.mjs` - the splat trainer page's content
+`scripts/splat-csp-deploy.test.mjs` - the older splat trainer page's content
 security policy as built: equal to the source page's, before every script
 and link, no inline or foreign script, and every Splat.js address the
 trainer worker names allowed by `script-src`; see

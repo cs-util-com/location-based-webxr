@@ -178,9 +178,11 @@ describe("createLiveTrainer", () => {
     });
     expect(b.fake.horizon).toBe(RUN_STEPS);
     expect(b.setups[1]?.opts).toMatchObject({
-      ...{ shDeg: 3, halfUntil: 4800, stepSizes: { until: 8000 } },
+      ...{ shDeg: 3, halfUntil: 9000, stepSizes: { until: 15000 } },
     });
-    expect(b.added.map((s) => Math.floor(s / 100))).toEqual([25, 50, 75]);
+    expect(b.added.map((s) => Math.floor(s / 100))).toEqual([
+      25, 50, 75, 101, 126,
+    ]);
     const shown = [
       ...b.said.flatMap((m) => (m.type === "splat" ? [m.step] : [])),
       RUN_STEPS,

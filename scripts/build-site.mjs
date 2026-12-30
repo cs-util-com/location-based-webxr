@@ -25,8 +25,8 @@
  *     wayfinding/       ← WayfindingHudDemo, base=/wayfinding/
  *     osm/              ← OsmDemo, base=/osm/
  *     tour/             ← TourViewer, base=/tour/
- *     splat/            ← two pages of the TourViewer build, make a splat and
- *                         look at one; their scripts are in tour/assets/ and
+ *     splat/            ← three pages of the TourViewer build, make a splat, look
+ *                         at one and the older maker; their scripts are in tour/assets/ and
  *                         their licences in tour/third-party-licenses/
  *     third-party-licenses/ ← the licences of the Landing's libraries; every
  *                         app built above has its own (third-party-licences.mjs)
@@ -49,7 +49,7 @@
  * demo link must be present in the built HTML (the "demos remain
  * launchable" requirement) and every local asset URL it references must
  * exist in the tree. Once the splat pages are in place, `assertSplatPolicyShipped`
- * (`splat-csp-deploy.mjs`) checks that the splat trainer page ships with
+ * (`splat-csp-deploy.mjs`) checks that the older splat trainer page ships with
  * its source's content security policy and that every Splat.js address its
  * worker names is one that policy lets through.
  */
@@ -263,7 +263,7 @@ function assertSiteTree() {
     'tour/edit.html',
     'splat/index.html',
     'splat/view/index.html',
-    'splat/live/index.html',
+    'splat/old/index.html',
     // The blog index exists even with nothing published (it renders "No posts
     // published yet"), so its absence means the blog step did not run at all.
     'blog/index.html',
@@ -373,14 +373,14 @@ run('pnpm', [
   '--emptyOutDir',
 ]);
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'tour'), '/tour/');
-// The two splat pages come out of this build but are not about tours: served
+// The splat pages come out of this build but are not about tours: served
 // at /splat/, with their scripts still under /tour/.
 moveSplatPages({ siteDir: distSite });
 assertNoBareAbsoluteUrlsInDir(join(distSite, 'splat'), '/tour/');
 assertSplatPolicyShipped({
   siteDir: distSite,
   sourceHtml: readFileSync(
-    join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', 'index.html'),
+    join(repoRoot, 'GpsPlusSlamJs_TourViewer', 'splat', 'old', 'index.html'),
     'utf8'
   ),
 });

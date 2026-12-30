@@ -21,7 +21,7 @@ import { madeRoom } from "../../theater/made-room";
 import { openPuppetAr } from "./puppet-ar";
 import { openPuppetDesk, type PuppetDesk } from "./puppet-desk";
 import { createPathKeeper, type PuppetPath } from "./puppet-path";
-import { handOf } from "./puppet-pose";
+import { handOf } from "../../theater/figure-lead";
 import { stringsOf } from "../../theater/lead-settings";
 import { settingsIn, settingsLine } from "./puppet-settings";
 import {

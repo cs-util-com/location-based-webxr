@@ -19,12 +19,13 @@ import {
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   AR_PARTS,
+  canReplace,
   type FileSizes,
   liveActions as A,
   type LiveState,
   progressOf,
 } from "./live-slice.js";
-import { readingLine, wordsOf } from "./live-words.js";
+import { earlierLine, readingLine, wordsOf } from "./live-words.js";
 
 const ICONS: Readonly<Record<ControlIcon, string>> = {
   pause: '<path d="M8 5v14M16 5v14"/>',
@@ -46,6 +47,9 @@ const TAP_PX = 10;
  *  not hit them, ms. */
 const OPENING_MS = 600;
 
+/** The page that shows a saved splat, seen from this one. */
+const VIEWER = "view/";
+
 const HTML = `
 <div id="view" aria-hidden="true"></div>
 <div id="stick" aria-hidden="true" hidden><i></i></div>
@@ -56,6 +60,8 @@ const HTML = `
   <button class="main" data-ref="choose" type="button">Open a recording</button>
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a recording" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
+  <p class="quiet" data-ref="long">Of a long walk only the first part becomes a splat here. <a href="old/">The older page trains every piece.</a></p>
+  <p class="quiet" data-ref="saved"><a href="${VIEWER}">Look at a splat you saved</a></p>
 </main>
 <div data-ref="overlay" class="ar-overlay" hidden>
  <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
@@ -63,6 +69,8 @@ const HTML = `
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <button class="live-other" data-ref="other" type="button" hidden>Open another recording</button>
+    <a class="live-look" data-ref="look" href="${VIEWER}" target="_blank" rel="noopener" hidden>Look at it in the viewer</a>
     <div data-ref="results" class="ar-results" hidden></div>
   </div>
   <div class="live-knob" data-ref="knob">
@@ -80,10 +88,11 @@ const HTML = `
 
 const START = {
   head: "Watch your recording become a splat",
-  body: [
-    "Open a recording of a walk. You can look round in it at once, and it gets sharper while you do.",
-    "It all happens on this device. Nothing is uploaded.",
-  ],
+  // Words of this page only, none from outside.
+  html: `
+<p>Open the zip file of a walk recorded with the <a href="/recorder/" target="_blank" rel="noopener">Recorder app</a> on an Android phone.</p>
+<p>It becomes a splat: a 3D scene of the place, to save as a file. You can look round in it at once, and it gets sharper while you do.</p>
+<p>It all happens on this device, in about 12 minutes on a new phone. Nothing is uploaded.</p>`,
 } as const;
 const SLOW =
   "This device seems to have built-in graphics only, so it will take a while.";
@@ -98,6 +107,8 @@ export interface LivePageDeps {
   readonly onAr: () => void;
   readonly onPause: () => void;
   readonly onContinue: () => void;
+  /** Goes on with the run of an earlier visit. */
+  readonly onGoOn: () => void;
   readonly onEnough: () => void;
   /** Back to where the first photo was taken. */
   readonly onHome: () => void;
@@ -136,17 +147,20 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ panel: ref("panel"), say: ref("say"), words: ref("words") },
     ...{ line: ref("line"), knob: ref("knob"), wait: ref("wait") },
     ...{ overlay: ref("overlay"), timer: ref("timer") },
+    ...{ long: ref("long"), saved: ref("saved"), look: ref("look") },
     results: ref("results"),
     ring: ref<SVGCircleElement>("ring"),
     choose: ref<HTMLButtonElement>("choose"),
     file: ref<HTMLInputElement>("file"),
     main: ref<HTMLButtonElement>("main"),
     second: ref<HTMLButtonElement>("second"),
+    other: ref<HTMLButtonElement>("other"),
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
 
-  els.choose.addEventListener("click", () => els.file.click());
+  for (const button of [els.choose, els.other])
+    button.addEventListener("click", () => els.file.click());
   els.file.addEventListener("change", () => {
     const file = els.file.files?.[0];
     // The same file can be chosen again after a refusal.
@@ -178,6 +192,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const does: Readonly<Record<ControlAction, () => void>> = {
     ...{ pause: deps.onPause, continue: deps.onContinue, save },
     ...{ enough: deps.onEnough, ar: deps.onAr, export: openExport },
+    "go-on": deps.onGoOn,
     ...{ spz: exportAs("spz"), ply: exportAs("ply") },
   };
   /** What each button does, and since when a tap on it counts as meant. */
@@ -185,33 +200,35 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     main: { does: null as ControlAction | null, at: -Infinity },
     second: { does: null as ControlAction | null, at: -Infinity },
   };
-  const writesFile = (action: ControlAction | null): boolean =>
-    action === "spz" || action === "ply";
+  /** Until when no button takes a tap: "Go on" and "Good enough" of a run that
+   *  came back put another action under the finger, at once or in between. */
+  let settled = -Infinity;
+  const weighs = (action: ControlAction | null): boolean =>
+    action !== null && ["spz", "ply", "go-on", "enough"].includes(action);
   /** Notes what a button does now. The main one goes from Pause to Continue
-   *  and back at once: only a file must not leave by a second tap. */
+   *  and back at once: only what cannot be taken back waits for a tap of its
+   *  own. */
   function offer(at: "main" | "second", action: ControlAction | null): void {
     const was = offered[at];
     if (was.does === action) return;
-    const guards =
-      at === "second" || writesFile(action) || writesFile(was.does);
+    const guards = at === "second" || weighs(action) || weighs(was.does);
     offered[at] = {
       does: action,
       at: guards && action !== null ? performance.now() : -Infinity,
     };
   }
-  const tooSoon = (at: "main" | "second"): boolean =>
-    performance.now() - offered[at].at < OPENING_MS;
-  els.main.addEventListener("click", () => {
-    if (tooSoon("main")) return;
-    const main = controlOf(store.getState())?.main;
-    if (main) does[main.does]();
-  });
+  const tap = (at: "main" | "second") => (): void => {
+    const now = performance.now();
+    if (now < settled || now - offered[at].at < OPENING_MS) return;
+    const s = store.getState();
+    const button = controlOf(s)?.[at];
+    if (!button) return;
+    if (s.phase === "returned") settled = now + OPENING_MS;
+    does[button.does]();
+  };
+  els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
-  els.second.addEventListener("click", () => {
-    if (tooSoon("second")) return;
-    const second = controlOf(store.getState())?.second;
-    if (second) does[second.does]();
-  });
+  els.second.addEventListener("click", tap("second"));
   els.log.addEventListener("click", () => deps.onCopyLog(els.log));
 
   const setText = (el: HTMLElement, text: string): void => {
@@ -223,24 +240,31 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (words !== what) {
       words = what;
       els.head.textContent = what.head;
-      els.body.replaceChildren(
-        ...what.body.map((text) => {
-          const p = document.createElement("p");
-          p.textContent = text;
-          return p;
-        }),
-      );
+      if ("html" in what) els.body.innerHTML = what.html;
+      else
+        els.body.replaceChildren(
+          ...what.body.map((text) => {
+            const p = document.createElement("p");
+            p.textContent = text;
+            return p;
+          }),
+        );
     }
-    els.choose.disabled = s.ar.status === "checking";
-    els.choose.hidden = s.phase !== "start" || s.refusal?.again === false;
+    // The older page needs the same graphics card and the same recordings.
+    els.long.hidden = s.refusal !== null;
+    els.saved.hidden = s.phase !== "start";
+    els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
+    els.choose.hidden =
+      s.phase !== "start" ||
+      s.earlier === "opening" ||
+      s.refusal?.again === false;
     setText(
       els.reading,
       s.ar.status === "unsupported" && s.phase === "start"
         ? "This device does not support immersive AR."
         : s.phase === "start"
-          ? s.gpu === "integrated" && s.refusal === null
-            ? SLOW
-            : ""
+          ? earlierLine(s) ||
+            (s.gpu === "integrated" && s.refusal === null ? SLOW : "")
           : readingLine(s),
     );
   };
@@ -276,6 +300,15 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     }
     down = null;
   });
+  // The same way back for whoever has no pointer.
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape") return;
+    if (store.getState().export.status !== "choosing") return;
+    // The view would go home at it too.
+    e.stopPropagation();
+    store.dispatch(A.exportClosed());
+  };
+  document.addEventListener("keydown", onKey);
   // Whoever comes back must read that the page has to stay open.
   const onVisible = (): void => {
     if (!document.hidden) wake(READ_MS);
@@ -350,6 +383,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     const { head, line } = wordsOf(s);
     setText(els.words, head);
     setText(els.line, line);
+    els.other.hidden = !canReplace(s);
+    els.look.hidden = s.save !== "saved";
     renderAr(s);
     renderControl(controlOf(s), progressOf(s));
     if (said === head + line) return showSay();
@@ -368,6 +403,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       unsubscribe();
       window.clearTimeout(fades);
       document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("keydown", onKey);
       root.textContent = "";
     },
   };

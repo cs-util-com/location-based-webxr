@@ -19,6 +19,10 @@ is offered at the next visit, however the run ended.
   - `begin(header?)` starts a run with optional lines before the facts. These
     lines survive trimming until the next run. Time starts at
     0:00, and this page's stored log is overwritten. Those of other pages stay.
+  - `resume(earlier)` goes on with the text of a log that was stored with a run
+    (`../splat-live/run-keeper.ts`): its lines first, then this page's facts that
+    are not among them. Time starts at 0:00 again; the caller adds a line that
+    says so. Of a full log the old run's lines go first, its facts too.
   - `line(text, keep?) -> LogLine` - a line; with `keep` it stays when the log is
     cut. `set(text)` replaces its text in its
     place, keeping the time it began at, and does nothing once the line has

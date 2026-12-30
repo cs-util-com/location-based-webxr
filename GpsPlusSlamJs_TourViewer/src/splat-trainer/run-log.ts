@@ -37,6 +37,9 @@ export interface RunLog {
   /** Starts this page's log with this run's header and the shared facts.
    *  The stored logs of other pages stay. */
   begin(header?: readonly string[]): void;
+  /** Goes on with the log of a run that an earlier visit left: its lines, then
+   *  the facts that are not in them yet. Time starts at 0:00 again. */
+  resume(earlier: string): void;
   /** `keep`: it stays when the log is cut, as a fact does, but is of this run
    *  only. */
   line(text: string, keep?: boolean): LogLine;
@@ -182,6 +185,16 @@ export function createRunLog(deps: {
       lines = [];
       for (const line of header) push(line, true);
       for (const f of facts) push(f, true);
+      if (storage === null) pushNoCopy();
+      store();
+    },
+    resume(earlier) {
+      startedAt = deps.now();
+      begun = true;
+      const was = earlier.split("\n").slice(-RUN_LOG_LINES);
+      lines = was.map((text) => ({ text, keep: false }));
+      const said = new Set(was.map((l) => l.slice(l.indexOf(" ") + 1)));
+      for (const f of facts) if (!said.has(f)) push(f, true);
       if (storage === null) pushNoCopy();
       store();
     },

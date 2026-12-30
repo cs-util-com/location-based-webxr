@@ -52,6 +52,10 @@ export interface FreeHandsDeps {
   };
   /** Null while there is no picture. */
   readonly shown: () => Shown | null;
+  /** For a page without a choice of ways: a double tap in `glide` also changes
+   *  to `turn`, round what was tapped, and a finger held still longer glides
+   *  ahead again. */
+  readonly turnAtTap?: boolean;
   /** A hand is on it, or was lifted: the page looks again. */
   readonly onChange: () => void;
 }
@@ -68,6 +72,9 @@ export interface FreeHands {
 }
 
 const HOLD_MS = 280;
+/** Longer, where holding still ends the turning round a thing: whoever only
+ *  thinks before they drag must not lose it. */
+const HOLD_TURNING_MS = 700;
 /** Pixels a finger may tremble. */
 const STILL_PX = 8;
 /** Pixels to the rim of the stick. */
@@ -238,15 +245,21 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
         glide = null;
         win.clearTimeout(timer);
         pair = fingers.size === 2 ? twoOf() : null;
-        if (way === "glide" && fingers.size === 1) {
-          timer = win.setTimeout(() => {
-            const finger = fingers.get(id);
-            if (finger === undefined || finger.moved) return;
-            fingers.set(id, { ...finger, moved: true });
-            glide = { id, speed: 0 };
-            paint();
-            onChange();
-          }, HOLD_MS);
+        const leaves = way === "turn" && deps.turnAtTap === true;
+        if ((way === "glide" || leaves) && fingers.size === 1) {
+          timer = win.setTimeout(
+            () => {
+              const finger = fingers.get(id);
+              if (finger === undefined || finger.moved) return;
+              // First, because a change of the way lets every finger go.
+              if (leaves) hands.choose("glide");
+              fingers.set(id, { ...finger, moved: true });
+              glide = { id, speed: 0 };
+              paint();
+              onChange();
+            },
+            leaves ? HOLD_TURNING_MS : HOLD_MS,
+          );
         }
       }
       paint();
@@ -291,6 +304,8 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
     const at = now();
     if (at === null) return;
     const { free, place, half } = at;
+    const turns =
+      free.way === "turn" || (free.way === "glide" && deps.turnAtTap === true);
     const gone = goneTo(
       place,
       at.view,
@@ -298,9 +313,13 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
         x: ((x / Math.max(1, view.clientWidth)) * 2 - 1) * half.side,
         y: (1 - (y / height()) * 2) * half.up,
       },
-      free.way === "turn" ? KEEP.turn : KEEP.look,
+      turns ? KEEP.turn : KEEP.look,
     );
-    if (gone !== null) step(place, gone.view, gone.leftM);
+    if (gone === null) return;
+    step(place, gone.view, gone.leftM);
+    if (turns && free.way !== "turn") {
+      store.dispatch(A.wayChosen({ way: "turn", pivotM: gone.leftM }));
+    }
   };
 
   const up = (event: PointerEvent): void => {
@@ -393,7 +412,7 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
     letGo();
   });
 
-  return {
+  const hands: FreeHands = {
     start: () => {
       const shown = deps.shown();
       if (shown === null) return;
@@ -446,4 +465,5 @@ export function attachFreeHands(deps: FreeHandsDeps): FreeHands {
       off.abort();
     },
   };
+  return hands;
 }

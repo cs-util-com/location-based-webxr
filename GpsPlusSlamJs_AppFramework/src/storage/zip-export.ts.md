@@ -86,7 +86,9 @@ const saved = await downloadZip(zipBlob, 'recording-2026-01-26.zip');
 await downloadBlob(pdfBlob, 'tour-codes-3x-16cm.pdf', PDF_FILE_TYPE);
 ```
 
-`downloadBlob(blob, filename, fileType)` is the general form;
+`downloadBlob(blob, filename, fileType, onWriteFailed?)` is the general form
+(`onWriteFailed` tells that the picked file could not be written and a download
+was started in its place, so the caller's own copy should stay);
 `downloadZip` is the zip-shaped call its existing callers already make.
 It was generalised when a second kind of file needed the same save path
 (the Tour Viewer's printable sheet of QR codes): the picker's type filter

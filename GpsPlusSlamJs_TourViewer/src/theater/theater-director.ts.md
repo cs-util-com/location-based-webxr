@@ -6,7 +6,7 @@ The theater page without its looks: every step of the flow and what follows from
 
 ## Public API
 
-- `createTheaterDirector(device, search, colours = PLAIN) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, the other settings are those of `hearing.ts`. `colours` are those of the marks around a figure at hand.
+- `createTheaterDirector(device, search, colours = PLAIN) -> TheaterDirector` - `search` is the query of the page's address: `voice=raw` leaves the voice as it is, `lead=0` asks for no depth and carries small figures, the other settings are those of `hearing.ts`. `colours` are those of the marks around a figure at hand.
   - `getState()`, `subscribe(heard)`, `onFrame(heard)`.
   - `open()` - the last scene; also to try again.
   - `scenes` - the scenes of this phone: `list`, `open`, `create`, `openFile`, `rename` (`scene-keeper.ts`). Outside of AR, but for the list. `cards` - the same as the start page has them (`scene-cards.ts`). The play head of the next AR is at the start of the scene that is open then.
@@ -34,7 +34,9 @@ The theater page without its looks: every step of the flow and what follows from
 - The microphone is asked for before AR, so that no question covers the camera's picture. When that took so long that the tap does not count any more, the person taps again.
 - **Sound runs in AR only.** The tap that starts AR wakes it, and it stops again when AR ends or does not start.
 - **A second take is recorded while the first ones play**, from the play head on. They begin with the count and lead up to the take. Calling off the count stops them and puts the play head back to where the take was meant; anything that ends the take stops them too.
-- The surface below a small figure is looked for during the count. A hand on a figure asks for no surface.
+- The surface below a small figure is looked for during the count, and as long as it is led: then over the hand that leads it.
+- **Depth is read only from when a small figure is chosen for a take until that is over** (`ready`, `retake`, the count and the take). Nobody else pays for it in warmth.
+- A hand on a figure asks for no surface.
 - **A take that a page left behind is offered** when nobody acts, one at a time, and in the same moment in which the one before it is discarded. It is not put before a person who has just asked to make a take again.
 - **Every step that changes the scene or the take that waits is followed by a write of the play**, but for a Keep, which writes for itself.
 - A page that is hidden plays nothing, also not what it was about to begin, and does not go on by itself when it is back.
@@ -63,5 +65,6 @@ await director.open();
 ## Tests
 
 - `theater-director.test.ts` - the flow on the scene's real files, with a fake phone, recorder and sound. Voices are tones, poses are made up.
+- `theater-director-lead.test.ts` - in the same way, a squirrel that is led onto a chair: played within 1 mm of where it was led, as a second take and gone on from, put elsewhere by the play, without depth, with a mesh that comes late, a phone that finds its place anew, a room that breaks.
 - `theater-director-text.test.ts` - in the same way with the text of a play: a first figure to the end, a second that hears it, undo, a repeated line, the longest take, each way in which a take is cut off, a full disk, a crash.
 - `pin-editor.test.ts` - in the same way, everything a hand does to a figure. `figure-hand.test.ts` - whom a finger takes and what it is told.

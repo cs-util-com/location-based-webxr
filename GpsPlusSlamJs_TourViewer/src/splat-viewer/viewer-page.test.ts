@@ -147,6 +147,13 @@ const LINE: WalkedLine = [
 ];
 const walk = () => tinyPackage([PLY, PLY], "gpu", LINE);
 
+// Why this test matters: whoever comes here without a saved walk has nothing
+// to open, and nothing else says where one is made.
+it("leads whoever has no saved walk to the page that makes one", () => {
+  const { q } = setup();
+  expect(q("#open a").getAttribute("href")).toBe("../");
+});
+
 describe("a file that is opened", () => {
   it("is shown on its line, with where one is and what to do", async () => {
     const { q, choose, phase, log } = setup();

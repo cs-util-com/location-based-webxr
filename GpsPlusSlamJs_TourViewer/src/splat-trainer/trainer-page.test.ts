@@ -399,7 +399,7 @@ describe("what comes next", () => {
       finishCurrent(store);
       expect(q(ref("lookLink")).hidden).toBe(!channel);
       expect(q(ref("lookLink")).getAttribute("href")).toBe(
-        channel ? "view/?from=ab" : null,
+        channel ? "../view/?from=ab" : null,
       );
       // The closer look stands in for it.
       expect(q(ref("lookBtn")).hidden).toBe(channel);

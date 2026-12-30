@@ -33,7 +33,7 @@ const WALL: Vector3[] = Array.from({ length: 101 * 101 }, (_, i) => [
 const VIEW: PathPose = { position: [0, 0, 0], yaw: 0, pitch: 0 };
 
 /** Already off the walk, in this way. */
-function setup(way: FreeWay, options: WalkSetup = {}) {
+function setup(way: FreeWay, options: WalkSetup = {}, turnAtTap = false) {
   const box = (): HTMLElement => {
     const el = document.createElement("div");
     el.innerHTML = "<i></i>";
@@ -54,7 +54,7 @@ function setup(way: FreeWay, options: WalkSetup = {}) {
       half: { side: 0.3, up: 0.7 },
       place,
     }),
-    onChange: () => undefined,
+    ...{ turnAtTap, onChange: () => undefined },
   });
   hands.start();
   hands.choose(way);
@@ -187,6 +187,44 @@ it("lets everything go when the way is changed or left", () => {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   expect(store.getState().free).toBeNull();
   expect(h.busy()).toBe(false);
+});
+
+// Why this test matters: a page without a choice of ways has only this to look
+// at a thing from all sides. A middle beside the tapped thing makes it swing
+// out of the picture, and with no way back one is caught there.
+it("turns round what was tapped twice until a finger is held still", () => {
+  const { on, free, tick } = setup("glide", {}, true);
+  for (let i = 0; i < 2; i++) {
+    on("down", 260, 450);
+    on("up", 260, 450);
+  }
+  expect(free().way).toBe("turn");
+  // 60 pixels beside the middle of 200, on the wall 4 m away.
+  const thing = [(60 / 200) * 0.3 * 4, 0, -4];
+  const away = (): number => {
+    const { position } = free().view;
+    return Math.hypot(...position.map((v, a) => v - (thing[a] ?? NaN)));
+  };
+  const left = free().pivotM;
+  expect(left).toBeCloseTo(4 * 0.6, 0);
+  // The wall is known by points 5 cm apart.
+  expect(Math.abs(away() - left)).toBeLessThan(0.1);
+  const { position } = free().view;
+  on("down", 200, 450);
+  vi.advanceTimersByTime(400);
+  on("move", 280, 430);
+  on("up", 280, 430);
+  expect(free().way).toBe("turn");
+  expect(Math.abs(away() - left)).toBeLessThan(0.1);
+  expect(free().view.position[0]).not.toBeCloseTo(position[0], 1);
+
+  const before = free().view;
+  on("down", 200, 450);
+  vi.advanceTimersByTime(800);
+  tick(0.5);
+  expect(free().way).toBe("glide");
+  expect(free().view.yaw).toBe(before.yaw);
+  expect(away()).toBeLessThan(left - 0.1);
 });
 
 it("does nothing on the walk", () => {

@@ -73,7 +73,7 @@ describe("loadSplatJs", () => {
 
 describe("the page's content security policy", () => {
   const html = readFileSync(
-    new URL("../../splat/index.html", import.meta.url),
+    new URL("../../splat/old/index.html", import.meta.url),
     "utf8",
   );
   const csp =

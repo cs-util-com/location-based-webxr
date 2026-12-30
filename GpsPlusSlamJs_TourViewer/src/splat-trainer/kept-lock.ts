@@ -27,19 +27,20 @@ export interface KeptNavigator extends DraftStoreNavigator {
 /** One namespace for all recordings: a store lists its keys, but nothing
  *  lists the namespaces. Also the lock names' family. */
 const NAMESPACE = "splat-trainer";
-const LOCK_PREFIX = `${NAMESPACE}/`;
+const lockPrefix = (namespace: string): string => `${namespace}/`;
 
 /** The store all jobs lie in, or undefined where nothing can be kept: no
  *  storage, or no locks to keep two tabs from writing one job. */
 export const openKeptStore = async (
   nav: KeptNavigator,
+  namespace: string = NAMESPACE,
 ): Promise<CheckedDraftFileStore | undefined> =>
-  nav.locks === undefined ? undefined : openDraftStore(nav, NAMESPACE);
+  nav.locks === undefined ? undefined : openDraftStore(nav, namespace);
 
 /** The recordings whose job somebody has now, in this tab or another. Only
  *  to show: another tab can take one right after. */
 export const heldJobs = (nav: KeptNavigator): Promise<Set<string>> =>
-  heldFolderLocks(nav.locks, LOCK_PREFIX);
+  heldFolderLocks(nav.locks, lockPrefix(NAMESPACE));
 
 export type TakenJob =
   | {
@@ -52,16 +53,18 @@ export type TakenJob =
    *  under this content key, or the browser refused to say who has it. */
   | { readonly kind: "held" | "unavailable" };
 
-/** Take one recording's job, never waiting for another holder. */
+/** Take one recording's job, never waiting for another holder. Another page's
+ *  `namespace` has a store and locks of its own. */
 export async function takeJob(
   nav: KeptNavigator,
   contentKey: string,
+  namespace: string = NAMESPACE,
 ): Promise<TakenJob> {
   if (!isContentKey(contentKey)) return { kind: "unavailable" };
-  const store = await openKeptStore(nav);
+  const store = await openKeptStore(nav, namespace);
   if (store === undefined) return { kind: "unavailable" };
   const hold = await holdLock(nav.locks, contentKey, {
-    prefix: LOCK_PREFIX,
+    prefix: lockPrefix(namespace),
     withoutLocks: "refuse",
   });
   if (hold.unanswered === true) return { kind: "unavailable" };

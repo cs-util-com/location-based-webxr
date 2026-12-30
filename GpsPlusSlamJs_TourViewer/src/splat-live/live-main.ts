@@ -1,5 +1,5 @@
 /**
- * Entry of the live splat page (`splat/live/index.html`): gives the run its
+ * Entry of the live splat page (`splat/index.html`): gives the run its
  * address, device, worker, picture and log, and keeps the screen on while it
  * trains.
  *
@@ -18,10 +18,7 @@ import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device
 
 import { deviceFacts } from "../checks/device-facts.js";
 import { pageStorage } from "../page-storage.js";
-import {
-  guardRun,
-  type RunGuard,
-} from "gps-plus-slam-app-framework/utils/run-guard";
+import { guardRun } from "gps-plus-slam-app-framework/utils/run-guard";
 import {
   type AdapterFacts,
   browserLine,
@@ -57,11 +54,14 @@ import { toEditorFrame } from "../splat-view/editor-frame.js";
 import type { RequestAr } from "./ar-course.js";
 import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
+import { inMemory } from "./file-in-memory.js";
 import { createLiveRun, type LiveWorker, type SplatFiles } from "./live-run.js";
 import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
+import { createRunKeeper } from "./run-keeper.js";
+import { keepScreenOn } from "./screen-on.js";
 import { spzOf } from "./spz-spawn.js";
 
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
@@ -138,7 +138,7 @@ if (root !== null) {
   });
   const built = PIXEL_RATIO[handheld ? "phone" : "computer"];
   log.fact(
-    `live splat page, ${new Date().toISOString()}, settings of a ${profile.name}`,
+    `splat page, ${new Date().toISOString()}, settings of a ${profile.name}`,
   );
   log.fact(switchesText(switches, exact));
   log.fact(
@@ -166,7 +166,6 @@ if (root !== null) {
     ),
   );
 
-  let name = "recording";
   /** The files the export's choice shows the sizes of. */
   let offered: SplatFiles | null = null;
   const css = (key: string): string =>
@@ -178,9 +177,9 @@ if (root !== null) {
   const page = mountLivePage(root, {
     store: live,
     onFile: (file) => {
-      name = file.name;
       void run.open(file);
     },
+    onGoOn: () => void run.resume(),
     onPause: () => run.pause(),
     onContinue: () => run.goOn(),
     onEnough: () => run.goodEnough(),
@@ -191,12 +190,22 @@ if (root !== null) {
     onSave: async () => {
       const zip = await run.pack();
       if (zip === null) throw new Error("nothing to save");
+      let failed = false;
       const done = await downloadBlob(
         zip,
-        packageFileName(name),
+        packageFileName(run.name()),
         ZIP_FILE_TYPE,
+        () => {
+          failed = true;
+        },
       );
-      if (done) log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
+      if (done) {
+        log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
+        // Then it went to the downloads, where it can fail unseen: what is
+        // stored stays.
+        if (failed) log.line("the chosen file could not be written");
+        else run.saved();
+      }
       return done;
     },
     onExportFiles: async () => {
@@ -208,7 +217,7 @@ if (root !== null) {
     onExport: async (kind) => {
       const file = offered?.[kind];
       if (!file) throw new Error(`no ${kind} to export`);
-      const done = await downloadBlob(file, splatFileName(name, kind), {
+      const done = await downloadBlob(file, splatFileName(run.name(), kind), {
         description: "Gaussian splat",
         mimeType: "application/octet-stream",
         extension: `.${kind}`,
@@ -232,12 +241,20 @@ if (root !== null) {
 
   const run = createLiveRun({
     ...{ store: live, settings, switches, log },
+    keeper: createRunKeeper({
+      nav,
+      now: () => performance.now(),
+      log: (line) => log.line(line),
+      logText: () => log.text(),
+      onKept: (kept) => store.dispatch(liveActions.keptChanged(kept)),
+    }),
     spawn: () =>
       new Worker(new URL("./live-trainer.worker.ts", import.meta.url), {
         type: "module",
       }) as unknown as LiveWorker,
     probe: () => probed,
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
+    takeIn: (file) => inMemory(file),
     readPhotos: readRecordingPhotos,
     plan: windowPlanner(settings),
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
@@ -297,29 +314,22 @@ if (root !== null) {
     now: () => performance.now(),
   });
 
-  // The screen stays on until it is over: a dark phone stops the training, and
-  // may drop the page with a paused run.
-  let guard: RunGuard | null = null;
-  const watch = (): void => {
-    const { phase } = live.getState();
-    const works = phase !== "start" && phase !== "ended" && phase !== "failed";
-    if (works && guard === null) {
-      guard = guardRun({
+  const letScreenGo = keepScreenOn({
+    store: live,
+    log: (line) => log.line(line),
+    guard: (note) =>
+      guardRun({
         doc: document,
         wakeLock: "wakeLock" in navigator ? navigator.wakeLock : undefined,
         log: (line) => log.line(line),
         note: (what) => {
-          if (what === "hidden" || what === "visible") {
-            log.line(`the page is ${what}`);
-          }
+          note(what);
+          if (what === "hidden") run.hidden();
         },
-      });
-    } else if (!works && guard !== null) {
-      guard.end();
-      guard = null;
-    }
-  };
-  const unwatch = store.subscribe(watch);
+      }),
+  });
+  if (!("wakeLock" in navigator))
+    log.fact("this browser cannot keep the screen on");
 
   const onResize = (): void => repaint();
   window.addEventListener("resize", onResize);
@@ -330,8 +340,7 @@ if (root !== null) {
   // really going away is torn down.
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
-    unwatch();
-    guard?.end();
+    letScreenGo();
     run.dispose();
     page.dispose();
   });

@@ -147,7 +147,12 @@ describe('downloadBlob', () => {
   // DOWNLOADED as well, reported as started.
   it('falls back to the download when the write after the pick fails', async () => {
     const { s } = pickedStage(() => Promise.reject(new Error('disk full')));
-    expect(await downloadBlob(blob, 'tour.zip', ZIP_FILE_TYPE)).toBe(true);
+    // Told, too: a caller may be about to delete the only other copy.
+    const failed = vi.fn();
+    expect(await downloadBlob(blob, 'tour.zip', ZIP_FILE_TYPE, failed)).toBe(
+      true
+    );
+    expect(failed).toHaveBeenCalledOnce();
     expect(s.writable.abort).toHaveBeenCalledTimes(1);
     expect(s.writable.close).not.toHaveBeenCalled();
     expect(s.clicked).toEqual(['tour.zip']);

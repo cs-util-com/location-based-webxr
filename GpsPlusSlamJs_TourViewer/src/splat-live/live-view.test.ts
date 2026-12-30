@@ -92,7 +92,7 @@ function setup() {
     void store.dispatch(
       V.movedFreely({ view: { position: [0, 0, 0], yaw, pitch: 0 } }),
     );
-  return { view, draw, held, moves, batch, turn };
+  return { view, draw, held, moves, batch, turn, store };
 }
 
 describe("createLiveView", () => {
@@ -108,6 +108,17 @@ describe("createLiveView", () => {
     turn(0.5);
     await vi.advanceTimersByTimeAsync(100);
     expect(draw).toHaveBeenCalled();
+  });
+
+  // Why this test matters: home is the way out when one is lost. Turning round
+  // a thing that is no longer there would throw the view about from there.
+  it("goes home to where it began, and looks round again there", () => {
+    const { view, store, turn } = setup();
+    const start = store.getState().free?.view;
+    turn(1);
+    store.dispatch(V.wayChosen({ way: "turn", pivotM: 1 }));
+    view.home();
+    expect(store.getState().free).toMatchObject({ way: "glide", view: start });
   });
 
   // Why this test matters: loading a splat makes the picture stutter, which is

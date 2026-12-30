@@ -33,7 +33,7 @@ the dev server's is not, so it is used by its address there.
 ## Why the shim
 
 A worker created from a `blob:` address inherits the creating page's
-referrer policy, and `splat/index.html` sets `no-referrer`. But an
+referrer policy, and `splat/old/index.html` sets `no-referrer`. But an
 `import()` takes its referrer policy from the module it is written in:
 the worker script itself is served by this site under the default policy,
 so an `import()` written there sent this page's address to the CDN as the Referer (seen in

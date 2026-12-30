@@ -1,6 +1,6 @@
 /**
- * Test-only: one browser's storage for the kept stretches, opened by
- * several tabs. A tab goes through the real draft store onto the
+ * Test-only: one browser's storage for the kept stretches, or for the live
+ * page's kept run (`dirName`), opened by several tabs. A tab goes through the real draft store onto the
  * framework's in-memory file system, and every single change it makes there
  * (a file created empty, written, committed, removed) is a step at which it
  * can fail once, die, or be held. Every look at the disk (a file looked up,
@@ -136,13 +136,13 @@ function gated(
   } as unknown as FileSystemDirectoryHandle;
 }
 
-export function keptBed() {
+export function keptBed(dirName: string = DIR) {
   const root = new MockOPFSDirectoryHandle("");
   const held = new Map<string, () => void>();
 
   const dir = async (): Promise<MockOPFSDirectoryHandle> => {
     const drafts = await root.getDirectoryHandle("drafts", { create: true });
-    const found = await drafts.getDirectoryHandle(DIR, { create: true });
+    const found = await drafts.getDirectoryHandle(dirName, { create: true });
     return found as unknown as MockOPFSDirectoryHandle;
   };
 

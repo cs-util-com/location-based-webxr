@@ -7,12 +7,14 @@ The browser's storage and one recording's lock, taken together.
 ## Public API
 
 - `KeptNavigator` - the parts of `navigator` used: `storage` and `locks`.
-- `openKeptStore(nav)` - the draft store of the namespace `splat-trainer`,
-  or undefined where nothing can be kept.
-- `takeJob(nav, contentKey)` - `taken` with the store and `letGo`, `held`
+- `openKeptStore(nav, namespace?)` - the draft store of the namespace
+  (`splat-trainer` if absent), or undefined where nothing can be kept.
+- `takeJob(nav, contentKey, namespace?)` - `taken` with the store and `letGo`, `held`
   when somebody has the job, or `unavailable`: no storage, no locks, a
   content key that is empty or holds a slash (`isContentKey`), or the
-  browser refused the request for the lock. Never waits for a holder.
+  browser refused the request for the lock. Never waits for a holder. The
+  live page takes its one run with a namespace of its own
+  (`../splat-live/run-keeper.ts`).
 - `withJob(nav, contentKey, action)` - the same around one action; lets go
   also when the action throws, and passes its error on.
 - `heldJobs(nav)` - the recordings whose job somebody has now, asked

@@ -19,7 +19,7 @@ What stands on the stage: the figures of a frame, the stage's edge, and the mark
 
 - One figure for each actor, made once and kept as long as its look is the same object. The pale ones are kept too, as many as were ever needed at a time. With another look all of them are made anew, and what the old ones held of the graphics card is given back.
 - The mark of the person's own figure is seen also while its picture is read.
-- During the count the person's own figure is shown where it will stand. Within 0.3 m of the phone its picture is hidden, since it would fill the screen; the mark below it shows the place, on the surface that the figure stands on.
+- During the count the person's own figure is shown where it will stand. Within 0.3 m of the phone its picture is hidden, since it would fill the screen; the mark below it shows the place, on the surface that the figure stands on. One that is led is always seen: it is before the phone, also when that looks steeply down on it.
 
 ## Example
 

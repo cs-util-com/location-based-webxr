@@ -52,7 +52,9 @@ function mounted() {
       (_kind: SplatFileKind) =>
         new Promise<boolean>((resolve, reject) => (end = { resolve, reject })),
     ),
-    ...{ onFile() {}, onHome() {}, onCopyLog() {} },
+    onGoOn: vi.fn(() => void store.dispatch(A.wentOn())),
+    onFile: vi.fn(),
+    ...{ onHome() {}, onCopyLog() {} },
   } satisfies Omit<LivePageDeps, "store">;
   mountedPage?.dispose();
   const page = (mountedPage = mountLivePage(root, { store, ...deps }));
@@ -104,6 +106,53 @@ function mounted() {
 const OVER = {
   ...{ main: "Save", second: "Export splatfor an editor", wait: null },
 };
+
+describe("the start page", () => {
+  // Why this test matters: a stranger has no recording and does not know what
+  // a splat is. What goes in, where to get it, what comes out and how long it
+  // takes must stand there before the first tap.
+  it("says what goes in, what comes out and how long it takes", () => {
+    const p = mounted();
+    const text = p.el("body").textContent;
+    expect(text).toMatch(/zip file/);
+    expect(text).toMatch(/3D/);
+    expect(text).toMatch(/12 minutes/);
+    expect(text).toMatch(/Nothing is uploaded/);
+    const link = p.el("body").querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/recorder/");
+  });
+
+  // Why this test matters: whoever has a long walk must know before the
+  // minutes of work that only its start is trained, and where all of it is.
+  it("says that a long walk is trained in its first part, with the way to the older page", () => {
+    const p = mounted();
+    expect(p.shows("long")).toBe(true);
+    expect(p.el("long").textContent).toMatch(
+      /first part.*The older page trains every piece\./s,
+    );
+    expect(p.el("long").querySelector("a")?.getAttribute("href")).toBe("old/");
+  });
+
+  // Why this test matters: a device that cannot train can still show a saved
+  // walk, while the older page would refuse it too.
+  it("offers the viewer, and to a refused device nothing that fails there", () => {
+    const p = mounted();
+    expect(p.el("saved").querySelector("a")?.getAttribute("href")).toBe(
+      "view/",
+    );
+    const refusal = { head: "No", body: ["No."], again: false };
+    p.store.dispatch(A.probed({ kind: "no-webgpu", refusal }));
+    expect(p.shows("saved")).toBe(true);
+    expect(p.shows("long")).toBe(false);
+  });
+
+  // Why this test matters: a tap on it would throw away the reading.
+  it("takes the way to the viewer away while it reads", () => {
+    const p = mounted();
+    p.store.dispatch(A.opening());
+    expect(p.shows("saved")).toBe(false);
+  });
+});
 
 describe("the control in each state", () => {
   // Why this test matters: this one button is all the person has to run it
@@ -292,6 +341,19 @@ describe("saving", () => {
     expect(p.words()).toMatch(/^Saved/);
   });
 
+  // Why this test matters: the viewer opens the saved file, so before the save
+  // it has nothing to show. In this tab it would take the splat with it.
+  it("offers the viewer once it is saved, in another tab", async () => {
+    const p = ended();
+    expect(p.shows("look")).toBe(false);
+    p.el("main").click();
+    expect(p.shows("look")).toBe(false);
+    await p.saveEnds(true);
+    expect(p.shows("look")).toBe(true);
+    expect(p.el("look").getAttribute("href")).toBe("view/");
+    expect(p.el("look").getAttribute("target")).toBe("_blank");
+  });
+
   // Why this test matters: the splat is on no other place of the device; a
   // failure nobody is told of is a lost splat.
   it("says that it failed and can be tried again", async () => {
@@ -411,6 +473,28 @@ describe("exporting the splat alone", () => {
     expect(p.words()).toMatch(/^Your splat is ready/);
   });
 
+  // Why this test matters: who works with a keyboard cannot tap the picture,
+  // and would have to export a file to get back to Save.
+  it("closes at Escape, and at no other key", async () => {
+    const p = await choosing();
+    const press = (key: string) =>
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    // The view goes home at Escape: not while it closes something.
+    const beyond = vi.fn();
+    window.addEventListener("keydown", beyond);
+    press("a");
+    expect(p.control().main).toMatch(/^SPZ/);
+    expect(beyond).toHaveBeenCalledTimes(1);
+    press("Escape");
+    expect(p.control()).toEqual(OVER);
+    expect(beyond).toHaveBeenCalledTimes(1);
+    press("Escape");
+    expect(beyond).toHaveBeenCalledTimes(2);
+    window.removeEventListener("keydown", beyond);
+  });
+
   // Why this test matters: the choice opens under the finger that asked for
   // it, and Save comes back under the one that chose. The second half of a
   // double tap would send off a file nobody chose.
@@ -441,5 +525,136 @@ describe("exporting the splat alone", () => {
     expect(p.words()).toMatch(/could not be made/);
     p.el("main").click();
     expect(p.onExport.mock.calls).toEqual([["ply"]]);
+  });
+});
+
+describe("a run that came back", () => {
+  function came(over: Partial<Parameters<typeof A.cameBack>[0]> = {}) {
+    const p = mounted();
+    p.store.dispatch(A.earlierRun("opening"));
+    p.store.dispatch(
+      A.cameBack({
+        ...{ step: 3000, until: 8000, over: null, result: null, stopped: 1 },
+        ...over,
+      }),
+    );
+    return p;
+  }
+  const strong = (p: ReturnType<typeof mounted>) =>
+    p.el("main").classList.contains("strong");
+
+  // Why this test matters: three ways out of one state, and exactly one of
+  // them may stand out: going on, until it has failed twice.
+  it("offers to go on, to keep it, and quietly another recording", () => {
+    const p = came();
+    expect(p.control()).toEqual({
+      ...{ main: "Go on", second: "Good enoughends it here", wait: null },
+    });
+    expect(strong(p)).toBe(true);
+    expect(p.shows("other")).toBe(true);
+    const twice = came({ stopped: 2 });
+    expect(twice.control()).toEqual({
+      ...{ main: "Good enough", second: "Go ontries again", wait: null },
+    });
+    expect(strong(twice)).toBe(true);
+    const over = came({ step: 8000, over: "itself", result });
+    expect(over.control()).toEqual(OVER);
+    expect(over.shows("other")).toBe(true);
+  });
+
+  // Why this test matters: the recording is not there any more to be asked, and
+  // a file that is only the first part must not pass for the whole walk.
+  it("still says that it is only the first part of a long walk", () => {
+    const over = { step: 8000, over: "itself", result, pieces: 3 } as const;
+    const p = came(over);
+    expect(p.words()).toMatch(/first part of your walk/);
+    p.store.dispatch(A.saveChanged("saving"));
+    p.store.dispatch(A.saveChanged("saved"));
+    expect(p.words()).toMatch(/first part of your walk/);
+    expect(came({ ...over, pieces: 1 }).words()).not.toMatch(/first part/);
+  });
+
+  // Why this test matters: a button for a card that is not there leads into an
+  // error; the splat can be kept all the same.
+  it("offers only to keep it where the card is refused", () => {
+    const p = came();
+    const refusal = { head: "No", body: [], again: false };
+    p.store.dispatch(A.probed({ kind: "no-adapter", refusal }));
+    expect(p.control()).toMatchObject({ main: "Good enough", second: null });
+    expect(p.shows("other")).toBe(false);
+  });
+
+  // Why this test matters: the way to another recording is only for a splat
+  // from before; beside a run it would throw the run away.
+  it("takes the way to another recording back once it went on", async () => {
+    const p = came();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onGoOn).toHaveBeenCalledOnce();
+    expect(p.shows("other")).toBe(false);
+    expect(p.control()).toEqual({ main: null, second: null, wait: "" });
+  });
+
+  // Why this test matters: the photos may be ready at once. The second half of
+  // the tap on "Go on" would hold what it just started.
+  it("does not take the second half of a double tap for Pause", async () => {
+    const p = came();
+    await p.settle();
+    p.el("main").click();
+    p.store.dispatch(A.stepped({ step: 3008, from: 0, until: 8000 }));
+    await vi.advanceTimersByTimeAsync(300);
+    p.el("main").click();
+    expect(p.onPause).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onPause).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: "Save" comes where "Good enough" was, or beside it.
+  // Hit by the same double tap it would open the browser's dialog.
+  it.each([
+    [1, "second"],
+    [2, "main"],
+  ])("does not take it for Save, stopped %i times", async (stopped, at) => {
+    const p = came({ stopped });
+    await p.settle();
+    p.el(at).click();
+    expect(p.onEnough).toHaveBeenCalledOnce();
+    expect(p.control()).toEqual(OVER);
+    await vi.advanceTimersByTimeAsync(300);
+    p.el("main").click();
+    p.el("second").click();
+    expect(p.onSave).not.toHaveBeenCalled();
+    expect(p.onExportFiles).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onSave).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: the view comes up under a finger that wanted to
+  // open a recording.
+  it("does not take a tap meant for the start page", () => {
+    const p = came();
+    p.el("main").click();
+    p.el("second").click();
+    expect(p.onGoOn).not.toHaveBeenCalled();
+    expect(p.onEnough).not.toHaveBeenCalled();
+  });
+
+  // Why this test matters: until the splat is in the picture there is nothing
+  // to see of it; the start page alone would look as if it was gone.
+  it("is announced on the start page, which takes no recording meanwhile", () => {
+    const p = mounted();
+    const choose = p.el("choose");
+    p.store.dispatch(A.earlierRun("looking"));
+    expect(choose.disabled).toBe(true);
+    p.store.dispatch(A.earlierRun("none"));
+    expect(choose.disabled).toBe(false);
+    p.store.dispatch(A.earlierRun("opening"));
+    expect(p.el("reading").textContent).toMatch(/earlier visit/);
+    expect(p.shows("choose")).toBe(false);
+    p.store.dispatch(A.earlierRun("damaged"));
+    expect(p.shows("choose")).toBe(true);
+    expect(p.el("reading").textContent).toMatch(/damaged/);
   });
 });
