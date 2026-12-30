@@ -500,15 +500,19 @@ test("a sheet that is opened is a character, also after a reload", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
-  // Each thing to tap is as large as a finger.
-  const small = await page
-    .locator("#who button:visible")
-    .evaluateAll((all) =>
-      all
-        .map((one) => one.getBoundingClientRect())
-        .filter(({ width, height }) => width < 44 || height < 44),
-    );
-  expect(small).toEqual([]);
+  // Each thing to tap is as large as a finger, once the sheet has moved in:
+  // on its way a button measures a hair less.
+  await expect
+    .poll(() =>
+      page
+        .locator("#who button:visible")
+        .evaluateAll((all) =>
+          all
+            .map((one) => one.getBoundingClientRect())
+            .filter(({ width, height }) => width < 44 || height < 44),
+        ),
+    )
+    .toEqual([]);
 });
 
 /** Why this test matters: a full disk must cost neither the work on the figure
