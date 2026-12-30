@@ -997,14 +997,17 @@ test("a copy that is dragged during a save follows", async ({ page }) => {
   await expect(page.locator("#status")).toHaveText("Saving…", {
     timeout: 20_000,
   });
-  // What the last picture that was drawn took: another one with each picture.
-  const drawn = () => ask(page, (p) => p.cost());
   const at = /** @type {any} */ (await ask(page, (p) => p.copyAt("turning")));
-  const before = await drawn();
+  // Each picture that is drawn has an object of its own.
+  await page.evaluate(() => {
+    const all = /** @type {any} */ (window);
+    all.last = all.__skeleton.cost();
+  });
   await drag(page, at, { x: at.x + 60, y: at.y + 20 });
-  await expect(async () => {
-    expect(await drawn()).not.toEqual(before);
-  }).toPass({ timeout: 5000 });
+  await page.waitForFunction(() => {
+    const all = /** @type {any} */ (window);
+    return all.__skeleton.cost() !== all.last;
+  });
   await page.mouse.up();
   const now = /** @type {any} */ (await ask(page, (p) => p.copyAt("turning")));
   expect(now.x - at.x).toBeCloseTo(60, 0);
