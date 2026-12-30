@@ -16,10 +16,12 @@ import {
   GRAVE_LOOK_FIELDS,
   GRAVE_OUTLINES,
   NEAR_BLOCK_FIELDS,
+  PROP_FIELDS,
   REACH_UNIT_M,
   type CityDetails,
   type Graves,
   type NearDetailMesh,
+  type PropKind,
 } from "osm-h3";
 import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
 
@@ -218,6 +220,89 @@ function faceNormals({ positions, indices }: NearDetailMesh): Int8Array {
   return normals;
 }
 
+/** The material of the trials' models: only what is white in one takes a tint. */
+function propMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    roughness: 0.75,
+    flatShading: true,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = after(
+      withUpNormal(shader.vertexShader),
+      "#include <color_vertex>",
+      "vColor.rgb = mix(color.rgb, instanceColor.rgb, step(0.985, min(color.r, min(color.g, color.b))));",
+    );
+  };
+  material.customProgramCacheKey = () => "near-props";
+  return material;
+}
+
+/** One kind of model: all its places, of which the close ones are drawn. */
+class Props {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly turn = new THREE.Quaternion();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+
+  private readonly kind: PropKind;
+
+  constructor(kind: PropKind, material: THREE.Material) {
+    this.kind = kind;
+    const geometry = new THREE.BufferGeometry();
+    const { positions, paint, indices } = kind.mesh;
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute(
+      "normal",
+      new THREE.BufferAttribute(faceNormals(kind.mesh), 4, true),
+    );
+    geometry.setAttribute("color", new THREE.BufferAttribute(paint, 4, true));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    this.mesh = new THREE.InstancedMesh(
+      geometry,
+      material,
+      kind.places.length / PROP_FIELDS,
+    );
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(
+      new Uint8Array(kind.tints.length),
+      3,
+      true,
+    );
+    this.mesh.name = kind.name;
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.userData["cosmetic"] = true;
+    this.mesh.userData["cityLayer"] = "props";
+    this.mesh.raycast = () => undefined;
+  }
+
+  choose(eye: THREE.Vector3): void {
+    const { places, tints, reachM } = this.kind;
+    let to = 0;
+    const at = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    for (let i = 0; i < places.length; i += PROP_FIELDS) {
+      at.fromArray(places, i);
+      if (at.distanceTo(eye) > reachM) continue;
+      size.fromArray(places, i + 4);
+      this.turn.setFromAxisAngle(this.up, places[i + 3]!);
+      this.mesh.setMatrixAt(to, this.matrix.compose(at, this.turn, size));
+      const from = (i / PROP_FIELDS) * 3;
+      this.mesh.instanceColor!.array.set(
+        tints.subarray(from, from + 3),
+        to * 3,
+      );
+      to += 1;
+    }
+    this.mesh.count = to;
+    this.mesh.visible = to > 0;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
+  }
+}
+
 /** The blocks of a build that are close: runs of a sorted buffer. */
 function closeRuns(
   blocks: Float32Array,
@@ -250,6 +335,8 @@ export class NearView {
     detailMaterial(),
   );
   private readonly stones = new THREE.Mesh(stoneGeometry(), stoneMaterial());
+  private readonly propLook = propMaterial();
+  private props: Props[] = [];
   private built: CityDetails | undefined;
   private withRoads = true;
   private chosenAt: THREE.Vector3 | undefined;
@@ -277,6 +364,7 @@ export class NearView {
   setGain(gain: number): void {
     this.lines.material.color.setScalar(gain);
     this.stones.material.color.setScalar(gain);
+    this.propLook.color.setScalar(gain);
   }
 
   /** What the last `follow` drew, for the readouts and the tests. */
@@ -307,6 +395,15 @@ export class NearView {
       this.built = built;
       this.chosenAt = undefined;
       this.takeLines(built?.mesh);
+      for (const { mesh } of this.props) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        mesh.dispose();
+      }
+      this.props = (built?.props ?? []).map(
+        (kind) => new Props(kind, this.propLook),
+      );
+      for (const { mesh } of this.props) this.object.add(mesh);
     }
     if (shift === undefined) return;
     this.object.position.set(shift.x, shift.up, -shift.y);
@@ -353,6 +450,7 @@ export class NearView {
     this.chosenAt = this.eye.clone();
     this.chooseLines(this.built!.mesh);
     this.chooseStones(this.built!.graves);
+    for (const one of this.props) one.choose(this.eye);
   }
 
   private chooseLines({ indices, blocks }: NearDetailMesh): void {

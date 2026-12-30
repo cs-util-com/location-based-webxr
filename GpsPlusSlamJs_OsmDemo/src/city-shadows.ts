@@ -71,6 +71,8 @@ export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
     buildings: { ...NOT_IN_CITY, city: CAST },
     roads: { ...NOT_IN_CITY, city: RECEIVE },
     trees: { ...NOT_IN_CITY, city: RECEIVE },
+    // Trials only: no other object carries this tag.
+    props: { ...NOT_IN_CITY, city: CAST },
     [FORESTS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
     [GROUND_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
     [AR_CASTER_LAYER]: { off: NONE, ar: ONLY_CAST, city: NONE },

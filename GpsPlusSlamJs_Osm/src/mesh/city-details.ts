@@ -17,6 +17,8 @@ import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
 import { addPierDecks } from "./pier-decks.js";
 import { addSportsMarks } from "./sports-marks.js";
 import { addStairSteps } from "./stair-steps.js";
+import { addTries } from "./tries/index.js";
+import type { PropKind } from "./tries/kit.js";
 
 export interface CityDetailsOptions {
   readonly frame: EnuFrame;
@@ -39,6 +41,8 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
+  /** Models of the trials (`tries/`), one draw per kind. */
+  readonly props?: readonly PropKind[];
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -70,12 +74,19 @@ export function buildCityDetails(
       line: colours.markings,
     });
   }
+  const props = addTries(out, features, {
+    ...plain,
+    box,
+    roadLiftM,
+    line: colours.markings,
+  });
   const graves =
     options.graves === false
       ? undefined
       : buildGraves(features, { ...plain, box });
   return {
     mesh: out.build(),
+    ...(props.length === 0 ? {} : { props }),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
   };
 }

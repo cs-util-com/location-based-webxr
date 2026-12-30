@@ -26,6 +26,7 @@ import {
   type LatLng,
   type OsmFeature,
   type OsmTileResult,
+  setTries,
 } from "osm-h3";
 
 import {
@@ -699,6 +700,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   /** Builds `cell` of the plan, and answers for the whole city. */
   const answer = (planned: Plan, cell: string | undefined): CityUpdate => {
     const { request } = planned;
+    setTries(request.detail?.tries ?? "");
     if (cell === undefined) {
       return wholeCity(planned, owedCells(planned).length);
     }

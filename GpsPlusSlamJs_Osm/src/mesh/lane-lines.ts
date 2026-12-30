@@ -61,6 +61,8 @@ export interface LaneLinesOptions extends BuildRoadsOptions {
   readonly roadLiftM: number;
   /** The colour of the paint. */
   readonly line: Rgb;
+  /** Trials: metres of the road that are no lane, on its left and right. */
+  readonly asideOf?: (road: Road) => readonly [left: number, right: number];
 }
 
 /** The lanes of a road and how many of them go the way it is drawn. */
@@ -98,7 +100,7 @@ export function lanesOf(tags: OsmTags): Lanes | undefined {
 }
 
 /** A road that carries cars, as the junctions are found by. */
-interface Road {
+export interface Road {
   readonly feature: OsmFeature & { type: "way" };
   readonly points: readonly EnuPoint[];
   readonly widthM: number;
@@ -111,7 +113,7 @@ const nodeKey = ({ lat, lng }: LatLng): string =>
  * The half width of the widest road through each junction, by its node. A node
  * where only two ends of one road meet is none.
  */
-function junctionsOf(roads: readonly Road[]): Map<string, number> {
+export function junctionsOf(roads: readonly Road[]): Map<string, number> {
   const arms = new Map<string, { arms: number; halfM: number }>();
   for (const { feature, widthM } of roads) {
     const last = feature.geometry.length - 1;
@@ -131,7 +133,7 @@ function junctionsOf(roads: readonly Road[]): Map<string, number> {
   );
 }
 
-type Stretch = readonly [fromM: number, toM: number];
+export type Stretch = readonly [fromM: number, toM: number];
 
 /** The stretches of a line of `lengthM` that no junction clears. */
 export function freeStretches(
@@ -167,7 +169,10 @@ function lightsOf(
 }
 
 /** The streets, without DRIVEWAYS: those join a road without ending its lines. */
-function roadsOf(features: readonly OsmFeature[], frame: EnuFrame): Road[] {
+export function roadsOf(
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): Road[] {
   return features.flatMap((feature) => {
     if (feature.type !== "way" || !isRoad(feature)) return [];
     if (roadRank(feature.tags) < 2) return [];
@@ -201,8 +206,8 @@ export function addLaneLines(
       brush(out, [atM, atM + STOP_M], [from, to]),
     ).length;
     for (const along of dashesOf(marks, stopLines)) {
-      dashes += dividersOf(road, lanes).filter((across) =>
-        brush(out, along, across),
+      dashes += dividersOf(road, lanes, options.asideOf?.(road)).filter(
+        (across) => brush(out, along, across),
       ).length;
     }
   }
@@ -210,9 +215,13 @@ export function addLaneLines(
 }
 
 /** Where across the road its lanes meet, each as wide as a line. */
-function dividersOf({ widthM }: Road, { count }: Lanes): Stretch[] {
+function dividersOf(
+  { widthM }: Road,
+  { count }: Lanes,
+  [l, r]: readonly [number, number] = [0, 0],
+): Stretch[] {
   return Array.from({ length: count - 1 }, (_, lane) => {
-    const t = widthM / 2 - ((lane + 1) * widthM) / count;
+    const t = widthM / 2 - l - ((lane + 1) * (widthM - l - r)) / count;
     return [t - LINE_M / 2, t + LINE_M / 2];
   });
 }
@@ -244,7 +253,7 @@ type Brush = (
   across: Stretch,
 ) => boolean;
 
-function brushOf(
+export function brushOf(
   { points }: Road,
   surface: RoadGround,
   { roadLiftM, line, rankStepM }: LaneLinesOptions,
@@ -267,7 +276,7 @@ function brushOf(
 }
 
 /** Where along a road its nodes lie, and which of them are junctions. */
-interface Marks {
+export interface Marks {
   readonly lengthM: number;
   readonly nodes: readonly { readonly key: string; readonly atM: number }[];
   readonly junctions: readonly {
@@ -276,7 +285,7 @@ interface Marks {
   }[];
 }
 
-function marksOf(
+export function marksOf(
   { feature }: Road,
   junctions: ReadonlyMap<string, number>,
   frame: EnuFrame,

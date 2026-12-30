@@ -329,6 +329,8 @@ export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
 export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
 export type { CityDetails, CityDetailsOptions } from "./city-details.js";
 export { buildCityDetails } from "./city-details.js";
+export { setTries } from "./tries/keys.js";
+export { PROP_FIELDS, type PropKind } from "./tries/kit.js";
 export type { NearDetailMesh } from "./near-details.js";
 export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
 export type { Graves } from "./graves.js";

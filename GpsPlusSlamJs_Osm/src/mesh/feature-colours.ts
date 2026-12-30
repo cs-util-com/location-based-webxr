@@ -25,6 +25,8 @@
  * @see feature-colours.ts.md
  */
 
+import { hasTry } from "./tries/keys.js";
+import { trySurface } from "./tries/surface-colour.js";
 import type { OsmTags } from "../model/osm-feature.js";
 
 /** Packed `0xrrggbb`. */
@@ -234,6 +236,7 @@ export function roadColour(
   if (PEDESTRIAN.has(highway)) {
     return colours.roads.get(highway) ?? colours.defaultRoad;
   }
+  if (hasTry("surface")) return trySurface(tags);
   return (
     surfaceColour(tags, colours) ??
     colours.roads.get(highway) ??
