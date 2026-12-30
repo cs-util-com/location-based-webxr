@@ -532,7 +532,7 @@ export async function readSplatPackage(
 }
 
 /** Whether the file begins with a zip's first entry. */
-async function startsAsZip(file: Blob): Promise<boolean> {
+export async function startsAsZip(file: Blob): Promise<boolean> {
   const head = await file
     .slice(0, 4)
     .text()

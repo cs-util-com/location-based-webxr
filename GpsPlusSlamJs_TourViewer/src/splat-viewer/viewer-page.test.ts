@@ -8,12 +8,15 @@
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 
 import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
-import { Group } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { plyOf, tinyPackage } from "../checks/splat-view/tiny-package.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
+import {
+  type AddStretch,
+  fakeStage,
+} from "../test-support/viewer-stage-fake.js";
 import type { ViewerOptions } from "./viewer-options.js";
 import { type MountedViewer, mountSplatViewer } from "./viewer-page.js";
 import type { ViewerStage } from "./viewer-stage.js";
@@ -38,52 +41,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Add = ViewerStage["layer"]["add"];
-
-/** A stage that has everything in the picture at once. */
-function fakeStage(
-  add: Add = () => Promise.resolve({ kind: "loaded" }),
-  appears = true,
-) {
-  const held = new Map<number, { shown: number }>();
-  const stage: ViewerStage = {
-    layer: {
-      group: new Group(),
-      add: async (number, stretch) => {
-        const added = await add(number, stretch);
-        if (added.kind === "loaded") held.set(number, { shown: 1 });
-        return added;
-      },
-      setShown: () => undefined,
-      setOpacity: (number, shown) => void held.set(number, { shown }),
-      remove: (number) => void held.delete(number),
-      drawn: () => Promise.resolve(true),
-      settled: (number) => appears && held.has(number),
-      stats: () => ({
-        stretches: [...held.keys()].map((number) => ({
-          number,
-          splats: 1,
-          shown: true,
-          bounds: { min: [0, 0, 0], max: [1, 1, 1] },
-        })),
-        splatsShown: held.size,
-        bounds: null,
-      }),
-      dispose: () => held.clear(),
-    },
-    graphics: "a stand-in",
-    drawnSize: () => ({ width: 618, height: 1373 }),
-    resize: () => undefined,
-    narrowFov: () => 1,
-    halfView: () => ({ side: 0.5, up: 0.7 }),
-    paint: vi.fn(),
-    above: () => ({ position: [0, 30, 0], yaw: 0, pitch: -1 }),
-    draw: vi.fn(),
-    dispose: vi.fn(),
-  };
-  return stage;
-}
-
 function setup({
   canDraw = true,
   handOver = null,
@@ -94,7 +51,7 @@ function setup({
   /** Whether a loaded stretch gets into the picture. */
   appears?: boolean;
   handOver?: ViewerOptions["handOver"];
-  add?: Add;
+  add?: AddStretch;
 } = {}) {
   const root = document.createElement("div");
   document.body.append(root);
@@ -304,7 +261,7 @@ describe("a browser that cannot", () => {
       }),
     );
   /** A picture that never comes. */
-  const never: Add = () => new Promise(() => undefined);
+  const never: AddStretch = () => new Promise(() => undefined);
 
   // Why: without it a person waits a whole minute before a cover, as the
   // renderer itself says nothing.

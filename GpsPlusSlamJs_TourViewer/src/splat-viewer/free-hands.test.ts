@@ -33,7 +33,12 @@ const WALL: Vector3[] = Array.from({ length: 101 * 101 }, (_, i) => [
 const VIEW: PathPose = { position: [0, 0, 0], yaw: 0, pitch: 0 };
 
 /** Already off the walk, in this way. */
-function setup(way: FreeWay, options: WalkSetup = {}, turnAtTap = false) {
+function setup(
+  way: FreeWay,
+  options: WalkSetup = {},
+  turnAtTap = false,
+  leavesAtTouch = false,
+) {
   const box = (): HTMLElement => {
     const el = document.createElement("div");
     el.innerHTML = "<i></i>";
@@ -54,7 +59,7 @@ function setup(way: FreeWay, options: WalkSetup = {}, turnAtTap = false) {
       half: { side: 0.3, up: 0.7 },
       place,
     }),
-    ...{ turnAtTap, onChange: () => undefined },
+    ...{ turnAtTap, leavesAtTouch, onChange: () => undefined },
   });
   hands.start();
   hands.choose(way);
@@ -68,6 +73,38 @@ function setup(way: FreeWay, options: WalkSetup = {}, turnAtTap = false) {
   const free = () => store.getState().free!;
   return { store, stick, glide, on, free, tick: hands.tick, h: hands };
 }
+
+describe("a page where a touch leaves the walk", () => {
+  // Why: there is no button for it. A finger that did nothing would look like
+  // a picture that hangs; and the slider must keep its own keys.
+  it("moves at once, but leaves a slider its arrows", () => {
+    const { store, on, h } = setup("turn", {}, true, true);
+    const walks = () => store.getState().free === null;
+    const back = () => store.dispatch(A.wentBack());
+    back();
+    on("down", 200, 400);
+    on("move", 260, 400);
+    expect(store.getState().free?.way).toBe("glide");
+    expect(store.getState().free?.view.yaw).not.toBe(0);
+    on("up", 260, 400);
+    back();
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 5 }));
+    expect(walks()).toBe(false);
+    back();
+    const slider = document.createElement("input");
+    document.body.append(slider);
+    const press = (key: string, at: EventTarget): void =>
+      void at.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    press("ArrowRight", slider);
+    press("x", document.body);
+    expect(walks()).toBe(true);
+    expect(h.busy()).toBe(false);
+    press("ArrowRight", document.body);
+    expect(walks()).toBe(false);
+  });
+});
 
 describe("two thumbs", () => {
   it("move on the left and look on the right, both at once", () => {

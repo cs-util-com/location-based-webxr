@@ -37,8 +37,8 @@ import {
   type RunStart,
   withoutPhotos,
 } from "./kept-run-format.js";
+import { RUN_NAMESPACE } from "./stored-run.js";
 
-const NAMESPACE = "splat-live";
 /** One run is kept, so there is one lock. */
 const LOCK = "run";
 /** The newest splat is stored at most this often by itself, ms. */
@@ -195,7 +195,7 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
 
   async function take(): Promise<CheckedDraftFileStore | "held" | "none"> {
     if (taken !== null) return taken.store;
-    const got = await takeJob(nav, LOCK, NAMESPACE);
+    const got = await takeJob(nav, LOCK, RUN_NAMESPACE);
     if (got.kind !== "taken") return got.kind === "held" ? "held" : "none";
     taken = got;
     return got.store;

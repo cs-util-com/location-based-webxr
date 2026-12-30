@@ -9,6 +9,7 @@ photos' poses and the run's log.
 
 - `livePackage(walk, pieces, logText) -> Promise<Blob>`; `walk` is the recording's census and
   line and the settings that judge a score, `pieces` lie along the walk.
+- `liveManifest(walk, pieces)` - what its manifest says.
   - `LivePiece`: a piece with its `splat` (`file` and `kind`). One SPZ makes the package
     version 2, PLYs alone version 1, which older pages open too.
     - `poses`: the text for `poses.json` (`poses-file.ts.md`).

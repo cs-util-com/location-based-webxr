@@ -8,12 +8,17 @@ What the live page says, from its state alone.
 
 - `wordsOf(state) -> { head, line }` - the card over the picture.
 - `earlierLine(state)` - the start page's line about a splat of an earlier visit; "" for none.
-- `readingLine(state)` - the start page's line while the recording is read.
+- `readingLine(state)` - the start page's line while a file is opened and the recording is read.
+- `wordsOfSaved(viewerState) -> { head, line } | null` - the card over a saved splat: which parts
+  of it are not in the picture and why, or that it is seen from outside; null where all is there.
 
 ## Invariants & assumptions
 
 - Pure. While it works by itself the card says that the page must stay open.
 - That no copy is kept is said while it trains, in the card that fades.
+- A walk through the finished pieces that could not be shown is told of before anything else,
+  with the word that the splat is fine.
+- A file that was chosen beside a run that came back and cannot be opened is told of first.
 - Wherever another recording would replace an unsaved splat, the words say so.
 - An early stop is told with its reason, and that a reload goes on once the disk has
   confirmed a splat of this run; "can still be saved" only where that is true.

@@ -94,6 +94,24 @@ function stretchOf(
   };
 }
 
+/** What the package's manifest says of `pieces`, along the walk. */
+export function liveManifest(
+  walk: LiveWalk,
+  pieces: readonly (LivePiece | MissingPiece)[],
+): PackageManifest {
+  const made = pieces.filter(isMade);
+  // A page that knows no SPZ has to be told by the version.
+  const kind = made.some((p) => p.splat.kind === "spz") ? "spz" : "ply";
+  return {
+    ...{ format: PACKAGE_FORMAT, version: PACKAGE_VERSIONS[kind] },
+    trainer: "gpu",
+    placeholder: false,
+    walk: walkNumbers(walk.census),
+    line: walk.line,
+    stretches: pieces.map((p) => stretchOf(p, walk.settings)),
+  };
+}
+
 /** `pieces` along the walk. */
 export function livePackage(
   walk: LiveWalk,
@@ -102,22 +120,12 @@ export function livePackage(
 ): Promise<Blob> {
   const made = pieces.filter(isMade);
   const numbered = made.map((p) => ({ ...p, number: p.stretch.index + 1 }));
-  // A page that knows no SPZ has to be told by the version.
-  const kind = made.some((p) => p.splat.kind === "spz") ? "spz" : "ply";
-  const manifest: PackageManifest = {
-    ...{ format: PACKAGE_FORMAT, version: PACKAGE_VERSIONS[kind] },
-    trainer: "gpu",
-    placeholder: false,
-    walk: walkNumbers(walk.census),
-    line: walk.line,
-    stretches: pieces.map((p) => stretchOf(p, walk.settings)),
-  };
   const [first] = made;
   const poses = joinPoses(
     numbered.map(({ number, poses: text }) => ({ number, text })),
   );
   return packSplats(
-    manifest,
+    liveManifest(walk, pieces),
     new Map(numbered.map(({ number, splat }) => [number, splat.file])),
     {
       logText,

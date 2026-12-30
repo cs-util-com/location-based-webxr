@@ -13,9 +13,14 @@ import type {
   SplatFileKind,
   WalkedLine,
 } from "../splat-view/splat-package-format.js";
+import {
+  openSplatParts,
+  type SplatPackageRead,
+} from "../splat-view/read-splat-package.js";
 import type { RunSource } from "./kept-run-format.js";
 import {
   type LivePiece,
+  liveManifest,
   livePackage,
   type MissingPiece,
 } from "./live-package.js";
@@ -146,6 +151,31 @@ export function createLiveFiles(deps: LiveFilesDeps) {
   } | null = null;
 
   return {
+    /** The pieces as a package that was never packed, to be walked through;
+     *  null without a splat. Each is read only when it is asked for. */
+    open(
+      pieces: readonly (MadePiece | LackingPiece)[],
+    ): SplatPackageRead | null {
+      const made = pieces.filter((p): p is MadePiece => "source" in p);
+      const [first] = made;
+      if (first === undefined) return null;
+      const { census, line } = first.source;
+      const manifest = liveManifest(
+        { census, line, settings: deps.settings },
+        pieces.map((p) => {
+          if (!("source" in p)) return { ...p, splat: null };
+          const { stretch, positions, poses, file } = p.source;
+          return {
+            ...{ stretch, positions, poses, positionsFile: file },
+            ...{ result: p.result, splat: { file: p.ply, kind: "ply" } },
+          };
+        }),
+      );
+      const splats = new Map(
+        made.map(({ source, ply }) => [source.stretch.index + 1, ply]),
+      );
+      return openSplatParts({ manifest, splats });
+    },
     /** The splat for an editor: one file where the pieces can be joined.
      *  Rejects for what is no splat. */
     async forEditors(pieces: readonly MadePiece[]): Promise<SplatFiles> {

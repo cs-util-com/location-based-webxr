@@ -6,7 +6,8 @@ The live page's 3D view, on the viewer's stage and free hands.
 
 ## Public API
 
-- `createLiveView(deps) -> { begin, show, home, repaint, dispose }` - throws where no
+- `createLiveView(deps) -> { begin, show, home, repaint, dispose }`; `dispose` ends every `show` that
+  waits, and tells that nothing moves any more - throws where no
   picture can be made.
 
 ## Invariants & assumptions

@@ -23,6 +23,7 @@ import {
   summaryOf,
   type WindowPlanner,
 } from "../splat-trainer/window-plan.js";
+import type { SplatPackageRead } from "../splat-view/read-splat-package.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { createCourse, type RequestAr } from "./ar-course.js";
 import { createRunNumbers } from "./live-log.js";
@@ -142,6 +143,13 @@ export interface LiveRun {
   /** The splats of a run that is over as files for an editor, or null without
    *  any. */
   files(): Promise<SplatFiles> | null;
+  /** Something else takes the picture: the view goes, the run stays as it is. */
+  stepAside(): void;
+  /** The view is there again, with the newest splat; never rejects. A piece
+   *  that has yet to begin brings its own. */
+  comeForward(): Promise<void>;
+  /** All that can be saved now, to be walked through; null without any. */
+  walk(): SplatPackageRead | null;
   /** The view's memory was taken back: the training ends too. */
   pictureLost(): void;
   dispose(): void;
@@ -196,6 +204,11 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   /** The piece that has its turn, and the one the view stands at. */
   let making: number | null = null;
   let standsAt: number | null = null;
+  /** What it began with there. */
+  let begins: {
+    readonly photo: Blob;
+    readonly first: RunStart["job"]["photos"][number];
+  } | null = null;
   /** What the graphics card allows. */
   let limits: Parameters<typeof jobForCard>[4];
   /** Of a run that came back: what it was begun with. */
@@ -656,6 +669,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const [first] = start.job.photos;
     if (photo === undefined || first === undefined) throw new Error("no photo");
     view = newView();
+    begins = { photo, first };
     // The first photo stands where the view begins, until the splat is there.
     view.begin(await deps.decode(photo), first.pose, first.camera);
     if ((await within(view.show(splat.ply), SHOW_MS)) === "late")
@@ -774,16 +788,41 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     if (blob === undefined) throw new Error("no photo");
     const photo = await deps.decode(blob);
     if (stop.signal.aborted) return photo.close();
-    view.begin(photo, first.pose, first.camera);
+    // The picture may have been taken meanwhile.
+    if (view === null) photo.close();
+    else view.begin(photo, first.pose, first.camera);
+    begins = { photo: blob, first };
     standsAt = number;
     store.dispatch(A.photoShown());
+  }
+
+  async function comeForward(): Promise<void> {
+    const at = begins;
+    const { phase, piece } = store.getState();
+    if (view !== null || at === null || stop.signal.aborted) return;
+    if (phase === "preparing" && standsAt !== piece) return;
+    try {
+      const mine = (view = newView());
+      const photo = await deps.decode(at.photo);
+      const isPast = (): boolean => view !== mine || begins !== at;
+      if (isPast()) return photo.close();
+      mine.begin(photo, at.first.pose, at.first.camera);
+      // One that comes meanwhile was shown before the view began.
+      for (let shown: Blob | null = null; kept !== null && kept !== shown;) {
+        shown = kept;
+        await within(mine.show(shown), SHOW_MS);
+        if (isPast()) return;
+      }
+    } catch (err) {
+      log.line(`the picture could not be shown again: ${errorText(err)}`);
+    }
   }
 
   /** Lets go of a run that came back: another recording takes its place. */
   function clear(): void {
     view?.dispose();
     view = null;
-    kept = source = walk = making = standsAt = null;
+    kept = source = walk = making = standsAt = begins = null;
     keeping = false;
     setupThen = null;
     steps = settings.maxIterations;
@@ -1051,6 +1090,13 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         ? files.forEditors(made)
         : null;
     },
+    stepAside() {
+      const was = view;
+      view = null;
+      was?.dispose();
+    },
+    comeForward,
+    walk: () => (canSave(store.getState()) ? files.open(savable()) : null),
     pictureLost: () => fail("The device took the picture's memory back.", true),
     dispose() {
       stop.abort();
