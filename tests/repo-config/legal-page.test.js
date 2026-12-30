@@ -59,7 +59,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '2182933e6452f2fe5c12203f8771bfc71c6a7dd0a802d2121f5c01b733a4e3db';
+const PINNED_SHA256 = '46b6d7575d6f84ddb509dd298af4fb4237101f3e0b3c4e3f9c325cf7d0ba713c';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {

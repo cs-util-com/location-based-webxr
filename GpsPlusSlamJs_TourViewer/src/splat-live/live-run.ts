@@ -322,7 +322,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   function failPiece(say: string): void {
     if (!several() || inAr()) return fail(say);
     const { piece: number, phase } = store.getState();
-    if (finished.has(number) || isOver(store.getState())) return;
+    // It had its end already.
+    if (finished.has(number) || missing.has(number)) return;
+    if (isOver(store.getState())) return;
     if (stop.signal.aborted || phase === "asking") return;
     log.line(`splat ${String(number)} is left out: ${say}`);
     endWorker();
