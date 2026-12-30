@@ -1454,8 +1454,14 @@ test.describe("the cell layer toggle", () => {
       .first()
       .getAttribute("value");
     await category.selectOption(other);
-    await expect.poll(async () => (await late()).raised).toBeGreaterThan(0);
-    await expect.poll(async () => (await late()).gridsSince).toBeGreaterThan(0);
+    // The houses come with the widest ring, the fifth pass: over ten seconds
+    // on a slow machine that draws without a graphics card.
+    await expect
+      .poll(async () => (await late()).raised, { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await late()).gridsSince, REPAINT)
+      .toBeGreaterThan(0);
   });
 
   /**
