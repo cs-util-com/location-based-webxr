@@ -13,6 +13,7 @@
 
 import * as THREE from "three";
 import { chainShaderPatch } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
+import type { MeshData } from "osm-h3";
 import { geometryFrom } from "osm-h3/three";
 
 import { groundLift, RENDER_ORDER } from "../layer-order.js";
@@ -284,7 +285,12 @@ interface AreaLight {
  */
 export function areaLookObject(
   look: number,
-  area: { readonly id: string; readonly tiles: AreaTiles },
+  area: {
+    readonly id: string;
+    readonly tiles: AreaTiles;
+    /** The area as one closed sheet, which a click between two plates hits. */
+    readonly sheet: MeshData;
+  },
   colour: number,
   { sunDirection = NOON, keepMoving }: AreaLight = {},
 ): THREE.Mesh {
@@ -303,6 +309,18 @@ export function areaLookObject(
   object.position.y = groundLift("areas") + OVER_STREETS_M;
   object.userData["regionId"] = area.id;
   object.renderOrder = RENDER_ORDER.areas;
+  if (LOOKS[look - 1]?.solid === true) {
+    const sheet = new THREE.Mesh(geometryFrom(area.sheet));
+    object.raycast = (ray, hits) => {
+      const before = hits.length;
+      THREE.Mesh.prototype.raycast.call(object, ray, hits);
+      if (hits.length > before) return;
+      sheet.matrixWorld.copy(object.matrixWorld);
+      const between: THREE.Intersection[] = [];
+      sheet.raycast(ray, between);
+      hits.push(...between.map((hit) => ({ ...hit, object })));
+    };
+  }
   const withinM = LOOKS[look - 1]?.movesWithinM;
   if (withinM !== undefined && keepMoving !== undefined) {
     const eye = new THREE.Vector3();

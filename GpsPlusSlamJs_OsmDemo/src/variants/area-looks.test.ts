@@ -9,17 +9,17 @@ import { areaShape } from "./area-walls.js";
 import { variantsAtBoot } from "./choice.js";
 
 const ORIGIN = { lat: 48.2, lng: 16.37 };
-const CELLS = gridDisk(latLngToCell(ORIGIN.lat, ORIGIN.lng, 13), 1);
+const AREA = {
+  cells: gridDisk(latLngToCell(ORIGIN.lat, ORIGIN.lng, 13), 1),
+  outline: [],
+};
+const GROUND = { frame: enuFrameAt(ORIGIN) };
 
 function objectIn(look: number, keepMoving?: () => void) {
-  const tiles = buildAreaTiles(
-    { cells: CELLS, outline: [] },
-    { frame: enuFrameAt(ORIGIN) },
-    areaShape(look),
-  );
+  const tiles = buildAreaTiles(AREA, GROUND, areaShape(look));
   return areaLookObject(
     look,
-    { id: "park", tiles },
+    { id: "park", tiles, sheet: buildAreaTiles(AREA, GROUND).mesh },
     0xff8800,
     keepMoving === undefined ? {} : { keepMoving },
   );
@@ -55,6 +55,22 @@ describe("the looks of the areas", () => {
     expect(NUMBERS.length).toBeGreaterThan(10);
     for (const look of NUMBERS) {
       expect(objectIn(look).userData["regionId"]).toBe("park");
+    }
+  });
+
+  // WHY THIS TEST MATTERS: a click finds an area by a ray against its tiles. One
+  // that passes through picks the ground, and the area cannot be opened.
+  it("is hit by a click everywhere, between two plates too", () => {
+    for (const look of NUMBERS) {
+      const object = objectIn(look);
+      object.updateMatrixWorld();
+      const down = new THREE.Vector3(0, -1, 0);
+      // A walk of 5 m across the middle, longer than a tile is wide to its edge.
+      for (let x = -2.5; x <= 2.5; x += 0.25) {
+        const from = new THREE.Vector3(x, 50, 0);
+        const hits = new THREE.Raycaster(from, down).intersectObject(object);
+        expect(hits[0]?.object).toBe(object);
+      }
     }
   });
 

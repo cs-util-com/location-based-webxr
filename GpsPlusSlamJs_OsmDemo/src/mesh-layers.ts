@@ -471,7 +471,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
           if (look > 0 && slab.tiles !== undefined) {
             return areaLookObject(
               look,
-              { id: slab.id, tiles: slab.tiles },
+              { id: slab.id, tiles: slab.tiles, sheet: slab.mesh },
               context.colourForScore(slab.medianScore),
               context,
             );

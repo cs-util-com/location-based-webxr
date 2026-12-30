@@ -34,6 +34,8 @@ must not load three.js.
 
 **Invariants**
 
+- A click between two plates (look 17) finds the area too: it is tried against
+  `area.sheet`, the closed sheet of the shipped look, which is not drawn.
 - One draw call per area, as the shipped look, and no texture.
 - Unlit, in the colour of the area's score (`area-colours.ts`), which is not
   the flat map's.
