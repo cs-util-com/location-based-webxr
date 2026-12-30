@@ -129,14 +129,14 @@ What a mesh IS — the buffer type and the builder that accumulates one.
     version of the test asserted the opposite sign; porting against the wrong
     one tilts every board the wrong way, which reads as a modelling choice.
   - **The identity path is bit-exact and that is tested, not assumed.** With an
-    empty stack `vertex` takes the path it always did, so buildings, roads,
-    plates and slabs are unchanged to the last bit — "almost identical" is not
+    empty stack `vertex` takes the path it always did, so buildings, roads
+    and plates are unchanged to the last bit — "almost identical" is not
     good enough for buffers that pixel assertions compare against.
 - **Per-face colour is OPT-IN and costs nothing when unused.**
   `paint(0xrrggbb)` sets the colour every subsequent `vertex` carries; until it
   is called, no colour array is allocated at all and `build()` returns
-  `colours: undefined`. That matters because buildings, roads, plates and region
-  slabs all build through here on the chunk-meshing hot path and none of them
+  `colours: undefined`. That matters because buildings, roads and plates
+  all build through here on the chunk-meshing hot path and none of them
   paint per face — they are coloured per feature by an array the consumer builds.
   - **Stateful rather than a seventh argument to `vertex`**, because the
     emitters paint per FACE: `box` writes four vertices per face through one

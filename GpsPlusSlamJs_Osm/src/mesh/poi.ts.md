@@ -35,7 +35,7 @@ it.
   depend on how the Overpass JSON happened to be written, and the same node could
   report different kinds on two runs.
 - **Selection is on node-ness AND tags.** `amenity=parking` is overwhelmingly a
-  way, and it is a ground plate or an area slab. Selecting on the tag alone
+  way, and it is a ground plate or a scored area. Selecting on the tag alone
   would put a marker in the middle of every car park in the tile.
 - **Nothing below ground** (`isBelowSurface`): a node with a negative `level` or
   `layer` belongs to a station or a basement, not to the square above it.

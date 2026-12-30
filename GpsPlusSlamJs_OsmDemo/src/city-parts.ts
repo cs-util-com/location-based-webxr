@@ -256,7 +256,7 @@ function wantedOf(
   if (row.scope === "pass") {
     if (city.slabs === undefined) return [];
     const { of, shift } = city.slabs;
-    // DRAWN ANEW EVERY TIME: a slab's colour comes from a scale that changes
+    // DRAWN ANEW EVERY TIME: an area's colour comes from a scale that changes
     // with the view, and there are a handful of them.
     const mesh = () => ({ ...NO_MESH, regions: of.regions });
     return [{ owner: "pass", inputs: [{}], shift, mesh, looks: undefined }];

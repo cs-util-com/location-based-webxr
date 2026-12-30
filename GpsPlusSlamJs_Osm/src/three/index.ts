@@ -23,6 +23,7 @@ export {
   TREE_LOD_REPACK_M,
 } from "./trunk-trees.js";
 export { repackBeforeRender, repackInstancesFor } from "./before-render.js";
+export { areaObject } from "./area-object.js";
 export type { SightEye } from "./instance-sight.js";
 export { liftInstanceSight, limitInstanceSight } from "./instance-sight.js";
 export type {

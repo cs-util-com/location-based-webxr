@@ -1892,7 +1892,7 @@ async function main(): Promise<void> {
       // eslint-disable-next-line no-console -- the breakdown's only output.
       console.info(describeClickSummary(summary));
     },
-    // EVERY PASS brings the region slabs and the below-surface outlines: a
+    // EVERY PASS brings the areas and the below-surface outlines: a
     // widening ring or a layer switch changes them while the city stands.
     // The parts already held stay until a new one replaces them
     // (`held-city.ts`).
@@ -3553,7 +3553,7 @@ async function main(): Promise<void> {
    * The heat scale for a snapshot — the ONE derivation both views read.
    *
    * The map returns its scale so the legend can paint the same ramp; the 3D
-   * view needs it too, for W14's region slabs. Deriving it twice is the shape of
+   * view needs it too, for the areas. Deriving it twice is the shape of
    * defect this demo keeps finding: two computations that agree today and have
    * nothing asserting they always will.
    */
@@ -3606,7 +3606,7 @@ async function main(): Promise<void> {
     // DERIVED FROM THE WHOLE SNAPSHOT, not from what this view happens to draw
     // (W12). The cells handed to the map are filtered by the layer switch, and
     // deriving the scale from them made switching `cells` off collapse the legend
-    // to "1 to 1" and colour the 2D regions on an empty ramp while the 3D slabs
+    // to "1 to 1" and colour the 2D regions on an empty ramp while the 3D areas
     // used a different one.
     // EVERYTHING DRAWN COMES FROM ONE SNAPSHOT (raised in review on #254).
     // `heatMax` is computed for `snapshot.category`, so colouring by
@@ -3631,7 +3631,7 @@ async function main(): Promise<void> {
       snapshot.threshold,
       scale,
       view.showBelowThreshold,
-      // W15: the same switch that draws the 3D slabs. One claim, both views.
+      // The same switch that draws the 3D areas. One claim, both views.
       isLayerEnabled(layers, "areas"),
     );
     // The excluded features, so a reader can judge WHICH 13 % vanished rather
@@ -3891,7 +3891,7 @@ async function main(): Promise<void> {
       mesh === undefined || mesh.roadTriangles === 0
         ? ""
         : `${mesh.roads} roads (${mesh.roadTriangles} tri)`,
-      mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} area slabs`,
+      mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} areas`,
       // What the last terrain cost to draw, as a number.
       `ground ${terrainCost.mode} ${terrainCost.ms} ms`,
       // WHICH LOOK IS ACTIVE. Reported for the same reason the ground mode

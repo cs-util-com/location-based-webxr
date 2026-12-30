@@ -29,7 +29,7 @@ last ground paint, the last exact water, the last details near the camera.
   (`CachingSource.stats`); no reply waits for them.
 - **What is left out.** A superseded load, and the second sampling when a better
   elevation source answers later. The border squares of the city, the
-  region slabs and the forest tiles are other steps.
+  areas and the forest tiles are other steps.
 - The times travel with an `update` or a `cityPart` reply, so a terrain load
   shows in the log once the city has answered after it.
 - No cell is named: a cell's id is a place.

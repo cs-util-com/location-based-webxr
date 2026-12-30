@@ -406,7 +406,7 @@ test.describe("the 3D view", () => {
     });
   });
 
-  test("draws regions, slabs, roads and POIs, cycles the tile presets, picks a grid cell on real terrain, and shows the buildings from beneath", async ({
+  test("draws regions, areas, roads and POIs, cycles the tile presets, picks a grid cell on real terrain, and shows the buildings from beneath", async ({
     page,
   }) => {
     // ONE DESKTOP BOOT FOR ALL BUT THE LAST STEP (a boot costs about 6 s
@@ -468,7 +468,7 @@ test.describe("the 3D view", () => {
       await expect(fills).toHaveCount(0);
     });
 
-    await test.step("draws merged regions as slabs, in the map's own colours", async () => {
+    await test.step("draws merged regions as areas, in the map's own colours", async () => {
       // BUILT IS NOT VISIBLE — the lesson the plates layer taught by being counted
       // and reported for ten work items while nothing was drawn. Every geometry
       // layer since gets a pixel assertion, not only a counter one.
@@ -476,7 +476,7 @@ test.describe("the 3D view", () => {
       // The fixture has one region in the displayed category, and it is coloured
       // through the SAME
       // heatColour/fixedScale pair the 2D map paints with. That sharing is the point
-      // of W14: a region reading as "good" in one pane and "poor" in the other is
+      // here: a region reading as "good" in one pane and "poor" in the other is
       // the cross-view disagreement the store exists to prevent.
 
       // The affordance grid paints highest at 55 % opacity and would tint every
@@ -506,16 +506,16 @@ test.describe("the 3D view", () => {
       // claim never depended on which colours were involved.
       await installFrameProbe(page);
 
-      // Off first: W9 draws the slabs by default, so the stashed frame has to be
+      // Off first: the areas are drawn by default, so the stashed frame has to be
       // one without them or the difference this measures is zero.
       await setting(page, "#layer-areas", (c) => c.uncheck());
-      await expect(page.locator("#status")).not.toContainText(/\d+ area slabs/);
+      await expect(page.locator("#status")).not.toContainText(/\d+ areas/);
       await stashStableFrame(page);
 
       const changed = async () => (await diffFromStash(page, 24)).differing;
 
       await setting(page, "#layer-areas", (c) => c.check());
-      await expect(page.locator("#status")).toContainText(/\d+ area slabs/);
+      await expect(page.locator("#status")).toContainText(/\d+ areas/);
       // ~178 000 pixels of slab were measured when this counted a colour band, and
       // a difference count sees at least as many. 20 000 is a floor with a wide
       // margin, and what it guards against produces ZERO.
@@ -1105,7 +1105,7 @@ async function underTheWorldSteps(page) {
     // EVERY GROUND-HUGGING LAYER OFF, so what is left is the question actually
     // being asked. The affordance grid is DoubleSide and traces the terrain, so
     // it is the one thing that DOES look like ground from below — and since W9
-    // the plates, the roads and the region slabs are on by default and lie flat
+    // the plates, the roads and the areas are on by default and lie flat
     // on the same surface, which is the same problem three more times over.
     // THE FORESTS TOO: their invented trees stand on the ground and are not
     // what this step asks about; with them on, the rotation's settle poll
@@ -1399,7 +1399,11 @@ const meanChroma = (page) =>
     return count === 0 ? -1 : sum / count;
   });
 
-/** Mean luma of the warm, low-saturation pixels: the lit buildings and roads. */
+/**
+ * Mean luma of the warm, low-saturation pixels of the WHOLE frame, the ground
+ * included: the light dialog's readout, computed here a second time as its
+ * reference. No brightness floor rests on it (see `layerPixelLuma`).
+ */
 const litSurfaceLuma = (page) =>
   page.evaluate(() => {
     const el = document.querySelector("#scene canvas");
@@ -1709,18 +1713,46 @@ test.describe("the city-look section", () => {
  */
 const NIGHT_BUILDING_LUMA_MIN = 4;
 
+/** The share of the approved luma the lit city must reach (see `DAY_POINTS`). */
+const LIT_CITY_SHARE = 0.75;
+
 /**
- * Mean luma (Rec. 709, 0-255) of the pixels the buildings change: the frame
- * with them against the frame without, a pixel counting when a channel moves
- * by more than 8. The buildings are switched back on before returning.
+ * What a pixel must do to count, per question asked of `layerPixelLuma`.
  *
- * WHY NOT THE WHOLE FRAME (r1162): the night floor lights the buildings, and
- * in this fixture the frame is mostly ground and sky, which it does not
- * light: the frame's mean at −30.1° is 33.5 with the floor and 31.1 without,
- * too close to bound, while the r1155 sweep's 5.2 against 0.8 was another
- * scene (Heidelberg, the real payload).
+ * `LIT_CITY`: the warm, low-saturation pixels of the buildings and roads, for
+ * the daylight floors. A channel must move by more than 10; at 4 and at 20 the
+ * golden hour reads 34.1 and 35.3 and the 3.6° morning 37.3 and 40.1, all
+ * above their floors. `NIGHT_BUILDINGS`: every pixel of the buildings, warm or
+ * not, because the night floor's light is cool.
  */
-const buildingPixelLuma = async (page) => {
+const LIT_CITY = {
+  layers: ["#layer-buildings", "#layer-roads"],
+  minMove: 10,
+  warmOnly: true,
+};
+const NIGHT_BUILDINGS = {
+  layers: ["#layer-buildings"],
+  minMove: 8,
+  warmOnly: false,
+};
+
+/**
+ * Mean luma (Rec. 709, 0-255) of the pixels some layers change: the frame
+ * with them against the frame without, a pixel counting when a channel moves
+ * by more than `minMove` (and, with `warmOnly`, when it is warm and of low
+ * saturation: r >= b, chroma below 60). The layers are switched back on
+ * before returning.
+ *
+ * WHY NOT THE WHOLE FRAME: in this fixture the frame is mostly ground and
+ * sky. At −30.1° its mean is 33.5 with the night floor and 31.1 without, too
+ * close to bound; by day the ground passes the warm filter, so whatever
+ * covers or uncovers ground moves a whole-frame mean while the city stays the
+ * same.
+ *
+ * The layers go one at a time, each waited for, so the frame without them
+ * never still holds one of them.
+ */
+const layerPixelLuma = async (page, { layers, minMove, warmOnly }) => {
   const snap = (key) =>
     page.evaluate((k) => {
       const el = document.querySelector("#scene canvas");
@@ -1740,41 +1772,72 @@ const buildingPixelLuma = async (page) => {
       return sum;
     }, key);
   const settle = { timeout: 15_000 };
-  const withSum = await snap("__buildingLumaWith");
-  await setting(page, "#layer-buildings", (c) => c.uncheck());
-  await expect
-    .poll(() => snap("__buildingLumaWithout"), settle)
-    .not.toBe(withSum);
-  const withoutSum = await snap("__buildingLumaWithout");
-  await setting(page, "#layer-buildings", (c) => c.check());
-  await expect
-    .poll(() => snap("__buildingLumaBack"), settle)
-    .not.toBe(withoutSum);
-  return page.evaluate(() => {
-    const a = window.__buildingLumaWith;
-    const b = window.__buildingLumaWithout;
-    // A resize between the two snapshots would compare unrelated pixels
-    // (or read past the shorter one) and still return a number.
-    if (!a || !b || a.length !== b.length) {
-      throw new Error(
-        `buildingPixelLuma: the frames differ in size (${a?.length} and ${b?.length} bytes); the canvas changed between the snapshots`,
-      );
-    }
-    let sum = 0;
-    let n = 0;
-    for (let i = 0; i < a.length; i += 4) {
-      const moved = Math.max(
-        Math.abs(a[i] - b[i]),
-        Math.abs(a[i + 1] - b[i + 1]),
-        Math.abs(a[i + 2] - b[i + 2]),
-      );
-      if (moved > 8) {
-        sum += 0.2126 * a[i] + 0.7152 * a[i + 1] + 0.0722 * a[i + 2];
+  /** Switches one layer and returns the sum of the changed frame. */
+  const switchLayer = async (layer, on, key, before) => {
+    await setting(page, layer, (c) => c.setChecked(on));
+    await expect.poll(() => snap(key), settle).not.toBe(before);
+    return snap(key);
+  };
+  let sum = await snap("__layerLumaWith");
+  for (const layer of layers) {
+    sum = await switchLayer(layer, false, "__layerLumaWithout", sum);
+  }
+  for (const layer of layers) {
+    sum = await switchLayer(layer, true, "__layerLumaBack", sum);
+  }
+  return page.evaluate(
+    ({ minMove, warmOnly }) => {
+      const a = window.__layerLumaWith;
+      const b = window.__layerLumaWithout;
+      // A resize between the two snapshots would compare unrelated pixels
+      // (or read past the shorter one) and still return a number.
+      if (!a || !b || a.length !== b.length) {
+        throw new Error(
+          `layerPixelLuma: the frames differ in size (${a?.length} and ${b?.length} bytes); the canvas changed between the snapshots`,
+        );
+      }
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        const [red, green, blue] = [a[i], a[i + 1], a[i + 2]];
+        const moved = Math.max(
+          Math.abs(red - b[i]),
+          Math.abs(green - b[i + 1]),
+          Math.abs(blue - b[i + 2]),
+        );
+        if (moved <= minMove) continue;
+        const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
+        if (warmOnly && (red < blue || chroma >= 60)) continue;
+        sum += 0.2126 * red + 0.7152 * green + 0.0722 * blue;
         n += 1;
       }
-    }
-    return { n, mean: n === 0 ? -1 : sum / n };
-  });
+      return { n, mean: n === 0 ? -1 : sum / n };
+    },
+    { minMove, warmOnly },
+  );
+};
+
+/**
+ * Holds the lit city's mean luma (`LIT_CITY`) above `share` of the approved
+ * one. The heat grid and the land-use tint are off already; the areas are
+ * switched off here, since their outlines lie over roads, and on again after.
+ */
+const expectCityLit = async (page, label, approvedLit, share) => {
+  await expect(page.locator("#layer-cells")).not.toBeChecked();
+  await expect(page.locator("#layer-tint")).not.toBeChecked();
+  await expect(page.locator("#forests")).not.toBeChecked();
+  await setting(page, "#layer-areas", (c) => c.uncheck());
+  await settledChroma(page);
+  const city = await layerPixelLuma(page, LIT_CITY);
+  const floor = approvedLit * share;
+  console.log(
+    `lit city at ${label}: ${city.mean.toFixed(1)} over ${city.n} pixels (approved ${approvedLit}, floor ${floor.toFixed(1)})`,
+  );
+  await setting(page, "#layer-areas", (c) => c.check());
+  await settledChroma(page);
+  // A mean over a handful of pixels would say nothing about the city.
+  expect(city.n, `lit city pixels at ${label}`).toBeGreaterThan(1000);
+  expect(city.mean, `lit city at ${label}`).toBeGreaterThan(floor);
 };
 
 /**
@@ -1802,8 +1865,8 @@ const buildingPixelLuma = async (page) => {
  */
 test.describe("the time of day", () => {
   /**
-   * DEC-R4-5 AT EVERY SUN THE USER CAN REACH: the evening golden hour, a 3.6°
-   * morning, 24°, the September noon (38.9°), the JUNE noon (62.5°, the
+   * THE HEAT RAMP AT EVERY SUN THE USER CAN REACH: the evening golden hour,
+   * a 3.6° morning, 24°, the September noon (38.9°), the JUNE noon (62.5°, the
    * highest sun at the fixture; the margin falls as the sun rises), and civil
    * twilight at −2.9° and −5.9°. The labels are the elevations the pinned
    * minutes actually give (computed with the framework's solar position). The
@@ -1825,72 +1888,81 @@ test.describe("the time of day", () => {
    * here would be about 68 s a step) can land past the next minute, and the
    * chip then reads a later time: such a row boots by URL pin instead.
    *
-   * BOTH THE ISOLATED BACKDROP AND THE ONE A USER ACTUALLY SEES (F49), and
-   * asserting only one of them is how this gate grew a hole: `cpu` is the plain
-   * lit ground, which isolates the relationship DEC-R4-5 is about; `cpu-slope`
-   * adds an aspect tint, isoclines and a rim light. The painted ground, the
-   * page's default, is not held to this bound; its margin is on record in
-   * the painted look's test (`layers-and-ground.spec.js`).
+   * TWO BACKDROPS: `cpu` is the plain lit ground, which isolates the heat
+   * grid against the ground; `cpu-slope` adds an aspect tint, isoclines and a
+   * rim light. The painted ground, the page's default, is not held to this
+   * bound; its margin is on record in the painted look's test
+   * (`layers-and-ground.spec.js`).
    *
-   * **The wrong response to a red here is lowering the bound.** It is either
-   * fixing the backdrop or re-judging the decision that made it so (the
-   * natural-light EV in `atmosphere-rig.ts` is exactly that, measured). The
-   * one re-judgement so far changed the SCENE, not the bound: wooded scenes
-   * relax the rule, so the check runs with the forests off and the
-   * bound stays 5 (see `expectHeatRampLoudest`).
+   * **The wrong response to a red here is lowering the bound.** Fix the
+   * backdrop, or re-judge the look that made it so (the natural-light EV in
+   * `atmosphere-rig.ts`). Wooded scenes may outshine the heat grid, so the
+   * check runs with the forests off (see `expectHeatRampLoudest`).
    *
    * **AND THE CITY MUST STAY VISIBLE, because the margin alone rewards
-   * darkness.** A darker backdrop always raises the heat grid's margin, so
-   * the first Khronos Neutral retune chose −4.5 EV for a 150 % margin and
-   * turned the lit buildings near black; the luma recorded then was measured
-   * with the cells ON and could not show it. So each point also holds the LIT
-   * SURFACES (the warm, low-saturation pixels: buildings and roads; not the
-   * blue sky, not the cyan plates, which ignore the scene light), heat grid
-   * OFF, to at least HALF their brightness under the baseline ACES −2 EV look
-   * (measured 2026-09-24, below). It passes Neutral −2.75 at every point
-   * (~1.4× the floor) and fails −3.75 at every point. The default light
-   * settings (−3.15 EV, adaptation 0.83, sky light 3 for linear building
-   * colours, gain 1.8 from 18° to 40°) pass every point, the 3.6° morning
-   * with the least to spare (17.6 against 16.8).
+   * darkness:** a darker backdrop always raises the heat grid's margin. So
+   * each point also holds the brightness of the LIT CITY to a share of the
+   * approved look's.
+   *
+   * WHAT IS MEASURED: the mean luma of the warm, low-saturation pixels that
+   * change when the buildings and the roads are switched off (`LIT_CITY`),
+   * with the heat grid, the areas, the land-use tint and the forests off.
+   * Only those pixels, because the frame is mostly ground: an overlay that
+   * covers it, or a change of the ground itself, must not move a number that
+   * speaks for the city.
+   *
+   * WHERE THE NUMBERS COME FROM: the approved look is ACES at −2 EV, rendered
+   * over this fixture and measured in this same way. By day the city must
+   * reach three quarters of it (half would let −3.75 EV pass), at the June
+   * noon 95 %. In the two civil twilights that look leaves the city nearly
+   * black (10.9 and 2.3), which is no goal, so there the number is what the
+   * default light settings give (15.1 and 8.6 at the pinned minutes), again
+   * held to three quarters.
+   *
+   * WHAT IT CATCHES: at −3.75 EV, 0.6 EV darker than the default, every point
+   * falls below its floor, with and without building shadows: 23.9, 29.2,
+   * 55.7 and 50.0 by day against 27.5, 33.0, 69.3 and 53.2; 9.6 and 6.0 in
+   * the twilights against 11.3 and 6.4; 46.3 at the June noon against 61.8.
+   * The default look has the least to spare at 24° (75.1).
    */
-  // Every row stays: the lit luma is not monotone in elevation (33.6 at 3.6°,
-  // 96.8 at 24°, 75.1 at 38.9°), so no row is implied by its neighbours. The
+  // Every row stays: the lit luma is not monotone in elevation (44.0 at 3.6°,
+  // 92.4 at 24°, 70.9 at 38.9°), so no row is implied by its neighbours. The
   // June noon (62.5°) runs in the light dialog's June-noon test, which shares
   // its boot.
   const DAY_POINTS = [
-    // [label, date, apparent solar time, lit-surface luma under ACES −2 EV,
-    //  the share of it the point must reach (half by default); null = the
-    //  night, no lit-surface value; and, at the night, the least mean luma
+    // [label, date, apparent solar time, the lit city's approved luma, the
+    //  share of it the point must reach (LIT_CITY_SHARE by default); null =
+    //  the night, no lit-city value; and, at the night, the least mean luma
     //  of the building pixels, NIGHT_BUILDING_LUMA_MIN]
-    ["the golden hour (3.6°)", "2026-09-23", "17:36", 42.6],
-    ["a 3.6° morning", "2026-09-23", "06:23", 33.6],
-    ["a 24° morning", "2026-09-23", "08:41", 96.8],
-    ["the September noon (38.9°)", "2026-09-23", "12:00", 75.1],
-    ["civil twilight at −2.9°", "2026-09-23", "18:17", 20.8],
-    ["civil twilight at −5.9°", "2026-09-23", "18:36", 16.5],
+    ["the golden hour (3.6°)", "2026-09-23", "17:36", 36.7],
+    ["a 3.6° morning", "2026-09-23", "06:23", 44.0],
+    ["a 24° morning", "2026-09-23", "08:41", 92.4],
+    ["the September noon (38.9°)", "2026-09-23", "12:00", 70.9],
+    ["civil twilight at −2.9°", "2026-09-23", "18:17", 15.1],
+    ["civil twilight at −5.9°", "2026-09-23", "18:36", 8.6],
   ];
   // Below civil dusk, outside the time slider's span: each boots its own page.
   const NIGHT_POINTS = [
-    // The night (r1155): the heat grid must stay the loudest thing under the
-    // night floor (`NIGHT_FLOOR` in `atmosphere-rig.ts`) too. No lit-surface
-    // value: that metric counts WARM pixels (r >= b) and the night floor is
-    // cool, so at −30° it reads 0 however visible the city is; the floor's
-    // presence and ramp are held by `atmosphere-rig.test.ts`.
+    // The heat grid must stay the loudest thing under the night floor
+    // (`NIGHT_FLOOR` in `atmosphere-rig.ts`) too. No lit-city value: that
+    // measure counts WARM pixels (r >= b) and the night floor is cool, so at
+    // −30° it finds none however visible the city is; the floor's presence
+    // and ramp are held by `atmosphere-rig.test.ts`.
     //
-    // THE NIGHT'S CITY IS NOT BLACK (r1162, the r1158 review's MINOR 3): the
-    // margins alone reward darkness, and the night floor is what keeps the
-    // city readable at −30°, so the buildings' mean luma is held there
-    // (NIGHT_BUILDING_LUMA_MIN says what it rests on). The heat grid is ON
-    // then, as `marginFor` leaves it: `buildingPixelLuma` reads only the
-    // pixels the buildings change, so the cells count only where a building
-    // hides them, and the luma read there is the building's.
+    // THE NIGHT'S CITY IS NOT BLACK: the margins alone reward darkness, and
+    // the night floor is what keeps the city readable at −30°, so the
+    // buildings' mean luma is held there (NIGHT_BUILDING_LUMA_MIN says what
+    // it rests on). The heat grid is ON then, as `marginFor` leaves it:
+    // `layerPixelLuma` reads only the pixels the buildings change, so the
+    // cells count only where a building hides them, and the luma read there
+    // is the building's.
     ["nautical dusk at −12.1°", "2026-09-23", "19:16", null],
     [
       "the night at −30.1°",
       "2026-09-23",
       "21:28",
       null,
-      0.5,
+      undefined,
       NIGHT_BUILDING_LUMA_MIN,
     ],
   ];
@@ -1975,7 +2047,14 @@ test.describe("the time of day", () => {
       );
       for (const [
         index,
-        [label, date, time, approvedLit, share = 0.5, minBuildingLuma = null],
+        [
+          label,
+          date,
+          time,
+          approvedLit,
+          share = LIT_CITY_SHARE,
+          minBuildingLuma = null,
+        ],
       ] of points.entries()) {
         await test.step(`at ${label}`, async () => {
           if (index > 0) await slideToPinnedMinute(page, label, date, time);
@@ -1992,7 +2071,7 @@ test.describe("the time of day", () => {
   }
 
   // THE SAME FLOORS WITH THE BUILDING SHADOWS ON: shadows only darken, so
-  // the lit surfaces are the bound they can break (the heat grid's margin
+  // the lit city is the bound they can break (the heat grid's margin
   // only rises over a darker backdrop). New rows, not new bounds: each tier
   // that draws a different shadow (two maps, one map) at every day point.
   // The phone tier is the two-map shape at a smaller map size. On a red,
@@ -2002,7 +2081,7 @@ test.describe("the time of day", () => {
     for (const points of DAY_HALVES) {
       const [first] = points;
       if (first === undefined) throw new Error("no day points");
-      test(`with the ${tier} building shadows the lit surfaces hold their floor at ${points.map(([label]) => label).join(", ")}`, async ({
+      test(`with the ${tier} building shadows the lit city holds its floor at ${points.map(([label]) => label).join(", ")}`, async ({
         page,
       }) => {
         await stubNetwork(page);
@@ -2014,22 +2093,20 @@ test.describe("the time of day", () => {
           "data-city-shadows",
           tier,
         );
-        // The scene `expectHeatRampLoudest` measures the lit surfaces in.
+        // The scene `expectHeatRampLoudest` measures the lit city in.
         await setting(page, "#layer-tint", (c) => c.uncheck());
         await page.locator("#layer-cells").uncheck();
         for (const [
           index,
-          [label, date, time, approvedLit, share = 0.5],
+          [label, date, time, approvedLit, share = LIT_CITY_SHARE],
         ] of points.entries()) {
           await test.step(`at ${label}`, async () => {
             if (index > 0) await slideToPinnedMinute(page, label, date, time);
-            await settledChroma(page);
-            const lit = await litSurfaceLuma(page);
-            console.log(
-              `building shadows ${tier} at ${label}: lit surfaces ${lit.toFixed(1)} (approved ${approvedLit}, floor ${(approvedLit * share).toFixed(1)})`,
-            );
-            expect(lit, `lit surfaces at ${label}`).toBeGreaterThan(
-              approvedLit * share,
+            await expectCityLit(
+              page,
+              `${label}, ${tier} building shadows`,
+              approvedLit,
+              share,
             );
           });
         }
@@ -2042,7 +2119,7 @@ test.describe("the time of day", () => {
     date,
     time,
     approvedLit,
-    share = 0.5,
+    share = LIT_CITY_SHARE,
     minBuildingLuma = null,
   ] of NIGHT_POINTS) {
     test(`DEC-R4-5: the heat ramp stays the loudest thing at ${label}`, async ({
@@ -2073,7 +2150,7 @@ async function expectHeatRampLoudest(
   page,
   label,
   approvedLit,
-  share = 0.5,
+  share = LIT_CITY_SHARE,
   minBuildingLuma = null,
 ) {
   const SLOPE_MODE = "cpu-slope";
@@ -2083,32 +2160,26 @@ async function expectHeatRampLoudest(
   // the forests off (the suite's `forests=off` boot, held here); the bound
   // itself is unchanged.
   await expect(page.locator("#forests")).not.toBeChecked();
-  // THE LAND-USE TINT OFF TOO: `litSurfaceLuma` counts warm low-chroma
-  // pixels, and O2's commercial, park, farmland and sand colours pass that
-  // filter while today's ground fails it, so with the tint on this gate would
-  // partly measure ground against floors set for buildings and roads. Off,
-  // the ground is today's exactly, and no floor moves. The tint has its own
-  // e2e below in this file. On by default, so switched back on below.
+  // THE LAND-USE TINT OFF TOO, so the margin is measured over the plain
+  // ground its bound was set on. The tint has its own e2e below in this file.
+  // On by default, so switched back on below.
   await setting(page, "#layer-tint", (c) => c.uncheck());
   // The lit city first, heat grid off, in the suite's ground mode.
   await page.locator("#layer-cells").uncheck();
   await settledChroma(page);
-  const lit = await litSurfaceLuma(page);
   const frame = await meanLuma(page);
+  if (approvedLit !== null) {
+    await expectCityLit(page, label, approvedLit, share);
+  }
   const plain = await marginFor(page, "cpu");
   const onSlope = await marginFor(page, SLOPE_MODE);
   console.log(
-    `heat grid at ${label}: plain ${plain.toFixed(2)}, ${SLOPE_MODE} ${onSlope.toFixed(2)}, lit surfaces ${lit.toFixed(1)} (approved ${approvedLit}), frame luma without cells ${frame.toFixed(2)}, luma with cells ${(await meanLuma(page)).toFixed(1)}`,
+    `heat grid at ${label}: plain ${plain.toFixed(2)}, ${SLOPE_MODE} ${onSlope.toFixed(2)}, frame luma without cells ${frame.toFixed(2)}, luma with cells ${(await meanLuma(page)).toFixed(1)}`,
   );
   expect(plain, `plain ground at ${label}`).toBeGreaterThan(5);
   expect(onSlope, `${SLOPE_MODE} at ${label}`).toBeGreaterThan(5);
-  if (approvedLit !== null) {
-    expect(lit, `lit surfaces at ${label}`).toBeGreaterThan(
-      approvedLit * share,
-    );
-  }
   if (minBuildingLuma !== null) {
-    const city = await buildingPixelLuma(page);
+    const city = await layerPixelLuma(page, NIGHT_BUILDINGS);
     console.log(
       `${label}: building pixels ${city.n}, building luma ${city.mean.toFixed(2)}`,
     );
@@ -2695,7 +2766,7 @@ test.describe("with shadow maps on (?shadowCheck=1)", () => {
 /**
  * THE LIGHT DIALOG. Noon lighting is tuned through it, so each claim is a
  * pixel claim at a pinned high sun (the boot sun is 20°, where the gain is 1
- * whatever its maximum), and the dialog's readouts are held to the sweep's
+ * whatever its maximum), and the dialog's readouts are held to this suite's
  * own independent measures on the same frame.
  */
 test.describe("the light dialog", () => {
@@ -2717,7 +2788,7 @@ test.describe("the light dialog", () => {
   // ONE JUNE-NOON BOOT: the sun clock reads `?date=&time=` only at boot, so the
   // heat-ramp check, the readout parity and the dialog's levers all share this
   // state. Parity runs before the levers, because the levers change the light.
-  test("at the June noon: the heat ramp stays the loudest thing, the dialog reads the sweep's numbers, and its levers brighten noon, kept in the URL", async ({
+  test("at the June noon: the heat ramp stays the loudest thing, the dialog reads this suite's numbers, and its levers brighten noon, kept in the URL", async ({
     page,
   }) => {
     await stubNetwork(page);
@@ -2727,13 +2798,15 @@ test.describe("the light dialog", () => {
     await test.step("the heat ramp stays the loudest thing at the June noon (62.5°)", async () => {
       // THE NOON BRIGHTENING: at a sun above 45° the buildings and roads are
       // lifted to the approved noon brightness, so this point must reach 95 %
-      // of it (a ×1.3 lift measured 59.6, short of 61.5).
-      await expectHeatRampLoudest(page, "the June noon (62.5°)", 64.7, 0.95);
+      // of it (measured as `DAY_POINTS` says).
+      await expectHeatRampLoudest(page, "the June noon (62.5°)", 65.0, 0.95);
     });
 
-    await test.step("reads the same brightness and heat-grid margin as the sweep", async () => {
-      // WHY: the dialog's readouts must equal the sweep's own measures on the
-      // same view, or tuning would rely on a number the gate does not use.
+    await test.step("reads the same whole-frame brightness and heat-grid margin as this suite", async () => {
+      // WHY: the dialog's readouts must equal the same measures computed
+      // here, or tuning would rely on a wrong number. Its brightness is the
+      // whole frame's (`litSurfaceLuma`), not the lit city's of the floors:
+      // that one needs layers switched off, which a readout must not do.
       // The margin is compared in the suite's ground mode.
       await page.locator("#layer-cells").uncheck();
       await settledChroma(page);
@@ -2794,9 +2867,9 @@ test.describe("the light dialog", () => {
       // without them, so the levers would be judged on the trees rather than
       // on the lit city. The suite boots them off; held here.
       await expect(page.locator("#forests")).not.toBeChecked();
-      // And the land-use tint off, for the reason `expectHeatRampLoudest`
-      // gives: the readout counts warm low-chroma pixels, which O2's ground
-      // colours are, and the levers are about the lit city.
+      // And the land-use tint off: the readout counts warm low-chroma
+      // pixels, which some of the tint's ground colours are, and the levers
+      // are about the lit city.
       await setting(page, "#layer-tint", (c) => c.uncheck());
       await settledChroma(page);
       // The dialog opens from its button and the l key, and closes with Escape.

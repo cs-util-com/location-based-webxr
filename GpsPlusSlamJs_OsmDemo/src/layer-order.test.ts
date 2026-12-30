@@ -10,7 +10,13 @@
 
 import { describe, expect, it } from "vitest";
 
-import { GROUND_LAYERS, RENDER_ORDER, groundLift } from "./layer-order.js";
+import {
+  AREA_LIFT_M,
+  GROUND_LAYERS,
+  RENDER_ORDER,
+  ROUTE_LIFT_M,
+  groundLift,
+} from "./layer-order.js";
 import { ALL_LAYERS } from "./layers.js";
 
 describe("groundLift", () => {
@@ -23,13 +29,39 @@ describe("groundLift", () => {
     }
   });
 
+  // WHY THIS TEST MATTERS: an area is drawn as lines, and a street stands up to
+  // about 0.2 m over the ground it crosses. A line lower than that is cut.
+  it("lifts the areas' lines clear of the streets", () => {
+    expect(AREA_LIFT_M - groundLift("roads")).toBeGreaterThanOrEqual(0.2);
+  });
+
+  // WHY THIS TEST MATTERS: the areas leave the ladder, so the ladder's own order
+  // is not the order drawn. Whoever moves one of these five has to see the rest.
+  it("draws the areas over the cells and the route", () => {
+    const drawn = {
+      plates: groundLift("plates"),
+      roads: groundLift("roads"),
+      cells: groundLift("cells"),
+      route: ROUTE_LIFT_M,
+      areas: AREA_LIFT_M,
+    };
+    const upwards = Object.entries(drawn).sort(([, a], [, b]) => a - b);
+    expect(upwards.map(([name]) => name)).toEqual([
+      "plates",
+      "roads",
+      "cells",
+      "route",
+      "areas",
+    ]);
+  });
+
   it("gives every ground layer a DISTINCT non-zero lift", () => {
     const lifts = GROUND_LAYERS.map(groundLift);
     expect(new Set(lifts).size).toBe(lifts.length);
     for (const lift of lifts) expect(lift).toBeGreaterThan(0);
   });
 
-  it("puts cells at the TOP, because they are what is being inspected", () => {
+  it("gives cells the TOP RUNG, because they are what is being inspected", () => {
     // The per-cell grid is the finest-grained claim and the thing a user clicks to
     // interrogate. Occluding it with a coarser layer would defeat the demo.
     const highest = Math.max(...GROUND_LAYERS.map(groundLift));

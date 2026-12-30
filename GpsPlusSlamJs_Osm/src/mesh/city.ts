@@ -8,7 +8,7 @@
  * assembly was the part both needed, so it moved here: the tag inheritance of
  * `building:part`, the colours, the stable shell phase and the chunking now
  * live once. The roads followed, so the globe's city draws what OsmDemo
- * draws. Plates, region slabs, POI markers and the cell grid stay with
+ * draws. Plates, scored areas, POI markers and the cell grid stay with
  * OsmDemo, which draws them around this.
  *
  * @see city.ts.md

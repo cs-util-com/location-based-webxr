@@ -14,9 +14,11 @@ of being copied. Its own module so the list is testable without a worker.
   `lookColours` buffer; the eight buffers of the exact water
   (`positions`, `waves`, `shoreM`, `surf`, `flow`, `wake`, `indices`, `blocks`), and those
   of the details near the camera.
+- `update` in any case: the three buffers of every area's tiles, also when no
+  city part was built.
 - `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own
   copy (the provider's cache keeps its buffer).
-- Anything else (terrain, init, explain, a reply without either, a forest
+- Anything else (terrain, init, explain, a `cityPart` reply without either, a forest
   reply without a tile): `[]`.
 
 ## Invariants & assumptions
@@ -38,5 +40,6 @@ self.postMessage(reply, transferablesOf(kind, result));
 `worker/worker-round-trip.test.ts`: the look buffers are listed and `colors`
 is not, `structuredClone` with the list delivers them intact, and the source
 buffers are detached afterwards; a forest tile's words are listed, delivered
-intact and detached, and a forest reply without a tile lists nothing; the far
+intact and detached, and a forest reply without a tile lists nothing; the
+areas' tiles are listed, also without a city part; the far
 land's mesh is moved, and a reply without one lists nothing.

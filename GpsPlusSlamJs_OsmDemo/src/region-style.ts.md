@@ -17,7 +17,7 @@ coloured by `medianScore` when the `areas` layer is on, outlined always.
   and it is the half that can actually be wrong — the wrong colour, or a fill
   that never appears.
 - **The colour comes from `heatColour`, the same function the cells, the legend
-  and the 3D slabs use.** A region cannot read as "good" on the map and "poor" in
+  and the 3D areas use.** A region cannot read as "good" on the map and "poor" in
   the scene. That disagreement would be invisible, because each view stays
   internally consistent.
 - **The dashed boundary is drawn in both states.** The fill answers "how good is
