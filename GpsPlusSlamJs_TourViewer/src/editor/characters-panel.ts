@@ -662,6 +662,7 @@ export function createCharactersPanel(
           frames: r.framesBlob,
           image: r.imageBlob,
           ...(r.bottom && { bottom: r.bottom }),
+          ...(r.actions && { actions: r.actions }),
         });
         (seen ??= new Set()).add(rec.libraryId);
         remember();

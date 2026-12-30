@@ -139,6 +139,7 @@ function memoryLibrary(initial: CharacterRecord[] = []) {
         image: png(),
       });
     }),
+    action: vi.fn(),
     tidy: vi.fn(),
   };
   return {
@@ -890,6 +891,24 @@ describe("Import character...", () => {
     );
     // the imported character is not offered as new afterwards
     expect(s.d.pickup.hidden).toBe(true);
+  });
+
+  // Why: the same file goes through the maker's import and through this one,
+  // and what one of them forgets is gone from the device.
+  it("saves all that came with the file", async () => {
+    const s = setup({ lib: [] });
+    s.panel.open();
+    await settled();
+    const more = {
+      bottom: { sizes: [1, 1, 1, 1], picture: png() },
+      actions: [{ size: 1, picture: png() }, null],
+    };
+    readFile.mockResolvedValue({ ...accepted("Rita"), ...more });
+    choose(s);
+    await settled(10);
+    expect(s.library.lib.save).toHaveBeenCalledWith(
+      expect.objectContaining(more),
+    );
   });
 
   // Why: an import that joined a look started before its save took that

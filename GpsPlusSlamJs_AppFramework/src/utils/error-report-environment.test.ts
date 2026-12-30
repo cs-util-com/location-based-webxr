@@ -10,7 +10,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { errorReportEnvironment } from './error-report-environment';
+import {
+  PRODUCTION_HOSTS,
+  errorReportEnvironment,
+  isReportingHost,
+} from './error-report-environment';
 
 describe('errorReportEnvironment', () => {
   it('labels the live site "production"', () => {
@@ -69,5 +73,48 @@ describe('errorReportEnvironment', () => {
     expect(errorReportEnvironment(undefined)).toBe('preview');
     expect(errorReportEnvironment(null)).toBe('preview');
     expect(errorReportEnvironment(42 as unknown as string)).toBe('preview');
+  });
+});
+
+// Why these tests matter: the apps are open source and get copied. The
+// visitors of a copy were never told that errors go to our service, so a host
+// that is not ours must not send, however much its name looks like ours.
+describe('isReportingHost', () => {
+  it('lets the live site and its previews send', () => {
+    for (const host of [
+      ...PRODUCTION_HOSTS,
+      'GPS.csutil.com.',
+      'r943-gps-plus-slam.csutil.workers.dev',
+      '0a1b2c3d-gps-plus-slam.csutil.workers.dev',
+    ]) {
+      expect(isReportingHost(host), host).toBe(true);
+    }
+  });
+
+  it('refuses every other host, look-alikes and this machine included', () => {
+    for (const host of [
+      'localhost',
+      '127.0.0.1',
+      '192.168.1.20',
+      'example.com',
+      'evil-gps.csutil.com',
+      'gps.csutil.com.example.net',
+      'other-worker.csutil.workers.dev',
+      'a.b-gps-plus-slam.csutil.workers.dev',
+      'r943-gps-plus-slam.csutil.workers.dev.example.net',
+      '-gps-plus-slam.csutil.workers.dev',
+      '',
+      undefined,
+      null,
+    ]) {
+      expect(isReportingHost(host), String(host)).toBe(false);
+    }
+  });
+
+  it("takes an app's own hosts as live, exactly as written", () => {
+    const own = ['game.example.org'];
+    expect(isReportingHost('game.example.org', own)).toBe(true);
+    expect(errorReportEnvironment('game.example.org', own)).toBe('production');
+    expect(isReportingHost('x.game.example.org', own)).toBe(false);
   });
 });

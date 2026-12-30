@@ -14,10 +14,12 @@ import {
   ImportRefusal,
   inspectExchange,
   type InspectedExchange,
+  SHEET_H,
   withoutBottom,
 } from "./character-exchange.js";
-import type { CharacterBottom } from "./character-library.js";
-import { rowsOf } from "./character-rows.js";
+import type { CharacterActions, CharacterBottom } from "./character-library.js";
+import type { ActionSizes } from "./character-record.js";
+import { rowsOf, squareOf } from "./character-rows.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
 import { decodePicture } from "./decode-picture.js";
 import { canvasOf, pngOf } from "./maker-preview.js";
@@ -35,6 +37,8 @@ export interface AcceptedCharacter {
   readonly imageBlob: Blob;
   /** The lower row, when the file has one. */
   readonly bottom?: CharacterBottom;
+  /** The eight drawings below it, when the file has them. */
+  readonly actions?: CharacterActions;
   /** What did not come with it, for a person; else empty. */
   readonly note: string;
   /** Why it has no name, for the question about it. */
@@ -42,9 +46,8 @@ export interface AcceptedCharacter {
 }
 
 /** The largest file taken as a character file, checked before it is read:
- *  an exchange file is two rows of 2048 x 1024 pixels, in one PNG or in two,
- *  at most about 17 MB even with no compression at all; almost twice that
- *  leaves room for any real one. */
+ *  an exchange file is at most 2048 x 3072 pixels, about 25 MB even with no
+ *  compression at all. */
 export const IMPORT_MAX_BYTES = 32 * 1024 * 1024;
 
 const megabytes = (bytes: number): string =>
@@ -93,6 +96,19 @@ async function bottomOf(
   return { sizes, picture };
 }
 
+/** The eight drawings in the lowest third of a picture. */
+async function actionsOf(
+  sizes: ActionSizes,
+  row: RgbaImage,
+): Promise<CharacterActions> {
+  const all: CharacterActions[number][] = [];
+  for (const [i, size] of sizes.entries()) {
+    const picture = size && (await pngOf(canvasOf(squareOf(row, i))));
+    all.push(size && picture ? { size, picture } : null);
+  }
+  return all;
+}
+
 /** Reads `file` as a character; throws an `ImportRefusal` in words. */
 export async function readCharacterFile(
   file: Blob,
@@ -106,10 +122,12 @@ export async function readCharacterFile(
   const bytes = new Uint8Array(await file.arrayBuffer());
   const info = inspectExchange(bytes, file.type);
   const img = await decoded(bytes);
-  // Both halves are looked at before the first of them is written.
-  const [upper, lower] = info.isTall ? rowsOf(img) : [img];
+  // Both rows are looked at before the first of them is written.
+  const [upper, lower, last] = rowsOf(img, img.height / SHEET_H);
+  if (upper === undefined) throw new Error("a sheet has at least one row");
   checkSheetPixels(upper);
   const bottom = info.bottom && (await bottomOf(info.bottom, lower));
+  const actions = info.actions && last && (await actionsOf(info.actions, last));
   const sheet = canvasOf(upper);
   return {
     name: info.name,
@@ -122,6 +140,7 @@ export async function readCharacterFile(
       : new Blob([new Uint8Array(withoutBottom(bytes))], { type: "image/png" }),
     imageBlob: await firstCell(sheet),
     ...(bottom && { bottom }),
+    ...(actions && { actions }),
   };
 }
 

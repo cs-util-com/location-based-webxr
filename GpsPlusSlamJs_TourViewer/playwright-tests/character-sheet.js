@@ -106,6 +106,76 @@ export function drawTwoRows(wrongHand = false) {
   return c.toDataURL("image/png").split(",")[1];
 }
 
+/** A square sheet of 4 x 4: the eight of a sheet of two rows, and below them
+ *  strike, cast, guard, kneeling, sitting (with a loose knife before it) and
+ *  three that lie, a loose knife in front of each. Transparent. Runs in the
+ *  page; the PNG as base64. */
+export function drawSixteen() {
+  const cell = 512;
+  const c = document.createElement("canvas");
+  c.width = 4 * cell;
+  c.height = 4 * cell;
+  const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+  x.lineWidth = 5;
+  x.strokeStyle = "#221a14";
+  /** @param {string} fill @param {() => void} trace */
+  const inked = (fill, trace) => {
+    x.fillStyle = fill;
+    x.beginPath();
+    trace();
+    x.fill();
+    x.stroke();
+  };
+  /** A figure 400 high whose feet stand at 0. @param {number} k */
+  const figure = (k) => {
+    const isBack = k === 4;
+    const step = k === 5 || k === 8 ? 34 : 0;
+    for (const side of [-1, 1]) {
+      inked("#3d4f7a", () => x.rect(side * (26 + step) - 18, -120, 36, 118));
+    }
+    inked(isBack ? "#a8561c" : "#d67a30", () => x.rect(-62, -285, 124, 170));
+    inked(isBack ? "#5a3418" : "#f0c090", () =>
+      x.arc(0, -340, 60, 0, Math.PI * 2),
+    );
+    if (isBack) return;
+    x.fillStyle = "#221a14";
+    for (const eye of [-22, 22]) x.fillRect(eye - 5, -360, 10, 12);
+    x.fillStyle = "#461616";
+    x.fillRect(-18, -318, 36, [3, 10, 22, 3][k] ?? 5);
+  };
+  /** @param {number} from @param {number} to @param {number} y */
+  const knife = (from, to, y) =>
+    inked("#8a6a3a", () => x.rect(from, y, to - from, 10));
+  for (let k = 0; k < 16; k++) {
+    x.save();
+    x.translate(((k % 4) + 0.5) * cell, (Math.floor(k / 4) + 0.95) * cell);
+    if (k < 11) figure(k);
+    if (k === 3) inked("#d67a30", () => x.rect(50, -250, 90, 26));
+    if (k === 6 || k === 9) inked("#d67a30", () => x.rect(64, -430, 26, 190));
+    if (k === 7) inked("#b02020", () => x.rect(-40, -240, 80, 20));
+    if (k === 8) knife(50, 235, -240);
+    if (k === 10) inked("#d67a30", () => x.rect(50, -270, 70, 90));
+    if (k === 11 || k === 12) {
+      x.save();
+      x.translate(0, k === 11 ? 0 : -30);
+      x.scale(1, 0.65);
+      figure(k);
+      x.restore();
+      if (k === 12) knife(-60, 80, -18);
+    }
+    if (k > 12) {
+      x.save();
+      x.translate(k === 14 ? -200 : 200, -100);
+      x.rotate(k === 14 ? Math.PI / 2 : -Math.PI / 2);
+      figure(k);
+      x.restore();
+      knife(-70, 90, -20);
+    }
+    x.restore();
+  }
+  return c.toDataURL("image/png").split(",")[1];
+}
+
 /**
  * The maker's steps from the first one to the saved character: describe,
  * skip the prompt and the image AI, bring the sheet in, keep the cut, name

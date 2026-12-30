@@ -138,6 +138,16 @@
             <button id="delete-scene" class="deed" type="button"></button>
           </div>
           <p>The phone's back gesture leaves AR.</p>
+          <!-- The switch for this page's error reports is on that page. -->
+          <p>
+            <a
+              href="/legal/#privacy-reports"
+              target="_blank"
+              rel="noopener"
+              data-testid="theater-privacy"
+              >Privacy and error reports</a
+            >
+          </p>
         </div>
         <div id="question" tabindex="-1" hidden>
           <h2 id="question-title"></h2>
@@ -452,6 +462,7 @@
       </div>
     </div>
     <script type="module">
+      import "./src/theater/monitor-start.ts";
       import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
       import { startTheaterPage } from "./src/theater/theater-page.ts";
 

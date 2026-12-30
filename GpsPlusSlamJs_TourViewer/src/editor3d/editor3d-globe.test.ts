@@ -1750,7 +1750,8 @@ describe("openGlobeEditor's wiring", () => {
         expect.objectContaining({
           href: expect.stringMatching(/\/globe-city-worker\.ts/),
         }),
-        { type: "module" },
+        // Off: this page sends no error reports, so its worker must not.
+        { type: "module", name: "reports-off" },
       ],
     ]);
     // The approach's start warms the city up at the tour's centre.

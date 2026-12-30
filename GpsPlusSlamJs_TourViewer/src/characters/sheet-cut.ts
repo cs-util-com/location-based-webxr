@@ -39,7 +39,9 @@ export type CutErrorCode =
   | "extra"
   | "missing"
   | "rows"
-  | "rows-joined";
+  | "rows-joined"
+  | "cell-crossed"
+  | "cell-empty";
 
 /** A refusal with words for the author, and the step that refused. */
 export class CutError extends Error {

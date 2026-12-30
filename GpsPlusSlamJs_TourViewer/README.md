@@ -557,6 +557,10 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `characters/`: the character maker (`characters.html`) and its library on the
   device. A character is handed on as one PNG that shows all its poses, with
   its record inside (`characters/character-exchange.ts` says in which forms).
+  It takes a sheet of four drawings, of two rows of four, or one of
+  4 x 4 (`characters/sheet-grid.ts`), whose last eight (strike to defeated)
+  are kept but not played yet: `action` of `characters/character-library.ts`
+  gives one of them.
 - `theater-document.ts` and `theater/`: a scene that a person acts out with
   the phone, take by take, and `theater/scene-store.ts`, which keeps the
   scenes and their takes on the device: a scene is a `play.json`, in which

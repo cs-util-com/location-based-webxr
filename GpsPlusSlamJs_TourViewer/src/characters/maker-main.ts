@@ -7,6 +7,7 @@
  * @see maker-main.ts.md
  */
 
+import "./monitor-start.js";
 import "./maker.css";
 
 import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html";
@@ -20,14 +21,16 @@ import {
 } from "./character-exchange.js";
 import { createImportFlow, IMPORT_MAX_BYTES } from "./character-import.js";
 import {
+  actionSizes,
+  type CharacterAction,
   type CharacterLibrary,
   createCharacterLibrary,
 } from "./character-library.js";
-import type { CharacterRecord } from "./character-record.js";
+import { type CharacterRecord, POSE_NAMES } from "./character-record.js";
 import { stackRows } from "./character-rows.js";
 import { cropThumb, whenMade } from "./character-thumb.js";
 import { CutFailed, createCutClient } from "./cut-client.js";
-import { BOTTOM_LABELS, bottomToSave } from "./maker-bottom.js";
+import { bottomToSave, LOWER_LABELS } from "./maker-bottom.js";
 import {
   CUT_SLIDERS,
   type CutSliderKey,
@@ -77,16 +80,6 @@ import {
   type SheetAnalysis,
 } from "./sheet-analyze.js";
 import type { FrameCheck } from "./sheet-check.js";
-import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
-
-// Error reporting starts in this module's first statement (production builds
-// only; the sentry-test page flag sends one harmless test report). ES imports
-// run first, so an error thrown while an imported module loads is not
-// reported. What a report may carry: the framework's utils/sentry-options.ts.md.
-startErrorReporting({
-  app: "tour-viewer",
-  prod: import.meta.env.PROD,
-});
 
 // ------------------------------------------------------------ page handles
 
@@ -156,6 +149,10 @@ interface CutResult {
   readonly check: FrameCheck;
   readonly bottom?: NonNullable<SheetAnalysis["bottom"]> & {
     readonly pictures: HTMLCanvasElement[];
+  };
+  readonly actions?: {
+    readonly pictures: HTMLCanvasElement[];
+    readonly sizes: readonly number[];
   };
 }
 let R: CutResult | null = null;
@@ -291,8 +288,7 @@ function renderDraftRow(): void {
   $("[data-discard]", dr).addEventListener("click", () => {
     const before = draft();
     const beforeR = R;
-    makerStore.dispatch(A.startedAnother());
-    R = null;
+    startAnother();
     void renderHome();
     offerUndo(undoBox, "Unfinished character discarded", () => {
       restore(before, beforeR);
@@ -397,11 +393,21 @@ async function giveFile(
 ): Promise<{ how: "shared" | "saved" | "cancelled"; isRowLost: boolean }> {
   const { record, frames, bottom } = await lib.files(id);
   const isRowLost = record.bottomRow !== undefined && !bottom;
-  const picture = bottom ? await stackRows(frames, bottom.picture) : frames;
-  const bytes = exchangeBytes(
-    new Uint8Array(await picture.arrayBuffer()),
-    record,
-  );
+  const actions: (CharacterAction | null)[] = [];
+  for (const i of (record.actions ?? []).keys()) {
+    actions.push(await lib.action(id, i));
+  }
+  // The record of the file tells of those that are there.
+  const { actions: _told, ...told } = record;
+  const drawn = actionSizes(actions);
+  const picture =
+    bottom || drawn.actions
+      ? await stackRows(frames, bottom?.picture, drawn.actions && actions)
+      : frames;
+  const bytes = exchangeBytes(new Uint8Array(await picture.arrayBuffer()), {
+    ...told,
+    ...drawn,
+  });
   const file = new File([bytes as BlobPart], exchangeFileName(record.name), {
     type: "image/png",
   });
@@ -467,6 +473,7 @@ async function importIntoLibrary(file: File): Promise<void> {
         frames: r.framesBlob,
         image: r.imageBlob,
         ...(r.bottom && { bottom: r.bottom }),
+        ...(r.actions && { actions: r.actions }),
       });
       justMade.add(rec.libraryId);
       toast(`Imported ${rec.name} onto this device${r.note && `. ${r.note}`}`);
@@ -736,12 +743,12 @@ const EXPLAIN: Readonly<Record<string, string>> = {
   joined:
     "The image AI drew two poses so close together that they touch. This page needs a little empty space between all poses.",
   missing:
-    "This page could not tell the figures apart in this picture. It takes two rows of four, or one row of four (resting, two talking, and pointing). If you see fewer, ask the image AI for a new picture. If you see all of them, ask for more empty space between them, so that no hand or tool touches the next figure.",
+    "This page could not tell the figures apart in this picture. It takes a square picture with four rows of four, or two rows of four, or one row of four (resting, two talking, and pointing). If you see fewer, ask the image AI for a new picture. If you see all of them, ask for more empty space between them, so that no hand or tool touches the next figure.",
   extra:
     "One row has four figures, and here are more separate shapes than that. Often that is text, a label or a small extra drawing.",
-  rows: "A picture with two rows needs four figures in each: resting, two talking and pointing above; from behind, a step, an arm raised and hurt below. Ask the image AI for a new picture, or for more empty space if you see all eight.",
+  rows: "This page saw two rows here. If your picture has 16 drawings, ask the image AI for a square one with four equal rows and empty space around each drawing. A picture with two rows needs four figures in each: resting, two talking and pointing above; from behind, a step, an arm raised and hurt below. Ask the image AI for a new picture, or for more empty space if you see all eight.",
   "rows-joined":
-    "A figure of one row touches one of the other, often with a raised tool. Ask the image AI for more empty space between the two rows.",
+    "A figure of one row touches one of the other, often with a raised tool. Ask the image AI for more empty space between the rows.",
   checkerboard:
     "The image AI painted a grey and white checkerboard to look like transparency. It is part of the picture, so it cannot be cut away.",
   busy: "The background is not one plain colour, so the figures cannot be cut out cleanly.",
@@ -751,17 +758,21 @@ const EXPLAIN: Readonly<Record<string, string>> = {
   decode:
     "This picture could not be opened. Choose a PNG, JPEG or WebP picture.",
   "too-big":
-    "This picture is very large. Choose a smaller copy (about 1536 x 1024 pixels is plenty).",
+    "This picture is very large. Choose a smaller copy (about 2048 x 2048 pixels is plenty).",
   "too-small": "This picture is too small to hold four clear poses.",
 };
+/** What to do about a sheet of 16, after the words that name its drawings. */
+const EXPLAIN_GRID =
+  "Each of the 16 drawings needs a cell of its own, with all that belongs to it. Ask the image AI for a new picture: a square one with four equal rows and more empty space around each drawing.";
 
 function resultOf(r: {
   frames: readonly RgbaImage[];
   steadyFrames: readonly RgbaImage[];
   check: FrameCheck;
   bottom?: SheetAnalysis["bottom"];
+  actions?: SheetAnalysis["actions"];
 }): CutResult {
-  const { bottom } = r;
+  const { bottom, actions } = r;
   return {
     raw: r.frames,
     rawSteady: r.steadyFrames,
@@ -770,6 +781,12 @@ function resultOf(r: {
     check: r.check,
     ...(bottom && {
       bottom: { ...bottom, pictures: bottom.frames.map(canvasOf) },
+    }),
+    ...(actions && {
+      actions: {
+        pictures: actions.frames.map(canvasOf),
+        sizes: actions.sizes,
+      },
     }),
   };
 }
@@ -784,6 +801,7 @@ async function runImport(blob: Blob): Promise<void> {
   R = null;
   makerStore.dispatch(A.cutStarted());
   $("#cutErr").hidden = true;
+  cutStatus("ok", "");
   greet("");
   if (document.body.dataset.view !== "steps") setView("steps");
   const states: Partial<Record<string, PhaseState>> = {};
@@ -800,7 +818,8 @@ async function runImport(blob: Blob): Promise<void> {
     );
     R = resultOf(r);
     makerStore.dispatch(A.cutFinished());
-    toast(R.bottom ? "Eight poses found" : "Four poses found");
+    const count = R.actions ? "Sixteen" : R.bottom ? "Eight" : "Four";
+    toast(`${count} poses found`);
     await sleep(400);
     go(4);
   } catch (e) {
@@ -825,7 +844,9 @@ async function runImport(blob: Blob): Promise<void> {
     const card = $("#cutErr");
     const words = isFinished
       ? "This is the file of a finished character. Go to your characters and choose Import character: it then comes with its name and all its poses."
-      : (known && EXPLAIN[e.code]) ||
+      : (known && e.code.startsWith("cell-")
+          ? `${e.message}. ${EXPLAIN_GRID}`
+          : known && EXPLAIN[e.code]) ||
         (known
           ? e.message
           : "Something unexpected went wrong while cutting the picture.");
@@ -954,7 +975,7 @@ function renderCheck(): void {
   const c = R.check;
   markGround();
   $("#summary").innerHTML =
-    `<span class="pill">&#10003; ${R.bottom ? 8 : 4} poses found</span>` +
+    `<span class="pill">&#10003; ${R.actions ? 16 : R.bottom ? 8 : 4} poses found</span>` +
     '<span class="pill">&#10003; Background removed</span><span class="pill">&#10003; Lined up on one ground line</span>' +
     (c.jitter
       ? '<span class="pill info">Lively body while talking</span>'
@@ -997,8 +1018,10 @@ function stripFigure(
 ): HTMLElement {
   const f = document.createElement("figure");
   const c = document.createElement("canvas");
+  // The shape of the picture: a square for those below the lower row.
   c.width = 128;
-  c.height = 256;
+  c.height = frame ? (128 * frame.height) / frame.width : 256;
+  c.style.aspectRatio = `${c.width} / ${c.height}`;
   drawFigure(c, frame, "checks");
   const name = document.createElement("span");
   name.textContent = label;
@@ -1007,35 +1030,39 @@ function stripFigure(
 }
 function renderFrameStrip(): void {
   const fr = chosenFrames();
-  const bottom = R?.bottom;
+  const { bottom, actions } = R ?? {};
   const strip = $("#framesStrip");
   strip.replaceChildren(
     ...["1. Resting", "2. Talking", "3. Talking wide", "4. Pointing"].map(
       (label, i) => stripFigure(label, fr?.[i] ?? null),
     ),
-    ...(bottom?.pictures ?? []).map((picture, i) => {
-      const f = stripFigure(BOTTOM_LABELS[i]!, picture);
-      const out = draft().leftOut.includes(i);
-      f.classList.toggle("left-out", out);
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn small";
-      b.dataset.leaveOut = String(i);
-      b.textContent = out ? "Take in" : "Leave out";
-      b.setAttribute("aria-label", `${b.textContent}: ${BOTTOM_LABELS[i]!}`);
-      b.addEventListener("click", () => {
-        makerStore.dispatch(A.bottomToggled(i));
-        renderFrameStrip();
-        $(`[data-leave-out="${i}"]`).focus();
-      });
-      f.append(b);
-      return f;
-    }),
+    ...[...(bottom?.pictures ?? []), ...(actions?.pictures ?? [])].map(
+      (picture, i) => {
+        const f = stripFigure(LOWER_LABELS[i]!, picture);
+        const out = draft().leftOut.includes(i);
+        f.classList.toggle("left-out", out);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn small";
+        b.dataset.leaveOut = String(i);
+        b.textContent = out ? "Take in" : "Leave out";
+        b.setAttribute("aria-label", `${b.textContent}: ${LOWER_LABELS[i]!}`);
+        b.addEventListener("click", () => {
+          makerStore.dispatch(A.bottomToggled(i));
+          renderFrameStrip();
+          $(`[data-leave-out="${i}"]`).focus();
+        });
+        f.append(b);
+        return f;
+      },
+    ),
   );
   const isBackTaken = bottom && !draft().leftOut.includes(0);
-  $("#bottomNote").textContent = bottom
-    ? "Is a drawing of the lower row wrong? Leave it out and go on. A play shows the back; step, raised and hurt are kept for later."
-    : "This picture has one row, so your character has no drawing of its back.";
+  $("#bottomNote").textContent = actions
+    ? "Is a drawing below the first row wrong? Leave it out and go on. A play shows the back; the others are kept for later."
+    : bottom
+      ? "Is a drawing of the lower row wrong? Leave it out and go on. A play shows the back; step, raised and hurt are kept for later."
+      : "This picture has one row, so your character has no drawing of its back.";
   $("#backHint").hidden = !(isBackTaken && bottom.isBackTheWrongWay);
 }
 
@@ -1141,12 +1168,10 @@ function renderSave(): void {
   if (!R) return;
   const S = draft();
   charName.value = S.name;
-  const lower = bottomToSave(R.bottom, S.leftOut);
+  const count = R.actions ? 12 : R.bottom ? 4 : 0;
   const names = [
     ...["resting", "two talking", "pointing"],
-    ...(lower?.sizes ?? []).flatMap((size, i) =>
-      size === null ? [] : [BOTTOM_LABELS[i]!.slice(3).toLowerCase()],
-    ),
+    ...POSE_NAMES.slice(4, 4 + count).filter((_, i) => !S.leftOut.includes(i)),
   ];
   // Two of them talk.
   $("#facts").innerHTML =
@@ -1176,6 +1201,7 @@ function startAnother(): void {
   R = null;
   $("#phases").hidden = true;
   $("#cutErr").hidden = true;
+  cutStatus("ok", "");
 }
 /** Undo of a new start: the draft back, and its cut unless another one runs. */
 function restore(before: MakerDraft, beforeR: CutResult | null): void {
@@ -1189,7 +1215,9 @@ async function save(): Promise<void> {
   // The talk style goes with the frames chosen here, and the save with
   // this draft: Discard or a new picture can put another in its place.
   const steady = draft().choice === "steady";
-  const lower = bottomToSave(R?.bottom, draft().leftOut);
+  const { leftOut } = draft();
+  const lower = bottomToSave(R?.bottom, leftOut);
+  const drawn = R?.actions;
   const generation = page().generation;
   // Start over and Discard wait; the generation guards a new picture. No
   // render: the save starts on step 6, where only Start over (set below)
@@ -1205,6 +1233,12 @@ async function save(): Promise<void> {
         sizes: lower.sizes,
         picture: await pngOf(canvasOf(composeSheet(lower.frames))),
       };
+      const actions: (CharacterAction | null)[] = [];
+      for (const [i, size] of (drawn?.sizes ?? []).entries()) {
+        const isOut = leftOut.includes(i + 4);
+        const picture = isOut ? null : await pngOf(drawn!.pictures[i]!);
+        actions.push(picture && { size, picture });
+      }
       const lib = await library();
       if (page().generation !== generation) {
         toast(
@@ -1222,6 +1256,7 @@ async function save(): Promise<void> {
         frames,
         image,
         ...(bottom && { bottom }),
+        ...(drawn && { actions }),
       });
       makerStore.dispatch(
         A.saved({ id: rec.libraryId, name: rec.name, generation }),

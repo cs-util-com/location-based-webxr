@@ -189,10 +189,12 @@ afterHome?, joinStation? })`
   delete gets a tombstone too - the draft and the rebuild know a delete by
   its tombstone alone (without it a reload brought the object back with
   its station, and a save kept a photo's picture in the zip).
-- `stationMoved({ stationId, geo, what })` - D17: the frame moves, and every
+- `stationMoved({ stationId, geo, what, byHand? })` - the frame moves, and every
   object of the station becomes an edit at the spot the moved frame gives
   it (its local pose kept), as the phone's settle leaves its lists; an
-  unknown station changes nothing.
+  unknown station changes nothing. `byHand`: raised where it stands, its items
+  come out of the ground they were pushed into (`posedInGround`). Without it (a
+  settle, which corrects the ground's height with theirs) they keep their depth.
 - `settleApplied({ changes, codes, hand, what })` - a settle as ONE step
   (plan M3b, Q-D): `changes` (`SettleChange[]`, in the settle's order:
   `{ kind: "station", stationId, geo }` by `stationMoved`'s rule, `{ kind:

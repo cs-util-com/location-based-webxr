@@ -1,16 +1,17 @@
-// Tests for scripts/sentry-vite-plugins.mjs - the error service's Vite
-// plugins of the Tour Viewer and the map demo.
+// Tests for scripts/sentry-vite-plugins.mjs - what the reporting apps' builds
+// share: the version of the reports, and the upload of the source maps.
 //
-// Why these tests matter: the plugins run only when SENTRY_AUTH_TOKEN is set,
-// which no CI workflow does, so no gate ever builds with them. What can be
-// pinned without a token is pinned here: nothing runs without the token; with
-// it, the page's instance deletes the source maps from the folder the build
-// REALLY writes to (the site build passes `--outDir dist-site/<app>`, so a
-// fixed `./dist` glob would delete nothing and the maps would be deployed),
-// in the forward-slash form the glob library needs on Windows; the worker
-// instances delete nothing (the page's instance does it once, after the
-// upload); and the plugin sends no build telemetry.
+// Why these tests matter: the upload runs only when SENTRY_AUTH_TOKEN is set,
+// which no CI workflow of a pull request does, so what can be pinned without
+// one is pinned here: without the token no map is built (one that is lies on
+// the live site); with it, the page's instance deletes the maps from the
+// folder the build REALLY writes to (the site build passes `--outDir
+// dist-site/<app>`, so a fixed `./dist` glob would delete nothing), in the
+// forward-slash form the glob library needs on Windows; the worker instances
+// delete nothing (the page's instance does it once, after the upload); and a
+// failed upload fails the build.
 
+import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -32,18 +33,40 @@ function fakeFactory() {
 }
 
 describe('sentrySourceMapPlugins', () => {
-  it('runs nothing without the token', () => {
+  it('uploads nothing and builds no source map without the token', () => {
     const { create } = fakeFactory();
     const out = sentrySourceMapPlugins(create, {});
-    expect(out.plugins).toEqual([]);
     expect(out.workerPlugins()).toEqual([]);
     expect(create).not.toHaveBeenCalled();
+    const [settings, ...rest] = out.plugins;
+    expect(rest).toEqual([]);
+    expect(settings.config().build.sourcemap).toBe(false);
+  });
+
+  // Why: the service finds a report's source map by the version, so the page
+  // and the upload must name the same one, and a short hash is no commit it
+  // could link to.
+  it('gives page and upload the same version, the full commit', () => {
+    const { create, calls } = fakeFactory();
+    const out = sentrySourceMapPlugins(create, { SENTRY_AUTH_TOKEN: 't' });
+    out.workerPlugins();
+    const head = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+    expect(head).toMatch(/^[0-9a-f]{40}$/);
+    const { define, build } = out.plugins[0].config();
+    expect(define).toEqual({
+      'globalThis.__REPORT_RELEASE__': JSON.stringify(head),
+    });
+    expect(build.sourcemap).toBe('hidden');
+    expect(calls).toHaveLength(2);
+    for (const options of calls) {
+      expect(options.release).toEqual({ name: head, inject: false });
+    }
   });
 
   it("deletes the maps from the build's resolved output folder after upload", async () => {
     const { create, calls } = fakeFactory();
     const out = sentrySourceMapPlugins(create, { SENTRY_AUTH_TOKEN: 't' });
-    const [probe] = out.plugins;
+    const [, probe] = out.plugins;
     expect(probe.apply).toBe('build');
     // The site build's case: an outDir outside the package.
     const root = resolve('/repo/GpsPlusSlamJs_TourViewer');
@@ -70,7 +93,7 @@ describe('sentrySourceMapPlugins', () => {
   ])('deletes nothing when the outDir is %s', async (_name, outDir) => {
     const { create, calls } = fakeFactory();
     const out = sentrySourceMapPlugins(create, { SENTRY_AUTH_TOKEN: 't' });
-    const [probe] = out.plugins;
+    const [, probe] = out.plugins;
     probe.configResolved({
       root: resolve('/repo/GpsPlusSlamJs_TourViewer'),
       build: { outDir },
@@ -88,17 +111,15 @@ describe('sentrySourceMapPlugins', () => {
     expect(worker.telemetry).toBe(false);
   });
 
-  it('only warns when an upload fails', () => {
+  // Why: the maps are deleted whether or not they arrived. A build that went
+  // on would put a site live whose reports nobody can ever read.
+  it('fails the build when an upload fails', () => {
     const { create, calls } = fakeFactory();
     sentrySourceMapPlugins(create, { SENTRY_AUTH_TOKEN: 't' });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const page = /** @type {any} */ (calls[0]);
-    expect(() => page.errorHandler(new Error('offline'))).not.toThrow();
-    expect(warn).toHaveBeenCalledWith(
-      'Sentry source-map upload failed:',
-      'offline'
+    expect(() => page.errorHandler(new Error('offline'))).toThrow(
+      'Source-map upload failed: offline'
     );
-    warn.mockRestore();
   });
 });
 

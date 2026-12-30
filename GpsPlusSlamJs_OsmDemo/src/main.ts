@@ -26,6 +26,7 @@
  * @see main.ts.md
  */
 
+import "./monitor-start.js";
 import { cellToLatLng, greatCircleDistance, UNITS } from "h3-js";
 import {
   describeGeoid,
@@ -346,19 +347,10 @@ import type { RingStatus } from "./worker/ring-cells.js";
 import workerUrl from "./worker/demo-worker.ts?worker&url";
 import { createRpcClient } from "./worker/rpc-client.js";
 import { startWorker } from "./worker/worker-start.js";
+import { workerReportName } from "gps-plus-slam-app-framework/utils/app-monitor";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import { indexedDbKeyValueStore } from "gps-plus-slam-app-framework/storage/key-value-db";
 import { createWeatherSource } from "gps-plus-slam-app-framework/weather";
-import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
-
-// Error reporting starts in this module's first statement (production builds
-// only; the sentry-test page flag sends one harmless test report). ES imports
-// run first, so an error thrown while an imported module loads is not
-// reported. What a report may carry: the framework's utils/sentry-options.ts.md.
-startErrorReporting({
-  app: "osm-demo",
-  prod: import.meta.env.PROD,
-});
 
 /** The sun's angles at an instant and a place. */
 function sunAnglesAt(ms: number, place: SunPlace): SunAngles {
@@ -396,6 +388,7 @@ function createWorkerClient(
       const mark = workerUrl.includes("?") ? "&again" : "?again";
       return new Worker(again ? workerUrl + mark : workerUrl, {
         type: "module",
+        name: workerReportName(),
       });
     }, onFatal),
     { onNotice },

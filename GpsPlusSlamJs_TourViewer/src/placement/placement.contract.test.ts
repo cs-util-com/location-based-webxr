@@ -41,8 +41,10 @@ import { worldFromEcefAt } from "gps-plus-slam-globe/editor";
 import type { FigureSource } from "../character-canvas.js";
 import { characterWorld } from "../kinds/character/world.js";
 import { pictureWorld } from "../kinds/picture/world.js";
+import { signPart } from "../kinds/short-text/sign.js";
 import { buildLecternStand } from "../lectern-view.js";
 import { worldPartOf } from "../play-kinds.js";
+import { worldEnv } from "../world-part.js";
 import { buildReadingSign } from "../reading-sign.js";
 import { fakeCharacterPainters } from "../test-support/fake-character-painters.js";
 import { fakePicturePainters } from "../test-support/fake-picture-painters.js";
@@ -222,6 +224,27 @@ describe("the placement rows against the format", () => {
 // along their own curves, so its dots set that scale and its ring grows
 // linearly with it (the drawing does not double at twice the value, which
 // is why this is no `size`); its bend has a knob of its own.
+describe("how high a view reaches at least", () => {
+  // Why: an item in the ground is raised by this number when it is switched to
+  // the view. Higher than the drawing really is, it would leave it buried.
+  it("is no more than what is drawn, at any reading distance", () => {
+    const topOf = (object: THREE.Object3D) =>
+      new THREE.Box3().setFromObject(object, true).max.y;
+    const { lectern } = BLOCK_PLACEMENT.longText;
+    const stand = topOf(buildLecternStand(null).root);
+    expect(stand).toBeGreaterThanOrEqual(lectern.leastTopM);
+    expect(stand).toBeLessThan(lectern.leastTopM + 0.05);
+    const env = worldEnv("play", [], () => Promise.reject(new Error("none")));
+    for (const readAtM of [1, 6, 40]) {
+      const block = { ...blockOf("shortText", "sign", 0), readAtM };
+      const part = signPart(block as Parameters<typeof signPart>[0], env);
+      expect(topOf(part.object), String(readAtM)).toBeGreaterThanOrEqual(
+        BLOCK_PLACEMENT.shortText.sign.leastTopM,
+      );
+    }
+  });
+});
+
 describe("a ground arrow's handles", () => {
   it("give its dots its one scale, within the format's bounds, and a linear ring", () => {
     expect(BLOCK_PLACEMENT.shortText.ground).toMatchObject({

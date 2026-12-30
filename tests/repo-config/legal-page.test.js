@@ -28,6 +28,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 
+import { trackedFiles } from './tracked-tree.js';
+
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(join(repoRoot, rel), 'utf-8');
 
@@ -59,7 +61,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = 'a97eea2803cf2f6c81d00675f1a68b46bb717fd505713e03d18e6a355dc59f6c';
+const PINNED_SHA256 = '2663bef3cb43e4fb30d0d11e9795b11ba7615d3e1f6f2ce51ffd9395758bf0d6';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -317,18 +319,100 @@ describe("the page's error-report paragraphs match the configuration", () => {
     expect(text).toContain('Reports are deleted automatically after the storage period set in our Sentry account.');
   });
 
-  // Why this matters: the Tour Viewer and the map demo are used by visitors.
-  // An app that starts error reporting without the page saying so would send
-  // reports nobody was told about; the call and the paragraph go together.
+  // Why this matters: an app that starts error reports without the page saying
+  // so would send reports nobody was told about. The apps are found in the
+  // sources, by their one start call, so a new one fails here until the page
+  // has it and this list says which words describe it.
   it('describes the error reports of every app that starts them', () => {
+    const DESCRIBED = {
+      recorder: ['the Recorder (/recorder/)', 'When the Recorder runs into an error'],
+      'tour-viewer': ['the Tour Viewer (/tour/)', 'When the Tour Viewer, its editor'],
+      'tour-editor': ['its editor (/tour/edit)', 'When the Tour Viewer, its editor'],
+      characters: ['character maker (/tour/characters)', 'the character maker'],
+      'character-try-out': ['(/tour/character-try-out)', 'the character try-out page'],
+      theater: ['theater (/tour/theater)', 'or the theater runs into an error'],
+      'osm-demo': ['the map demo (/osm/)', 'The map demo sends error reports'],
+    };
+    const started = trackedFiles('GpsPlusSlamJs_*/src/*.ts', 'GpsPlusSlamJs_*/src/**/*.ts')
+      .filter((file) => !file.startsWith('GpsPlusSlamJs_AppFramework/'))
+      .flatMap((file) => [...read(file).matchAll(/\bstart(?:Worker)?Monitor\(\{\s*app: ['"]([\w-]+)['"]/g)])
+      .map((match) => match[1]);
+    expect([...new Set(started)].sort()).toEqual(Object.keys(DESCRIBED).sort());
     const text = visibleText(PAGE);
-    for (const [entry, call, paragraph] of [
-      ['GpsPlusSlamJs_RecorderApp/src/main.ts', 'initSentry()', 'When the Recorder runs into an error'],
-      ['GpsPlusSlamJs_TourViewer/src/main.ts', 'startErrorReporting(', 'When the Tour Viewer runs into an error'],
-      ['GpsPlusSlamJs_OsmDemo/src/main.ts', 'startErrorReporting(', 'The map demo sends error reports'],
-    ]) {
-      expect(read(entry), `${entry} no longer starts error reporting`).toContain(call);
-      expect(text, `the page does not describe ${entry}'s error reports`).toContain(paragraph);
+    for (const [app, phrases] of Object.entries(DESCRIBED)) {
+      for (const phrase of phrases) expect(text, app).toContain(phrase);
     }
+  });
+
+  // Why this matters: the switch is the visitor's way to object. The page
+  // promises where it stands and what it keeps, so each place must have it.
+  it('has the switch where the text says it is, and nowhere claims more', () => {
+    for (const page of [
+      PAGE_PATH,
+      'GpsPlusSlamJs_RecorderApp/index.html',
+      'GpsPlusSlamJs_OsmDemo/index.html',
+      'GpsPlusSlamJs_TourViewer/index.html',
+      'GpsPlusSlamJs_TourViewer/edit.html',
+      'GpsPlusSlamJs_TourViewer/characters.html',
+    ]) {
+      expect(read(page), page).toMatch(/\bdata-report-switch\b/);
+    }
+    expect(read('GpsPlusSlamJs_AppFramework/src/utils/report-switch.ts')).toContain(
+      "const LABEL = 'Send error reports';"
+    );
+    const text = visibleText(PAGE);
+    expect(text).toContain('with "Send error reports"');
+    expect(text).toContain('nothing but your "off"');
+    expect(text).not.toContain('Error reporting stores nothing on your device');
+    // The link of the switch leads here.
+    expect(PAGE).toContain('id="privacy-reports"');
+  });
+
+  // Why this matters: a worker can read neither the switch nor whether a
+  // program drives the browser. One started without the name stays silent,
+  // and nobody would notice that its errors are missing.
+  it('names every worker that reports by itself after what its page may do', () => {
+    for (const file of [
+      'GpsPlusSlamJs_OsmDemo/src/main.ts',
+      'GpsPlusSlamJs_TourViewer/src/editor3d/editor3d-globe.ts',
+    ]) {
+      expect(read(file), file).toMatch(
+        /new Worker\([^{]*\{\s*type: "module",\s*name: workerReportName\(\),?\s*\}/
+      );
+    }
+    const reporting = trackedFiles('GpsPlusSlamJs_*/src/**/*.ts').filter(
+      (file) => /^import .*worker-monitor-start/m.test(read(file))
+    );
+    expect(reporting.sort()).toEqual([
+      'GpsPlusSlamJs_OsmDemo/src/worker/demo-worker.ts',
+      'GpsPlusSlamJs_TourViewer/src/editor3d/globe-city-worker.ts',
+    ]);
+  });
+
+  it('states the limit the code keeps', () => {
+    // Why: "at most ten" is a promise about what leaves the device.
+    expect(read('GpsPlusSlamJs_AppFramework/src/utils/report-limit.ts')).toContain('MAX_REPORTS = 10;');
+    expect(visibleText(PAGE)).toContain('one page load sends at most ten reports');
+  });
+});
+
+// Why this matters: copies drift. A key or a word changed in the framework
+// alone would leave the privacy page with a switch that switches nothing.
+describe("the landing's copy of the switch", () => {
+  /** The code without comments, `export` and what the two formatters differ in. */
+  const codeOf = (source) =>
+    source
+      .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+      .replace(/\bexport\s+/g, '')
+      .replaceAll('"', "'")
+      .replace(/\s+/g, '')
+      .replace(/,(?=[)\]}>])/g, '');
+
+  it.each(['report-setting', 'report-switch'])('%s has the same code as the framework', (name) => {
+    const landing = read(`GpsPlusSlamJs_Landing/src/${name}.ts`);
+    const framework = codeOf(read(`GpsPlusSlamJs_AppFramework/src/utils/${name}.ts`));
+    expect(framework.length).toBeGreaterThan(200);
+    expect(codeOf(landing)).toBe(framework);
+    expect(codeOf(landing.replace('const ', 'let '))).not.toBe(framework);
   });
 });

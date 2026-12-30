@@ -5613,6 +5613,45 @@ describe(
         expect(depth()).toBeCloseTo(0.3, 9);
       });
 
+      // Why: an arrow lies on the ground, so an item switched to it comes up
+      // out of the ground. One placed in this visit stands where the visit put
+      // it: raised in its record alone it stays drawn under the ground, and
+      // the visit's end writes that low height for every visitor.
+      it.each([
+        { placed: true, turned: false },
+        { placed: false, turned: false },
+        { placed: false, turned: true },
+      ])(
+        "raises an item onto its ground for a view that lies on it (placed in this visit: $placed, turned at its place: $turned)",
+        async ({ placed, turned }) => {
+          const pin = hostedPin("photo", "Gate");
+          const a = await withPhoto({ placed }, undefined, pin);
+          const { write } = writerOf(a);
+          if (turned) write("photo", EDITS.turn(poseOf(a, "photo")));
+          await flush();
+          // Pushed in until its foot is 0.3 m under the ground.
+          const groundY = itemIn(a, "photo").foot.y - 0.2;
+          const lift = { liftM: -0.5, groundM: 0.3 };
+          a.setup.gestures.editPose("photo", lift, "lift");
+          await flush();
+          const height = () => itemIn(a, "photo").foot.y;
+          const alt = () => entryOf(a, "photo").object.geo.alt;
+          const low = alt();
+          expect(height()).toBeCloseTo(groundY - 0.3, 3);
+          commandsOf(a, []).view("photo", "ground");
+          await flush();
+          expect(entryOf(a, "photo").object.groundM).toBeUndefined();
+          expect(height()).toBeCloseTo(groundY, 3);
+          expect(alt()).toBeCloseTo(low + 0.3, 3);
+          expect(a.ctx.tourDocument.undo().kind).toBe("undone");
+          expect(height()).toBeCloseTo(groundY - 0.3, 3);
+          commandsOf(a, []).view("photo", "ground");
+          a.endVisit();
+          await flush();
+          expect(alt()).toBeCloseTo(low + 0.3, 3);
+        },
+      );
+
       // Why: from the turn on the item faces the room, as the creator set
       // it, but its place is still the stored one, which only a better
       // alignment or the code shows rightly. Drawn at a fixed spot it would

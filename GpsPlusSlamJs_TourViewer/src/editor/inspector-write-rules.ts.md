@@ -41,7 +41,8 @@ open any more, and is refused with `NOT_IN_TOUR`, as an unknown item is.
   its first one when the view is seen from one (`mintViewpoint`), standing
   in front of the item's pose. A model is refused: its view is
   `modelWrite`'s. An item in the ground comes out onto it for a view that
-  lies on it (`onItsGround`).
+  lies on it (`onItsGround`), and for a lower one until as much of it shows as
+  a finger must leave (`seenOverGround`).
 - `pictureTagWrite(state, id, shown)` - a hidden tag is written as
   `showTag: false`, a shown one as the field's absence.
 - `modelWrite(state, id, edit, explicitView)` - one `ModelEdit`.

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -232,6 +234,25 @@ describe("character-exchange", () => {
         name: "Grüne Füchsin",
         steady: true,
       });
+    });
+
+    // Why: a character without the drawings of a sheet of 16 is the file it was
+    // before there were such sheets, so that every page can read it.
+    it("is byte for byte the same file for one row and for two", () => {
+      const record: CharacterRecord = {
+        ...{ format: 1, libraryId: "c1", name: "Pip", autoName: false },
+        ...{ createdAtIso: "2026-11-10T08:00:00.000Z", steady: false },
+        ...{ describedAs: "a fox", tool: "character maker" },
+      };
+      const hashOf = (file: Uint8Array): string =>
+        createHash("sha256").update(file).digest("hex").slice(0, 16);
+      expect(hashOf(exchangeBytes(png(2048, 1024), record))).toBe(
+        "f8c2b0c7389ac542",
+      );
+      const both = { ...record, bottomRow: [1, null, 0.8, 1] };
+      expect(hashOf(exchangeBytes(png(2048, 2048), both))).toBe(
+        "5cb87f19f7f992f7",
+      );
     });
 
     // Why: a character that is sent on would lose its back, and nobody would

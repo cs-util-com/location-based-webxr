@@ -138,7 +138,7 @@ case "explain": {
 
 ## Error reporting
 
-The worker starts its own error reporting, `startWorkerErrorReporting({ app: "osm-demo", prod: import.meta.env.PROD })` (the framework's `utils/sentry-options.ts`), because the page's does not reach a worker's global scope: its uncaught errors and its logger warnings and errors are reported from here, tagged `thread: worker`. An error it catches and sends back in a reply is reported by the page that logs it, not twice. Production builds only.
+`worker-monitor-start.ts` is the first import: the page's reports do not reach a worker, so it reports its uncaught errors and its logger's warnings and errors itself, under the app name `osm-demo` with the tag `thread: worker`, when the page named it `reports-on` (the framework's `utils/app-monitor.ts.md`). It neither throws nor waits, so the page gets `WORKER_STARTED` in time. An error caught here and sent back in a reply is reported once, by the page.
 
 ## Tests
 

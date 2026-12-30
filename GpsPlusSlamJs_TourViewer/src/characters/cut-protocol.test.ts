@@ -101,6 +101,19 @@ describe("answerOf", () => {
     expect(transferOf({ ...result(), bottom })).toHaveLength(10);
   });
 
+  // Why this test matters: the same for the eight drawings of a sheet of 16.
+  it("takes the eight drawings below whole, and no other", () => {
+    const frames = Array.from({ length: 8 }, () => blankImage(4, 4));
+    const actions = { frames, sizes: frames.map(() => 1) };
+    const type = (v: unknown) =>
+      answerOf({ type: "done", job: 1, result: { ...result(), actions: v } })
+        ?.type;
+    expect(type(actions)).toBe("done");
+    expect(type({ ...actions, frames: frames.slice(1) })).toBe("failed");
+    expect(type({ ...actions, sizes: [1, 1, 1, 1] })).toBe("failed");
+    expect(transferOf({ ...result(), actions })).toHaveLength(14);
+  });
+
   it("ignores unknown phases, states and shapes", () => {
     expect(
       answerOf({ type: "phase", job: 1, phase: "dance", state: "running" }),
