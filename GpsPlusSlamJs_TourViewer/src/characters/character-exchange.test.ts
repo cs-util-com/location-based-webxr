@@ -71,23 +71,31 @@ describe("character-exchange", () => {
     });
 
     // Why: a character of eight poses is a square picture, and so are most
-    // icons and photos. Only the record tells a copy made smaller from those.
-    it("says of a square picture without a record what holds for a copy made smaller and for any other", () => {
-      for (const side of [512, 1024, 1600, 4096]) {
+    // icons and photos; one of 16 has the shape of many photos. Only the record
+    // tells a copy made smaller from those.
+    it.each([
+      [512, 512, "two rows of four poses"],
+      [1600, 1600, "two rows of four poses"],
+      [4096, 4096, "two rows of four poses"],
+      [1024, 1536, "sixteen drawings"],
+      [4096, 6144, "sixteen drawings"],
+    ])(
+      "says of a picture of %i x %i without a record what holds for a copy made smaller and for any other",
+      (width, height, shown) => {
         const plain = refusal(() =>
-          inspectExchange(png(side, side), "image/png"),
+          inspectExchange(png(width, height), "image/png"),
         );
         expect(plain.title).toBe("This is not a character sheet");
-        expect(plain.words).toContain("If it shows two rows of four poses");
+        expect(plain.words).toContain(`If it shows ${shown}`);
         expect(plain.words).toContain("ask for the original file");
         for (const record of ['{"format":1,"name":"Pip"}', "{nope"]) {
-          const file = png(side, side, 6, [text(record)]);
+          const file = png(width, height, 6, [text(record)]);
           const ours = refusal(() => inspectExchange(file, "image/png"));
           expect(ours.title).toBe("This is not a character sheet");
-          expect(ours.words).toContain("made smaller on the way");
+          expect(ours.words).toContain("It has the right shape");
         }
-      }
-    });
+      },
+    );
 
     it("refuses what is no picture, and a damaged PNG", () => {
       expect(

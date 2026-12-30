@@ -48,4 +48,4 @@ The numbers, over 10820 more at random, most of them with belts:
 
 ## Tests
 
-`sheet-grid.test.ts`: all 16 in their order (transparent, on a colour, thin, broad), also of sheets that drifted (other shapes of the picture, too low, uneven rows, curled up, seen from above), their line, scale and middle (`sheet-align.ts`), one that does not fit, the refusals by name, other grids, pictures of four and eight with and without belts and white shorts, and the bytes of sheets of four and eight as they were before.
+`sheet-grid.test.ts`: all 16 in their order (transparent, on a colour, thin, broad), also of sheets that drifted (other shapes of the picture, too low, uneven rows, curled up, seen from above), their line, scale and middle (`sheet-align.ts`), one that does not fit, the refusals by name, other grids, pictures of four and eight with and without belts and white shorts, and the bytes of sheets of four and eight as they were before. `sheet-grid.property.test.ts`: at random places each drawing gets all of its pixels, and one that strays is cut whole or the picture is refused.

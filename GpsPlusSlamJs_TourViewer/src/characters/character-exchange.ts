@@ -143,20 +143,21 @@ export function isCharacterFile(bytes: Uint8Array): boolean {
 }
 
 /** The words for a picture that has not the size of a sheet. A square is the
- *  shape of two rows, but of many other pictures, too: `hasRecord` tells, and
- *  without one, which a program that resizes drops, the words fit both. */
+ *  shape of two rows and 2:3 that of all 16, but of many other pictures, too:
+ *  `hasRecord` tells, and without one, which a program that resizes drops, the
+ *  words fit both. */
 function wrongSize(
   { width, height }: PngHeader,
   hasRecord: boolean,
 ): ImportRefusal {
-  const isSheetShaped =
-    width === height * 2 ||
-    (hasRecord && (width === height || width * 3 === height * 2));
-  if (width === height && !hasRecord) {
+  const isSquare = width === height;
+  const isOfTwoKinds = isSquare || width * 3 === height * 2;
+  if (isOfTwoKinds && !hasRecord) {
     return NOT_A_SHEET(
-      "If it shows two rows of four poses, it was made smaller on the way: ask for the original file. Any other square picture is no character.",
+      `If it shows ${isSquare ? "two rows of four poses" : "sixteen drawings of a character"}, it was made smaller on the way: ask for the original file. Any other ${isSquare ? "square " : ""}picture is no character.`,
     );
   }
+  const isSheetShaped = isOfTwoKinds || width === height * 2;
   return NOT_A_SHEET(
     isSheetShaped
       ? "It has the right shape but not the right size, so it was probably made smaller on the way. Send the original file, not a preview of it."
