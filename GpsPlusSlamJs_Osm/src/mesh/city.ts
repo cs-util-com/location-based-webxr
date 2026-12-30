@@ -395,17 +395,14 @@ export function buildCity(
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
   const ground = withBridgeDecks(plainGround, all);
-  // ASKED ONLY BY A SCHEME with roof tones for a flat town.
-  const asksTownRoofs = [colours, ...(looks ?? [])].some(
-    (scheme) => scheme.flatTownRoofs.length > 0,
-  );
-  const makeBuildings = (): BuiltBuildings =>
-    builtBuildings(all, ground, options.inventedRoofs !== false, asksTownRoofs);
+  const { keptBuildings = new KeptBuildings() } = options;
   const {
     volumes: built,
     flatTown,
     fallbacks,
-  } = options.keptBuildings?.get(makeBuildings) ?? makeBuildings();
+  } = keptBuildings.get(() =>
+    builtBuildings(all, ground, options, [colours, ...(looks ?? [])]),
+  );
   const fallbackBuildings = fallbacks.filter((key) => !skipped(key)).length;
   const knownVolumes = withinWindow(built, inside);
   const volumes = withoutSkipped(knownVolumes, options.skip);
@@ -562,14 +559,18 @@ export function buildCity(
 function builtBuildings(
   all: readonly OsmFeature[],
   ground: CityGround,
-  inventedRoofs: boolean,
-  asksTownRoofs: boolean,
+  { inventedRoofs }: Pick<CityOptions, "inventedRoofs">,
+  schemes: readonly CityColourScheme[],
 ): BuiltBuildings {
+  // ASKED ONLY BY A SCHEME with roof tones for a flat town.
+  const asksTownRoofs = schemes.some(
+    (scheme) => scheme.flatTownRoofs.length > 0,
+  );
   let flatTown = false;
   const fallbacks: OsmFeatureKey[] = [];
   const volumes = buildBuildings(all, {
     ...ground,
-    inventedRoofs,
+    inventedRoofs: inventedRoofs !== false,
     ...(asksTownRoofs
       ? { onTownRoofs: (readFlat: boolean) => (flatTown = readFlat) }
       : {}),
