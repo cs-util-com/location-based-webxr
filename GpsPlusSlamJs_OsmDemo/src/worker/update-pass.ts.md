@@ -14,7 +14,7 @@ the houses last. Out of `demo-worker.ts`, which a test cannot import.
      areas on that ground.
   4. A pass that builds sends them as a step, then calls `build()`, which holds
      the worker for seconds (with rests), and returns only the city. When
-     `groundVersion()` has moved meanwhile, the areas come again on the new
+     `ground.version` has moved meanwhile, the areas come again on the new
      heights.
   5. A pass that builds nothing returns the scene. That is one message without
      a step when the heights stand already; when they were still on their way,

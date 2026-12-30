@@ -30,7 +30,7 @@ async function play(options: {
   /** Better heights come while the houses are built. */
   readonly groundMoves?: boolean;
 }) {
-  let ground = 1;
+  const ground = { version: 1 };
   const events: string[] = [];
   const steps: UpdateStep[] = [];
   const run = publishPass({
@@ -53,10 +53,10 @@ async function play(options: {
       const { slabs, underground } = scene;
       return { slabs, underground };
     },
-    groundVersion: () => ground,
+    ground,
     build() {
       events.push("houses");
-      if (options.groundMoves === true) ground += 1;
+      if (options.groundMoves === true) ground.version += 1;
       return Promise.resolve(houses);
     },
   });

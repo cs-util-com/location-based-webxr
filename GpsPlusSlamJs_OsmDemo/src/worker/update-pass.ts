@@ -9,6 +9,7 @@
 import { SCORE_DISK_MAX_RADIUS } from "osm-h3";
 
 import type { DemoSnapshot } from "../demo-pipeline.js";
+import type { HeldTerrain } from "./held-terrain.js";
 import type { CityUpdate, UpdateScene, UpdateStep } from "./protocol.js";
 
 /** What the reply of a pass still has to bring after its steps. */
@@ -30,8 +31,8 @@ export interface UpdatePass {
   readonly look: () => CityUpdate;
   /** The areas and the below-surface outlines on the ground as it is now. */
   readonly areas: () => Omit<UpdateScene, "city">;
-  /** Moves with every height of that ground. */
-  readonly groundVersion: () => number;
+  /** That ground; its version moves with every height. */
+  readonly ground: Pick<HeldTerrain, "version">;
   /** Whether the city is built with this pass ({@link buildsWithThisPass}). */
   readonly buildsNow: boolean;
   /** Builds the user's cell and whatever else is due: seconds, with rests. */
@@ -48,14 +49,14 @@ export async function publishPass(pass: UpdatePass): Promise<PassReply> {
   if (pass.groundIsDue) pass.send({ snapshot });
   await pass.groundStands();
   const city = pass.look();
-  const standsOn = pass.groundVersion();
+  const standsOn = pass.ground.version;
   const scene = { city, ...pass.areas() };
   if (!pass.buildsNow) return scene;
   pass.send(pass.groundIsDue ? { scene } : { snapshot, scene });
   const built = { city: await pass.build() };
   // OTHER HEIGHTS CAN COME WHILE THE BUILD RESTS, and nothing else would put
   // the areas on them: the cells are built again for it, the areas are not.
-  return pass.groundVersion() === standsOn
+  return pass.ground.version === standsOn
     ? built
     : { ...built, ...pass.areas() };
 }

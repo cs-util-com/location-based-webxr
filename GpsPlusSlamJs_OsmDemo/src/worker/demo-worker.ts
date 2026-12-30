@@ -913,7 +913,7 @@ async function handle<K extends WorkerCallKind>(
           meshMs += Math.max(0, nowMs() - start);
           return { slabs, underground };
         },
-        groundVersion: () => heldTerrain.version,
+        ground: heldTerrain,
         buildsNow: buildsWithThisPass(
           radius,
           fetchTilesForScoreWorkingSet(DemoPipeline.chunkFor(position)),
