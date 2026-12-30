@@ -56,5 +56,5 @@ its time then holds the person's answer too, so read the later tries.
 ## Tests
 
 - `src/camera-to-ar-check/*.test.ts`; `playwright-tests/camera-to-ar-check.spec.js`
-  opens the page with a fake camera and starts without AR.
+  opens the page with a canvas as the camera and starts without AR.
 - AR itself runs only on a phone.
