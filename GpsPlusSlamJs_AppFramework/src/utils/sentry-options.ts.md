@@ -81,8 +81,8 @@ one build serves every deployment.
 `0.1`: one page load in ten is traced. Enough to see slow loads and slow
 requests across sessions, at a tenth of the data a fully traced session
 sends. A value of `0` would end performance data altogether; `1` (the old
-value) traced every session. Errors are not sampled: every error is
-reported.
+value) traced every session. Errors are not sampled; `report-limit.ts`
+limits them per page load.
 
 ## The configuration, and why
 

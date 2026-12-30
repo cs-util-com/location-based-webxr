@@ -20,7 +20,11 @@ import {
   type MonitorStart,
 } from './app-monitor';
 import { createLogger } from './logger';
-import { REPORT_SETTING_KEY, setReportsOn } from './report-setting';
+import {
+  openReportChannel,
+  REPORT_SETTING_KEY,
+  setReportsOn,
+} from './report-setting';
 import { SENTRY_TEST_MESSAGE, sentryOptions } from './sentry-options';
 
 interface SentEvent {
@@ -395,6 +399,28 @@ describe('a worker', () => {
     crash(new Error('two'));
     await settle();
     expect(sentEvents()).toHaveLength(1);
+  });
+
+  it('takes no step of the time while off into a later report', async () => {
+    // Why: a map worker lives as long as its page, so it is there before "off"
+    // and after "on". What the visitor did in between was not to be sent.
+    startMonitor(TOUR);
+    asWorker(workerReportName());
+    startWorkerMonitor(WORKER);
+    // Another tab's word, so that only the worker hears it and not the page
+    // that shares this scope.
+    const otherTab = openReportChannel();
+    const say = async (on: boolean): Promise<void> => {
+      otherTab?.postMessage({ kind: 'change', on });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+    await say(false);
+    Sentry.addBreadcrumb({ category: 'fetch', message: 'step while off' });
+    await say(true);
+    crash(new Error('after on'));
+    await vi.waitFor(() => expect(sentEvents()).toHaveLength(1));
+    otherTab?.close();
+    expect(bodies.join()).not.toContain('step while off');
   });
 
   it('does not send before its page said that reports are still on', async () => {

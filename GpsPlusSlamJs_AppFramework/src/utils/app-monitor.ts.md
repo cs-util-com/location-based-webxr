@@ -40,8 +40,8 @@ a third-party SDK.
   numbers and the SDK's counts of dropped events pass none of its hooks;
   the counts are off as well (`sendClientReports`).
 - **Off** stops the page at once, holds after a reload, and works from another
-  tab. **On** starts a page that was opened while off; steps noted while off
-  are thrown away.
+  tab. **On** starts a page that was opened while off. No step is noted while
+  off, in a page or in a worker.
 - **Limit:** `report-limit.ts`, per page load, and per worker on its own.
 - **A worker** can read neither the switch nor `navigator.webdriver`, so its
   name tells it. It asks the page once more before it sends the first report,

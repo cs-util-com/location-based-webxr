@@ -119,6 +119,8 @@ function monitorOptions(
     sendClientReports: false,
     beforeSend,
     beforeBreadcrumb: (breadcrumb, hint) => {
+      // Nothing is noted while off, in a page or in a worker.
+      if (!gate.isOn()) return null;
       const { category } = breadcrumb;
       if (app.fixedMessages === true && category === 'log') return null;
       if (app.noClicks === true && category?.startsWith('ui.')) return null;
@@ -168,10 +170,7 @@ export function startMonitor(start: MonitorStart): boolean {
     return true;
   };
   onReportsChange((on) => {
-    if (!on) return;
-    // What was noted while off stays here.
-    if (isRunning()) Sentry.getIsolationScope().clearBreadcrumbs();
-    else isStarted(begin);
+    if (on && !isRunning()) isStarted(begin);
   });
   return reportsAreOn() && isStarted(begin);
 }

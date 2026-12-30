@@ -28,4 +28,5 @@ names only inside quotation marks.
 
 ## Tests
 
-`fixed-report-messages.test.ts`; through the real SDK in `app-monitor.test.ts`.
+`fixed-report-messages.test.ts`, `fixed-report-messages.property.test.ts`
+(no text survives, whatever the report's shape); through the real SDK in `app-monitor.test.ts`.

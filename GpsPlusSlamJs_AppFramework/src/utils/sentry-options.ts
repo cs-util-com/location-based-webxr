@@ -30,7 +30,8 @@ const SENTRY_DSN =
 /**
  * Share of page loads whose timings are traced. One in ten is enough to see
  * slow loads and slow requests across sessions, at a tenth of the data a
- * fully traced session sends. Errors are not sampled: every error is reported.
+ * fully traced session sends. Errors are not sampled; `report-limit.ts` limits
+ * them per page load.
  */
 export const TRACES_SAMPLE_RATE = 0.1;
 
