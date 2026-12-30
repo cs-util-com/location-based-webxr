@@ -84,4 +84,4 @@ const pose = overGround(item, groundY);
 
 ## Tests
 
-`ar-ground.property.test.ts`, against a raycast floor, table, wall, slope and crate that end 6 m away (6000 cases of each were run once): the ground for an item on and over each; what hides it; the fallbacks and their order; what a pixel is worth at every height of the item; never over the item; the lower edge of an item whose pose is its middle; the ground beside, up a kerb and down a step; the number of questions; the sweep.
+`ar-ground.property.test.ts`, against a raycast floor, table, wall, slope and crate that end 6 m away (6000 cases of each were run once): the ground for an item on and over each; what hides it; the fallbacks and their order; what a pixel is worth at every height of the item; never over the item; the lower edge of an item whose pose is its middle; the ground beside, up a kerb and down a step; the number of questions; the sweep; the height on another ground (`heightOn`) for what hangs, what stands and a guessed ground, on both sides of 0.3 m.

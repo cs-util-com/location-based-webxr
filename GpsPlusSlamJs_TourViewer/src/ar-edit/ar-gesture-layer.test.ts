@@ -491,6 +491,7 @@ function floorOf(
   };
 }
 
+/** Gives the item's drawing a body, `h` high from `edgeM` over its pose. */
 function body(page: Page, id: string, h: number, edgeM: number) {
   const root = page.roots.get(id)!;
   const mesh = new THREE.Mesh(
@@ -674,7 +675,6 @@ describe("an item pushed into the ground", () => {
     if (lift) page.up(...pair(160, 0, 30 + px));
   };
   const CATCH = DEFAULT_GESTURE_PARAMS.catchPx;
-  /** Gives the item's drawing a body, `h` high from `edgeM` over its pose. */
   /** Where the drawing is cut, over its pose; null: nowhere. */
   const cutOf = (root: THREE.Object3D) =>
     (
