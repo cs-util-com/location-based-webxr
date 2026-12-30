@@ -109,7 +109,7 @@ jobs:
           #
           # Two subscriptions can be stored at once: the repository variable
           # CLAUDE_ACCOUNT set to 2 uses the second token, anything else the first.
-          # An unset second token falls back to the first.
+          # Without a second token the first is used. Neither token is overwritten.
           claude_code_oauth_token: ${{ vars.CLAUDE_ACCOUNT == '2' && secrets.CLAUDE_CODE_OAUTH_TOKEN2 || secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
           # The version installed above; the action then installs none itself.
