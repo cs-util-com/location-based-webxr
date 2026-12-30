@@ -112,10 +112,7 @@ const paintOf = (look: AreaLook) => `
   areaPixel = max(length(fwidth(place)) * 0.7, 1e-4);
   float ink = 0.0, shade = 0.0;
   ${look.paint}
-  // THE SCORE'S OWN HUE at full strength: its low end is too dark for a line.
-  vec3 hue = diffuseColor.rgb;
-  vec3 bright = mix(hue / max(max(hue.r, hue.g), max(hue.b, 0.05)), vec3(1.0), 0.18);
-  vec3 dark = diffuseColor.rgb * 0.08;
+  vec3 bright = diffuseColor.rgb, dark = bright * 0.08;
   diffuseColor = vec4(mix(bright, dark, clamp(shade, 0.0, 1.0)), ink);
   if (ink < 0.004) discard;
 }

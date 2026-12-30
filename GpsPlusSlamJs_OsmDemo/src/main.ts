@@ -282,6 +282,7 @@ import {
 import { parsePaintedEvening } from "./painted-evening.js";
 import { attachColourSchemeSwitch } from "./colour-scheme-switch.js";
 import { attachBuildChoiceSwitch } from "./build-choice-switch.js";
+import { areaColour } from "./variants/area-colours.js";
 import { variantsAtBoot } from "./variants/choice.js";
 import { attachInventedRoofsSwitch } from "./invented-roofs-switch.js";
 import {
@@ -3727,6 +3728,7 @@ async function main(): Promise<void> {
         meshLayerSelection(layers),
         {
           colourForScore: (score) => {
+            if (variants.areas > 0) return areaColour(score, scale);
             const { r, g, b } = heatColour(score, scale);
             return (r << 16) | (g << 8) | b;
           },

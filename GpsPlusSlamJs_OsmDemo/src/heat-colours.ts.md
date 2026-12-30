@@ -24,7 +24,7 @@ read — and stating the scale so the picture can be checked.
   - Replaces `heatScale(scores, threshold)`, which took the maximum score on
     screen.
 - `heatFraction(score, scale): number` — 0..1, logarithmic
-- `heatColour(score, scale): Rgb`, `toHex(rgb): string`
+- `heatColour(score, scale, ramp?): Rgb` (`ramp` replaces the map's colours), `toHex(rgb): string`
 - `describeScale(scale): string` — the strip's **title and screen-reader text**,
   not the numbers on screen. Those are `legend-model.ts`'s `minLabel`/`maxLabel`.
 - `formatScore(value): string` — one score, as the legend prints it. Plain to two

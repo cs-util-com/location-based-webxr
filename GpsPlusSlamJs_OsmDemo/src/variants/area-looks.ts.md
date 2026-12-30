@@ -22,8 +22,8 @@ because the worker reads it and must not load three.js.
 **Invariants**
 
 - One draw call per area, as the shipped look, and no texture.
-- Unlit, in the hue of the area's score at full strength: the same hue as on
-  the 2D map, but not its brightness.
+- Unlit, in the colour of the area's score (`area-colours.ts`), which is not
+  the flat map's.
 - No line is thinner than about a pixel, and a pattern fades before it
   flickers in the distance.
 - Look 8 asks for a frame every 100 ms, only while an area is on screen and
