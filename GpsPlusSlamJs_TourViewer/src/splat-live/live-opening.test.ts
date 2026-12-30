@@ -500,6 +500,19 @@ describe("the line of a run", () => {
     expect(p.live().kept?.step).toBe(900);
   });
 
+  // Why: a splat of the piece in progress may still be on its way when the
+  // pause comes. It is not on the line, so it must not end a walk there.
+  it("goes on when a late splat of the piece in progress arrives", async () => {
+    const p = await made(1);
+    await p.v.splat(700);
+    p.v.run.pause();
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    p.opening.slideTo(3);
+    await vi.waitFor(() => expect(p.viewer().seen).toBe(true));
+    await p.v.splat(800);
+    expect(p.live()).toMatchObject({ walks: true, kept: { step: 800 } });
+  });
+
   it("is not there in a pause without a finished piece", async () => {
     const p = await made(0);
     await p.v.splat(700);

@@ -194,7 +194,7 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
   const follow = (): void => {
     const s = live();
     const now = canSave(s)
-      ? [...s.finished, s.kept?.step, s.phase, s.piece].join()
+      ? [...s.finished, isOver(s) && s.kept?.step, s.phase, s.piece].join()
       : "";
     if (s.walks) {
       const failed = viewer.getState().trouble !== null;
