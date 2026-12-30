@@ -383,6 +383,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       reliefGroup.removeFromParent();
     });
     const relief = mountGlobeRelief({ globe, relief: terrain, fill: true });
+    const land = createWorldRelief({ terrain, relief, anchor });
     undo.push(() => {
       relief.dispose();
     });
@@ -481,8 +482,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         nearFromWorld,
         lift: groundBase.lift,
         exposureRatio: demoExposure / globeExposure,
-        // Until then the globe there is a smooth ball far below the hills.
-        landDrawn: relief.share(),
+        // Until then the land there is a smooth ball far below the hills.
+        landDrawn: relief.share() * land.fullShare(performance.now()),
         height: (x, z) => {
           const place = frameAt.toLatLng({ x, y: -z });
           const heightAt = terrain.plugin.sampleCartographicElevation(
@@ -696,7 +697,6 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       }
     };
 
-    const land = createWorldRelief({ terrain, relief, anchor });
     // `frameCount` is there, but not in the library's types.
     const globeTiles = globe.tiles as typeof globe.tiles & {
       readonly frameCount: number;
