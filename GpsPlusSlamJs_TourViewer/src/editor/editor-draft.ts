@@ -158,15 +158,16 @@ const CHARACTERS_WHAT = "this tour's characters";
  * which and to what (the details by
  * field): Restore then never puts a value back the creator did not see
  * named. Each changed detail counts as one change, as the session counts
- * it.
+ * it. `free`: the items offered beside them (`settingsChanges`).
  */
 function offerText(
   notes: number,
   deleted: number,
   settings: EditorTourSettings | undefined,
   manifest: TourManifest,
+  free: readonly string[],
 ): string {
-  const changes = namedChanges(settings, manifest);
+  const changes = namedChanges(settings, manifest, free);
   const counted = restoreOfferText(0, false, {
     changed: notes + (changes === null ? 0 : settingsChangeCount(changes)),
     deleted,
@@ -189,9 +190,10 @@ function offerText(
 function namedChanges(
   settings: EditorTourSettings | undefined,
   manifest: TourManifest,
+  free: readonly string[],
 ): SettingsChanges | null {
   if (settings === undefined) return null;
-  const changes = settingsChanges(settings, manifest);
+  const changes = settingsChanges(settings, manifest, free);
   return settingsChangeCount(changes) === 0 ? null : changes;
 }
 
@@ -1503,7 +1505,13 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
       const own = (ids: readonly string[]) =>
         ids.filter((id) => !moved.has(id)).length;
       return {
-        text: offerText(own(notes) + swapped, own(gone), settings, manifest),
+        text: offerText(
+          own(notes) + swapped,
+          own(gone),
+          settings,
+          manifest,
+          notes,
+        ),
         ...(what === undefined ? {} : { settingsWhat: what }),
       };
     };

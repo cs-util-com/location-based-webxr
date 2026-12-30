@@ -42,11 +42,19 @@ async function elsewhere(
   return next;
 }
 
-/** The item `id` moved into a new story of its station. */
-async function intoStory(page: DraftPage, stationId: string, id: string) {
-  await page.act(
-    act.storyAdded({ stationId, id: "tale", title: "T", what: "" }),
-  );
+/** The item `id` moved into the story "tale" of its station, a new one unless
+ *  `added` is false. */
+async function intoStory(
+  page: DraftPage,
+  stationId: string,
+  id: string,
+  added = true,
+) {
+  if (added) {
+    await page.act(
+      act.storyAdded({ stationId, id: "tale", title: "T", what: "" }),
+    );
+  }
   const to = { place: "story", story: "tale", index: 0 } as const;
   await page.act(act.childMoved({ id, to, what: "" }));
 }
@@ -83,5 +91,61 @@ describe.each(SAVING_KINDS)("%s: a story in the draft", (_n, kind) => {
     await left(browser, older);
     const { page } = await kind.open(browser, newer);
     expect(page.offer()).toContain("a story removed");
+    // Its item goes with it, and is not named a second time.
+    expect(page.offer()).not.toContain("item");
+  });
+
+  /** What the page offers over `file` for the draft in `browser`. */
+  async function offered(browser: MemoryDraftStores, file: SavedFile) {
+    const { page } = await kind.open(browser, file);
+    const text = page.offer();
+    page.close();
+    return text;
+  }
+
+  // Why: the story itself stays, so "the details of a station" was all the
+  // offer said while Restore took another device's items out of it.
+  it("names the items that Restore removes from a story both have", async () => {
+    const { newer } = await withStory();
+    const browser = memoryDraftStores();
+    await left(browser, newer);
+    const one = await elsewhere(newer, (page) =>
+      intoStory(page, "st-a", "a", false),
+    );
+    expect(await offered(browser, one)).toContain(
+      "an item removed from a story",
+    );
+    const two = await elsewhere(one, async (page) => {
+      const station = page.written()!.stations.find((s) => s.id === "st-a")!;
+      const asset = await page.bring("audio");
+      const item = itemFromFile("audio", asset, "y", station);
+      await page.act(
+        act.placed({ object: { ...item, station: "st-a" }, what: "" }),
+      );
+      await intoStory(page, "st-a", "y", false);
+    });
+    const text = await offered(browser, two);
+    expect(text).toContain("2 items removed from stories");
+    expect(text).not.toContain("story removed");
+  });
+
+  // Why: an item the creator moved is still in the tour after Restore; calling
+  // it removed would make them refuse their own work.
+  it.each([
+    ["out of its story", { place: "free" }],
+    ["to another story", { place: "story", story: "other", index: 0 }],
+  ] as const)("does not name an item moved %s", async (_to, to) => {
+    const { newer } = await withStory();
+    const browser = memoryDraftStores();
+    const { page } = await kind.open(browser, newer);
+    await page.act(
+      act.storyAdded({ stationId: "st-a", id: "other", title: "O", what: "" }),
+    );
+    await page.act(act.childMoved({ id: "x", to, what: "" }));
+    await flush(browser);
+    page.close();
+    const text = await offered(browser, newer);
+    expect(text).toContain("the details of a station");
+    expect(text).not.toContain("removed");
   });
 });

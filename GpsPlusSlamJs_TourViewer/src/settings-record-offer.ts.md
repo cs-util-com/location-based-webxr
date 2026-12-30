@@ -29,9 +29,12 @@ pages keep their own words around it and their own stores.
   counts as missing when the draft still `holds` that photo or file.
 - `heldAgainst(settings, manifest)` - a recorded cover that names no image
   of `manifest` (a photo deleted since) replaced by the tour's own cover.
-- `settingsChanges(settings, manifest)` -> `SettingsChanges` (`noGps`,
+- `settingsChanges(settings, manifest, free?)` -> `SettingsChanges` (`noGps`,
   `details`, `stations`, `frames: FrameChanges`, `characters`; an edited
-  station that would lose a story says so: `frames.storiesGone`), and
+  station that would lose a story says so: `frames.storiesGone`; one that
+  would lose an item of a story both have: `frames.itemsGone`, without the
+  items of a story that goes, those in another story of the record, and those
+  in `free`, the items offered beside the record: they only moved), and
   `settingsChangeCount(changes)` - how many changes an offer counts: the
   setting, each detail and station one, the characters by declaration.
 - `settingsParts(changes, noGps)` - the offer's named parts in the pages'
@@ -81,6 +84,8 @@ store.dispatch(
 - `draft-shared-behaviour.test.ts` runs every settings row on both pages
   through their real draft paths (details, a station's own fields, the
   order, deleted stations, characters, a rename beside an object change).
+- `draft-stories.test.ts` pins, on both pages, what the offer says of a story
+  or of an item in one that a Restore removes, and of an item that only moved.
 - `editor/editor-draft.test.ts` and `editor/editor-session*.test.ts` pin
   the desktop's words and restores; `tour-document-draft*.test.ts` the
   record's read and write.

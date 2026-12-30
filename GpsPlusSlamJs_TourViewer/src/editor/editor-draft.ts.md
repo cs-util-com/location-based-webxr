@@ -144,6 +144,10 @@ editor's own namespace, one tab at a time.
   "N earlier change(s) is/are back - not saved yet.", or, when nothing came
   back, why in the offer's own terms: the notes, this
   tour's "needs no GPS" setting, or both.
+- What a Restore takes out of a station's stories is named in the offer beside
+  "the details of a station": "a story removed" ("2 stories removed") for a
+  whole story, "an item removed from a story" ("2 items removed from stories")
+  for an item of a story that stays. An item that only moved is not named.
 - `editorDraftKey(fileKey)` - `editor:<fileKey>`; `NoBackupReason`,
   `EditorDraftDeps`, `EditorDraftOffer`, `EditorTourSettings` (`open`'s result type stays
   module-private). How a settings record is compared, counted, named and

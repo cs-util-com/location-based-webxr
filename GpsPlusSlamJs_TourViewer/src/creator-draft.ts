@@ -1694,7 +1694,14 @@ export function wireCreatorDraft(deps: {
       const recordChanges =
         waitingSettings === undefined
           ? undefined
-          : { ...settingsChanges(waitingSettings, tour), noGps: false };
+          : {
+              ...settingsChanges(
+                waitingSettings,
+                tour,
+                waiting.map((o) => o.id),
+              ),
+              noGps: false,
+            };
       const counts = {
         placed: newOnes,
         changed:
