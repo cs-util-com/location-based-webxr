@@ -746,6 +746,15 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
   await expect(page.locator("#figure")).toHaveText("Gerd", {
     timeout: 20_000,
   });
+
+  // Whoever closes the question has called it off. Were it still open, every
+  // later picture would wait for it for ever.
+  await page.locator("#character-file").setInputFiles(nameless);
+  await expect(question).toBeFocused({ timeout: 20_000 });
+  await page.locator("#asks .close").click();
+  await expect(page.getByText("Not imported")).toBeVisible();
+  await page.locator("#character-file").setInputFiles(nameless);
+  await expect(question).toBeFocused({ timeout: 20_000 });
 });
 
 /** Why this test matters: an import sheet that is finished with lay over the

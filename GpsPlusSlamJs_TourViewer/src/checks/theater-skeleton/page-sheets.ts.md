@@ -17,4 +17,4 @@ The sheets that come up from the lower edge of the page, and the place of the sh
 
 ## Tests
 
-`playwright-tests/theater-skeleton.spec.js` presses Undo over the open list.
+`page-sheets.test.ts` (the notes go along when a sheet opens and closes); `playwright-tests/theater-skeleton.spec.js` presses Undo over the open list.
