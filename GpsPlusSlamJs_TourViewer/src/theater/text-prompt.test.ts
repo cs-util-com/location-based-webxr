@@ -30,8 +30,12 @@ it("lets the app ask first and give the text only at the end", () => {
 
 it("shows an example that is read whole", () => {
   const cast = ["King", "Fox"].map((name) => ({ actorId: name, name }));
-  expect(scriptIn(FORM, cast)).toMatchObject({
+  const whole = scriptIn(FORM, cast);
+  expect(whole).toMatchObject({
     ...{ kind: "read", unknown: [], before: "" },
     parts: [{ lines: [{}, { note: "a pause" }] }, { lines: [{}] }],
   });
+  // Some apps copy the marks of the code block along with the text.
+  for (const mark of ["```", "```text"])
+    expect(scriptIn(`${mark}\n${FORM}\n\`\`\``, cast)).toEqual(whole);
 });
