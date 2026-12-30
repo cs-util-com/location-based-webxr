@@ -562,6 +562,18 @@ describe("a run that came back", () => {
     expect(over.shows("other")).toBe(true);
   });
 
+  // Why this test matters: the recording is not there any more to be asked, and
+  // a file that is only the first part must not pass for the whole walk.
+  it("still says that it is only the first part of a long walk", () => {
+    const over = { step: 8000, over: "itself", result, pieces: 3 } as const;
+    const p = came(over);
+    expect(p.words()).toMatch(/first part of your walk/);
+    p.store.dispatch(A.saveChanged("saving"));
+    p.store.dispatch(A.saveChanged("saved"));
+    expect(p.words()).toMatch(/first part of your walk/);
+    expect(came({ ...over, pieces: 1 }).words()).not.toMatch(/first part/);
+  });
+
   // Why this test matters: a button for a card that is not there leads into an
   // error; the splat can be kept all the same.
   it("offers only to keep it where the card is refused", () => {

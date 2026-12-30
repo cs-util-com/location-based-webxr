@@ -99,7 +99,14 @@ export function wordsOf(s: LiveState): Words {
         ofExport(s) ??
         afterSave(s) ??
         (s.back === "over"
-          ? words(HERE, `It was never saved. Save it to keep it. ${REPLACES}`)
+          ? words(
+              HERE,
+              orPart(
+                s,
+                `It was never saved. Save it to keep it. ${REPLACES}`,
+                PART,
+              ),
+            )
           : null) ??
         words(
           "Your splat is ready",

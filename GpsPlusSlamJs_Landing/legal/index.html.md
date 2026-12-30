@@ -31,13 +31,13 @@ landing page.
   11 km, and the Recorder's survey points with `surveyPoints=1`, a box of
   300 m).
 
-- The splat part says that a splat is gone with its page unless it is saved, and
-  that the calculated photo positions of 20 recordings are kept
+- The splat part says that the Splat Maker keeps the photos and the newest splat
+  until the splat is saved (`GpsPlusSlamJs_TourViewer/src/splat-live/run-keeper.ts`),
+  that a splat of the older page is gone with it unless it is saved, and that the
+  calculated photo positions of 20 recordings are kept
   (`GpsPlusSlamJs_TourViewer/src/splat-trainer/kept-positions.ts`). The older
   maker's "Look at it" hands it to a second tab over a channel only this site's
   pages hear (`GpsPlusSlamJs_TourViewer/src/splat-viewer/hand-over.ts`).
-  The live page keeps the photos too, until the splat is saved
-  (`GpsPlusSlamJs_TourViewer/src/splat-live/run-keeper.ts`).
 
 ## The operator and the contact address
 

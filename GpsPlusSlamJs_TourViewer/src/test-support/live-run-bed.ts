@@ -45,6 +45,7 @@ export function runStart(name = "walk.zip"): RunStart {
     bend: { k: 0.1, k2: 0 },
     photos: ["a", "bb", "ccc"].map((t) => new Blob([`${t} of ${name}`])),
     source: SOURCE,
+    pieces: 3,
   };
 }
 
