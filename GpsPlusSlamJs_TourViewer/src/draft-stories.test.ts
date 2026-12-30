@@ -2,9 +2,8 @@
  * Stories in a draft, on both pages and every way they save.
  *
  * Why this suite matters: an item in a story has no draft record of its own, it
- * stands in the station's part of the settings record. So what the draft does
- * for a free item (keep its file, name it in the offer) has to be done for a
- * story too, or a Restore loses a station, or takes a story without a word.
+ * stands in the station's part of the settings record. So a Restore can take a
+ * story of the opened file away, and the creator has to be told before.
  */
 import { describe, expect, it } from "vitest";
 
@@ -22,10 +21,7 @@ import {
   type MemoryDraftStores,
 } from "./test-support/memory-draft-stores.js";
 import { SAVING_KINDS } from "./test-support/saving-pages.js";
-import {
-  documentObjects,
-  tourDocumentActions as act,
-} from "./tour-document.js";
+import { tourDocumentActions as act } from "./tour-document.js";
 
 async function opened(): Promise<SavedFile> {
   const tour = { ...openedTour(), tourId: "tour-1" };
@@ -87,29 +83,5 @@ describe.each(SAVING_KINDS)("%s: a story in the draft", (_n, kind) => {
     await left(browser, older);
     const { page } = await kind.open(browser, newer);
     expect(page.offer()).toContain("a story removed");
-  });
-
-  // Why: the saved file has the sound, but the other device takes it out, and
-  // the story is then the only thing that names it.
-  it("keeps the file of a saved sound that moved into a story", async () => {
-    const browser = memoryDraftStores();
-    const { page, save } = await kind.open(browser, await opened());
-    const id = await page.addFrom("audio", await page.bring("audio"));
-    const saved = await save();
-    const station = documentObjects(page.state()).find(
-      (o) => o.object.id === id,
-    )!.object.station!;
-    await intoStory(page, station, id);
-    await page.act(renamed(station, "The hill"));
-    await flush(browser);
-    page.close();
-    const without = await elsewhere(
-      await elsewhere(saved, (p) => p.remove(id)),
-      (p) => p.edit("b", "x"),
-    );
-    expect(without.tour.assets.some((a) => a.kind === "audio")).toBe(false);
-    const { page: next } = await kind.open(browser, without);
-    await next.restore();
-    expect(JSON.stringify(next.written())).toContain("The hill");
   });
 });

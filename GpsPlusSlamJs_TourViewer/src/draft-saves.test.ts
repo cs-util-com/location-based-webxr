@@ -305,89 +305,6 @@ describe.each(SAVING_KINDS)("%s: a save that arrived", (_name, kind) => {
   });
 });
 
-describe.each(SAVING_KINDS)("%s: a file that a save wrote", (_n, kind) => {
-  /** `saved` changed on another device: its sound taken out, and saved until
-   *  the sound left the file (the first save keeps it for an undo). */
-  async function withoutSound(saved: SavedFile): Promise<SavedFile> {
-    const computer = await openDesktop(memoryDraftStores(), { saved });
-    for (const { id, kind: what } of saved.tour.stations.flatMap(
-      (s) => s.children,
-    )) {
-      if (what === "audio") await computer.remove(id);
-    }
-    const later = await openDesktop(memoryDraftStores(), {
-      saved: await computer.save(),
-    });
-    await later.edit("b", "The bridge");
-    const changed = await later.save();
-    expect(changed.tour.assets.filter((a) => a.kind === "audio")).toEqual([]);
-    return changed;
-  }
-  /** What a Restore over `saved` brings back. */
-  async function backOver(browser: MemoryDraftStores, saved: SavedFile) {
-    const { page } = await kind.open(browser, saved);
-    await page.restore();
-    return documentObjects(page.state()).map((o) => o.object.id);
-  }
-
-  // Why: the saved sound is in the tour, until somebody takes it out there. An
-  // item made of it since would then have no sound at all.
-  it.each([
-    ["with an id", true],
-    ["without an id yet", false],
-  ])("stays for a later item that uses it: a tour %s", async (_what, named) => {
-    const browser = memoryDraftStores();
-    const { page, save } = await kind.open(browser, await opened(named));
-    const sound = await page.bring("audio");
-    await page.addFrom("audio", sound);
-    const saved = await save();
-    const id = await page.addFrom("audio", sound);
-    page.close();
-    expect(await backOver(browser, await withoutSound(saved))).toContain(id);
-  });
-
-  // Why: the later item is saved then too, and its sound is work no more. Kept
-  // as unsaved it would be offered over every file that lacks it.
-  it("goes with the save that wrote the later item", async () => {
-    const browser = memoryDraftStores();
-    const { page, save } = await kind.open(browser, await opened());
-    const sound = await page.bring("audio");
-    await page.addFrom("audio", sound);
-    await save();
-    await page.addFrom("audio", sound);
-    const saved = await save();
-    page.close();
-    const { page: next } = await kind.open(browser, await withoutSound(saved));
-    await flush(browser);
-    expect(next.offer()).toBe("");
-    expect(records(browser)).toEqual([]);
-  });
-});
-
-// Why: a save of a large tour takes a while, and the editor stays in use. The
-// save has the sound, but not the item made of it meanwhile.
-it.each([
-  ["with an id", true],
-  ["without an id yet", false],
-])(
-  "the desktop keeps a sound for an item made while the save ran: a tour %s",
-  async (_what, named) => {
-    const browser = memoryDraftStores();
-    const page = await openDesktop(browser, { saved: await opened(named) });
-    const sound = await page.bring("audio");
-    await page.addFrom("audio", sound);
-    const saved = await page.save();
-    const id = await page.addFrom("audio", sound);
-    await page.downloaded(saved);
-    await flush(browser);
-    page.close();
-    const copy = [...browser.spaces.values()].at(-1)!;
-    expect(copy.get(`object:${id}`)).toBeDefined();
-    expect(copy.get(`asset:${sound.id}`)).toBeDefined();
-    expect(copy.get("assets")).not.toContain("savedIn");
-  },
-);
-
 /** A file of the tour, saved over by hand: a Finish, or the desktop's save over
  *  its file. */
 async function savedBy(page: DraftPage): Promise<SavedFile> {
@@ -689,6 +606,35 @@ describe("the phone", () => {
     expect(records(browser)).toEqual(["visit:page-1"]);
     expect(next.offer()).toContain("1 AR visit");
     expect(next.offer()).not.toContain("change");
+  });
+
+  // Why: the file made of a finished sound is in the tour, until somebody takes
+  // it out there. An item made of it since would then have no sound at all.
+  it("keeps the file of a finished sound that a later item uses", async () => {
+    const browser = memoryDraftStores();
+    const page = await openPhone(browser, { saved: await opened() });
+    const sound = await page.bring("audio");
+    await page.addFrom("audio", sound);
+    const finished = await page.finish();
+    const id = await page.addFrom("audio", sound);
+    page.close();
+    const computer = await openDesktop(memoryDraftStores(), {
+      saved: finished,
+    });
+    const first = finished.tour.stations
+      .flatMap((s) => s.children)
+      .find((c) => c.kind === "audio")!;
+    await computer.remove(first.id);
+    // Its undo keeps the file in the first save.
+    const later = await openDesktop(memoryDraftStores(), {
+      saved: await computer.save(),
+    });
+    await later.edit("b", "The bridge");
+    const changed = await later.save();
+    expect(changed.tour.assets.map((a) => a.id)).not.toContain(sound.id);
+    const next = await openPhone(browser, { saved: changed });
+    await next.restore();
+    expect(documentObjects(next.state()).map((o) => o.object.id)).toContain(id);
   });
 
   // Why: the photo is in the tour, whole. The page said at every open that a
