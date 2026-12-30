@@ -200,7 +200,6 @@ const slice = createSlice({
         ...state,
         ...{ figure, guess, skeleton: moved(state.skeleton) },
         ...{ past: state.past.map(moved), future: state.future.map(moved) },
-        before: state.before && moved(state.before),
         effects: null,
       };
     },

@@ -683,7 +683,8 @@ main > canvas[data-out] {
 }
 #large {
   max-height: 44dvh;
-  object-fit: cover;
+  /* All of it, from the crown to the feet, also in a low window. */
+  object-fit: contain;
 }
 #drawing[data-out] #large {
   opacity: 0.5;
