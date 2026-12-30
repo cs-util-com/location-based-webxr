@@ -21,6 +21,8 @@
 import * as THREE from "three";
 import type { Ellipsoid } from "3d-tiles-renderer";
 
+import type { CityWater } from "./city/open-water-view.js";
+import type { CityWaterLayer } from "./city/relief-water.js";
 import { CITY_HEIGHTS_ZOOM, cityHeights } from "./globe-city-heights.js";
 import { ecefFromCityAt } from "./globe-frame.js";
 import type { LatLng } from "./globe-target.js";
@@ -131,6 +133,11 @@ export interface GlobeCityOptions {
    * finite number.
    */
   buildingLight?: number;
+  /**
+   * Makes the drawing of the city's exact water under its root
+   * (`createReliefWater`); the worker builds water only with it. Absent: none.
+   */
+  createWater?: (root: THREE.Group) => CityWaterLayer;
 }
 
 /** The current load as `state()` reports it. */
@@ -142,6 +149,15 @@ interface GlobeCityLoadState {
   progress: number;
 }
 
+/** The city's water as `state()` reports it. */
+type GlobeCityWaterState =
+  | {
+      readonly triangles: number;
+      readonly jets: number;
+      readonly buildMs: number;
+    }
+  | { readonly failed: string };
+
 /** `state()`: the city's phase and place, the last delivery, the fade. */
 export interface GlobeCityState {
   phase: "idle" | "loading" | "ready" | "failed";
@@ -152,6 +168,8 @@ export interface GlobeCityState {
   objects?: number;
   mainMs?: number;
   message?: string;
+  /** The last water: its triangles, jets and build time, or why it failed. */
+  water?: GlobeCityWaterState;
   fade: number;
   shown: number;
   load: GlobeCityLoadState | null;
@@ -199,6 +217,8 @@ export interface GlobeCity {
   abort(): void;
   /** 0 hides the city, 1 draws it whole; between, a dithered share. */
   setFade(value: number): void;
+  /** Once per frame, before the ground is drawn: the water follows the camera. */
+  follow(camera: THREE.Camera): void;
   state(): GlobeCityState;
   dispose(): void;
 }
@@ -235,6 +255,8 @@ interface CityReply {
   trees?: unknown;
   roads?: unknown;
   groundM?: unknown;
+  water?: CityWater;
+  buildMs?: number;
 }
 
 const NO_JOBS: CityJobCounts = { total: 0, warm: 0, fetched: 0, failed: 0 };
@@ -357,6 +379,7 @@ export function createGlobeCity({
   deepHeightsZoom,
   now = () => performance.now(),
   buildingLight = GLOBE_BUILDING_LIGHT,
+  createWater,
 }: GlobeCityOptions): GlobeCity {
   if (!(Number.isFinite(buildingLight) && buildingLight > 0)) {
     throw new RangeError(
@@ -371,6 +394,7 @@ export function createGlobeCity({
   root.name = "globe-city";
   root.matrixAutoUpdate = false;
   parent.add(root);
+  const water = createWater?.(root);
   let cityThree: Promise<GlobeCityThree> | null = null;
   const three = () => (cityThree ??= loadCityThree());
   let worker: GlobeCityWorker | null = null;
@@ -386,6 +410,8 @@ export function createGlobeCity({
   let current: CityLoad | null = null;
   /** The place whose city is drawn (its arrival fade ran), as "lat,lng". */
   let drawnKey: string | null = null;
+  /** The last delivery's drawing: its water waits for it. */
+  let drawing: Promise<void> = Promise.resolve();
 
   /**
    * The building materials' dither, one call for every object: the
@@ -404,6 +430,7 @@ export function createGlobeCity({
       for (const m of materialsOf(object)) fadeMaterial(m, shown);
     }
     root.visible = shown > 0 && objects.length > 0;
+    water?.setShare(root.visible ? shown : 0);
   };
 
   const clear = (lib: GlobeCityThree) => {
@@ -421,6 +448,7 @@ export function createGlobeCity({
     if (objects.length > 0) {
       void three().then((lib) => {
         clear(lib);
+        water?.show(undefined);
         applyFade();
       });
     }
@@ -441,6 +469,9 @@ export function createGlobeCity({
     const firstOfPlace = drawnKey !== load.key;
     drawnKey = load.key;
     clear(lib);
+    // Another place's water goes with its city; the same place keeps the one it
+    // has until the next has come.
+    if (firstOfPlace) water?.show(undefined);
     const drawnAt = now();
     objects = lib.cityObjects({
       buildings: reply.buildings,
@@ -468,6 +499,26 @@ export function createGlobeCity({
       mainMs: Math.round(mainMs),
     };
     load.stages.push(reply.stage as string);
+  };
+
+  /** A delivery's water, once its city is drawn. */
+  const drawWater = async (reply: CityReply, load: CityLoad) => {
+    await drawing;
+    if (reply.id !== requestId || load.cut) return;
+    const { water: built, buildMs = 0 } = reply;
+    if (!reply.ok || built === undefined) {
+      state = { ...state, water: { failed: String(reply.message) } };
+      return;
+    }
+    water?.show(built);
+    state = {
+      ...state,
+      water: {
+        triangles: built.surface.indices.length / 3,
+        jets: built.jets.length,
+        buildMs,
+      },
+    };
   };
 
   /** A progress reply: the counts and the share the flight paces on. */
@@ -499,9 +550,10 @@ export function createGlobeCity({
     if (reply.kind === "settled" || reply.kind === "finished") {
       return onSettled(reply, load);
     }
+    if (reply.kind === "water") return void drawWater(reply, load);
     if (reply.kind !== "city") return;
     if (!reply.ok) return fail(reply.message as string);
-    void drawCity(reply, load);
+    drawing = drawCity(reply, load);
   };
 
   /** The worker, made on the first load and after one failed. */
@@ -539,6 +591,7 @@ export function createGlobeCity({
       zoom,
       deepZoom: deepHeightsZoom,
       heightsUrl,
+      water: water === undefined ? undefined : true,
     });
     return current;
   };
@@ -602,6 +655,9 @@ export function createGlobeCity({
       fade = value;
       applyFade();
     },
+    follow(camera) {
+      water?.step(camera, now());
+    },
     state: () => ({
       ...state,
       fade,
@@ -618,6 +674,7 @@ export function createGlobeCity({
       if (objects.length > 0) {
         void three().then((lib) => clear(lib));
       }
+      water?.dispose();
       parent.remove(root);
       worker?.terminate();
       worker = null;

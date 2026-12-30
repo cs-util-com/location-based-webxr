@@ -10,6 +10,7 @@
  *
  * @see globe-city-worker-core.ts.md
  */
+import type { CityWater } from "./city/open-water-view.js";
 import { cityHeights, type CityHeightsSpec } from "./globe-city-heights.js";
 
 /** The mesh buffers of one built chunk (the library's `CityMeshChunk`). */
@@ -29,6 +30,8 @@ export interface CityWorkerDelivery {
   readonly stage: unknown;
   readonly features: readonly unknown[];
   readonly ground: unknown;
+  /** The levelled heights `ground` samples, for the water. */
+  readonly grid: unknown;
   /** The loaded tiles' box, `buildCity`'s window. */
   readonly window: unknown;
   readonly tiles: {
@@ -125,7 +128,17 @@ export interface CityWorkerOsm {
     readonly volumes: readonly unknown[];
     readonly barriers: readonly unknown[];
     readonly roadCount: number;
+    /** Where bridges stand in the water, for the wakes behind them. */
+    readonly waterPillars: readonly unknown[];
   };
+  /** The exact water, asked for by a page that draws it. */
+  buildCityWater(job: {
+    features: never;
+    ground: never;
+    grid: never;
+    window: never;
+    pillars: never;
+  }): CityWater;
 }
 
 export interface CityWorkerDeps {
@@ -162,6 +175,11 @@ function transferables(chunks: readonly CityWorkerChunk[]): ArrayBufferLike[] {
     }
   }
   return [...out];
+}
+
+/** The water's buffers, handed over like the city's. */
+function waterBuffers({ surface }: CityWater): ArrayBufferLike[] {
+  return Object.values(surface).map((array) => array.buffer);
 }
 
 /** Why a load that ended built no city. */
@@ -234,6 +252,8 @@ interface LoadMessage {
   readonly deepZoom?: number;
   readonly heightsUrl?: string;
   readonly firstRings?: number;
+  /** Whether the page draws the exact water. */
+  readonly water?: boolean;
 }
 
 export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
@@ -320,12 +340,38 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
       : { source, tiles, heightFetch, plan: globalPlan(), zoom: heights.zoom };
   };
 
-  const start = async (
+  /**
+   * The water of a delivery, in a message of its own after the city, which
+   * does not wait for it. Water that fails leaves the city as it is.
+   */
+  const postWater = (
     id: unknown,
-    target: { lat: number; lng: number },
+    data: CityWorkerDelivery,
+    pillars: readonly unknown[],
+  ) => {
+    const startedAt = now();
+    try {
+      const water = osm.buildCityWater({
+        features: data.features as never,
+        ground: data.ground as never,
+        grid: data.grid as never,
+        window: data.window as never,
+        pillars: pillars as never,
+      });
+      const buildMs = Math.round(now() - startedAt);
+      post(
+        { id, kind: "water", ok: true, water, buildMs },
+        waterBuffers(water),
+      );
+    } catch (error) {
+      post({ id, kind: "water", ok: false, message: messageOf(error) }, []);
+    }
+  };
+
+  const start = async (
+    { id, target, firstRings = 1, water = false }: LoadMessage,
     heights: CityHeightsSpec,
     deep: CityHeightsSpec | null,
-    firstRings: number,
     releaseWrites: () => void,
   ) => {
     const planned = await prepare(id, target, heights, deep);
@@ -387,6 +433,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
           },
           transferables([...city.buildings, ...city.roads]),
         );
+        if (water) postWater(id, data, city.waterPillars);
         releaseWrites();
         void source.trimStoredCells();
       },
@@ -418,7 +465,7 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
   };
 
   const load = (message: LoadMessage) => {
-    const { id, target, zoom, deepZoom, heightsUrl, firstRings } = message;
+    const { id, target, zoom, deepZoom, heightsUrl } = message;
     stopCurrent();
     const releaseWrites = cacheWrites.hold();
     current = { id, load: null, probe: new AbortController(), releaseWrites };
@@ -442,14 +489,12 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
       post({ id, kind: "finished", outcome: "invalid-target" }, []);
       return;
     }
-    start(id, target, heights, deep, firstRings ?? 1, releaseWrites).catch(
-      (error: unknown) => {
-        if (current?.id !== id) return;
-        releaseWrites();
-        post({ id, kind: "city", ok: false, message: messageOf(error) }, []);
-        post({ id, kind: "finished", outcome: "settled" }, []);
-      },
-    );
+    start(message, heights, deep, releaseWrites).catch((error: unknown) => {
+      if (current?.id !== id) return;
+      releaseWrites();
+      post({ id, kind: "city", ok: false, message: messageOf(error) }, []);
+      post({ id, kind: "finished", outcome: "settled" }, []);
+    });
   };
 
   return {

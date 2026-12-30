@@ -100,6 +100,11 @@ import {
   type GlobeViewAir,
 } from "gps-plus-slam-globe/view";
 import {
+  cityWaterQuality,
+  createReliefWater,
+  createReliefWaterCut,
+} from "gps-plus-slam-globe/city";
+import {
   ellipsoidPointOfRay,
   groundPointOfRay,
   reliefDeviceClass,
@@ -651,6 +656,14 @@ export async function openGlobeEditor(
     /** Where the buildings stand (the tour's centre they were mounted at). */
     let cityPlace: { readonly lat: number; readonly lng: number } | null = null;
     let buildingsShown = true;
+    const water = cityWaterQuality(
+      quality,
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true,
+    );
+    const waterCut = createReliefWaterCut({ renderer, maskPx: water.maskPx });
+    undo.push(() => {
+      waterCut.dispose();
+    });
     const mountCity = (at: { readonly lat: number; readonly lng: number }) => {
       if (editorCity !== null) return;
       const place = { lat: at.lat, lng: at.lng };
@@ -664,6 +677,16 @@ export async function openGlobeEditor(
             // The library's own parameter types are narrower than the city's
             // seam (it hands the worker's reply through as it came).
             loadCityThree: () => import("osm-h3/three") as never,
+            createWater: (root) =>
+              createReliefWater({
+                root,
+                cut: waterCut,
+                look: water.look,
+                // The air's sky, for the water to mirror.
+                haze: (object) => {
+                  mountedAir.hazeObject(object);
+                },
+              }),
             createWorker: () =>
               new Worker(new URL("./globe-city-worker.ts", import.meta.url), {
                 type: "module",
@@ -678,10 +701,6 @@ export async function openGlobeEditor(
       cityPlace = place;
       if (!buildingsShown) editorCity.setShown(false);
     };
-    if (tourAt !== null) mountCity(tourAt);
-    undo.push(() => {
-      editorCity?.dispose();
-    });
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
       clouds: globeViewClouds(view, {
@@ -696,8 +715,14 @@ export async function openGlobeEditor(
       air = null;
       mountedAir.dispose();
     });
-    // Before the relief loads: every tile it loads is hazed.
+    // Before the relief loads: every tile it loads can be cut open for the
+    // city's water, and is hazed (the haze's patch has to be the last).
+    if (knobs.buildings === 1) waterCut.patch(ground.terrain.tiles);
     mountedAir.haze(ground.terrain.tiles);
+    if (tourAt !== null) mountCity(tourAt);
+    undo.push(() => {
+      editorCity?.dispose();
+    });
 
     // The tour's frame in ECEF, under the Earth-centred group.
     const earth = createGlobeLayer(globe.group);
@@ -1413,6 +1438,7 @@ export async function openGlobeEditor(
       const place = selected === null ? null : placeOf(selected);
       editorCity.step({
         altitudeM,
+        camera,
         selection:
           place === null
             ? null

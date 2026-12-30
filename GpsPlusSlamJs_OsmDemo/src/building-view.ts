@@ -39,12 +39,16 @@ import {
   type AmbientOcclusion,
 } from "gps-plus-slam-app-framework/visualization/ambient-occlusion";
 import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three-dispose";
+import {
+  OpenWaterView,
+  WATER_NEAR,
+  type PlacedWater,
+} from "gps-plus-slam-globe/city";
 
 import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
-import type { PartShift } from "./held-city.js";
+import { partShift, type PartShift } from "./held-city.js";
 import { NearView } from "./near-view.js";
-import { OpenWaterView, WATER_NEAR, type PlacedWater } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
   type GroundPaintKnobs,
@@ -149,7 +153,7 @@ import {
   undergroundMaterial,
 } from "./underground-lines.js";
 import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
-import { GROUND_OFFSET, RENDER_ORDER } from "./layer-order.js";
+import { GROUND_OFFSET, RENDER_ORDER, WATER_LIFT_M } from "./layer-order.js";
 import {
   followerAt,
   followerSettled,
@@ -178,8 +182,7 @@ import {
 } from "./atmosphere-rig.js";
 import type { PlacedCity } from "./held-city.js";
 import type { WeatherLook } from "./weather-look.js";
-import type { CityDetails } from "osm-h3";
-import type { CityWater } from "./worker/city-water.js";
+import type { CityDetails, CityWater } from "osm-h3";
 
 // Re-exported so the many call sites that import these from the view keep working.
 // The table owns them because it owns what they describe: `BuildingStats` is
@@ -916,7 +919,10 @@ export class BuildingView {
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
-      this.openWater = new OpenWaterView(this.content.root, waterLook);
+      this.openWater = new OpenWaterView(this.content.root, waterLook, {
+        liftM: WATER_LIFT_M,
+        shiftBetween: partShift,
+      });
       this.openWater.setPaint(this.waterColour);
     }
     // THE AMBIENT LIGHT IS GONE (M3). It was lowered from 0.55 to 0.25 because

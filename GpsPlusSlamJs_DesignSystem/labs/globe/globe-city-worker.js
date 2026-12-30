@@ -19,6 +19,7 @@ import {
   WriteHold,
   browserPngDecoder,
   buildCity,
+  buildCityWater,
   cityDataPlan,
   createCachingTileFetch,
   createCityTileSource,
@@ -42,6 +43,7 @@ const core = createCityWorkerCore({
     browserPngDecoder,
     loadCityData,
     buildCity,
+    buildCityWater,
   },
   // How the globe identifies itself to the Overpass operators.
   userAgent: "gps-plus-slam-globe (github.com/cs-util-com)",

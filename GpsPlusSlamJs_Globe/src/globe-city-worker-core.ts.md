@@ -19,6 +19,7 @@ this file as source.
   - `openStore()`: the tile store (the shell's persistent store, or one in
     memory), asked for once for the worker's life;
   - `osm`: the Osm library's `cityDataPlan`, `loadCityData`, `buildCity`,
+    `buildCityWater`,
     `createCityTileSource`, `WriteHold`, `createCachingTileFetch`,
     `browserPngDecoder`,
     `TERRAIN_EXTENT_M` and `TERRARIUM_URL_TEMPLATE` (`CityWorkerOsm`,
@@ -29,7 +30,7 @@ this file as source.
     Both shells pass the library's `OSM_TILES_BASE_URL`;
   - `now` (default `performance.now`): the clock of `buildMs`.
 - `handle(data)` takes the page's messages:
-  - `{ kind: "load", id, target, zoom, deepZoom?, heightsUrl?, firstRings? }`:
+  - `{ kind: "load", id, target, zoom, deepZoom?, heightsUrl?, firstRings?, water? }`:
     stops the load before and starts `loadCityData` for `target` on
     `cityHeights(zoom, heightsUrl ?? TERRARIUM_URL_TEMPLATE)`. With a
     `deepZoom` above `zoom` it first asks for every height tile of the
@@ -50,6 +51,9 @@ this file as source.
     `trees`, `roads`, `buildMs`, `heightsZoom`: the zoom the heights were
     read at) and `groundM`, the buildings' and roads'
     buffers transferred (each once);
+  - `water` after each `city` of a load that asked with `water: true`: `ok: true`,
+    `water` (the library's `CityWater`, its buffers transferred) and `buildMs`, or
+    `ok: false` and a `message`; the city stays either way;
   - `settled` (every job tried once), then `finished` (after the retries);
   - `city` with `ok: false` and a `message` for a load that ended without
     a city (a height still missing, or no data), before its `finished`.
@@ -74,6 +78,8 @@ this file as source.
   no file is downloaded twice and the Overpass servers get no request more.
   Stopping the load aborts it, before the hand-over and after it. Only the
   first tile: the load itself asks for one tile at a time.
+- The water comes in a message of its own after the city, so that the first picture
+  does not wait for it. It is laid on the delivery's levelled `grid`.
 - One tile source for the worker's life: it holds the tiles whose write has
   not ended, so the next load does not download them again, and what it has
   learned about the tile host (down, asked again after 10 minutes) stays.
@@ -125,4 +131,5 @@ self.onmessage = (event) => core.handle(event.data);
   with the load; the probe called off on abort, a deep zoom at
   the global one asking nothing and one above 15 refused; a load without a
   city saying why; a bad target, a bad zoom and a throwing load answered;
-  other messages ignored.
+  other messages ignored; the water after the city when asked for, never else, and
+  a city that stays when its water fails.

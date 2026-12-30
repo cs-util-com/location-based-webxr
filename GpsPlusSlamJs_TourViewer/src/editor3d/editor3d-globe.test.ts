@@ -258,6 +258,7 @@ vi.mock("gps-plus-slam-globe/view", async (importOriginal) => {
         setFade: (value: number) => {
           fade = value;
         },
+        follow() {},
         state: () => ({ phase: "loading", fade, shown: 0, load }),
         abort() {
           load = null;
@@ -316,6 +317,7 @@ vi.mock("gps-plus-slam-globe/view", async (importOriginal) => {
           fakes.draws.push("air");
         },
         haze() {},
+        hazeObject() {},
         setClouds: (on: boolean) => fakes.cloudsOn.push(on),
         cloudShell: () => null,
         state: () => null,
@@ -468,6 +470,7 @@ vi.mock("./editor3d-terrain.js", async () => {
         terrain: {
           tiles: {
             group: new THREE.Group(),
+            addEventListener() {},
             ellipsoid: WGS84_ELLIPSOID,
             loadProgress: 0.75,
             stats: {
@@ -1742,6 +1745,8 @@ describe("openGlobeEditor's wiring", () => {
         // read their heights there too (a building on zoom 12 heights
         // stood metres off the drawn ground).
         deepHeightsZoom: 14,
+        // Without it the worker is not asked for the city's water.
+        createWater: expect.any(Function),
       }),
     ]);
     for (const options of fakes.cityOptions) options.createWorker();

@@ -6,6 +6,7 @@ import {
   TERRAIN_EXTENT_M,
   type buildCityGroundTint,
   type GroundTint,
+  type buildCityWater,
   type MeshChunk,
   type OsmFeature,
   type WaterSurfaceMesh,
@@ -19,7 +20,6 @@ import { buildCityPart } from "./city-part.js";
 import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import type { buildCityNear } from "./city-near.js";
-import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
   cityWorld,

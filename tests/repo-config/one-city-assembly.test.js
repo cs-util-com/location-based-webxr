@@ -52,11 +52,9 @@ const LABS = 'GpsPlusSlamJs_DesignSystem/labs/';
 /** Files that still import a piece, and what has to move first. */
 const EXCEPTIONS = {
   [`${DEMO}mesh-layers.ts`]: 'the layers of one cell',
-  [`${DEMO}open-water.ts`]: 'the water and its jets',
   [`${DEMO}worker/city-builder.ts`]: 'the painted ground and the cell order',
   [`${DEMO}worker/city-near.ts`]: 'what is drawn near the camera',
   [`${DEMO}worker/city-part.ts`]: 'the build of one cell',
-  [`${DEMO}worker/city-water.ts`]: 'the water and its jets',
   // Two shells: they only hand the library to the shared worker core.
   'GpsPlusSlamJs_TourViewer/src/editor3d/globe-city-worker.ts':
     'one worker for both apps',

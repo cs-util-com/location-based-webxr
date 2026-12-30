@@ -15,12 +15,14 @@
 import {
   bridgeWaysBeyond,
   buildCityGroundTint,
+  buildCityWater,
   featureKey,
   mergeTiles,
   streetsBeyond,
   streetsOf,
   waysAtBridges,
   type CityGround,
+  type CityWaterJob,
   type GroundTint,
   type HeightfieldData,
   type LatLng,
@@ -46,7 +48,6 @@ import {
   userFirst,
 } from "./cell-order.js";
 import { buildCityNear } from "./city-near.js";
-import { buildCityWater, type CityWaterJob } from "./city-water.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
 import { buildCityPart, type CityPartJob } from "./city-part.js";
 import { openSquares, roadsOver } from "./open-squares.js";
@@ -685,7 +686,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     }
   };
 
-  /** The exact water (`city-water.ts`). */
+  /** The exact water (the library's `city/city-water.ts`). */
   const openWaterOf = (
     planned: Plan,
     owed: number,

@@ -21,6 +21,7 @@ import {
   type GlobeCityThree,
   createGlobeCity,
 } from "./globe-city.js";
+import type { CityWaterLayer } from "./city/relief-water.js";
 import { ecefFromCityAt } from "./globe-frame.js";
 
 const BERN = { lat: 46.948, lng: 7.4474 };
@@ -114,6 +115,7 @@ function setup(
     deepHeightsZoom?: number;
     buildingLight?: number;
     three?: () => Promise<GlobeCityThree>;
+    createWater?: (root: THREE.Group) => CityWaterLayer;
   } = {},
 ) {
   const { three: loadThree, ...rest } = options;
@@ -665,5 +667,98 @@ describe("createGlobeCity: dispose", () => {
     expect(city.root.parent).toBeNull();
     expect(parent.children).toEqual([]);
     expect(workers[0]?.terminated()).toBe(1);
+  });
+});
+
+describe("createGlobeCity: the water", () => {
+  /** A water that writes down what it is told. */
+  const withWater = () => {
+    const log: string[] = [];
+    const s = setup({
+      createWater: () => ({
+        show: (built) => log.push(built === undefined ? "none" : "water"),
+        setShare: (share) => log.push(`share ${share}`),
+        step: () => log.push("step"),
+        dispose: () => log.push("dispose"),
+      }),
+    });
+    return { ...s, log };
+  };
+  const water = (id: number, over: Record<string, unknown> = {}) => ({
+    kind: "water",
+    id,
+    ok: true,
+    water: { surface: { indices: new Uint32Array(6) }, jets: [{}] },
+    buildMs: 40,
+    ...over,
+  });
+
+  // Why: the lab draws no water and must not pay the worker for it.
+  it("asks the worker for water only where it is drawn", () => {
+    const dry = setup();
+    dry.city.load(BERN, { zoom: 12 });
+    expect(dry.workers[0]!.posted[0]).toHaveProperty("water", undefined);
+    const wet = withWater();
+    wet.city.load(BERN, { zoom: 12 });
+    expect(wet.workers[0]!.posted[0]).toMatchObject({ water: true });
+  });
+
+  // Why: both replies come at once while three.js still loads. Water shown
+  // first would be taken away again by its own city.
+  it("shows a delivery's water after its city", async () => {
+    const { city, workers, log } = withWater();
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1));
+    workers[0]!.reply(water(1));
+    await flush();
+    expect(log.filter((l) => !l.startsWith("share"))).toEqual([
+      "none",
+      "water",
+    ]);
+    expect(city.state().water).toEqual({ triangles: 2, jets: 1, buildMs: 40 });
+  });
+
+  // Why: the outer ring brings the same place again. Without its water in
+  // between, the river would blink.
+  it("keeps the water of a place until its next has come", async () => {
+    const { city, workers, log } = withWater();
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1));
+    workers[0]!.reply(water(1));
+    await flush();
+    log.length = 0;
+    workers[0]!.reply(delivery(1, { stage: "full" }));
+    await flush();
+    expect(log).not.toContain("none");
+    // Another place's city takes it along.
+    city.load(ZURICH, { zoom: 12 });
+    workers[0]!.reply(water(1));
+    workers[0]!.reply(delivery(2));
+    await flush();
+    expect(log.filter((l) => !l.startsWith("share"))).toEqual(["none"]);
+  });
+
+  // Why: hidden buildings with their river still there, over ground that is
+  // cut open, look broken.
+  it("fades and hides with the city, and says why there is none", async () => {
+    const { city, workers, log, at } = withWater();
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1));
+    workers[0]!.reply(water(1, { ok: false, water: undefined, message: "x" }));
+    await flush();
+    expect(city.state().water).toEqual({ failed: "x" });
+    expect(city.state().phase).toBe("ready");
+    at(CITY_ARRIVAL_FADE_MS / 2);
+    city.setFade(1);
+    expect(log.at(-1)).toBe("share 0.5");
+    at(CITY_ARRIVAL_FADE_MS);
+    city.setFade(1);
+    expect(log.at(-1)).toBe("share 1");
+    city.setFade(0);
+    expect(log.at(-1)).toBe("share 0");
+    city.follow(new THREE.PerspectiveCamera());
+    expect(log.at(-1)).toBe("step");
+    city.dispose();
+    expect(log.at(-1)).toBe("dispose");
   });
 });

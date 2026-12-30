@@ -45,11 +45,12 @@ finished, abort() }`. Options: `source`, `heightFetch` (e.g.
     (default 0: the tiles' heights, the globe relief's convention),
     `sleep?` (a test seam; default the package's one abortable `sleep` of
     `source/backoff.ts`, which rejects at an abort and clears its timer).
-    - `onData({ stage, features, ground, groundM, window, tiles })`: `first` after
+    - `onData({ stage, features, ground, grid, groundM, window, tiles })`: `first` after
       the first rings (only when more rings follow), `full` after every
       ring, `retry` after a retry that brought something new. `ground` is
       `buildCity`'s input (`cityGround` on the frame at the target), level
       under the water of the tiles so far (`mesh/level-water.ts.md`);
+      `grid` is the levelled grid it samples, for `buildCityWater`;
       `groundM` is the target's own height before that, as the globe has it.
       `window` is the union of the loaded tiles' Overpass boxes
       (`cellToBoundingBox`), the data actually fetched, and so
