@@ -46,9 +46,22 @@ repaint of the ground and the squares at the cells' edges.
   heights under 76 to 88 % of the drawn cells do differ, and 95 % of such steps
   move the build window, which is in every key too
   ([`measure-height-steps.mjs`](../../scripts/measure-height-steps.mjs.md)).
+- **Bridges last.** A drawn cell that lacks nothing but what other cells know of its
+  bridges is not owed while a cell is missing or a neighbour is due (`complete`). Each
+  arrival can tell more of them, and a correction costs as much as a cell.
+  - Until then a deck or an area at a cell's edge can lie wrong, by up to about 2 m.
+  - It is told by the key: the bridges come last in it, so a drawn key that begins like
+    the planned one differs in them alone. Any other difference builds the cell at once,
+    with all that is known of its bridges by then.
+  - A neighbour that fails ends the wait like one that arrives. One that never answers
+    fails by the tile source's own limits, about 5 minutes for one cell and 26 for all six
+    in a row. Only a file of our own host that keeps coming in drops has no limit.
+  - A failed neighbour that a later try brings is built, and the bridges that
+    it changes are corrected once more.
 - **A part's key** is made of the cell and its file's version, each earlier cell
-  and version, the ways other cells hold of its bridges with their course and the tags that decide a deck, the build window, the box areas are cut to, the frame's origin, the stamp of the height
-  grid and the choices. A version is the file's source and download time.
+  and version, the stamp of its own water, the build window, the box areas are cut to, the frame's origin, the stamp of the height
+  grid and the choices, and at its end the ways other cells hold of its bridges with their
+  course and the tags that decide a deck. A version is the file's source and download time.
 - **An item is drawn by the first cell in the order whose data holds it**
   (`cell-order.ts`); a later cell skips it by its key. Nothing is stored as
   taken: the order and the data alone decide, so any order of arrivals that
@@ -117,16 +130,15 @@ repaint of the ground and the squares at the cells' edges.
   0.7 to 0.9 s for thirteen dense cells.
 - **A bridge between two cells is settled from both.** A cell gets the bridge
   ways the planned cells know of its bridges (`bridgeWaysBeyond`), also those that run beside them, so the deck
-  is level while the far bank is missing and is built again when it arrives. A
+  is level while the far bank is missing and is built again once it is known. A
   cell without a bridge gets those that raise one of its ways. So
   are the streets of other cells under its bridges and under those it gets
   (`streetsBeyond`), since they lift a bridge.
-- **The houses of the user's cell are kept while neighbours are due.** In an old
-  town by a river nearly every arrival makes that cell due again for its bridges,
-  four times in one load, and the houses are half of its build (3.3 of 6.7 s in Node).
+- **The houses of the user's cell are kept while neighbours are due**, for the
+  correction of its bridges: the houses are half of its build (3.3 of 6.7 s in Node).
   - They are used again only with the same own inputs and the same water in the cell:
     everything in the part's key but the earlier cells and the bridges.
-  - One cell's only, and gone with the last neighbour (`complete`), because they
+  - One cell's only, and gone once `complete` is true and nothing is owed, because they
     take about 60 MB. A neighbour that stays due keeps them that long. With
     `complete` true from the start, as with the data saver or `ring=off`, none are kept.
 - The planned cells' features are kept by key until the cell leaves the plan or
@@ -152,10 +164,16 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
   from, when, and what happens when they fail; and which steps are timed.
   Also when the houses of the user's cell are used again, when they are built
   anew (other heights, other water) and when they are let go.
+  And the bridges: missing cells first, one correction when no neighbour is due, other
+  changes not held back, a walk into the next cell during the load.
+- `bridges-last.test.ts`: the correction comes also when a neighbour is refused, never
+  answers, or comes at a later try. Real tile source, ring, queue and page loop; only
+  the network and the clock are played.
 - `city-builder.property.test.ts`: after any sequence of arrivals, refusals,
   walks, jumps, newer files, heights and schemes, the page holds what its cells
   give when they are built directly in one go; and where the files agree, each
-  thing of one build over everything exactly once.
+  thing of one build over everything exactly once; and the parts are the same whether
+  the bridges are corrected last or at once.
 - Both run on [`city-world-fixture.ts`](city-world-fixture.ts.md).
 - `city-extracts.test.ts`: two real quarters cut into small cells, against one
   build of the whole: nothing missing or twice, and the number of buildings,

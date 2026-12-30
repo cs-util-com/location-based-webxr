@@ -92,6 +92,7 @@ import {
   drawnTiles,
   ringAwareWorld,
   leaveBehind,
+  noNeighbourDue,
   prefetchList,
   type RingCells,
 } from "./ring-cells.js";
@@ -394,9 +395,7 @@ const cityBuilder = createCityBuilder({
     frameOrigin: heldFrameOrigin,
     centre: () => state?.terrainLoads.centre,
   }),
-  // WITH THE DATA SAVER ON most neighbours are never asked for.
-  complete: () =>
-    state?.skipNeighbours === true || state?.ring?.status().settled !== false,
+  complete: () => noNeighbourDue(state?.ring, state?.skipNeighbours === true),
   heightGrid: () => heldTerrain.grid,
   groundReachM,
   placement: placementAt,

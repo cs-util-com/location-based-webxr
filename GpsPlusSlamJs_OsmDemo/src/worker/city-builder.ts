@@ -177,6 +177,8 @@ interface Plan {
   readonly area: BuildArea;
   /** The key each cell of `order` has to be drawn with. */
   readonly keys: ReadonlyMap<string, string>;
+  /** How that key begins: all of it but what other cells know of its bridges. */
+  readonly bases: ReadonlyMap<string, string>;
   readonly bridges: ReadonlyMap<string, CellBridges>;
   /** What a cell is built from, whatever the cells before it draw. */
   ownKey(cell: string): string;
@@ -377,6 +379,18 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const versions = order.map(versionOf);
     const byCell = bridgesOf(order, versions);
     const waters = order.map((cell) => sources.water.stampOf(cell));
+    const bases = new Map(
+      order.map((cell, i) => [
+        cell,
+        JSON.stringify([
+          versions[i],
+          versions.slice(0, i),
+          // ITS OWN WATER ONLY: that of a cell farther on builds nothing anew.
+          waters[i],
+          ...inputs,
+        ]),
+      ]),
+    );
     return {
       request,
       order,
@@ -386,27 +400,36 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       bridges: byCell,
       ownKey,
       wholeKey: JSON.stringify([versions, waters, ...inputs]),
+      bases,
       keys: new Map(
-        order.map((cell, i) => [
+        order.map((cell) => [
           cell,
-          JSON.stringify([
-            versions[i],
-            versions.slice(0, i),
-            // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
-            byCell.get(cell)!.stamps,
-            // ITS OWN WATER ONLY: that of a cell farther on builds nothing anew.
-            waters[i],
-            ...inputs,
-          ]),
+          // A BRIDGE SETTLES when its far bank arrives, whoever drew first.
+          bases.get(cell)! + JSON.stringify(byCell.get(cell)!.stamps),
         ]),
       ),
     };
   };
 
-  const owedCells = (planned: Plan): string[] =>
-    planned.order.filter(
-      (cell) => planned.request.drawn?.parts[cell] !== planned.keys.get(cell),
+  const isComplete = (): boolean => sources.complete?.() !== false;
+
+  /**
+   * The cells the page has to ask for, `built` counted as drawn.
+   *
+   * BRIDGES LAST. A drawn cell that lacks nothing but what others know of its
+   * bridges waits until no cell is missing and no neighbour is due: each
+   * arrival can tell more of them, and a correction costs as much as a cell.
+   */
+  const owedCells = (planned: Plan, built?: string): string[] => {
+    const drawnKey = (cell: string) => planned.request.drawn?.parts[cell];
+    const owed = planned.order.filter(
+      (cell) => cell !== built && drawnKey(cell) !== planned.keys.get(cell),
     );
+    const now = owed.filter(
+      (cell) => drawnKey(cell)?.startsWith(planned.bases.get(cell)!) !== true,
+    );
+    return now.length > 0 || !isComplete() ? now : owed;
+  };
 
   /** Builds a part from `features`, without what the two predicates name. */
   const buildPart = (
@@ -442,8 +465,6 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       ...geometry,
     };
   };
-
-  const isComplete = (): boolean => sources.complete?.() !== false;
 
   /** What to build a cell's houses from or into; undefined keeps none. */
   const housesOf = (planned: Plan, cell: string): KeptBuildings | undefined => {
@@ -740,9 +761,9 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   /** Builds `cell` of the plan, and answers for the whole city. */
   const answer = (planned: Plan, cell: string | undefined): CityUpdate => {
     const update = answerFor(planned, cell);
-    // THE LAST NEIGHBOUR IS THERE, and the user's cell was the first to take it
-    // in: nothing makes it due for its bridges any more.
-    if (isComplete()) houses = undefined;
+    // NO NEIGHBOUR IS DUE and all bridges are corrected: nothing builds the
+    // user's cell from the same houses any more.
+    if (isComplete() && update.owed === 0) houses = undefined;
     return update;
   };
 
@@ -755,10 +776,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const part = timed("cell", () => buildCell(planned, cell));
       return {
         part,
-        ...wholeCity(
-          planned,
-          owedCells(planned).filter((owed) => owed !== cell).length,
-        ),
+        ...wholeCity(planned, owedCells(planned, cell).length),
       };
     } catch (error) {
       const { scheme, inventedRoofs, markings } = request;

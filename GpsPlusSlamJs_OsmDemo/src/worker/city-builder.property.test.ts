@@ -177,12 +177,14 @@ function play(
   city: readonly OsmFeature[],
   events: readonly Event[],
   disagree: boolean,
+  /** False builds each correction of a bridge at once, not last. */
+  bridgesLast = true,
 ) {
   let broken: string | undefined;
   const world: CityWorld = cityWorld({
     // AS IN THE APP: while a neighbour is due the user's cell keeps its houses,
     // and no event may leave those of other heights or files on the page.
-    complete: () => world.wanted().length === 0,
+    complete: () => !bridgesLast || world.wanted().length === 0,
     build(job) {
       const features = [...job.features];
       if (features.some((f) => featureKey(f) === broken)) {
@@ -290,6 +292,41 @@ function builtDirectly(world: CityWorld) {
   );
 }
 
+/** Bridges in four pieces, many of them over a cell's edge. */
+const bridgesArb = fc
+  .uniqueArray(
+    fc.record({
+      column: fc.integer({ min: -4, max: 4 }),
+      row: fc.integer({ min: -6, max: 6 }),
+      rail: fc.boolean(),
+    }),
+    {
+      selector: ({ column, row }) => `${column},${row}`,
+      minLength: 6,
+      maxLength: 20,
+    },
+  )
+  .map((slots) => {
+    const make = featureMaker();
+    return slots.flatMap(({ column, row, rail }): OsmFeature[] => {
+      const [x, y] = [column * 600, row * 300];
+      const kind: Record<string, string> = rail
+        ? { railway: "rail" }
+        : { highway: "residential" };
+      const piece = (from: number, to: number, bridge: boolean) =>
+        make.way(bridge ? { ...kind, bridge: "yes" } : kind, [
+          [x + from, y],
+          [x + to, y],
+        ]);
+      return [
+        piece(0, 150, false),
+        piece(150, 270, true),
+        piece(270, 390, true),
+        piece(390, 540, false),
+      ];
+    });
+  });
+
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
 describe("the city after any sequence of events", () => {
@@ -326,6 +363,29 @@ describe("the city after any sequence of events", () => {
           ],
         ],
       },
+    );
+  }, 60_000);
+
+  it("is the same whether the bridges are corrected last or at once", () => {
+    // WHY: only the order may change. A correction that is lost leaves a step
+    // in a deck for good, and nothing on the page would ask for it again.
+    const quiet = eventsArb.map((events) =>
+      // A failed build moves its cell to the end, in each order at another time.
+      events.filter(({ kind }) => kind !== "break"),
+    );
+    fc.assert(
+      fc.property(bridgesArb, quiet, (city, events) => {
+        const last = play(city, events, false);
+        const atOnce = play(city, events, false, false);
+        // THE LAST NEIGHBOURS TOO, or bridges may still wait for them.
+        for (const world of [last, atOnce]) {
+          for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+        }
+        last.settle();
+        atOnce.settle();
+        expect(last.held().parts).toEqual(atOnce.held().parts);
+      }),
+      { numRuns: 40 },
     );
   }, 60_000);
 
