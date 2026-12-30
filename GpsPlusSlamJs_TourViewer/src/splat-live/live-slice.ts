@@ -273,8 +273,9 @@ const liveSlice = createSlice({
       refuse(s, a.payload);
     },
     /** What is finished has a line of this many metres, or none. */
-    walkOffered(s, a: PayloadAction<number | null>) {
-      s.walk = a.payload === null ? null : { lengthM: a.payload, atM: 0 };
+    walkOffered(s, { payload: lengthM }: PayloadAction<number | null>) {
+      const atM = Math.min(s.walk?.atM ?? 0, lengthM ?? 0);
+      s.walk = lengthM === null ? null : { lengthM, atM };
       s.walkFailed = false;
     },
     walkEntered(s) {

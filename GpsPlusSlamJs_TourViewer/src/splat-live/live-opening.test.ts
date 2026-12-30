@@ -544,6 +544,37 @@ describe("the line of a run", () => {
     expect(p.live().walkFailed).toBe(false);
   });
 
+  // Why: "Good enough" finishes one more piece while somebody walks. A line
+  // that still ends before it hides what Save is about to write.
+  it("reaches the piece that Good enough finishes meanwhile", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const first = await settled(visit(bed, { line: () => LINE }));
+    await first.open("walk.zip", 32);
+    first.run.choose("all");
+    await idle();
+    await first.splat(500);
+    await first.end(8000, splat());
+    await first.splat(3000);
+    first.run.hidden();
+    await first.dies();
+    const p = await onPage(visit(bed));
+    expect(p.live()).toMatchObject({ phase: "returned", finished: [1] });
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    const there = () => p.viewer().stretches.map((s) => s.splat !== null);
+    p.opening.slideTo(3);
+    await vi.waitFor(() => expect(p.viewer().seen).toBe(true));
+
+    expect(there()).toEqual([true, false]);
+
+    p.v.run.goodEnough();
+    await idle();
+    expect(p.live()).toMatchObject({ phase: "ended", walks: false });
+    expect(p.ref("metres").textContent).toBe("3 m");
+    p.ref("play").click();
+    await vi.waitFor(() => expect(p.live().walks).toBe(true));
+    expect(there()).toEqual([true, true]);
+  });
+
   // Why: with a run that came back, all three can be in the picture in turn.
   it("gives way to a saved splat, and the run is there after it", async () => {
     const bed = keptBed(LIVE_DIR);
