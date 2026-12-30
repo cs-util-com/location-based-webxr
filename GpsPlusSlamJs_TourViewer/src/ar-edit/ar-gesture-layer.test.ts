@@ -564,6 +564,28 @@ describe("the height of an item at the ring", () => {
     },
   );
 
+  // Why: a new model whose pose is its middle stands half in the floor, so its
+  // creator raises it until it stands on it. Its lower edge is on the floor
+  // then as before, and the next move put it back into the floor by half.
+  it.each([
+    ["raised onto the floor", 1, 1],
+    ["raised by half of that", 0.5, 0.5],
+    ["raised over the floor", 1.35, 1.35],
+    ["as it was placed", 0, 0],
+    ["as it was placed, the mesh 0.3 m too low", 0.3, 0],
+  ])("keeps what a model was raised by: %s", (_, raisedM, keptM) => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.stands.get("free-model")!.at[1] = raisedM;
+    page.roots.get("free-model")!.position.y = raisedM;
+    body(page, "free-model", 2, -1);
+    page.take("free-model");
+    // Seen once is enough: the creator turns to the new place.
+    page.page.surfaceAt = () => null;
+    for (let i = 0; i < 60; i++) page.frame();
+    expect(at(page, "free-model")).toBeCloseTo(RING + keptM, 6);
+  });
+
   // Why: a sound's icon floats over its spot. Its pose stays the spot.
   it("sinks none whose drawing begins over its pose", () => {
     const page = setUp();
