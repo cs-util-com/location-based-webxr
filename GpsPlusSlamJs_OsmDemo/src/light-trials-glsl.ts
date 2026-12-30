@@ -199,8 +199,8 @@ if ( ltA.z > 0.0 ) {
       vec2 seam = abs( fract( sheet ) - 0.5 );
       float fine = 1.0 - smoothstep( 0.1, 0.4, ltSeen );
       float line = max( smoothstep( 0.48, 0.495, seam.x ), smoothstep( 0.465, 0.49, seam.y ) );
-      float dirt = ltCloudy( ltAt.xz / 5.5 + own * 23.0 ) - 0.5;
-      diffuseColor.rgb *= 1.0 + worn * close * ( 0.5 * dirt + 0.1 * ( ltHash( floor( sheet ) + own * 7.0 ) - 0.5 ) - 0.1 * fine * line );
+      float dirt = ltCloudy( ltAt.xz / 2.6 + own * 23.0 ) - 0.5;
+      diffuseColor.rgb *= 1.0 + worn * close * ( 0.3 * dirt + 0.12 * ( ltHash( floor( sheet ) + own * 7.0 ) - 0.5 ) - 0.1 * fine * line );
     }
   }
 }
@@ -212,7 +212,7 @@ if ( ltA.z > 0.0 ) {
   float mended = step( 0.8, ltHash( floor( ltAt.xz / vec2( 7.0, 4.5 ) + 0.3 * ltNoise( ltAt.xz / 3.0 ) ) ) );
   float crack = 1.0 - smoothstep( 0.0, 0.025, abs( ltCloudy( ltAt.xz / 5.0 ) - 0.5 ) );
   float stain = ltCloudy( ltAt.xz / 3.4 ) - 0.5;
-  diffuseColor.rgb *= 1.0 + worn * ( 0.34 * stain - 0.13 * mended - 0.3 * crack * ( 1.0 - smoothstep( 0.03, 0.15, ltSeen ) ) );
+  diffuseColor.rgb *= 1.0 + worn * ( 0.2 * stain - 0.12 * mended - 0.3 * crack * ( 1.0 - smoothstep( 0.03, 0.15, ltSeen ) ) );
 }
 #endif
 
@@ -342,7 +342,7 @@ export const LIGHT_AFTER_GLSL = `
     vec3 look = normalize( ( vec4( -vViewPosition, 0.0 ) * viewMatrix ).xyz );
     float against = pow( max( 0.0, dot( look, ltSun ) ), 2.0 );
     float back = max( 0.0, -dot( ltUp3, ltSun ) ) * 0.5 + 0.5;
-    reflectedLight.directDiffuse += k * ( 1.0 - 0.75 * vLtTree.z ) * ltSunLight * diffuseColor.rgb * vec3( 1.35, 1.45, 0.6 ) * ( 0.05 + 0.4 * against ) * back * smoothstep( 0.0, 0.1, ltPlace.w ) * smoothstep( 0.1, 0.8, vLtTree.y );
+    reflectedLight.directDiffuse += k * ( 1.0 - 0.75 * vLtTree.z ) * ltSunLight * diffuseColor.rgb * vec3( 1.35, 1.45, 0.6 ) * ( 0.03 + 0.32 * against ) * back * smoothstep( 0.0, 0.1, ltPlace.w ) * smoothstep( 0.1, 0.8, vLtTree.y );
   }
   #endif
   #ifdef USE_ENVMAP
@@ -358,7 +358,11 @@ export const LIGHT_AFTER_GLSL = `
     #endif
     vec3 eye = ( vec4( ltView, 0.0 ) * viewMatrix ).xyz;
     float facing = max( 0.0, dot( eye, pane ) );
-    float share = 0.1 + 0.9 * pow( 1.0 - facing, 3.6 );
+    float share = 0.13 + 0.87 * pow( 1.0 - facing, 3.0 );
+    // One pane shows the sky, the next a dark room.
+    #ifdef LT_FRONTS
+    share *= mix( 0.35 + 1.5 * pow( ltHash( cell + 1.7 ), 1.5 ), 1.0, many );
+    #endif
     vec3 way = reflect( -eye, pane );
     vec3 sky = getIBLRadiance( ltView, ( viewMatrix * vec4( pane, 0.0 ) ).xyz, 0.06 );
     // The houses across the street stand before the lower sky.

@@ -513,7 +513,8 @@ export function wallFronts(
 function isGrand(tags: OsmTags): boolean {
   return (
     tags["amenity"] === "place_of_worship" ||
-    /^(church|cathedral|basilica|mosque|temple|palace|castle|triumphal_arch)$/.test(
+    /^(minaret|bell_tower)$/.test(tags["tower:type"] ?? "") ||
+    /^(church|cathedral|basilica|mosque|temple|palace|castle|minaret|bell_tower|triumphal_arch)$/.test(
       tags["building"] ?? "",
     ) ||
     /^(castle|monument|city_gate|palace|church|triumphal_arch|fort)$/.test(
