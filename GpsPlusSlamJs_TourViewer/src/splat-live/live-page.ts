@@ -81,7 +81,7 @@ ${COVER_HTML}
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a zip file" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
   <p class="quiet" data-ref="about">A recording is the zip file of a walk from the <a href="/recorder/" target="_blank" rel="noopener">Recorder app</a> on an Android phone. It becomes a splat, a 3D scene of the place, in about 12 minutes on a new phone. It all happens on this device. Nothing is uploaded.</p>
-  <p class="quiet" data-ref="long">A long walk becomes several splats, one after the other, in one file. <a href="old/">The older page is still here.</a></p>
+  <p class="quiet" data-ref="long">A long walk becomes several splats, one after the other, in one file.</p>
 </main>
 <div data-ref="overlay" class="ar-overlay" hidden>
  <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
@@ -290,8 +290,6 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         }),
       );
     }
-    // The older page needs the same graphics card and the same recordings.
-    // Left while a recording is read, the reading would be lost.
     const reads = s.phase !== "start" || s.sorting;
     els.about.hidden = els.long.hidden = s.refusal !== null || reads;
     els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";

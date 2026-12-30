@@ -73,8 +73,4 @@ mirror, never bundled or vendored.
 
 `splat-js.test.ts`: the pinned address, the check's acceptance and each
 refusal, the loader with an injected importer (the address asked for, a
-network failure and a wrong module, both in words), and the page's
-content security policy: `SPLAT_JS_COMMIT` is mirrored in
-`splat/old/index.html`'s `script-src`, so a pin changed here and not there
-fails, and the other directives are pinned too. The built page's policy
-is checked at the site build (`scripts/splat-csp-deploy.mjs`).
+network failure and a wrong module, both in words).

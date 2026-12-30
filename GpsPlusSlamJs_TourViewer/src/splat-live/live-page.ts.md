@@ -44,9 +44,8 @@ progress and a card of words above it.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.
 - One button opens a recording and a saved splat. Under it the start page says what a recording
-  is (with a link to the Recorder), what comes out and how long it takes, and that a long walk becomes several splats in one file, with the one link
-  to the older page. A refusal takes that sentence away: the older page would refuse too.
-  So does a chosen recording: a tap on the link would throw the reading away.
+  is (with a link to the Recorder), what comes out and how long it takes, and that a long walk becomes several splats in one file.
+  A refusal and a chosen recording take both sentences away.
 - "Back to start" is quiet in the top left corner: to the first photo of a run, out of a saved
   splat to the start page or the run behind it. "Copy log" (the viewer's) in the top
   right one, in every state.
