@@ -57,6 +57,10 @@ import {
   type PhotoPositionsState,
 } from './photo-positions-slice';
 import {
+  scanHandoverReducer,
+  type ScanHandoverState,
+} from './scan-handover-slice';
+import {
   recordingSizeReducer,
   type RecordingSizeState,
 } from './recording-size-slice';
@@ -104,6 +108,7 @@ export interface CombinedRootState extends LibraryRootState {
   qrDetected: QrDetectedState;
   sessionExport: SessionExportState;
   photoPositions: PhotoPositionsState;
+  scanHandover: ScanHandoverState;
   recordingSize: RecordingSizeState;
   unfinishedSheet: UnfinishedSheetState;
   recordingCounter: RecordingCounterState;
@@ -272,6 +277,9 @@ export function createRecorderStore(
       // How far the exact photo positions of the finished recording are; not
       // persisted either.
       photoPositions: photoPositionsReducer,
+      // The way of a finished scan to the page that makes its splat; not
+      // persisted either.
+      scanHandover: scanHandoverReducer,
       // The bytes this recording has written; not persisted either (a
       // persisted count would be a file to count).
       recordingSize: recordingSizeReducer,

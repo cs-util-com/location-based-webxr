@@ -8,6 +8,12 @@
 
 import "./monitor-start.js";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
+import {
+  shareOrDownloadBlob,
+  ZIP_FILE_TYPE,
+} from "gps-plus-slam-app-framework/storage";
+import { scanFileHandles } from "gps-plus-slam-app-framework/storage/scan-file-handles";
+import { askedScan } from "gps-plus-slam-app-framework/storage/scan-handover";
 import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";
 
@@ -41,8 +47,10 @@ import { createLiveOpening } from "./live-opening.js";
 import { mountLivePage } from "./live-page.js";
 import type { LiveMaking } from "./live-making.js";
 import { hasStoredRun } from "./stored-run.js";
+import { createLiveScan } from "./live-scan.js";
 import { liveActions, liveReducer } from "./live-slice.js";
 import { liveSwitches } from "./live-switches.js";
+import { scanReducer } from "./scan-slice.js";
 import { keepScreenOn } from "./screen-on.js";
 
 /** The most real pixels per CSS pixel for a saved splat, which has the graphics
@@ -72,7 +80,9 @@ if (root !== null) {
     coarsePointer: window.matchMedia("(pointer: coarse)").matches,
   });
   const store = configureStore({
-    reducer: combineReducers({ live: liveReducer, viewer: viewerReducer }),
+    reducer: combineReducers({
+      ...{ live: liveReducer, viewer: viewerReducer, scan: scanReducer },
+    }),
     preloadedState: { viewer: initialViewerState(1) },
   });
   const live = {
@@ -141,6 +151,7 @@ if (root !== null) {
         (making = startMaking({
           ...{ nav, search, handheld, store, page, log, colours },
           ...{ probe: () => probed, calm: () => reduced.matches },
+          scanDone: (id) => scan.splatSaved(id),
         })),
       (err: unknown) => {
         // The next one who asks may find the network back.
@@ -157,6 +168,9 @@ if (root !== null) {
   const page = mountLivePage(root, {
     store: live,
     viewer: () => store.getState().viewer,
+    scan: () => store.getState().scan,
+    onScan: (does) => void scan.use(does),
+    clock: () => Date.now(),
     onFile: (file) => void opening.choose(file),
     onTrouble: (does) => {
       if (does === "reload") location.reload();
@@ -215,15 +229,44 @@ if (root !== null) {
     file: (file) => void opening.choose(file),
   });
 
+  /** Whoever makes splats shows the run that is stored. */
+  const findRun = async (): Promise<void> => {
+    try {
+      if (await hasStoredRun(nav)) await make();
+      else store.dispatch(liveActions.earlierRun("none"));
+    } catch {
+      store.dispatch(liveActions.earlierRun("unreadable"));
+    }
+  };
   // Until it is known whether an earlier visit left a run, none may take its
   // place.
   store.dispatch(liveActions.earlierRun("looking"));
-  void hasStoredRun(nav)
-    .then(async (has) => {
-      if (has) await make();
-      else store.dispatch(liveActions.earlierRun("none"));
-    })
-    .catch(() => store.dispatch(liveActions.earlierRun("unreadable")));
+  void findRun();
+
+  const scan = createLiveScan(askedScan(search), {
+    ...{ nav, store, log, opening, now: () => performance.now() },
+    files: scanFileHandles(),
+    lookForRun: () => making?.run.lookAgain() ?? findRun(),
+    runName: () => making?.run.name() ?? null,
+    share: (file) => shareOrDownloadBlob(file, file.name, ZIP_FILE_TYPE),
+    address: {
+      search: () => location.search,
+      replace: (to) =>
+        history.replaceState(
+          history.state,
+          "",
+          `${location.pathname}${to}${location.hash}`,
+        ),
+    },
+  });
+  // A scan or a run may have come or gone in another tab, and in the recorder
+  // that this page was left for.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void scan.lookAgain();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void scan.lookAgain();
+  });
 
   const letScreenGo = keepScreenOn({
     store: live,
@@ -253,6 +296,7 @@ if (root !== null) {
     if (event.persisted) return;
     letScreenGo();
     drops.abort();
+    scan.dispose();
     opening.dispose();
     making?.run.dispose();
     page.dispose();

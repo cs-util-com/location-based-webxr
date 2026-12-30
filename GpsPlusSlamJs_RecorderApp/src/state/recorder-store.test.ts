@@ -1308,6 +1308,26 @@ describe('Stop-phase support', () => {
   });
 
   /**
+   * Why this test matters: the way to the splat page is workflow of this page,
+   * and it must not be offered for the recording after it.
+   */
+  it('never persists scanHandover actions, and forgets them with a reset', async () => {
+    const { writeAction } =
+      await import('gps-plus-slam-app-framework/storage/opfs-storage');
+    const { handoverBegun } = await import('./scan-handover-slice');
+    const s = createRecorderStore();
+    s.dispatch(
+      startSession({ contextTag: 'T', sessionName: 's', startTime: 1 })
+    );
+    vi.mocked(writeAction).mockClear();
+    s.dispatch(handoverBegun('a'));
+    expect(s.getState().scanHandover.status).toBe('saving');
+    expect(writeAction).not.toHaveBeenCalled();
+    s.dispatch(resetSlamAppState());
+    expect(s.getState().scanHandover.status).toBe('none');
+  });
+
+  /**
    * Why this test matters: every file written dispatches its size while
    * isRecording is true. Persisted, each count would itself be written and
    * counted, without end.

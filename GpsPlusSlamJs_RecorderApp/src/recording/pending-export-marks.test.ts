@@ -87,10 +87,14 @@ describe('pending-export-marks', () => {
       filesInZip: 3,
     } as const;
     mockRelease.mockResolvedValueOnce({ kind: 'refused', reason: 'unproven' });
-    expect(() => recordingWrittenToFile(ref, proof)).not.toThrow();
+    const released = recordingWrittenToFile(ref, proof);
+    // What came of it decides whether the scan may go on to the splat page.
+    await expect(released).resolves.toEqual({
+      kind: 'refused',
+      reason: 'unproven',
+    });
     expect(mockDisable).toHaveBeenCalledTimes(1);
     expect(mockRelease).toHaveBeenCalledWith(ref, proof);
-    await Promise.resolve();
     expect(mockShowToast).not.toHaveBeenCalled();
   });
 
@@ -102,7 +106,7 @@ describe('pending-export-marks', () => {
     try {
       const ref = { scenarioName: 'Default', sessionName: 'recording-1' };
       mockRelease.mockResolvedValueOnce({ kind: 'interrupted' });
-      recordingWrittenToFile(ref, {
+      void recordingWrittenToFile(ref, {
         kind: 'verified-write',
         bytes: 9,
         sizeReadBack: 9,
@@ -131,7 +135,9 @@ describe('pending-export-marks', () => {
       sizeReadBack: 5,
       filesInZip: 2,
     } as const;
-    await releaseWrittenRecording(ref, proof);
+    await expect(releaseWrittenRecording(ref, proof)).resolves.toEqual({
+      kind: 'released',
+    });
     expect(mockRelease).toHaveBeenCalledWith(ref, proof);
     expect(mockDisable).not.toHaveBeenCalled();
   });

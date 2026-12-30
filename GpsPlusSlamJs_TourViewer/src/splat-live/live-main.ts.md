@@ -11,7 +11,10 @@ None.
 
 ## Invariants & assumptions
 
-- The store holds the page's state and the viewer's (for its hands).
+- The store holds the page's state, the viewer's (for its hands) and that of a scan of this phone.
+- **A scan of this phone** (`live-scan.ts`) is looked for at the start, for `?scan={id}` and
+  without it, and again when somebody comes back to the page: from another tab, or with "back" from
+  the recorder. So is a stored run while the start page is there.
 - **What makes splats is fetched late** (`live-making.ts`): once a recording is chosen, or at the
   start where `stored-run.ts` finds a run of an earlier visit. Neither the start page nor a saved
   splat loads any of it. Where it cannot be fetched the page says so, and the next recording
@@ -31,4 +34,4 @@ Only `?beside=ar` loads the session adapter. Its support probe runs before file 
 
 ## Tests
 
-Browser run.
+the recorder's `playwright-tests/splat-scan-path.spec.js` and the other `splat-` specs.

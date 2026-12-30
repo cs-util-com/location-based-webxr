@@ -55,6 +55,7 @@ describe("the words of the run", () => {
       expect(head("failed")).toMatch(/did not work/);
       expect(head("saving")).toBe("Saving");
       expect(head("saved")).toBe("Saved");
+      expect(head("unproven")).toMatch(/file could not be written/);
     }
   });
 

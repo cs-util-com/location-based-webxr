@@ -28,6 +28,10 @@ Next free: **5188**.
   never reused). Distinct from the phone-round `pnpm run serve` on 4173, so
   a smoke never attaches to a server left running for a phone.
 
+- **5199** and the next free ones - `GpsPlusSlamJs_RecorderApp`
+  `playwright-tests/splat-scan-path.spec.js`: the Tour Viewer's page and the
+  recorder on one origin, started and ended by the spec itself.
+
 Each VITE port above appears in three places for its package — `vite.config.ts` (`server.port`) and
 `playwright-tests/playwright.config.js` (`baseURL` and the `webServer` `command`/`url`).
 `tests/repo-config/dev-server-ports.test.js` asserts the set is unique.
