@@ -295,14 +295,14 @@ The code is in [`src/survey-points/`](src/survey-points/); start with [`survey-p
 
 ### Measuring
 
-While a recording runs, the **Measure** button (a ruler, beside Mark Point) opens a mode that measures real things like with a tape: a distance, a line with corners, or an area.
+While a recording runs, the **Measure** button (a ruler, beside Mark Point or above it) opens a mode that measures real things like with a tape: a distance, a line with corners, or an area.
 
 - **A point is where your shots meet.** Aim the crosshair at a spot, press the shutter, walk to the side and shoot the same spot again. The ring around the crosshair fills with the angle you have come around, an arrow says where to walk, and "Good place" comes as soon as a shot from there helps.
 - **The point sets itself:** after three shots when they agree within 0.5 degrees, otherwise after four, and as a weak point after five. Two are never enough, because a shot at a wrong spot would go unnoticed. One missed shot is left out and named; shots that do not agree are asked for again, up to six.
 - **Lines and areas:** every point joins the line. "Finish line" ends it. Back at the first point, from three points on, the shutter offers "Close area". An area always says which of its two sizes it is: the level one (floors, plots) or that of the surface (walls, roofs).
 - **Corrections:** Undo takes back the last shot or step. "Edit point" measures a point again, which keeps its place in the line, or deletes it. A tap on a length shows its height difference and level distance.
 - **When the tracking is lost or jumps,** the open point starts again. Finished points stay, moved by the correction of a relocalization where there is one, and lengths across the jump are marked as not certain.
-- **Exit** (in the right corner) closes the mode and brings the recording controls back; **Measure** opens it again at any time. Until then Stop is hidden. It asks nothing, because everything measured is in the recording. The marks stay in the room.
+- **Exit** (in the right corner) closes the mode and brings the recording controls back; until then Stop is hidden. **Measure** opens it again while the recording runs. It asks nothing, because everything measured is in the recording. The marks stay in the room.
 - **How exact it is:** centimeters, not millimeters. With three shots over 60 degrees and an aiming error of 0.3 degrees, a point 5 m away is expected within 8 cm. That aiming error is assumed, not measured, and the drift of the tracking over a long way comes on top.
 - **In the recording:** the shots and steps as `measurements/*` actions, so a replay shows the same marks and a better calculation also improves old recordings. There is no separate file; the summary lists everything and copies it as text.
 

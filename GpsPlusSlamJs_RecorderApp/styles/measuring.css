@@ -51,6 +51,10 @@
   visibility: hidden;
 }
 /* The status keeps two lines. */
+/* The pill beside the shutter reaches up to the open menu in a low landscape. */
+#app[data-measuring] #hud:has(.hud-pill.is-open) {
+  z-index: 12;
+}
 #app[data-measuring] #hud-info {
   display: none;
 }
@@ -401,7 +405,9 @@
   opacity: 0.55;
   transform: scale(0.42);
 }
-#measuring .ms-shutter[data-kind='off'] {
+/* Not the whole disc: the end of the pill is behind it. */
+#measuring .ms-shutter[data-kind='off'] .ms-disc::before,
+#measuring .ms-shutter[data-kind='off'] .ms-shutter-label {
   opacity: 0.45;
 }
 #measuring
