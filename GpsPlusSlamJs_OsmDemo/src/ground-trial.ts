@@ -248,6 +248,8 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
   vec4 mid = texture2D( surfNoise, surfTurn( p ) / 173.0 );
   vec4 small = texture2D( surfNoise, p.yx / 23.0 );
   vec4 fine = texture2D( surfNoise, surfTurn( p.yx ) / 2.9 );
+  // Its tile of 23 m would show as a grid from far away.
+  small = mix( small, vec4( 0.5 ), smoothstep( 0.2, 0.8, seen ) );
   float strength = surfClimate.w;
 
   // WHAT LIES HERE. The warped place reads its four texels; the class with the
@@ -257,10 +259,11 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
   float near = 0.0;
 #ifdef SURF_EDGES
   int kind0 = int( own.r + 0.5 );
-  float wild = kind0 == 8 || kind0 >= 28 && kind0 <= 37 ? 0.35 : kind0 == 1 || kind0 == 2 || kind0 >= 19 && kind0 <= 27 ? 0.08 : 1.0;
+  float wild = kind0 == 8 || kind0 >= 28 && kind0 <= 37 ? 0.35 : kind0 == 1 || kind0 == 7 ? 0.22 : kind0 == 2 || kind0 >= 19 && kind0 <= 27 ? 0.08 : 1.0;
   at += wild * ( ( mid.rg - 0.5 ) * 7.0 + ( small.rg - 0.5 ) * 2.6 + ( fine.ga - 0.5 ) * 0.5 ) / texelM;
   near = land * ( 1.0 - smoothstep( 0.6, 1.6, seen / texelM ) );
 #endif
+#if defined( SURF_EDGES ) || defined( SURF_YARDS )
   vec2 from = floor( at );
   vec2 part = at - from;
   ivec2 c = ivec2( from );
@@ -270,12 +273,18 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
   vec4 t3 = texelFetch( groundSurfaceMap, clamp( c + ivec2( 1, 1 ), ivec2( 0 ), cells - 1 ), 0 ) * 255.0;
   vec4 share = vec4( ( 1.0 - part.x ) * ( 1.0 - part.y ), part.x * ( 1.0 - part.y ), ( 1.0 - part.x ) * part.y, part.x * part.y );
   vec4 kinds = floor( vec4( t0.r, t1.r, t2.r, t3.r ) + 0.5 );
+  // Two yards are two kinds, so a hedge runs straight and not in steps.
+  vec4 homes = vec4( equal( kinds, vec4( 1.0 ) ) ) + vec4( equal( kinds, vec4( 7.0 ) ) );
+  vec4 ids = kinds + 256.0 * homes * floor( vec4( t0.a, t1.a, t2.a, t3.a ) + 0.5 );
   vec4 votes = vec4(
-    dot( share, vec4( equal( kinds, kinds.xxxx ) ) ), dot( share, vec4( equal( kinds, kinds.yyyy ) ) ),
-    dot( share, vec4( equal( kinds, kinds.zzzz ) ) ), dot( share, vec4( equal( kinds, kinds.wwww ) ) ) );
+    dot( share, vec4( equal( ids, ids.xxxx ) ) ), dot( share, vec4( equal( ids, ids.yyyy ) ) ),
+    dot( share, vec4( equal( ids, ids.zzzz ) ) ), dot( share, vec4( equal( ids, ids.wwww ) ) ) );
   float best = max( max( votes.x, votes.y ), max( votes.z, votes.w ) );
   vec4 texel = votes.x == best ? t0 : votes.y == best ? t1 : votes.z == best ? t2 : t3;
   if ( any( equal( kinds, vec4( 20.0 ) ) ) ) near = 0.0;
+#else
+  vec4 texel = own;
+#endif
   int kind = int( texel.r + 0.5 );
   vec3 colour = mix( paint, texelFetch( groundSurfaceTones, ivec2( kind, 0 ), 0 ).rgb, near );
   if ( kind == 20 ) return paint;
@@ -290,6 +299,8 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
   float green = isMeadow || isWild ? 1.0 : isLawn ? 0.6 : isField ? 0.3 : 0.0;
   float turn = ( texel.g - 1.0 ) / 254.0 * 3.14159265;
   float across = texel.g < 0.5 ? p.x : dot( p, vec2( -sin( turn ), cos( turn ) ) );
+  // Strips are cut across a field's longest edge, and worked along themselves.
+  if ( isField ) across = dot( p, vec2( cos( turn ), sin( turn ) ) );
   float seed = texel.a;
   vec3 up = normalize( vSurf.xyz );
   float steep = 1.0 - up.y;
@@ -299,18 +310,21 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
 #ifdef SURF_YARDS
   // THE YARDS: each house has a lawn, a bed, gravel or paving of its own, with
   // a hedge where two meet and paving at its walls.
-  if ( isHome && seed > 0.5 ) {
+  if ( isHome ) {
     float pick = surfHash( seed, 3.0 );
-    float bed = smoothstep( 0.60, 0.66, small.r * 0.75 + fine.g * 0.25 );
+
     vec3 lawn = mix( surfCalm( vec3( 0.205, 0.280, 0.105 ) ), surfCalm( vec3( 0.310, 0.330, 0.135 ) ), surfHash( seed, 7.0 ) ) * ( 0.88 + 0.24 * small.g );
     lawn = mix( lawn, straw * 0.8, 0.75 * surfClimate.x );
     vec3 beds = mix( surfCalm( vec3( 0.110, 0.155, 0.062 ) ), surfCalm( vec3( 0.21, 0.155, 0.105 ) ), step( 0.5, surfHash( seed, 5.0 ) ) );
-    vec3 gravel = surfCalm( vec3( 0.40, 0.355, 0.285 ) ) * ( 0.9 + 0.2 * fine.a );
-    float greenYard = step( pick, 0.74 - 0.5 * surfClimate.x );
-    vec3 yard = mix( gravel, mix( lawn, beds, bed * 0.85 ), greenYard );
+    vec3 gravel = surfCalm( vec3( 0.50, 0.445, 0.360 ) ) * ( 0.9 + 0.2 * fine.a );
+    float greenYard = seed > 0.5 ? step( pick, 0.78 - 0.5 * surfClimate.x )
+      : smoothstep( 0.33, 0.42, mid.r * 0.7 + small.r * 0.3 - 0.3 * surfClimate.x );
     vec4 same = vec4( equal( floor( vec4( t0.a, t1.a, t2.a, t3.a ) + 0.5 ), vec4( floor( seed + 0.5 ) ) ) );
     float line = smoothstep( 0.12, 0.45, 1.0 - dot( share, same ) );
-    yard = mix( yard, surfCalm( vec3( 0.080, 0.120, 0.046 ) ), line * 0.8 * step( 0.35, surfHash( seed, 11.0 ) ) );
+    // Beds lie along the borders and in a few spots, each half a metre and more.
+    float bed = smoothstep( 0.80, 0.84, small.r * 0.55 + small.g * 0.25 + fine.g * 0.10 + 0.42 * smoothstep( 0.0, 0.2, line ) );
+    vec3 yard = mix( gravel, mix( lawn, beds, bed * 0.75 ), greenYard );
+    yard = mix( yard, surfCalm( vec3( 0.080, 0.120, 0.046 ) ), line * 0.8 * ( 1.0 - 0.75 * smoothstep( 0.4, 1.5, seen ) ) * step( 0.35, surfHash( seed, 11.0 ) ) );
     colour = mix( colour, yard, 0.9 );
   }
 #endif
@@ -358,7 +372,7 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
     float pick = surfHash( seed, 2.0 );
     if ( pick < 0.42 ) {
       float q = across + ( small.r - 0.5 ) * 0.8;
-      float wave = clamp( ( abs( fract( q / 9.0 ) - 0.5 ) * 9.0 - 2.25 ) / max( 0.4, seen ), -1.0, 1.0 ) * ( 1.0 - smoothstep( 0.5, 2.2, seen ) );
+      float wave = clamp( ( abs( fract( q / 9.0 ) - 0.5 ) * 9.0 - 2.25 ) / max( 0.4, seen ), -1.0, 1.0 ) * ( 1.0 - smoothstep( 0.15, 0.9, seen ) ) * ( 0.5 + mid.g );
       colour *= vec3( 1.13, 1.08, 1.04 ) * ( 1.0 + 0.045 * wave );
       if ( pick < 0.13 ) colour = mix( colour, straw * 1.08, 0.7 * surfBand( mod( q, 4.5 ) - 2.25 + ( fine.g - 0.5 ) * 0.5, 0.5, seen ) * smoothstep( 0.1, 0.35, small.g ) );
     }
@@ -390,10 +404,10 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
 #endif
 #if defined( SURF_WORN ) || defined( SURF_YARDS )
   if ( isHome ) {
-    float paved = smoothstep( 0.45, 0.6, texture2D( groundSurfaceMap, uv ).b );
+    float paved = smoothstep( 0.55, 0.62, texture2D( groundSurfaceMap, uv + 0.25 * ( small.rg - 0.5 ) / vec2( cells ) ).b ) * ( surfHash( texel.a, 13.0 ) > 0.35 ? 1.0 : 0.25 );
     vec2 slab = abs( fract( vec2( across, dot( p, vec2( cos( turn ), sin( turn ) ) ) ) / 0.8 ) - 0.5 ) * 0.8;
     float joint = surfBand( 0.4 - max( slab.x, slab.y ), 0.018, seen );
-    colour = mix( colour, vec3( 0.40, 0.375, 0.335 ) * ( 0.92 + 0.16 * small.g ) * ( 1.0 - 0.35 * joint ), 0.85 * paved );
+    colour = mix( colour, vec3( 0.46, 0.425, 0.370 ) * ( 0.92 + 0.16 * small.g ) * ( 1.0 - 0.35 * joint ), 0.85 * paved );
   }
 #endif
 
@@ -402,8 +416,12 @@ vec3 groundSurface( vec3 paint, float land, vec2 uv, vec2 p ) {
   float bareAt = steep + 0.10 * ( mid.r - 0.5 ) + 0.07 * ( small.r - 0.5 );
   float high = smoothstep( surfClimate.y + 150.0, surfClimate.y + 700.0, heightM + 350.0 * ( mid.g - 0.5 ) + 250.0 * ( broad.g - 0.5 ) );
   float rock = max( smoothstep( 0.20, 0.29, bareAt ), high * smoothstep( -0.03, 0.06, bareAt - 0.03 ) );
-  float layer = texture2D( surfNoise, vec2( heightM / 61.0, dot( p, vec2( 0.7071 ) ) / 900.0 ) ).g;
-  vec3 stone = mix( vec3( 0.200, 0.190, 0.172 ), vec3( 0.400, 0.380, 0.345 ), 0.55 * layer + 0.45 * small.g ) * ( 0.82 + 0.36 * fine.g );
+  // Broad beds along the height, broken up, and streaks where water runs down.
+  float beds = texture2D( surfNoise, vec2( ( heightM + 14.0 * mid.g ) / 290.0, dot( p, vec2( 0.7071 ) ) / 1900.0 ) ).g;
+  vec2 down = normalize( up.xz + vec2( 0.0001, 0.0 ) );
+  float runs = texture2D( surfNoise, vec2( dot( p, vec2( down.y, down.x ) ) / 210.0, heightM / 1500.0 ) ).g;
+  float face = 0.35 * beds + 0.40 * runs + 0.25 * small.g;
+  vec3 stone = mix( vec3( 0.175, 0.165, 0.150 ), vec3( 0.430, 0.405, 0.365 ), smoothstep( 0.1, 0.9, face ) ) * ( 0.85 + 0.3 * fine.g );
   colour = mix( colour, stone, rock * ( isPaved || isHome ? 0.0 : 0.92 ) );
 #endif
 
