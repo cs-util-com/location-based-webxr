@@ -111,9 +111,7 @@ each placement.
 - **A short text leaves its form at Save**, waiting or placed, so that a
   second tap cannot make it twice. Refused, it stands in the open form again.
   One that waited and is not made (Restore, "Not now") comes back into the
-  field; while other words stand there it waits in the store
-  (`creator-add-slice.ts`, `unmade`) for the next empty form. Not into
-  another tour.
+  field; while other words stand there it waits for the next empty form.
 - A pin's pick opens when the document takes it: at Save, or, for one that
   waited for the draft question, when it lands in the visit it was placed
   in. A station the item started takes the item's moment as its own

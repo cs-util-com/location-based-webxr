@@ -26,7 +26,6 @@ import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3 } from "three";
 import type { ArAddHost, UnplacedItem } from "./ar-add-host.js";
 import { mintPhoto, newObjectId, standingGeo } from "./content-placement.js";
-import { creatorAddActions, type TypedText } from "./creator-add-slice.js";
 import type { CreatorAlignmentPicks } from "./creator-alignment-picks.js";
 import type { DocumentChange } from "./creator-document.js";
 import type { CreatorDraft } from "./creator-draft.js";
@@ -91,8 +90,9 @@ const PLACE_REFUSED: Readonly<
 const NO_SURFACE =
   "Point the phone at a surface until the ring appears, then tap Add again.";
 
-/** What an empty form holds. */
-const NO_TEXT: TypedText = { text: "", about: "" };
+/** What stands in a short text's form: its words and its description. */
+type TypedText = readonly [text: string, about: string];
+const NO_TEXT: TypedText = ["", ""];
 
 /** Said when an item is chosen as the visit ends. */
 const NOT_IN_AR =
@@ -264,25 +264,25 @@ export function wireCreatorPlacement(deps: {
   }
 
   /** Put `typed` into the pin's text and description, and count them. */
-  function fillLabelInput(typed: TypedText): void {
-    dom.pinLabel.value = typed.text;
-    if (description !== undefined) description.value = typed.about;
+  function fillLabelInput([text, about]: TypedText): void {
+    dom.pinLabel.value = text;
+    if (description !== undefined) description.value = about;
     counter?.update();
     descriptionCounter?.update();
   }
 
   function typedText(): TypedText {
-    return { text: dom.pinLabel.value, about: description?.value ?? "" };
+    return [dom.pinLabel.value, description?.value ?? ""];
   }
 
-  /** The first text whose item was not made, into the form when that is
-   *  empty. */
+  /** Texts whose item waited and was not made. Here and not in the store: they
+   *  are the form's own words on their way back into it, and nobody else reads
+   *  them. */
+  const unmade: TypedText[] = [];
+
+  /** The first of them into the form, when that is empty. */
   function giveTextBack(): void {
-    const [back] = ctx.store.getState().creatorAdd.unmade;
-    const { text, about } = typedText();
-    if (back === undefined || text !== "" || about !== "") return;
-    fillLabelInput(back);
-    ctx.store.dispatch(creatorAddActions.textGivenBack());
+    if (typedText().join("") === "") fillLabelInput(unmade.shift() ?? NO_TEXT);
   }
 
   /** A photo is being encoded: its button stays disabled until the encode
@@ -373,7 +373,7 @@ export function wireCreatorPlacement(deps: {
    *  lands (a pin's; a photo's opened at the shutter tap); the station it
    *  started takes the same moment. Its draft write is the document's
    *  listener's; one that does not land is said once (`warnNoBackup`).
-   *  `dropped` runs for one that waited and is not made, its tour still open.
+   *  `dropped` runs for one that waited and is not made.
    *  Null once the document took it, or holds it; else why not. */
   function placeInTour(
     object: TourObject,
@@ -385,10 +385,9 @@ export function wireCreatorPlacement(deps: {
       ownStation: boolean,
       change: DocumentChange,
     ) => void,
-    dropped: () => void = () => undefined,
+    dropped?: () => void,
   ): string | null {
     const armTaken = extras.ownStation === true;
-    const { generation } = ctx.tourDocument.state();
     const noteBefore = ctx.placementNote;
     const what = stepName(object);
     const refusal = placeRefusal(ctx.tourDocument.state(), object);
@@ -429,7 +428,7 @@ export function wireCreatorPlacement(deps: {
           return;
         }
         giveBackNewStationArm(armTaken, visit);
-        if (ctx.tourDocument.state().generation === generation) dropped();
+        dropped?.();
         deps.render();
       });
       // The gate asks at the first one that waits only.
@@ -808,7 +807,7 @@ export function wireCreatorPlacement(deps: {
         noSurface:
           "No surface under the ring - point the phone at the spot and tap Save again.",
         dropped: () => {
-          ctx.store.dispatch(creatorAddActions.textNotMade(typed));
+          unmade.push(typed);
           giveTextBack();
         },
       },

@@ -8,17 +8,10 @@
  *
  * @see creator-add-slice.ts.md
  */
-import { createSlice, isAnyOf, type PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { creatorSelectionActions } from "./creator-selection-slice.js";
 import type { FileAddKind } from "./kinds/edit-kinds.js";
-import { tourDocumentActions } from "./tour-document.js";
-
-/** What was typed for a short text: its words and its description. */
-export interface TypedText {
-  readonly text: string;
-  readonly about: string;
-}
 
 /** `opening`: "Add" was pressed and the list's code is on its way. */
 export type CreatorAddList = "closed" | "opening" | "open";
@@ -29,16 +22,12 @@ export interface CreatorAddState {
   readonly filesOf: FileAddKind | null;
   /** A file that was chosen is being read into the tour. */
   readonly reading: boolean;
-  /** Texts whose item waited for the draft question and was not made, for the
-   *  next forms: the first one dropped first. */
-  readonly unmade: readonly TypedText[];
 }
 
 const initialCreatorAddState: CreatorAddState = {
   list: "closed",
   filesOf: null,
   reading: false,
-  unmade: [],
 };
 
 function closed(state: {
@@ -72,24 +61,10 @@ const creatorAddSlice = createSlice({
     fileRead(state) {
       state.reading = false;
     },
-    textNotMade(state, action: PayloadAction<TypedText>) {
-      state.unmade.push(action.payload);
-    },
-    /** The first of `unmade` is in the form again. */
-    textGivenBack(state) {
-      state.unmade.shift();
-    },
   },
   extraReducers: (builder) => {
     // One sheet at a time: a tap on an item, or on nothing, leaves the list.
     builder.addCase(creatorSelectionActions.selected, closed);
-    // Words written for one tour have no place in the next one's form.
-    builder.addMatcher(
-      isAnyOf(tourDocumentActions.opened, tourDocumentActions.closed),
-      (state) => {
-        state.unmade = [];
-      },
-    );
   },
 });
 

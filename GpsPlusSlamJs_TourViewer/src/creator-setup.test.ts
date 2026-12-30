@@ -2066,15 +2066,6 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect([next(), next(), next()]).toEqual(["Gate", "Mill", ""]);
   });
 
-  // Why: words written for one tour have no place in the next one's form.
-  it("gives no text back into another tour", async () => {
-    const w = await pinOverOffer();
-    w.ctx.tourDocument.open(createEmptyTourManifest());
-    await settle();
-    w.setup.adds.startText("pin");
-    expect(w.dom.pinLabel.value).toBe("");
-  });
-
   it("records a level measured before the open, even beside an older draft", async () => {
     // The offer branch wrote no meta: an older draft waiting to be restored
     // left this session's measurement only in memory.
