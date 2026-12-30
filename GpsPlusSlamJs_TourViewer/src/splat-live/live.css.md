@@ -16,7 +16,8 @@ None.
 - "Back to start" and "Copy log" lie on a strip each, half see-through, so that they can be read over
   a white and a black picture; the tap area is 44 px high, the strip 24.
 - The line of the walk stands between the words and the control, in the same grid, so nothing in
-  it can lie over another; held sideways it is under the words, beside the control.
+  it can lie over another. Its button is filled only where it is the main one, so not beside the
+  control of a run; held sideways it is under the words, beside the control.
 - A file's kind and size take the circle's whole room, so the icon goes.
 - Only the control, the line of the walk and "Open another zip file" take taps:
   the rest of the card lets them through to the picture.

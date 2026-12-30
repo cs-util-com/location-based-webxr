@@ -30,6 +30,8 @@ interface WalkSource {
   readonly name: string;
   /** Null for one that is no file. */
   readonly bytes: number | null;
+  /** The page made it itself, and its log goes on. */
+  readonly ownWork?: true;
   /** Null where nobody answers. */
   readonly read: () => Promise<SplatPackageRead | null>;
   /** The most stretches held at once. */
@@ -100,7 +102,8 @@ export function createWalkOpening(deps: WalkOpeningDeps): WalkOpening {
   async function open(source: WalkSource): Promise<void> {
     const file = (current = `walk ${String(++openings)}`);
     closeShow();
-    log.opening(source.bytes);
+    if (source.ownWork) log.walking();
+    else log.opening(source.bytes);
     hud.cover(1);
     const { name, keep, startAt = null, from } = source;
     store.dispatch(A.opening({ file, name, keep }));

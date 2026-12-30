@@ -37,7 +37,7 @@ const RESULT = {
 export interface Visit extends Partial<
   Pick<
     LiveRunDeps,
-    "place" | "readPhotos" | "pace" | "join" | "joinMost" | "toSpz"
+    "place" | "readPhotos" | "line" | "pace" | "join" | "joinMost" | "toSpz"
   >
 > {
   readonly search?: string;
@@ -187,7 +187,10 @@ export function visit(
       say({ type: "splat", step, ply, carry });
       await idle();
     },
-    async end(step: number = STEPS, what = `splat ${String(step)}`) {
+    async end(
+      step: number = STEPS,
+      what: string | ArrayBuffer = `splat ${String(step)}`,
+    ) {
       await busy();
       say({
         ...{ type: "ended", ply: new Blob([what]) },

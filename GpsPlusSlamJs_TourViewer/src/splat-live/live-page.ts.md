@@ -15,7 +15,8 @@ progress and a card of words above it.
 
 ## Invariants & assumptions
 
-- The line of the walk (`walk-line.ts`) is there while a walk with a line is in view.
+- The line of the walk (`walk-line.ts`) is there while a walk with a line is in view,
+  and while a run is held or over with something finished; never while it calculates.
 
 - While a saved splat is open (`open: "saved"`) the page shows the viewer's state and nothing of
   the run: `data-phase` is then the viewer's (`opening`, `view`, `trouble`).

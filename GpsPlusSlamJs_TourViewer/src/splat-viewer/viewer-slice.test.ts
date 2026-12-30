@@ -64,6 +64,7 @@ describe("a page with one button and a slider", () => {
     expect(store.getState().free).toBeNull();
     expect(walks()).toBe(true);
     store.dispatch(A.slidTo(90));
+    land(store);
     expect(walks()).toBe(false);
     expect(isAtEnd(store.getState())).toBe(true);
     store.dispatch(A.playPressed());
@@ -76,12 +77,12 @@ describe("a page with one button and a slider", () => {
   // them, or show an empty place.
   it("slides to a place that is not loaded, behind the cover", () => {
     const store = viewerStore({ loaded: [1], keep: 1 });
-    store.dispatch(A.slidTo(20));
-    expect(at(store)).toBe(20);
+    store.dispatch(A.slidTo(5));
+    expect(at(store)).toBe(5);
     expect(store.getState().leap).toBeNull();
     store.dispatch(A.slidTo(50));
     store.dispatch(A.slidTo(70));
-    expect(at(store)).toBe(20);
+    expect(at(store)).toBe(5);
     store.dispatch(A.leapCovered());
     expect(at(store)).toBe(70);
     // The finger goes on while that place is still loading.
@@ -89,6 +90,16 @@ describe("a page with one button and a slider", () => {
     store.dispatch(A.leapCovered());
     store.dispatch(A.leapEnded());
     expect(at(store)).toBe(40);
+  });
+
+  // Why: the camera glides to a place nearby. To one far off it would rush for
+  // many seconds, and whoever touched the picture then would be somewhere else.
+  it("leaps to a far place, also one that is loaded", () => {
+    const store = viewerStore();
+    store.dispatch(A.slidTo(64));
+    expect(at(store)).toBe(0);
+    land(store);
+    expect(at(store)).toBe(64);
   });
 
   it("slides back to the walk, and never into a gap", () => {

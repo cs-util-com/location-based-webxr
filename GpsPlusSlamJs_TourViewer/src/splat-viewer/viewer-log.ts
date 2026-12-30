@@ -75,6 +75,9 @@ const TROUBLE_WORDS: Readonly<Partial<Record<TroubleKind, string>>> = {
 export interface ViewerLog {
   /** A file is chosen; a new log begins. Null for one handed over. */
   opening(bytes: number | null): void;
+  /** The same for a walk through what a page has made itself: its log goes
+   *  on. */
+  walking(): void;
   opened(manifest: PackageManifest, lineDamaged: boolean, keep: number): void;
   /** The graphics card and the picture's size, in real pixels. */
   drawing(graphics: string, width: number, height: number): void;
@@ -98,6 +101,11 @@ export function createViewerLog(log: RunLog): ViewerLog {
           ? "opening a walk handed over by the trainer page"
           : `opening a file of ${formatFileSize(bytes)}`,
       );
+    },
+    walking() {
+      row = frameRow();
+      rowLine = null;
+      log.line("walking through what is finished");
     },
     opened({ version, stretches, line, walk }, lineDamaged, keep) {
       const inFile = stretches.filter((s) => s.splat !== null).length;

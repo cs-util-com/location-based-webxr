@@ -55,6 +55,13 @@ export interface LiveState {
   readonly open: "run" | "saved";
   /** A chosen file is looked into, to tell its kind. */
   readonly sorting: boolean;
+  /** The line through what is finished, as long as there is one: how long it
+   *  is and where on it somebody was last, metres. */
+  readonly walk: { readonly lengthM: number; readonly atM: number } | null;
+  /** The finished pieces are in the picture, in place of the newest splat. */
+  readonly walks: boolean;
+  /** They could not be shown the last time. */
+  readonly walkFailed: boolean;
   readonly ar: {
     readonly status:
       | "off"
@@ -163,6 +170,7 @@ export interface LiveState {
 
 const initialLiveState: LiveState = {
   ...{ open: "run", sorting: false },
+  ...{ walk: null, walks: false, walkFailed: false },
   ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
   ...{ earlier: "none", back: null, stopped: 0 },
@@ -263,6 +271,22 @@ const liveSlice = createSlice({
       if (!s.sorting) return;
       s.sorting = false;
       refuse(s, a.payload);
+    },
+    /** What is finished has a line of this many metres, or none. */
+    walkOffered(s, a: PayloadAction<number | null>) {
+      s.walk = a.payload === null ? null : { lengthM: a.payload, atM: 0 };
+      s.walkFailed = false;
+    },
+    walkEntered(s) {
+      if (!canWalk(s)) return;
+      s.walks = true;
+      s.walkFailed = false;
+    },
+    /** The run's own picture is there again. `atM`: where the line goes on. */
+    walkLeft(s, a: PayloadAction<{ atM: number; failed: boolean }>) {
+      s.walks = false;
+      s.walkFailed = a.payload.failed;
+      if (s.walk !== null) s.walk.atM = a.payload.atM;
     },
     /** The saved splat was left: the run is there again. */
     savedClosed(s) {
@@ -476,6 +500,7 @@ const liveSlice = createSlice({
         if (busyExport(s)) return;
         s.export = { status: "closed" };
         s.refusal = null;
+        s.walkFailed = false;
       }
       s.save = a.payload;
     },
@@ -484,6 +509,7 @@ const liveSlice = createSlice({
       if (!isOver(s) || !canSave(s) || s.save === "saving") return;
       if (busyExport(s)) return;
       s.refusal = null;
+      s.walkFailed = false;
       s.export = { status: "preparing" };
     },
     exportOffered(s, a: PayloadAction<FileSizes>) {
@@ -613,6 +639,10 @@ export const canSave = (
   isOver(s)
     ? s.kept !== null || s.finished.length > 0
     : (s.phase === "paused" || s.phase === "returned") && s.finished.length > 0;
+
+/** Whether one can walk through what is finished: not while it calculates. */
+export const canWalk = (s: LiveState): boolean =>
+  s.open === "run" && s.walk !== null && canSave(s);
 
 /** Whether the export has the control: a save must not start beside it. */
 const busyExport = (s: Pick<LiveState, "export">): boolean =>

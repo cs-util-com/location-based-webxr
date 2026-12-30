@@ -14,7 +14,8 @@ The live page's state and rules.
 - `nextPiece(state)` - the number of the next piece to make, null once all are over.
 - `canSave(state)`, `isOver(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
   `canReplace(state)` (another recording may take the place of a run that came back),
-  `canOpen(state)` (a file can be chosen now).
+  `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
+  through: whenever it can be saved and has a line).
 
 Example: `store.dispatch(liveActions.paused())`.
 
@@ -27,6 +28,9 @@ Example: `store.dispatch(liveActions.paused())`.
   `turnedAway` with the reason. With `open: "saved"` no field of the run changes until
   `savedClosed`: a run that was never saved is behind it as it was.
 - No graphics card is no refusal at the start: a saved splat needs none.
+- **The line of a run:** `walkOffered` says how long it is, `walkEntered` that its pieces have the
+  picture, `walkLeft` that the run's own is back, where the line goes on, and whether it failed.
+  Where the person is while they walk is in the viewer's state.
 - **Several pieces:** `opened` says how many the walk has, `asked` puts the question (phase
   `asking`), `chosen` answers it: `goal` pieces are made. `ended` and `leftOut` close the piece
   in progress and turn to the next, or end the run; while it is paused that waits for

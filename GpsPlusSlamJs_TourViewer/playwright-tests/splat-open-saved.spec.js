@@ -10,6 +10,8 @@
  */
 import { expect, test } from "@playwright/test";
 
+import { chooseWalk, fakeWorker, makeSplat, tap } from "./splat-run.js";
+
 /** @typedef {import("@playwright/test").Page} Page */
 
 /** @param {Page} page @param {string} name */
@@ -144,15 +146,32 @@ const SIZES = [
  */
 async function apart(page, names) {
   const { width, height } = page.viewportSize() ?? { width: 1, height: 1 };
-  const boxes = [];
-  for (const name of [...names, "home", "log"]) {
-    const box = await page.locator(`[data-ref="${name}"]`).boundingBox();
-    if (box === null) throw new Error(`${name} is not there`);
+  // All at one moment, and once the control has stopped growing.
+  const boxes = await page.evaluate(
+    async (all) => {
+      const still = document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition);
+      await Promise.allSettled(still.map((a) => a.finished));
+      return all.map((name) => {
+        const el = document.querySelector(`[data-ref="${name}"]`);
+        const {
+          x,
+          y,
+          width: w,
+          height: h,
+        } = el?.getBoundingClientRect() ?? new DOMRect();
+        return { name, x, y, width: w, height: h };
+      });
+    },
+    [...names, "home", "log"],
+  );
+  for (const { name, ...box } of boxes) {
+    expect(box.width, `${name} is there`).toBeGreaterThan(0);
     expect(box.x, name).toBeGreaterThanOrEqual(0);
     expect(box.y, name).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, name).toBeLessThanOrEqual(width);
     expect(box.y + box.height, name).toBeLessThanOrEqual(height);
-    boxes.push({ name, ...box });
   }
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1)) {
@@ -219,6 +238,9 @@ test("the line of the walk plays, is dragged, and works with keys", async ({
   await uncovered(page);
   await expect.poll(() => redAhead(page)).toBeGreaterThan(0.02);
   await look(page, "dragged");
+  // Whoever looks round from there stays there.
+  await page.mouse.click(196, 300);
+  await expect.poll(() => metres(page)).toBeGreaterThan(55);
 
   await slider.focus();
   await page.keyboard.press("Home");
@@ -274,4 +296,86 @@ test("on a phone a tap on the line goes there, and a finger drags it", async ({
   } finally {
     await context.close();
   }
+});
+
+/**
+ * Why: at the end the words, the line and the control are all there at once,
+ * and Save must stay in reach on the smallest of the three. That the picture
+ * goes to the walk and back, on two graphics contexts in turn, only a browser
+ * shows.
+ */
+test("a paused and an ended run have the line, and give the picture back", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "gpu", {
+      configurable: true,
+      value: { requestAdapter: async () => ({ info: { vendor: "nvidia" } }) },
+    });
+  });
+  let ply = "";
+  await context.route("**/live-trainer.worker.ts*", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: fakeWorker(ply) }),
+  );
+  await page.setViewportSize(SIZES[0]);
+  await page.goto("/splat/?positions=recorded&trainer=phone&metres=10");
+  await expect(button(page, "Open a zip file")).toBeVisible();
+  ply = await makeSplat(page);
+  await chooseWalk(page, 1);
+  const words = page.locator('[data-ref="words"]');
+  await expect(words).toHaveText(/^This walk makes 2/, { timeout: 40_000 });
+  await tap(page, "Make all");
+  const line = page.locator('[data-ref="walk"]');
+  // Its label goes on with the minutes that are left.
+  const pause = page.getByRole("button", { name: /^Pause/ });
+
+  await expect(pause).toBeVisible({ timeout: 30_000 });
+  await expect(line).toBeHidden();
+  await pause.click();
+  await expect(button(page, "Continue")).toBeVisible();
+  await expect(line).toBeHidden();
+  await page.locator('[data-ref="second"]').click({ delay: 700 });
+  await expect(words).toHaveText("Getting sharper by itself", {
+    timeout: 40_000,
+  });
+  await expect(line).toBeHidden();
+
+  // Paused, with the first of the two finished.
+  await pause.click();
+  await expect(line).toBeVisible();
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await apart(page, ["say", "walk", "knob"]);
+    await look(page, `paused-${size.width}`);
+  }
+  await button(page, "Walk along").click();
+  await expect.poll(() => metres(page), { timeout: 30_000 }).toBeGreaterThan(0);
+  await uncovered(page);
+  await look(page, "paused-walking");
+  await button(page, "Continue").click();
+  await expect(line).toBeHidden();
+  await expect(page.locator("#view canvas")).toHaveCount(1);
+
+  await pause.click();
+  await expect(button(page, "Continue")).toBeVisible();
+  await page.locator('[data-ref="second"]').click({ delay: 700 });
+  await expect(words).toHaveText("Your 2 splats are ready", {
+    timeout: 30_000,
+  });
+  await expect(button(page, "Save")).toBeVisible();
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await apart(page, ["say", "walk", "knob"]);
+    await look(page, `ended-${size.width}`);
+  }
+  await page.getByRole("slider").focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => metres(page)).toBeGreaterThan(10);
+  await uncovered(page);
+  await expect(button(page, "Save")).toBeVisible();
+  await button(page, "Back to start").click();
+  await expect.poll(() => metres(page)).toBe(0);
+  await expect(page.locator("#view canvas")).toHaveCount(1);
 });

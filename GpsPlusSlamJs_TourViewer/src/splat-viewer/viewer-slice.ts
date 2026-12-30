@@ -129,7 +129,7 @@ const PUSH_M = 0.8;
 const EDGE_M = 0.2;
 /** A shorter piece is skipped when its stretch has a longer one. */
 const SHORT_M = 0.5;
-/** Nearer than this a tap on the line is walked to, not leapt to. */
+/** Nearer than this a place pointed at is walked to, not leapt to. */
 const WALKABLE_M = 8;
 /** How much nearer than all of a stretch one can come, and how much farther. */
 const NEAR = { min: 0.6, max: 6 };
@@ -600,7 +600,7 @@ const viewerSlice = createSlice({
       } else viewerSlice.caseReducers.walkStarted(s);
     },
     /** The slider of such a page: to any place of the walk, also one that is
-     *  not loaded, and from off the walk. */
+     *  not loaded, and from off the walk. To a far one it leaps. */
     slidTo(s, { payload: atM }: PayloadAction<number>) {
       if (s.pieces === null || s.trouble !== null) return;
       const toM = nearestPlace(runsOf(s), atM);
@@ -611,7 +611,11 @@ const viewerSlice = createSlice({
       s.lift = 0;
       lookLevel(s);
       const { fromM, toM: end } = reachOf(s);
-      const near = s.leap === null && toM >= fromM && toM <= end;
+      const near =
+        s.leap === null &&
+        toM >= fromM &&
+        toM <= end &&
+        Math.abs(toM - s.atM) < WALKABLE_M;
       // Behind the first cover the camera is wherever the person is.
       if (near || !s.seen) s.atM = toM;
       else startLeap(s, toM, false);

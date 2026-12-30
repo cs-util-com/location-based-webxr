@@ -23,6 +23,7 @@ import {
   summaryOf,
   type WindowPlanner,
 } from "../splat-trainer/window-plan.js";
+import type { SplatPackageRead } from "../splat-view/read-splat-package.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { createCourse, type RequestAr } from "./ar-course.js";
 import { createRunNumbers } from "./live-log.js";
@@ -147,6 +148,8 @@ export interface LiveRun {
   /** The view is there again, with the newest splat; never rejects. A piece
    *  that has yet to begin brings its own. */
   comeForward(): Promise<void>;
+  /** All that can be saved now, to be walked through; null without any. */
+  walk(): SplatPackageRead | null;
   /** The view's memory was taken back: the training ends too. */
   pictureLost(): void;
   dispose(): void;
@@ -1093,6 +1096,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       was?.dispose();
     },
     comeForward,
+    walk: () => (canSave(store.getState()) ? files.open(savable()) : null),
     pictureLost: () => fail("The device took the picture's memory back.", true),
     dispose() {
       stop.abort();

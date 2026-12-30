@@ -74,6 +74,11 @@
   background: var(--accent);
   color: #000;
 }
+/* Beside the run's own control it is the quieter one. */
+#live:has(.live-knob:not([hidden])) .walk-line button {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+}
 .walk-line svg {
   width: 24px;
   height: 24px;

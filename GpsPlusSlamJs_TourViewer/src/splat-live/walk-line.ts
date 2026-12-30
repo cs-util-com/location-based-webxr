@@ -13,6 +13,8 @@ import {
   type ViewerState,
 } from "../splat-viewer/viewer-slice.js";
 
+import { canWalk, type LiveState } from "./live-slice.js";
+
 export interface WalkLine {
   /** Metres from the start of the walk. */
   readonly atM: number;
@@ -20,9 +22,19 @@ export interface WalkLine {
   readonly playing: boolean;
 }
 
-/** The line of the walk that is in the picture; null for none to walk on. */
-export function lineOf(s: ViewerState): WalkLine | null {
-  if (phaseOf(s) !== "view" || s.pieces === null) return null;
+/** The line of a saved splat in the picture; null for none to walk on. */
+export const lineOf = (s: ViewerState): WalkLine | null =>
+  phaseOf(s) === "view" ? placeOn(s) : null;
+
+/** The line of a run: before the first tap on it, and while its pieces are
+ *  walked. Null while it calculates, or where there is none. */
+export function lineOfRun(live: LiveState, s: ViewerState): WalkLine | null {
+  if (!canWalk(live) || live.walk === null) return null;
+  return (live.walks ? placeOn(s) : null) ?? { ...live.walk, playing: false };
+}
+
+function placeOn(s: ViewerState): WalkLine | null {
+  if (s.pieces === null) return null;
   const { fromM, lengthM } = scaleOf(s);
   // On the way behind the cover it is where somebody pointed.
   const atM = (s.leap?.toM ?? s.atM) - fromM;

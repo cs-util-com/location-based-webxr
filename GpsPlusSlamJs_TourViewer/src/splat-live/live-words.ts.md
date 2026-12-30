@@ -16,6 +16,8 @@ What the live page says, from its state alone.
 
 - Pure. While it works by itself the card says that the page must stay open.
 - That no copy is kept is said while it trains, in the card that fades.
+- A walk through the finished pieces that could not be shown is told of before anything else,
+  with the word that the splat is fine.
 - A file that was chosen beside a run that came back and cannot be opened is told of first.
 - Wherever another recording would replace an unsaved splat, the words say so.
 - An early stop is told with its reason, and that a reload goes on once the disk has

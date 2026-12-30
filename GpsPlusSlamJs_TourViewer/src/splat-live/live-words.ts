@@ -10,7 +10,13 @@ import {
   type ViewerState,
 } from "../splat-viewer/viewer-slice.js";
 import type { Look } from "../splat-viewer/viewer-words.js";
-import { canTrain, isOver, type LiveState, nextPiece } from "./live-slice.js";
+import {
+  canSave,
+  canTrain,
+  isOver,
+  type LiveState,
+  nextPiece,
+} from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
 export interface Words {
@@ -138,6 +144,11 @@ export function wordsOfSaved(s: ViewerState): Words | null {
 
 /** The card over the picture. */
 export function wordsOf(s: LiveState): Words {
+  if (s.walkFailed && canSave(s))
+    return words(
+      "The walk could not be shown",
+      "Your splat is fine. Try the line again, or save it.",
+    );
   switch (s.phase) {
     case "start":
     case "reading":

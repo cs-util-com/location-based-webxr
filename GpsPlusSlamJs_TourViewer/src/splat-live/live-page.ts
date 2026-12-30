@@ -42,7 +42,12 @@ import {
   DROP_HTML,
   type SavedView,
 } from "./saved-view.js";
-import { attachWalkLine, lineOf, WALK_LINE_HTML } from "./walk-line.js";
+import {
+  attachWalkLine,
+  lineOf,
+  lineOfRun,
+  WALK_LINE_HTML,
+} from "./walk-line.js";
 
 const ICONS: Readonly<Record<ControlIcon, string>> = {
   pause: '<path d="M8 5v14M16 5v14"/>',
@@ -307,7 +312,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   let fades = 0;
   const showSay = (): void => {
     const s = store.getState();
-    const works = s.open === "saved" || (s.phase === "training" && !s.turning);
+    const works =
+      s.open === "saved" || s.walks || (s.phase === "training" && !s.turning);
     const news = !["off", "ready", "unsupported"].includes(s.ar.status);
     els.say.classList.toggle("away", faded && works && !news);
   };
@@ -430,8 +436,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const render = (): void => {
     const s = store.getState();
     if (s.open === "saved") return renderSaved();
-    saved.render(null);
-    walkLine.render(null);
+    saved.render(s.walks ? deps.viewer() : null);
+    walkLine.render(lineOfRun(s, deps.viewer()));
     els.say.hidden = false;
     const inView = s.shows !== "nothing" || s.phase === "failed";
     root.dataset["phase"] = inView ? "view" : "empty";

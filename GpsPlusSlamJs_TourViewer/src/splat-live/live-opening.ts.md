@@ -3,7 +3,7 @@
 ## Purpose
 
 What a chosen or dropped file opens on the live page: a recording goes to the run, a saved splat
-takes the picture.
+takes the picture. It also walks through the finished pieces of a run.
 
 ## Public API
 
@@ -13,13 +13,21 @@ dispose() }`.
     bad file: the store has the refusal, or the viewer's state the trouble.
   - `play()` and `slideTo(metres)` are the line of the walk's; both lead back to the walk.
   - `again()` makes a lost picture anew at the same place.
-  - `leave()` goes back to the start page or the run; false where no saved splat is open.
+  - `leave()` goes back to the start page or the run, or from the pieces of a run to its own picture;
+    false where neither is open.
 
 ## Invariants & assumptions
 
 - **A run that was never saved is not lost by looking at a saved splat.** The run only gives its
   view away (`stepAside`) and gets it back; nothing it stored is touched, and its state stays.
   A refused file changes nothing of it either.
+- **The pieces of a run have the picture only once somebody touches the line.** Until then the
+  newest splat stays, and nothing is loaded for a line nobody uses. When the run goes on, the
+  picture and its memory go back to it at once.
+- While the run is only paused at most 2 pieces are held, because the trainer keeps its memory.
+- Where the pieces cannot be shown the run's own picture comes back, and the line goes on at the
+  same place at the next tap.
+- The pieces are those Save would write, from the page's memory: nothing is read from the storage.
 - There is one picture at a time: a phone has no room for two graphics contexts.
 - What makes splats is loaded for a recording only (`make`). It looks into the storage once more:
   a run that another tab left meanwhile is shown, and the recording not opened.

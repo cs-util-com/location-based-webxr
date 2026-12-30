@@ -397,3 +397,137 @@ describe("a file from the start page", () => {
     expect(p.viewer().free).toBeNull();
   });
 });
+
+describe("the line of a run", () => {
+  /** A run of three pieces of which `finished` are over. */
+  async function made(finished: number, add?: AddStretch) {
+    const v = visit(keptBed(LIVE_DIR), { line: () => LINE });
+    const p = await onPage(v, { ...(add === undefined ? {} : { add }) });
+    await v.open("walk.zip", 48);
+    v.run.choose("all");
+    await idle();
+    for (let n = 1; n <= finished; n++) {
+      await v.splat(500);
+      expect(p.shows("walk")).toBe(false);
+      await v.end(8000, splat());
+    }
+    return p;
+  }
+
+  // Why: at the end of an hour the newest piece alone is in the picture. The
+  // line leads through all of them, and must take nothing from Save.
+  it("walks through all pieces at the end, and gives the picture back", async () => {
+    const p = await made(3);
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    expect(p.live()).toMatchObject({ phase: "ended", walks: false });
+    expect(p.stepAside).not.toHaveBeenCalled();
+    const was = p.live();
+
+    p.ref("play").click();
+    await vi.waitFor(() => expect(p.viewer().atM).toBeGreaterThan(0.05));
+    expect(p.viewer().stretches.map((s) => s.number)).toEqual([1, 2, 3]);
+    expect(p.ref("play").getAttribute("aria-label")).toBe("Stop walking");
+    expect(p.ref("main").getAttribute("aria-label")).toBe("Save");
+    // The run's log goes on: it goes into the saved file.
+    expect(p.v.log.text()).toMatch(/3 pieces.*walking through what is/s);
+    expect(p.v.run.pack()).not.toBeNull();
+
+    expect(p.opening.leave()).toBe(true);
+    await idle();
+    expect(p.live()).toEqual(was);
+    expect(await p.v.shown.at(-1)?.arrayBuffer()).toEqual(splat());
+  });
+
+  // Why: the walk has the picture and its memory. Once it goes on the trainer
+  // needs both back, and its splats must be seen again.
+  it("is there in the pause once a piece is finished, and gone when it goes on", async () => {
+    const p = await made(1);
+    await p.v.splat(700);
+    p.v.run.pause();
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    const slide = p.ref("slide") as HTMLInputElement;
+    slide.value = "3";
+    slide.dispatchEvent(new Event("input"));
+    await p.phase("view");
+    await vi.waitFor(() => expect(p.viewer().seen).toBe(true));
+    expect(p.viewer().atM).toBe(3);
+    expect(p.viewer().keep).toBe(2);
+
+    p.v.run.goOn();
+    expect(p.shows("walk")).toBe(false);
+    expect(p.live()).toMatchObject({ phase: "training", walks: false });
+    await idle();
+    expect(p.stages[0]?.dispose).toHaveBeenCalled();
+    expect(await p.v.shown.at(-1)?.text()).toBe("splat 700");
+    await p.v.splat(900);
+    expect(await p.v.shown.at(-1)?.text()).toBe("splat 900");
+    expect(p.live().kept?.step).toBe(900);
+  });
+
+  it("is not there in a pause without a finished piece", async () => {
+    const p = await made(0);
+    await p.v.splat(700);
+    p.v.run.pause();
+    await idle();
+    expect(p.shows("walk")).toBe(false);
+  });
+
+  // Why: held between two pieces, the next one brings its own place. The old
+  // one shown over it would be the picture of somewhere else.
+  it("leaves the picture to the next piece where the pause was between two", async () => {
+    const p = await made(0);
+    await p.v.splat(500);
+    p.v.run.pause();
+    await p.v.end(8000, splat());
+    expect(p.live().between).toBe(true);
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    p.ref("play").click();
+    await vi.waitFor(() => expect(p.viewer().seen).toBe(true));
+    const stood = p.v.stood.length;
+    p.v.run.goOn();
+    await idle();
+    expect(p.v.stood).toHaveLength(stood + 1);
+    expect(p.v.opens()).toHaveLength(2);
+  });
+
+  // Why: a phone can take the memory back while one walks. The run is whole;
+  // nobody may read that it is lost, and the line goes on where it was.
+  it("comes back at the same place after the picture was lost", async () => {
+    const p = await made(3);
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    p.opening.slideTo(5);
+    await vi.waitFor(() => expect(p.viewer().seen).toBe(true));
+    p.lose();
+    await idle();
+    expect(p.live()).toMatchObject({ phase: "ended", walks: false });
+    expect(p.ref("words").textContent).toBe("The walk could not be shown");
+    expect(p.ref("metres").textContent).toBe("5 m");
+    expect(p.ref("main").getAttribute("aria-label")).toBe("Save");
+    p.ref("play").click();
+    await vi.waitFor(() => expect(p.viewer().atM).toBeGreaterThan(5));
+    expect(p.live().walkFailed).toBe(false);
+  });
+
+  // Why: with a run that came back, all three can be in the picture in turn.
+  it("gives way to a saved splat, and the run is there after it", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const first = await settled(visit(bed, { line: () => LINE }));
+    await first.open("walk.zip");
+    await first.splat(500);
+    await first.end(8000, splat());
+    await first.dies();
+    const p = await onPage(visit(bed));
+    await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+    p.ref("play").click();
+    await vi.waitFor(() => expect(p.live().walks).toBe(true));
+    await p.open(await walk());
+    await p.phase("view");
+    expect(p.live()).toMatchObject({ open: "saved", walks: false });
+    expect(p.viewer().stretches).toHaveLength(2);
+    p.opening.leave();
+    await idle();
+    expect(p.live()).toMatchObject({ open: "run", phase: "ended" });
+    expect(p.shows("walk")).toBe(true);
+    expect(await p.v.shown.at(-1)?.arrayBuffer()).toEqual(splat());
+  });
+});

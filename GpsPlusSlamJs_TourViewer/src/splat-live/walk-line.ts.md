@@ -9,6 +9,8 @@ stops, a slider, and the metres walked.
 
 - `lineOf(viewerState) -> WalkLine | null` - `{ atM, lengthM, playing }` in metres from the
   walk's start; null while nothing is in view or the file has no line to walk on.
+- `lineOfRun(liveState, viewerState)` - the line of a run that is held or over: where it was left
+  last, and once its pieces are walked where the person is. Null while it calculates.
 - `WALK_LINE_HTML`, and `attachWalkLine(root, { onPlay, onSlide }) -> { render(line) }`. Throws
   where the markup is missing. `render(null)` takes the line away.
 
