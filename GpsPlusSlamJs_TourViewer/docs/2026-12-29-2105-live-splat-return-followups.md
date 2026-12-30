@@ -61,3 +61,9 @@ is first stored: the others, the recording, the photos of the last one, and its 
   finished. With 150 photos a piece 1.03 GB at the most.
 - A finished splat keeps one photo and its text, under 1 MB. Its other photos, up to 75 MB, go
   with the write of its last state, and the recording once the last splat is on its way.
+
+## The joined export is softer than the pieces it comes from
+
+- **Measured:** one walk of 169 m in 6 pieces, 3,000 steps each, recorded camera positions. At 30 photo positions the joined file and the position's own piece were drawn over a signal colour. Clearly see-through area: 0 to 9 % of the picture for the joined file, 0 to 13 % for the own piece, so joining tears no large holes.
+- **Seen in the same pictures:** splats of a neighbouring piece lie as blurred patches over what the own piece shows sharply. The saved zip is not affected: it keeps every piece whole.
+- **Provisional:** one recording, few steps, recorded positions. Calculated positions put the pieces on one another more exactly and may remove most of it, so measure with them before changing the rule for which piece keeps a splat.
