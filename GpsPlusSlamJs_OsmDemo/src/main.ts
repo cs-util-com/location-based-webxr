@@ -226,6 +226,7 @@ import {
   nightBaseAtBoot,
   type NightBase,
 } from "./night-base.js";
+import { LightTrials, lightTrialsAtBoot } from "./light-trials.js";
 import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
 import {
   createCitySurroundings,
@@ -723,6 +724,12 @@ async function main(): Promise<void> {
   const baseLight = nightBaseAtBoot(window.location.search);
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
+  // LIGHT, SURFACES, SEASONS AND NIGHT, trials too (?try=<name>,...).
+  const tried = lightTrialsAtBoot(window.location.search);
+  const lightTrials =
+    tried === undefined
+      ? undefined
+      : new LightTrials(tried, () => selectSun(store.getState()));
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
       .matches,
@@ -753,6 +760,7 @@ async function main(): Promise<void> {
     hazeAlongView: worldShown,
     nightStreets: nightLights,
     nightBase,
+    lightTrials,
     surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
@@ -1064,6 +1072,22 @@ async function main(): Promise<void> {
       lightWindows(cityWindows, selectSun(store.getState()));
     light();
     store.subscribe(light);
+  }
+  // A page with trials lets a comparison switch them without a new load.
+  if (lightTrials !== undefined) {
+    Object.assign(globalThis, {
+      __lightTrials: {
+        view: buildingView,
+        trials: lightTrials,
+        set: (asked: string) => {
+          lightTrials.set(asked);
+          buildingView.repaint();
+        },
+        moveSun: (instantMs: number) => {
+          moveSun(instantMs);
+        },
+      },
+    });
   }
   sunFollow.start(sunDriver);
   const moveSun = (next: number) => sunFollow.moveSun(next);
@@ -4431,6 +4455,7 @@ async function main(): Promise<void> {
         coarsePointer,
         surroundings,
         nightBase,
+        lightTrials,
         liveClouds: liveCloudsAtBoot(window.location.search),
         cloudsBefore: cloudsBeforeAtBoot(window.location.search),
         savesData: savesData(navigator),
@@ -4516,6 +4541,7 @@ function openWorld(options: {
   readonly coarsePointer: boolean;
   readonly surroundings: CitySurroundings | undefined;
   readonly nightBase: NightBase | undefined;
+  readonly lightTrials: LightTrials | undefined;
   readonly liveClouds: boolean;
   readonly cloudsBefore: boolean;
   readonly savesData: boolean;

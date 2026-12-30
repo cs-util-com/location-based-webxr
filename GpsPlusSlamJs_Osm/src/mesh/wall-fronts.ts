@@ -474,8 +474,12 @@ export function wallFronts(
   for (const volume of drawn) {
     const root = rootOf(volume);
     const building = buildings.get(root);
-    if (building === undefined || isPillar(volume)) continue;
     const tags = tagsByKey.get(volume.feature) ?? {};
+    const grand = isGrand(tags) || isGrand(tagsByKey.get(root) ?? {});
+    if (building === undefined || isPillar(volume)) {
+      if (grand) out.set(volume, markGrand(volume, undefined, true));
+      continue;
+    }
     const choice = chooseFront({
       key: root,
       tags,
@@ -484,7 +488,10 @@ export function wallFronts(
       attached: attached.has(root),
       warm: Math.abs(latitudeDeg) < WARM_LATITUDE_DEG,
     });
-    if (choice === undefined) continue;
+    if (choice === undefined) {
+      if (grand) out.set(volume, markGrand(volume, undefined, true));
+      continue;
+    }
     const fronts = packVolume(
       volume,
       wallsByVolume.get(volume) ?? [],
@@ -492,9 +499,45 @@ export function wallFronts(
       choice,
       levelsOf(tags),
     );
-    if (fronts !== undefined) out.set(volume, fronts);
+    if (fronts !== undefined || grand) {
+      out.set(volume, markGrand(volume, fronts, grand));
+    }
   }
   return out;
+}
+
+/**
+ * Whether people light this building at night for its looks: a house of worship,
+ * a castle, a palace or a monument.
+ */
+function isGrand(tags: OsmTags): boolean {
+  return (
+    tags["amenity"] === "place_of_worship" ||
+    /^(church|cathedral|basilica|mosque|temple|palace|castle|triumphal_arch)$/.test(
+      tags["building"] ?? "",
+    ) ||
+    /^(castle|monument|city_gate|palace|church|triumphal_arch|fort)$/.test(
+      tags["historic"] ?? "",
+    )
+  );
+}
+
+/**
+ * The last bit of the last byte of every vertex: 1 on a building that is lit
+ * for its looks. The byte is the front's own random number, so nobody sees it.
+ */
+function markGrand(
+  volume: BuildingVolume,
+  fronts: WallFronts | undefined,
+  grand: boolean,
+): WallFronts {
+  const bytes =
+    fronts ??
+    new Uint8Array((volume.mesh.positions.length / 3) * WALL_FRONT_BYTES);
+  for (let i = WALL_FRONT_BYTES - 1; i < bytes.length; i += WALL_FRONT_BYTES) {
+    bytes[i] = (bytes[i]! & 0xfe) | (grand ? 1 : 0);
+  }
+  return bytes;
 }
 
 /** A run of walls with where each starts and what no neighbour covers. */

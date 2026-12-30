@@ -57,6 +57,8 @@ export interface NightStreets {
   setSunHeight(sunUp: number): void;
   /** Off while AR borrows the roads: the real street has its own lamps. */
   setEnabled(on: boolean): void;
+  /** How much of the roads' even glow is drawn, beside lamps that light them. */
+  setGlowShare(share: number): void;
   dispose(): void;
 }
 
@@ -163,9 +165,10 @@ export function createNightStreets(strength: number): NightStreets {
   let count = 0;
   let share = 0;
   let enabled = true;
+  let glowShare = 1;
   const show = () => {
     const now = enabled ? share * strength : 0;
-    glow.value = now * ROAD_RADIANCE;
+    glow.value = now * ROAD_RADIANCE * glowShare;
     on.value = now * LIGHT.radiance;
     lights.visible = count > 0 && on.value > 0;
   };
@@ -234,6 +237,11 @@ export function createNightStreets(strength: number): NightStreets {
     },
     setSunHeight(sunUp) {
       share = streetLightShare(sunUp);
+      show();
+    },
+    setGlowShare(next) {
+      if (next === glowShare) return;
+      glowShare = next;
       show();
     },
     setEnabled(next) {

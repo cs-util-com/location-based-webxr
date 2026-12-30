@@ -277,6 +277,7 @@ function lodMesh(
     sharedResources: true,
     treeForm: "trunk",
     treePart: part,
+    treeVariant: variant,
     treeLevel: level,
   };
   mesh.onBeforeRender = (_renderer, _scene, camera) => {

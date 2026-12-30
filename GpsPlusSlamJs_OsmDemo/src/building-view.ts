@@ -139,6 +139,7 @@ import {
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
 import type { CitySurroundings } from "./city-surroundings.js";
+import type { LightTrials } from "./light-trials.js";
 import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
@@ -388,6 +389,8 @@ export interface BuildingViewOptions {
   readonly nightStreets?: NightStreets | undefined;
   /** The base light at night (`night-base.ts`), if any. */
   readonly nightBase?: NightBase | undefined;
+  /** The trials of light and seasons (`light-trials.ts`), if any. */
+  readonly lightTrials?: LightTrials | undefined;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
@@ -802,6 +805,8 @@ export class BuildingView {
   private readonly nightStreets: NightStreets | undefined;
   /** The base light at night, on a link that tries it. */
   private readonly nightBase: NightBase | undefined;
+  /** The trials of light and seasons, on a link that names some. */
+  private readonly lightTrials: LightTrials | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -955,6 +960,7 @@ export class BuildingView {
     if (this.nightStreets) this.content.add(this.nightStreets.lights);
     this.nightBase = options.nightBase;
     this.nightBase?.addTo(this.scene);
+    this.lightTrials = options.lightTrials;
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
     // (or a lost context) that fell back would measure the wrong sky and
@@ -1959,6 +1965,21 @@ export class BuildingView {
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
     this.nightBase?.applyTo(this.scene);
+    if (this.lightTrials !== undefined) {
+      this.nightStreets?.setGlowShare(this.lightTrials.roadGlowShare);
+    }
+    this.lightTrials?.follow({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      target: this.controls.target,
+      ground: this.ground,
+      city: this.group,
+      lamps: this.nightStreets?.lights,
+      sun: this.sun,
+      sunElevationRad: this.sunAngles.elevationRad,
+      datumM: this.terrain?.datum ?? 0,
+    });
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -3543,6 +3564,7 @@ export class BuildingView {
     // use-after-free three does not report: it silently stops drawing the
     // materials that sample it.
     this.nightBase?.dispose();
+    this.lightTrials?.dispose();
     this.nightStreets?.dispose();
     // The globe's land read its map too; `world.release()` above ended that.
     this.surroundings?.dispose();
