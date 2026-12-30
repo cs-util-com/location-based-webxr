@@ -70,7 +70,8 @@ export function createHeldItem(): HeldItem {
 
   return {
     show(root, group, from, to) {
-      if (held?.root !== root) {
+      // Its matrix made from its position again: the page gave it a new pose.
+      if (held?.root !== root || root.matrixAutoUpdate) {
         release();
         held = {
           root,

@@ -19,6 +19,7 @@ What the tour draws of an item, moved along with the finger that holds it. The d
 - A size is shown as a scale of the drawing. Where a kind draws a new size in another way, that shows once the edit is written.
 - The nodes' world matrices are read through `matrixWorld.toArray()`.
 - `leave()` keeps `matrixAutoUpdate` off on that root. A later `show` of the same root starts from there.
+- A page that gives the root a new pose switches `matrixAutoUpdate` on again. The next `show` then starts from that pose, also in the middle of a hold.
 
 ## Tests
 
