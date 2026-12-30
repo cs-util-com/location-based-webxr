@@ -451,6 +451,14 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   that time even when neighbouring tiles still wait for OSM data.
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
+### Looks on trial
+
+`src/variants/` holds numbered looks to choose from, each behind a key of the
+link and off without it. What is not chosen is deleted.
+
+- `areas=1` to `10`: the game areas as outlines, webs, patterns, glows or a low
+  wall in place of the filled sheet.
+
 ## Attribution
 
 OSM data is ODbL. Both the basemap and the derived grid are shown here, so the

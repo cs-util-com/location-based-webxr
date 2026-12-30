@@ -61,6 +61,8 @@ import {
 import { RENDER_ORDER, groundLift } from "./layer-order.js";
 import type { LayerSet } from "./layers.js";
 import { PLATE_COLOUR } from "./surface-colours.js";
+import { areaLookObject } from "./variants/area-looks.js";
+import type { VariantChoice } from "./variants/choice.js";
 import type { TransferableMesh } from "./worker/protocol.js";
 
 /**
@@ -208,6 +210,10 @@ export interface MeshLayerContext {
    * scheme (and set by `drawMeshLayers`, never by a caller's context).
    */
   readonly looks?: LookMix;
+  /** The looks on trial (`variants/choice.ts`); absent draws none. */
+  readonly variants?: VariantChoice;
+  /** Asks for another frame soon, for a look that moves. */
+  readonly keepMoving?: () => void;
 }
 
 /**
@@ -459,6 +465,15 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
       mesh.regions
         .filter((slab) => slab.mesh.triangleCount > 0)
         .map((slab) => {
+          const look = context.variants?.areas ?? 0;
+          if (look > 0 && slab.tiles !== undefined) {
+            return areaLookObject(
+              look,
+              { id: slab.id, tiles: slab.tiles },
+              context.colourForScore(slab.medianScore),
+              context.keepMoving,
+            );
+          }
           const object = new THREE.Mesh(
             geometryFrom(slab.mesh),
             new THREE.MeshStandardMaterial({

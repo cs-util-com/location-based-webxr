@@ -249,6 +249,8 @@ Asks for one more cell of the city, between two updates.
 
 ## The neighbour ring
 
+- `init` takes `variants?`, the looks on trial (`variants/choice.ts`). With
+  `areas` above 0 each region also carries `tiles` (`variants/area-tiles.ts`).
 - `init` takes `startAt`, the place of the first `update`: its map cell is
   fetched while the rule sheet is on its way.
 - `init` takes `ring?: boolean`; only `true` builds the ring

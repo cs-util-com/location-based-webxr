@@ -513,6 +513,8 @@ export class BuildingView {
   private frame: number | undefined;
   /** The wait for the next frame of drifting cloud shadows or water. */
   private restTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether an area drawn in this frame has a look that moves (`areas=`). */
+  private lookMoves = false;
   /** Whether the desktop view is hidden and not drawing — see {@link suspend}. */
   private suspended = false;
   /**
@@ -2363,9 +2365,10 @@ export class BuildingView {
       this.requestFrame();
     } else if (this.waterMoves()) {
       this.keepMoving(WATER_FRAME_MS);
-    } else if (this.atmosphere.castsCloudShadows) {
+    } else if (this.atmosphere.castsCloudShadows || this.lookMoves) {
       this.keepMoving(CLOUD_FRAME_MS);
     }
+    this.lookMoves = false;
   }
 
   /** Whether water that moves is near and in the picture just drawn. */
@@ -2640,7 +2643,16 @@ export class BuildingView {
     // THE CITY LOOK DRAWS, so the look mix, the trees' mix, the plates'
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
-    const stats = this.cityLook.draw(city, layers, context);
+    const stats = this.cityLook.draw(
+      city,
+      layers,
+      context && {
+        ...context,
+        keepMoving: () => {
+          this.lookMoves = true;
+        },
+      },
+    );
     // The lamps stand along the roads, so they go with that layer.
     this.nightStreets?.setCity(
       layers?.roads === false ? NO_CITY : city,
