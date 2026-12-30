@@ -1,5 +1,5 @@
 // @ts-check
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { drawGuardSheet, makeCharacter } from "./character-sheet.js";
 
@@ -425,6 +425,18 @@ async function listed(page) {
   return page.locator("#saved b");
 }
 
+/** No file can be written until `release` is called. @param {Page} page */
+const refuseWrites = (page) =>
+  page.evaluate(() => {
+    const { prototype } = FileSystemFileHandle;
+    const write = prototype.createWritable;
+    /** @type {any} */ (window).release = () => {
+      prototype.createWritable = write;
+    };
+    prototype.createWritable = () =>
+      Promise.reject(new DOMException("disk full", "QuotaExceededError"));
+  });
+
 /** Moves the right hand and gives its new place. @param {Page} page */
 async function correctHand(page) {
   const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
@@ -490,15 +502,7 @@ test("a save that fails can be repeated, with what was corrected", async ({
   test.slow();
   await page.goto("/theater-skeleton.html");
   await isReady(page);
-  await page.evaluate(() => {
-    const { prototype } = FileSystemFileHandle;
-    const write = prototype.createWritable;
-    /** @type {any} */ (window).release = () => {
-      prototype.createWritable = write;
-    };
-    prototype.createWritable = () =>
-      Promise.reject(new DOMException("disk full", "QuotaExceededError"));
-  });
+  await refuseWrites(page);
   await openSheet(page, {});
   const card = page.locator("#unsaved");
   await expect(card).toBeVisible({ timeout: 20_000 });
@@ -521,6 +525,67 @@ test("a save that fails can be repeated, with what was corrected", async ({
   );
   await expect(await listed(page)).toHaveText(["Guide 1"]);
 });
+
+/** Why this test matters: a save takes seconds, in which people go on
+ *  correcting. What they moved then has to be with the character, whichever way
+ *  the sheet is saved again and whatever is on the canvas afterwards. */
+for (const way of ["by its button", "by opening its file again"]) {
+  test(`a point corrected during a save counts: ${way}`, async ({
+    page,
+  }, testInfo) => {
+    // Several figures are made ready, each for seconds without a graphics card.
+    test.slow();
+    await page.goto("/theater-skeleton.html");
+    await isReady(page);
+    await refuseWrites(page);
+    // A file of the disk: opened twice it is known again by its time.
+    const file = testInfo.outputPath("guard.png");
+    const b64 = await page.evaluate(drawGuardSheet, {});
+    writeFileSync(file, Buffer.from(b64, "base64"));
+    await page.locator("#file").setInputFiles(file);
+    const card = page.locator("#unsaved");
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await isReady(page);
+    await release(page);
+    await holdWrites(page);
+    const hand = () => ask(page, (p) => p.state().skeleton.points.handR);
+    /** @type {unknown} */
+    let corrected;
+    if (way === "by its button") {
+      await card.getByRole("button").click();
+      await expect(card.getByRole("button")).toHaveText("Saving…");
+      corrected = await correctHand(page);
+      await page.locator("#figure").click();
+      await page.getByRole("button", { name: "King", exact: true }).click();
+      await expect(page.locator("#figure")).toHaveText("King");
+      await isReady(page);
+      await release(page);
+      await expect(page.getByText("Saved on this device:")).toBeVisible();
+    } else {
+      await page.locator("#file").setInputFiles(file);
+      await expect(page.locator("#status")).toHaveText("Saving…", {
+        timeout: 20_000,
+      });
+      // The finger is still down when the save ends.
+      const guessed = await hand();
+      const at = /** @type {any} */ (
+        await ask(page, (p) => p.pointAt("handR"))
+      );
+      await drag(page, at, { x: at.x + 14, y: at.y - 24 });
+      corrected = await hand();
+      expect(corrected).not.toEqual(guessed);
+      await release(page);
+      await expect(page.getByText("Saved on this device:")).toBeVisible();
+      await isReady(page);
+      expect(await hand()).toEqual(corrected);
+      await page.mouse.up();
+    }
+    await page.reload();
+    await isReady(page);
+    await expect(page.locator("#figure")).toHaveText("Guide 1");
+    expect(await hand()).toEqual(corrected);
+  });
+}
 
 /** Why this test matters: whoever drops a second picture while the first is
  *  still written has both afterwards, each with its own drawings and name. */

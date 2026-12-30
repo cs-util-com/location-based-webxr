@@ -12,6 +12,7 @@ import {
   createCharacterLibrary,
   type SaveRequest,
 } from "../../characters/character-library";
+import type { CharacterRecord } from "../../characters/character-record";
 import { CutFailed, type CutClient } from "../../characters/cut-client";
 import { canvasOf, pngOf } from "../../characters/maker-preview";
 import type { RgbaImage } from "../../characters/rgba-image";
@@ -79,19 +80,20 @@ function page({
   const library = createCharacterLibrary(store, undefined, skeletons);
   const said: string[] = [];
   const cut = vi.fn<CutClient["cut"]>(() => Promise.resolve(cutOf(16)));
+  const saved = vi.fn<(rec: CharacterRecord, key: string) => void>();
   const figures = createPictureFigures({
     cutter: { cut },
     library: () => Promise.resolve(library),
     storage: skeletons,
     accept: readCharacterFile,
-    say: (words) => void said.push(words),
+    ...{ say: (words) => void said.push(words), saved },
     figureOf: () => Promise.resolve(FIGURE),
     alone: (file) =>
       Promise.resolve({ ...FIGURE, key: `file:${file.name}`, name: "alone" }),
   });
   const told: string[] = [];
   return {
-    ...{ store, skeletons, library, said, cut, figures, told },
+    ...{ store, skeletons, library, said, cut, figures, told, saved },
     open: (file = FILE): Promise<FoundFigure | null> =>
       figures.open(file).load((words) => void told.push(words)),
     names: async () => (await library.list()).entries.map(({ name }) => name),
@@ -193,6 +195,110 @@ describe("a sheet that is opened", () => {
     });
     await expect(figures.open(FILE).load(() => {})).rejects.toThrow("empty");
     expect(await names()).toEqual([]);
+  });
+});
+
+// Why: a save takes seconds, and whoever waits for it goes on correcting. The
+// character that comes of it has to have the last state, not that of the tap.
+describe("a point that is corrected while its sheet is saved again", () => {
+  /** A page whose first save failed, with a corrected point. */
+  async function failed() {
+    const all = page();
+    all.store.failNextWriteOf("image.png");
+    const { request } = (await all.open())!.unsaved!;
+    all.figures.keep(KEY, corrected());
+    return { ...all, request };
+  }
+  /** `act` is done when all but the record is written. */
+  function duringSave(
+    { store }: ReturnType<typeof page>,
+    act: () => void,
+    isFull = false,
+  ): void {
+    const write = store.write.bind(store);
+    vi.spyOn(store, "write").mockImplementation((id, file, blob) => {
+      if (file !== "character.json") return write(id, file, blob);
+      act();
+      return isFull
+        ? Promise.reject(new Error("no room"))
+        : write(id, file, blob);
+    });
+  }
+
+  it("goes with the character, also when another figure is shown by then", async () => {
+    const all = await failed();
+    duringSave(all, () => all.figures.keep(KEY, corrected(-0.1)));
+    const rec = await all.figures.saveAgain(KEY, all.request, corrected());
+    expect(all.skeletonOf(rec.libraryId)).toEqual(corrected(-0.1));
+    expect(keptSkeleton(KEY, all.skeletons)).toBeNull();
+  });
+
+  it("goes with it from the tap on, not only from its turn", async () => {
+    const all = await failed();
+    let ready!: (cut: SheetAnalysis) => void;
+    all.cut.mockReturnValueOnce(new Promise((done) => (ready = done)));
+    const before = all.open(new File(["x"], "other.png"));
+    const saving = all.figures.saveAgain(KEY, all.request, corrected());
+    all.figures.keep(KEY, corrected(-0.1));
+    ready(cutOf(4));
+    await before;
+    const { libraryId } = await saving;
+    expect(all.skeletonOf(libraryId)).toEqual(corrected(-0.1));
+  });
+
+  it("stays where it was when there is no room for it with the character", async () => {
+    const all = await failed();
+    duringSave(all, () => {
+      all.figures.keep(KEY, corrected(-0.1));
+      all.skeletons.isFull = true;
+    });
+    const rec = await all.figures.saveAgain(KEY, all.request, corrected());
+    expect(rec.isSkeletonLost).toBe(true);
+    expect(keptSkeleton(KEY, all.skeletons)).toEqual(corrected(-0.1));
+  });
+
+  it("gives way to the guess when that was taken last", async () => {
+    const all = await failed();
+    duringSave(all, () => all.figures.keep(KEY, null));
+    const rec = await all.figures.saveAgain(KEY, all.request, corrected());
+    expect(all.skeletonOf(rec.libraryId)).toBeNull();
+  });
+
+  // Why: the failed sheet is still on the canvas while its file is opened
+  // again, and is replaced by what comes of it.
+  it.each([
+    ["a new place", corrected(-0.1)],
+    ["the guess", null],
+  ])("is shown and kept when the file is opened again: %s", async (_, own) => {
+    const all = await failed();
+    duringSave(all, () => all.figures.keep(KEY, own));
+    const found = (await all.open())!;
+    expect(found.skeleton).toEqual(own);
+    expect(all.skeletonOf(found.libraryId!)).toEqual(own);
+    expect(keptSkeleton(KEY, all.skeletons)).toBeNull();
+  });
+
+  // Why: the page puts the figure on the canvas onto the character then, so
+  // that what is corrected from now on is kept with it.
+  it("is with the character when the page hears of that", async () => {
+    const all = await failed();
+    duringSave(all, () => all.figures.keep(KEY, corrected(-0.1)));
+    let kept: Skeleton | null = null;
+    all.saved.mockImplementation((rec, key) => {
+      expect(key).toBe(KEY);
+      kept = all.skeletonOf(rec.libraryId);
+    });
+    await all.open();
+    expect(kept).toEqual(corrected(-0.1));
+  });
+
+  it("is on the figure when that save fails as well", async () => {
+    const all = await failed();
+    duringSave(all, () => all.figures.keep(KEY, corrected(-0.1)), true);
+    const found = (await all.open())!;
+    expect(found.unsaved).toBeDefined();
+    expect(found.skeleton).toEqual(corrected(-0.1));
+    expect(keptSkeleton(KEY, all.skeletons)).toEqual(corrected(-0.1));
   });
 });
 

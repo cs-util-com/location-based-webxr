@@ -45,6 +45,9 @@ export interface PictureFigures {
   open(file: File): FigureChoice;
   /** A file that is meant to be a character. */
   take(file: File): FigureChoice;
+  /** Keeps a skeleton for the figure of `key`, `null` for the guess, and says
+   *  whether this browser did. What is being saved goes with it. */
+  keep(key: string, skeleton: Skeleton | null): boolean;
   /** Saves what could not be saved before. `key`: that of the file. Rejects
    *  as the library does. */
   saveAgain(
@@ -117,8 +120,8 @@ export function createPictureFigures({
   readonly accept: (file: File) => Promise<AcceptedCharacter | null>;
   /** For what became of a picture that nobody looks at any more. */
   readonly say: (words: string, isError?: boolean) => void;
-  /** There is a new character of that id. */
-  readonly saved?: (libraryId: string) => void;
+  /** There is a new character, made of the file of that key. */
+  readonly saved?: (rec: SavedRecord, key: string) => void;
   readonly figureOf?: (request: SaveRequest) => Promise<DrawnFigureSheet>;
   readonly alone?: (file: File) => Promise<FoundFigure>;
 }): PictureFigures {
@@ -134,18 +137,34 @@ export function createPictureFigures({
     return own;
   }
 
+  /** What was corrected since a save was asked for, `null` for the guess, by
+   *  the key of the file. */
+  const newest = new Map<string, Skeleton | null>();
+  const newestOf = (key: string, other: Skeleton | null): Skeleton | null =>
+    newest.has(key) ? newest.get(key)! : other;
+
   async function save(
     key: string,
     request: SaveRequest,
-    skeleton: Skeleton | null,
+    given: Skeleton | null,
   ): Promise<SavedRecord> {
+    const skeleton = newestOf(key, given);
     const { skeleton: _other, ...rest } = request;
     const lib = await library();
-    const rec = await lib.save({ ...rest, ...(skeleton && { skeleton }) });
+    const { isSkeletonLost, ...rec } = await lib.save({
+      ...rest,
+      ...(skeleton && { skeleton }),
+    });
+    const now = newestOf(key, skeleton);
+    const isThere =
+      now === skeleton
+        ? isSkeletonLost === undefined
+        : keepSkeleton(savedFigure(rec.libraryId), now, storage);
     // It is with the character now, and stays here only when it is not.
-    if (rec.isSkeletonLost === undefined) keepSkeleton(key, null, storage);
-    saved(rec.libraryId);
-    return rec;
+    if (isThere) keepSkeleton(key, null, storage);
+    const done = isThere ? rec : { ...rec, isSkeletonLost: true as const };
+    saved(done, key);
+    return done;
   }
 
   /** The figure of `request`, saved, or with what is needed to try again. */
@@ -159,17 +178,19 @@ export function createPictureFigures({
     // Before the save: what cannot be shown does not become a character.
     const figure = await figureOf(request);
     const key = sheetKey(file);
-    const skeleton = keptSkeleton(key, storage) ?? request.skeleton ?? null;
+    newest.delete(key);
+    const before = keptSkeleton(key, storage) ?? request.skeleton ?? null;
     try {
-      const rec = await save(key, request, skeleton);
+      const rec = await save(key, request, before);
       const { libraryId, name } = rec;
       return {
         ...{ ...figure, key: savedFigure(libraryId), name, libraryId },
-        ...{ skeleton, news: news(rec) },
+        ...{ skeleton: newestOf(key, before), news: news(rec) },
       };
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       const name = request.name || plainName(file);
+      const skeleton = newestOf(key, before);
       return { ...figure, key, name, skeleton, unsaved: { request, reason } };
     }
   }
@@ -239,6 +260,10 @@ export function createPictureFigures({
   });
 
   return {
+    keep(key, skeleton) {
+      newest.set(key, skeleton);
+      return keepSkeleton(key, skeleton, storage);
+    },
     open: (file) =>
       choice(file, async (tell) =>
         (await isCharacter(file))
@@ -246,7 +271,9 @@ export function createPictureFigures({
           : fromSheet(file, tell),
       ),
     take: (file) => choice(file, (tell) => fromCharacter(file, tell)),
-    saveAgain: (key, request, skeleton) =>
-      inTurn(() => save(key, request, skeleton)),
+    saveAgain(key, request, skeleton) {
+      newest.delete(key);
+      return inTurn(() => save(key, request, skeleton));
+    },
   };
 }

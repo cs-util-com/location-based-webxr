@@ -34,7 +34,6 @@ import {
   type PoseId,
 } from "../../theater/figure-poses";
 import {
-  keepSkeleton,
   keptSkeleton,
   savedFigure,
   skeletonText,
@@ -56,6 +55,7 @@ import {
   spotsOf,
   type Side,
   type Spot,
+  type Skeleton,
   type SpotName,
 } from "../../theater/skeleton";
 import { guessHeld, withGuessedHeld } from "../../theater/held-guess";
@@ -342,6 +342,8 @@ export function startSkeletonPage(root: Document): void {
       const { libraryId, skeleton, news, unsaved } = found;
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
+      const before =
+        skeleton === undefined ? keptSkeleton(key) : lastOf(key, skeleton);
       const pixels = pixelsOf(sheet.pictures.idle);
       const guess = guessSkeleton(pixels, sheet.layout, sure);
       look = createFigureLook(sheet);
@@ -387,7 +389,6 @@ export function startSkeletonPage(root: Document): void {
           ...{ id, share, isBent },
         })),
       };
-      const before = skeleton === undefined ? keptSkeleton(key) : skeleton;
       const kept = before && withGuessedHeld(ground, before);
       toSave = unsaved ? { key, request: unsaved.request } : null;
       dispatch(
@@ -416,6 +417,10 @@ export function startSkeletonPage(root: Document): void {
     const settled = before ?? skeleton;
     return settled === guess ? null : settled;
   }
+  /** The skeleton for a figure that comes from a file. When that was opened
+   *  again, its figure may be on the canvas, corrected until now. */
+  const lastOf = (key: string, given: Skeleton | null): Skeleton | null =>
+    getState().figure?.key === key ? ownSkeleton() : given;
 
   /** The question for a name is open. */
   let isAsking = false;
@@ -458,7 +463,13 @@ export function startSkeletonPage(root: Document): void {
   const pictures = createPictureFigures({
     ...{ library, storage, accept, say },
     cutter: createCutClient(spawnCutWorker),
-    saved(libraryId) {
+    saved({ libraryId, name, isSkeletonLost }, key) {
+      const saved = { key: savedFigure(libraryId), name, libraryId };
+      dispatch(pageActions.savingEnded({ key, saved }));
+      if (getState().figure?.key === saved.key) {
+        toSave = null;
+        dispatch(pageActions.keepingTried(isSkeletonLost === undefined));
+      }
       dispatch(charactersActions.saved(libraryId));
       void shelf.refresh();
     },
@@ -480,17 +491,8 @@ export function startSkeletonPage(root: Document): void {
     const { key, request } = toSave;
     dispatch(pageActions.savedAgain());
     try {
-      const rec = await pictures.saveAgain(key, request, ownSkeleton());
-      const { libraryId, name } = rec;
-      const saved = { key: savedFigure(libraryId), name, libraryId };
-      dispatch(pageActions.savingEnded({ key, saved }));
-      if (getState().figure?.key === saved.key) {
-        toSave = null;
-        // A point may have been moved while it was being written.
-        const own = ownSkeleton();
-        const isKept = keepSkeleton(saved.key, own) || own === null;
-        dispatch(pageActions.keepingTried(isKept));
-      }
+      const own = ownSkeleton();
+      const { name } = await pictures.saveAgain(key, request, own);
       say(`Saved on this device: ${name}`);
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
@@ -891,7 +893,7 @@ export function startSkeletonPage(root: Document): void {
       if (isNew && figure === last?.figure) {
         const own = skeleton === state.guess ? null : skeleton;
         // The guess is made again, so nothing is lost with it.
-        isKept = keepSkeleton(figure.key, own) || own === null;
+        isKept = pictures.keep(figure.key, own) || own === null;
       }
     }
     if (last && (moved !== last.moved || strength !== last.strength)) {
