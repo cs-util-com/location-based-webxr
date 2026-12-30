@@ -75,6 +75,8 @@ function bed(over: Partial<LiveRunDeps> = {}) {
     },
     toSpz: async (ply) => new Blob([`spz of ${await ply.text()}`]),
     forEditor: async (ply) => new Blob([`turned ${await ply.text()}`]),
+    join: () => Promise.reject(new Error("not here")),
+    joinMost: 0,
     ...over,
   });
   return { shares, store, lines, sent, terminate, spawn, run, shown, say };

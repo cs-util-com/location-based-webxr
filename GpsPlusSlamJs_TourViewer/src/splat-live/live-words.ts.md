@@ -19,8 +19,11 @@ What the live page says, from its state alone.
   confirmed a splat of this run; "can still be saved" only where that is true.
 - What became of an export, then of a save, comes before everything else once the run is
   over. After an export alone the card says what Save is still for.
-- A long recording is said to be trained in its first part only: while the photos are
-  prepared, as training starts, at the end, and after a save or an export.
+- Of several pieces the card says which one is made ("Splat 2 of 4"), that the picture went on
+  to it, and which are left out, so far and in the end.
+- Where only the first of several is made, that is said while the photos are prepared, as
+  training starts, at the end, and after a save or an export.
+- A time that rests on a guess is called one.
 
 ## Tests
 

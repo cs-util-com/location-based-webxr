@@ -11,12 +11,15 @@ import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   canSave,
   canTrain,
+  nextPiece,
   type LiveExport,
   type LiveState,
 } from "./live-slice.js";
 
 /** `spz` and `ply` hand over that file of the splat. */
 export type ControlAction =
+  | "all"
+  | "first"
   | "pause"
   | "continue"
   | "go-on"
@@ -69,10 +72,20 @@ const only = (m: Control["main"]): Control => ({
 });
 const waits = (wait: string): Control => ({ ...only(null), wait });
 
-const ENOUGH: Control["second"] = {
-  ...{ does: "enough", icon: "check" },
-  ...{ text: "Good enough", note: "ends it here" },
-};
+/** Ends the piece in progress; the note says what comes then. */
+function enough(s: LiveState): Control["second"] {
+  if (s.between) return null;
+  const next = nextPiece({ ...s, finished: [...s.finished, s.piece] });
+  return {
+    ...{ does: "enough", icon: "check", text: "Good enough" },
+    note:
+      next === null || !canTrain(s)
+        ? "ends it here"
+        : `then comes splat ${String(next)}`,
+  };
+}
+const saving = (): Control =>
+  only(main("save", "save", "Saving", { busy: true }));
 
 /** Null where the page has nothing to offer and nothing to wait for. */
 export function controlOf(s: LiveState): Control | null {
@@ -80,9 +93,19 @@ export function controlOf(s: LiveState): Control | null {
     case "start":
     case "reading":
       return null;
+    case "asking":
+      return {
+        ...only(main("all", "play", "Make all")),
+        second: {
+          ...{ does: "first", icon: "check", text: "Only the first" },
+          note: `about ${minutes(s.ask?.first ?? 0)}`,
+        },
+      };
     case "returned":
-      return returned(s);
+      return s.save === "saving" ? saving() : returned(s);
     case "preparing":
+      if (s.goal > 1)
+        return waits(s.minutes === null ? "" : `${minutes(s.minutes)}\nin all`);
       if (s.shows === "splat") return waits("");
       return waits(
         s.minutes === null ? "first look" : `first look\n${minutes(s.minutes)}`,
@@ -90,9 +113,10 @@ export function controlOf(s: LiveState): Control | null {
     case "training":
       return training(s);
     case "paused":
+      if (s.save === "saving") return saving();
       return {
         ...only(main("continue", "play", "Continue")),
-        second: ENOUGH,
+        second: enough(s),
       };
     case "finishing":
       return waits("Finishing");
@@ -106,7 +130,12 @@ export function controlOf(s: LiveState): Control | null {
 /** A run that came back: going on is the main way, until it has stopped twice
  *  at the same splat. */
 function returned(s: LiveState): Control {
-  const keep = only(main("enough", "check", "Good enough"));
+  // A piece that is over has no more to end: then what is there can be saved.
+  const keep = only(
+    s.between
+      ? main("save", "save", "Save now")
+      : main("enough", "check", "Good enough"),
+  );
   if (!canTrain(s)) return keep;
   if (s.stopped > 1)
     return {
@@ -116,14 +145,13 @@ function returned(s: LiveState): Control {
         ...{ text: "Go on", note: "tries again" },
       },
     };
-  return { ...only(main("go-on", "play", "Go on")), second: ENOUGH };
+  return { ...only(main("go-on", "play", "Go on")), second: enough(s) };
 }
 
 /** The run is over, with something to save. */
 function whenOver(s: LiveState): Control {
   const { export: file } = s;
-  if (s.save === "saving")
-    return only(main("save", "save", "Saving", { busy: true }));
+  if (s.save === "saving") return saving();
   if (file.status === "preparing")
     return only(main("export", "file", "One moment", { busy: true }));
   if (file.status === "writing")

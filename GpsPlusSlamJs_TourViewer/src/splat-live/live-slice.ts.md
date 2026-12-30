@@ -7,9 +7,12 @@ The live page's state and rules.
 ## Public API
 
 - `liveReducer`, `liveActions`, `LiveState`, `Refusal`.
-- `progressOf(state)` - 0 to 1 for the ring: a fifth for the preparation, the rest for
-  the plan; the finish has the ring to itself.
-- `canSave(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
+- `progressOf(state)` - 0 to 1 for the ring. Of a piece a fifth is for the preparation, the
+  rest for the plan; several pieces share it evenly. Only of a run of one piece the finish has
+  the ring to itself.
+- `preparedOf(state)` - 0 to 1 of what comes before the piece's first step.
+- `nextPiece(state)` - the number of the next piece to make, null once all are over.
+- `canSave(state)`, `isOver(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
   `canReplace(state)` (another recording may take the place of a run that came back).
 
 Example: `store.dispatch(liveActions.paused())`.
@@ -19,9 +22,17 @@ Example: `store.dispatch(liveActions.paused())`.
 - The course is start, reading, preparing, training, then paused and back, or from
   paused to finishing, then ended. An action out of its turn changes nothing: Good
   enough only while paused, Pause neither in the finish nor while AR starts or runs.
+- **Several pieces:** `opened` says how many the walk has, `asked` puts the question (phase
+  `asking`), `chosen` answers it: `goal` pieces are made. `ended` and `leftOut` close the piece
+  in progress and turn to the next, or end the run; while it is paused that waits for
+  Continue (`between`). A run in which no piece gave a splat has failed.
+  - Each number is in `finished` or in `leftOut` once at most, and never leaves it.
+  - `kept`, `step`, `enough` and the stage are the piece's in progress, new for each.
+- What is finished can be saved while the run is held (`paused`, `returned`); no other tap is
+  taken while that save is on its way. What it came to is news until the run goes on.
 - **`returned`** is a run of an earlier visit that had stopped. It is reached only from the
   start, while no recording is chosen (`earlierRun("opening")`, then `cameBack`). `wentOn`
-  leads through the preparation again; Good enough ends it at once; another recording
+  leads through the preparation again; Good enough ends its piece at once and goes on with the next; another recording
   clears it. A run that was over comes back as `ended` with `back: "over"`.
 - A refused graphics card does not take a run that came back away.
 - No recording can be chosen while `earlier` is `looking` or `opening`: it would replace a
@@ -31,7 +42,7 @@ Example: `store.dispatch(liveActions.paused())`.
   that the disk has confirmed a splat of this run.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the
   finish.
-- `kept` is what can be saved: it never becomes an older splat, start splats (step 0) are
+- `kept` is what can be saved of the piece in progress: it never becomes an older splat, start splats (step 0) are
   none, and it has a `result` only at the end. A failure keeps it.
 - `export` is apart from `save`: exporting never counts as saved. While it prepares,
   offers or writes no save starts, and the other way round; a save, a newer splat and the
@@ -43,4 +54,5 @@ Example: `store.dispatch(liveActions.paused())`.
 
 ## Tests
 
-`live-slice.test.ts`, `live-slice.property.test.ts` (any order of events).
+`live-slice.test.ts`, `live-slice.property.test.ts` (any order of events, of one piece and
+of several; the ring never falls).

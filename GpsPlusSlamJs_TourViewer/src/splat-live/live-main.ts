@@ -55,18 +55,23 @@ import type { RequestAr } from "./ar-course.js";
 import { mountLivePage } from "./live-page.js";
 import { deviceRefusal } from "./live-refusals.js";
 import { inMemory } from "./file-in-memory.js";
-import { createLiveRun, type LiveWorker, type SplatFiles } from "./live-run.js";
+import type { SplatFiles } from "./live-files.js";
+import { createLiveRun, type LiveWorker } from "./live-run.js";
 import { liveActions, liveReducer } from "./live-slice.js";
 import { plannedSteps } from "./run-plan.js";
 import { exactPositions, liveSwitches, switchesText } from "./live-switches.js";
 import { createLiveView } from "./live-view.js";
 import { createRunKeeper } from "./run-keeper.js";
 import { keepScreenOn } from "./screen-on.js";
-import { spzOf } from "./spz-spawn.js";
+import { joinedOf, spzOf } from "./spz-spawn.js";
+import { paceStore } from "./walk-time.js";
 
 /** The most real pixels per CSS pixel: the viewer page's, less on a phone,
  *  where the trainer needs the card too. */
 const PIXEL_RATIO = { phone: 1.25, computer: 2 } as const;
+/** The most bytes that several splats may have together to be exported as one:
+ *  joining and packing hold about three copies. */
+const JOIN_MOST = { phone: 256e6, computer: 768e6 } as const;
 const LOG_KEY = "splat-live.run-log";
 const POSITIONS_DB = "splat-photo-positions";
 
@@ -179,6 +184,7 @@ if (root !== null) {
     onFile: (file) => {
       void run.open(file);
     },
+    onChoose: (pieces) => run.choose(pieces),
     onGoOn: () => void run.resume(),
     onPause: () => run.pause(),
     onContinue: () => run.goOn(),
@@ -212,16 +218,20 @@ if (root !== null) {
       const files = await run.files();
       if (files === null) throw new Error("nothing to export");
       offered = files;
-      return { spz: files.spz?.size ?? null, ply: files.ply.size };
+      const { ply, spz, zipped } = files;
+      return { spz: spz?.size ?? null, ply: ply.size, zipped };
     },
     onExport: async (kind) => {
       const file = offered?.[kind];
       if (!file) throw new Error(`no ${kind} to export`);
-      const done = await downloadBlob(file, splatFileName(run.name(), kind), {
-        description: "Gaussian splat",
-        mimeType: "application/octet-stream",
-        extension: `.${kind}`,
-      });
+      const name = splatFileName(run.name(), kind);
+      const done = await (offered?.zipped === true
+        ? downloadBlob(file, `${name}.zip`, ZIP_FILE_TYPE)
+        : downloadBlob(file, name, {
+            description: "Gaussian splat",
+            mimeType: "application/octet-stream",
+            extension: `.${kind}`,
+          }));
       if (done)
         log.line(`exported a ${kind} of ${(file.size / 1e6).toFixed(1)} MB`);
       return done;
@@ -260,6 +270,9 @@ if (root !== null) {
     line: (captures) => walkedLine(captures, settings.jumpSpeedMPerS),
     decode: (photo) => createImageBitmap(photo),
     toSpz: spzOf,
+    join: joinedOf,
+    joinMost: JOIN_MOST[handheld ? "phone" : "computer"],
+    pace: paceStore(pageStorage()),
     forEditor: async (ply) =>
       new Blob([toEditorFrame(await ply.arrayBuffer())]),
     makeView: (hooks) => {

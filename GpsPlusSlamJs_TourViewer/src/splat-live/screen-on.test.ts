@@ -65,6 +65,20 @@ describe("keepScreenOn", () => {
     expect(t.lines).toEqual(["the screen is kept on"]);
   });
 
+  // Why this test matters: a long walk takes a while to be read. A screen that
+  // went dark just as the question comes would hide it; one that nobody answers
+  // must not burn all night.
+  it("keeps it on while it asks, for a while", () => {
+    const t = setup();
+    t.set({ phase: "reading" });
+    t.set({ phase: "asking" });
+    expect(t.on()).toBe(1);
+    vi.advanceTimersByTime(WAITS_MS + 1);
+    expect(t.on()).toBe(0);
+    t.set({ phase: "preparing" });
+    expect(t.on()).toBe(1);
+  });
+
   it("keeps it on for a splat that waits to be saved, and no longer", () => {
     const t = setup();
     t.set({ phase: "training", kept: KEPT });

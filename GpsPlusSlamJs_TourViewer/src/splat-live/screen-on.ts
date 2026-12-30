@@ -38,6 +38,8 @@ function needOf(
   s: ReturnType<ScreenOnDeps["store"]["getState"]>,
 ): "works" | "waits" | "none" {
   if (s.phase === "start" || s.phase === "returned") return "none";
+  // Nothing calculates while it asks, but the answer may take a moment.
+  if (s.phase === "asking") return "waits";
   if (s.phase !== "ended" && s.phase !== "failed") return "works";
   const safe =
     s.kept === null || s.save === "saved" || s.export.status === "done";
