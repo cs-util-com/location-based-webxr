@@ -7,9 +7,11 @@ takes the picture.
 
 ## Public API
 
-- `createLiveOpening(deps) -> { choose(file), again(), leave(), dispose() }`.
+- `createLiveOpening(deps) -> { choose(file), play(), slideTo(metres), again(), leave(),
+dispose() }`.
   - `choose(file)` does nothing where no file can be opened now (`canOpen`). Never rejects for a
     bad file: the store has the refusal, or the viewer's state the trouble.
+  - `play()` and `slideTo(metres)` are the line of the walk's; both lead back to the walk.
   - `again()` makes a lost picture anew at the same place.
   - `leave()` goes back to the start page or the run; false where no saved splat is open.
 

@@ -15,8 +15,10 @@ None.
   the right thumb, with the words beside it.
 - "Back to start" and "Copy log" lie on a strip each, half see-through, so that they can be read over
   a white and a black picture; the tap area is 44 px high, the strip 24.
+- The line of the walk stands between the words and the control, in the same grid, so nothing in
+  it can lie over another; held sideways it is under the words, beside the control.
 - A file's kind and size take the circle's whole room, so the icon goes.
-- Only the control, "Open another zip file" takes taps:
+- Only the control, the line of the walk and "Open another zip file" take taps:
   the rest of the card lets them through to the picture.
 - The start page begins at its top where it is higher than the screen (`safe center`), so that
   its first line stays in reach.

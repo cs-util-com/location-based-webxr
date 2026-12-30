@@ -50,6 +50,56 @@
   text-underline-offset: 3px;
   pointer-events: auto;
 }
+/* The line of the walk. */
+.walk-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 520px);
+  height: 56px;
+  padding: 0 18px 0 6px;
+  border-radius: 28px;
+  background: var(--panel);
+  box-shadow: 0 4px 22px rgb(0 0 0 / 35%);
+  pointer-events: auto;
+}
+.walk-line button {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #000;
+}
+.walk-line svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.walk-line input {
+  flex: 1;
+  min-width: 0;
+  height: var(--tap);
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  /* A drag along it is no swipe of the page. */
+  touch-action: none;
+}
+.walk-line span {
+  min-width: 3.2em;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .live-knob {
   position: relative;
   display: flex;
@@ -175,6 +225,24 @@
     max-width: calc(100% - 2 * var(--side));
     grid-auto-flow: column;
     align-items: center;
+  }
+  /* With the line of the walk it takes the whole width: the words over the
+     line, and beside both the control, where it is. */
+  #live:has(.walk-line:not([hidden])) {
+    left: var(--side);
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  .walk-line {
+    grid-area: 2 / 1;
+    justify-self: center;
+  }
+  #live:has(.walk-line:not([hidden])) .live-say {
+    grid-area: 1 / 1;
+    justify-self: center;
+  }
+  #live:has(.walk-line:not([hidden])) .live-knob {
+    grid-area: 1 / 2 / 3;
   }
 }
 

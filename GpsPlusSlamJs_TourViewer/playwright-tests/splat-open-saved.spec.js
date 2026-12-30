@@ -130,3 +130,148 @@ test("a saved splat opens without WebGPU, and can be left @pr", async ({
   expect(calculates).toEqual([]);
   expect(faults).toEqual([]);
 });
+
+const SIZES = [
+  { width: 393, height: 800 },
+  { width: 800, height: 393 },
+  { width: 1280, height: 800 },
+];
+
+/**
+ * What lies over the picture at the bottom is on the screen, and nothing of
+ * it over another.
+ * @param {Page} page @param {readonly string[]} names those that are there
+ */
+async function apart(page, names) {
+  const { width, height } = page.viewportSize() ?? { width: 1, height: 1 };
+  const boxes = [];
+  for (const name of [...names, "home", "log"]) {
+    const box = await page.locator(`[data-ref="${name}"]`).boundingBox();
+    if (box === null) throw new Error(`${name} is not there`);
+    expect(box.x, name).toBeGreaterThanOrEqual(0);
+    expect(box.y, name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(width);
+    expect(box.y + box.height, name).toBeLessThanOrEqual(height);
+    boxes.push({ name, ...box });
+  }
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1)) {
+      const beside =
+        a.x + a.width <= b.x ||
+        b.x + b.width <= a.x ||
+        a.y + a.height <= b.y ||
+        b.y + b.height <= a.y;
+      expect(beside, `${a.name} beside ${b.name}`).toBe(true);
+    }
+}
+
+/** @param {Page} page */
+const metres = async (page) =>
+  parseInt((await page.locator('[data-ref="metres"]').textContent()) ?? "", 10);
+
+/** A picture of the page, where somebody asked for it.
+ *  @param {Page} page @param {string} name */
+async function look(page, name) {
+  const dir = process.env.SPLAT_LOOKS;
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
+}
+
+test("the line of the walk plays, is dragged, and works with keys", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(SIZES[0]);
+  await page.goto("/splat/");
+  await expect(button(page, "Open a zip file")).toBeVisible();
+  await look(page, "start");
+  await openSaved(page);
+  await phase(page, "view");
+  await uncovered(page);
+  const slider = page.getByRole("slider");
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await apart(page, ["walk"]);
+    await look(page, `saved-${size.width}`);
+  }
+  await page.setViewportSize(SIZES[0]);
+
+  await button(page, "Walk along").click();
+  await expect.poll(() => metres(page), { timeout: 30_000 }).toBeGreaterThan(1);
+  await look(page, "walking");
+  // A touch stops it, and leaves the walk.
+  await page.mouse.move(196, 300);
+  await page.mouse.down();
+  await page.mouse.move(330, 300, { steps: 4 });
+  await page.mouse.up();
+  await expect(button(page, "Walk along")).toBeVisible();
+  await expect.poll(() => redAhead(page)).toBe(0);
+  await look(page, "looked-round");
+
+  // To the middle of the third splat, which no phone has loaded yet.
+  const box = await slider.boundingBox();
+  if (box === null) throw new Error("no slider");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 12, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7, y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => metres(page)).toBeGreaterThan(55);
+  await uncovered(page);
+  await expect.poll(() => redAhead(page)).toBeGreaterThan(0.02);
+  await look(page, "dragged");
+
+  await slider.focus();
+  await page.keyboard.press("Home");
+  await expect.poll(() => metres(page)).toBe(0);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => metres(page)).toBeGreaterThan(0);
+  await uncovered(page);
+  await button(page, "Walk along").focus();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Stop walking")).toBeVisible();
+});
+
+/**
+ * Why: a page-wide guard holds back what a finger does to a slider until it is
+ * sure that it is no swipe. Only a real touch shows that the line still moves.
+ */
+test("on a phone a tap on the line goes there, and a finger drags it", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const context = await browser.newContext({
+    ...{ baseURL, viewport: SIZES[0], hasTouch: true, isMobile: true },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/splat/");
+    await expect(button(page, "Open a zip file")).toBeVisible();
+    await openSaved(page);
+    await phase(page, "view");
+    await uncovered(page);
+    const box = await page.getByRole("slider").boundingBox();
+    if (box === null) throw new Error("no slider");
+    const y = box.y + box.height / 2;
+    await page.touchscreen.tap(box.x + box.width * 0.7, y);
+    await expect.poll(() => metres(page)).toBeGreaterThan(55);
+    await uncovered(page);
+
+    // Along it with a finger, back to about a third.
+    const cdp = await context.newCDPSession(page);
+    /** @param {string} type @param {number} [share] */
+    const touch = (type, share) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type: /** @type {"touchStart"} */ (type),
+        touchPoints:
+          share === undefined ? [] : [{ x: box.x + box.width * share, y }],
+      });
+    await touch("touchStart", 0.7);
+    for (const share of [0.6, 0.5, 0.4, 0.33]) await touch("touchMove", share);
+    await touch("touchEnd");
+    await expect.poll(() => metres(page)).toBeLessThan(35);
+    await expect.poll(() => metres(page)).toBeGreaterThan(24);
+  } finally {
+    await context.close();
+  }
+});

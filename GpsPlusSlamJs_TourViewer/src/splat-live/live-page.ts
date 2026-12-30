@@ -42,6 +42,7 @@ import {
   DROP_HTML,
   type SavedView,
 } from "./saved-view.js";
+import { attachWalkLine, lineOf, WALK_LINE_HTML } from "./walk-line.js";
 
 const ICONS: Readonly<Record<ControlIcon, string>> = {
   pause: '<path d="M8 5v14M16 5v14"/>',
@@ -87,6 +88,7 @@ ${COVER_HTML}
     <button class="live-other" data-ref="other" type="button" hidden>Open another zip file</button>
     <div data-ref="results" class="ar-results" hidden></div>
   </div>
+  ${WALK_LINE_HTML}
   <div class="live-knob" data-ref="knob">
     <button class="live-second" data-ref="second" type="button"></button>
     <p class="live-wait" data-ref="wait"></p>
@@ -120,6 +122,10 @@ export interface LivePageDeps {
   /** The button on the page that says what is wrong with a saved splat, but
    *  for the one that chooses another file. */
   readonly onTrouble: (does: Exclude<TroubleAction, "choose">) => void;
+  /** The line of the walk: its button, and the metres its slider was moved
+   *  to. */
+  readonly onPlay: () => void;
+  readonly onSlide: (atM: number) => void;
   readonly onAr: () => void;
   readonly onPause: () => void;
   readonly onContinue: () => void;
@@ -186,6 +192,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (does === "choose") els.file.click();
     else deps.onTrouble(does);
   });
+  const walkLine = attachWalkLine(root, deps);
   for (const button of [els.choose, els.other])
     button.addEventListener("click", () => els.file.click());
   els.file.addEventListener("change", () => {
@@ -415,6 +422,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.log.hidden = false;
     for (const el of [els.knob, els.now, els.other, els.results])
       el.hidden = true;
+    walkLine.render(lineOf(s));
     const note = wordsOfSaved(s);
     els.say.hidden = note === null;
     say(note ?? { head: "", line: "" });
@@ -423,6 +431,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     const s = store.getState();
     if (s.open === "saved") return renderSaved();
     saved.render(null);
+    walkLine.render(null);
     els.say.hidden = false;
     const inView = s.shows !== "nothing" || s.phase === "failed";
     root.dataset["phase"] = inView ? "view" : "empty";

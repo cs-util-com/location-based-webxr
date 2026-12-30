@@ -12,7 +12,11 @@ import { readSplatPackage } from "../splat-view/read-splat-package.js";
 import { attachFreeHands, type FreeHands } from "../splat-viewer/free-hands.js";
 import { createViewerLog } from "../splat-viewer/viewer-log.js";
 import type { ShowDeps } from "../splat-viewer/viewer-show.js";
-import type { ViewerState } from "../splat-viewer/viewer-slice.js";
+import {
+  scaleOf,
+  viewerActions as V,
+  type ViewerState,
+} from "../splat-viewer/viewer-slice.js";
 import {
   createWalkOpening,
   type WalkOpeningDeps,
@@ -56,6 +60,10 @@ export interface LiveOpening {
   choose(file: File): Promise<void>;
   /** Makes the picture of the saved splat anew after it was lost. */
   again(): void;
+  /** The line's button: walks on by itself, or stops. */
+  play(): void;
+  /** The line's slider, metres from the start of the walk. */
+  slideTo(atM: number): void;
   /** "Back to start": leaves the saved splat. False where none is open. */
   leave(): boolean;
   dispose(): void;
@@ -168,6 +176,11 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
       // Then that one is shown, and not replaced unseen.
       if (wasAtStart && live().phase !== "start") return;
       return run.open(file);
+    },
+    play: () => void store.dispatch(V.playPressed()),
+    slideTo(atM) {
+      const { fromM } = scaleOf(viewer.getState());
+      store.dispatch(V.slidTo(fromM + atM));
     },
     again: () => walk.again(),
     leave() {

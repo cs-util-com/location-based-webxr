@@ -98,6 +98,8 @@ async function onPage(
     onFile: (file) => void opening.choose(file),
     onTrouble: () => opening.again(),
     onHome: () => void opening.leave(),
+    onPlay: () => opening.play(),
+    onSlide: (atM) => opening.slideTo(atM),
     ...{ onAr() {}, onCopyLog() {}, onPause: v.run.pause },
     ...{ onContinue: v.run.goOn, onChoose: v.run.choose },
     ...{ onGoOn: () => void v.run.resume(), onEnough: v.run.goodEnough },
@@ -336,6 +338,49 @@ describe("a file from the start page", () => {
     p.ref("trouble-action").click();
     await p.phase("view");
     expect(p.stages).toHaveLength(2);
+  });
+
+  // Why: the line is the only way along the walk. Each way of using it has to
+  // end the one before, and all of them have to lead back to it.
+  it("walks by itself, stops at a touch, and goes where the line is dragged", async () => {
+    const p = await start();
+    await p.open(await walk());
+    await p.phase("view");
+    const label = () => p.ref("play").getAttribute("aria-label");
+    const slide = p.ref("slide") as HTMLInputElement;
+    expect(p.shows("walk")).toBe(true);
+    p.ref("play").click();
+    expect(label()).toBe("Stop walking");
+    await vi.waitFor(() => expect(p.viewer().atM).toBeGreaterThan(0.05));
+    p.page.view.dispatchEvent(
+      new PointerEvent("pointerdown", { pointerId: 1, clientX: 9 }),
+    );
+    expect(p.viewer()).toMatchObject({ walking: false, free: {} });
+    expect(label()).toBe("Walk along");
+    slide.value = "45";
+    slide.dispatchEvent(new Event("input"));
+    expect(p.viewer().free).toBeNull();
+    await vi.waitFor(() =>
+      expect(p.viewer()).toMatchObject({ atM: 45, leap: null }),
+    );
+    expect(p.ref("metres").textContent).toBe("45 m");
+    p.lose();
+    await p.phase("trouble");
+    expect(p.shows("walk")).toBe(false);
+    p.ref("trouble-action").click();
+    await p.phase("view");
+    expect(p.ref("metres").textContent).toBe("45 m");
+  });
+
+  it("shows no line where the file has none, or a damaged one", async () => {
+    const p = await start();
+    const twice: WalkedLine = [LINE[0] ?? [], LINE[0] ?? []];
+    for (const line of [null, twice]) {
+      await p.open(await tinyPackage([splat()], "gpu", line));
+      await p.phase("view");
+      expect(p.shows("walk")).toBe(false);
+      expect(p.ref("line").textContent).toMatch(/from outside/);
+    }
   });
 
   it("leaves the walk at a touch, one finger to look, and can go back", async () => {

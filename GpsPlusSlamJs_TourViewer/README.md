@@ -376,7 +376,9 @@ still saves the newest one it showed; that file says that it has no score.
   recording or a splat package and tells them apart by itself. A saved splat needs no
   calculation and no WebGPU, only WebGL 2, and is loaded near the walker as on the viewer page
   (`stretches=N` works here too). One finger looks round and, held still, goes ahead; two fingers move sideways and
-  closer; a double tap turns round a spot. A browser without WebGPU hears that it
+  closer; a double tap turns round a spot. A line of the walk is at the bottom: its button goes along by itself, its slider goes to any
+  place; a touch on the picture stops the walk and looks round freely from there. A file without a usable line has
+  none and is seen from outside. A browser without WebGPU hears that it
   cannot make splats once a recording is chosen.
 
 ## The older splat page (`/splat/old/`)

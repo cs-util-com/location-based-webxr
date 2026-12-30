@@ -59,6 +59,7 @@ function mounted() {
     onGoOn: vi.fn(() => void store.dispatch(A.wentOn())),
     onFile: vi.fn(),
     ...{ onHome() {}, onCopyLog() {}, onTrouble() {} },
+    ...{ onPlay() {}, onSlide() {} },
     viewer: () => initialViewerState(1),
   } satisfies Omit<LivePageDeps, "store">;
   mountedPage?.dispose();
