@@ -377,6 +377,9 @@ Read-only link keys, read once at boot and never written back:
     (painted ground, measured in Node on a desktop computer).
   - A start that takes more than 10 s says so over the 3D view. If the worker's file
     has not come by then, it is asked for once more.
+  - The scored areas are drawn as soon as they are there, on the flat map and
+    then in 3D once the ground stands; the houses of the cell follow. They wait
+    for the wider rings of areas too, unless one of those needs a download.
   - A tap comes first and waits for at most one such step: one cell's build with
     its repaint, and the squares if it was the last. The old city stays on
     screen until each cell's new part replaces it, which a move, better heights

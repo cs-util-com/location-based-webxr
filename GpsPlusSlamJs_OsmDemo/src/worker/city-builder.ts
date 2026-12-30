@@ -134,6 +134,12 @@ export interface GroundWater {
 }
 
 export interface CityBuilder {
+  /**
+   * What a full pass can say of the city before it builds anything: its cells,
+   * how many are owed, and the heights they stand on. A refresh starts here,
+   * so what failed before is tried again.
+   */
+  look(request: CityRequest): CityUpdate;
   /** For a full pass: builds the cell under the user when it is due. */
   forUpdate(request: CityRequest): CityUpdate;
   /**
@@ -516,12 +522,17 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     }
   };
 
-  /** What a reply says of the whole city once `owed` cells are left. */
-  const wholeCity = (planned: Plan, owed: number) => ({
+  /** The cells of the plan, for a reply after which `owed` are left. */
+  const cellsOf = (planned: Plan, owed: number) => ({
     cells: planned.order,
     // The page may have missed the reply that reported the failure.
     ...(planned.failedCells.length ? { failedCells: planned.failedCells } : {}),
     owed,
+  });
+
+  /** What a reply says of the whole city once `owed` cells are left. */
+  const wholeCity = (planned: Plan, owed: number) => ({
+    ...cellsOf(planned, owed),
     ...groundOf(planned),
     ...squaresOf(planned, owed),
     ...openWaterOf(planned, owed),
@@ -762,12 +773,24 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     }
   };
 
+  const tryAllAgain = (): void => {
+    failed.clear();
+    failedPaint = undefined;
+    failedSquares = undefined;
+    failedWhole.clear();
+  };
+
   return {
+    look(request) {
+      tryAllAgain();
+      const planned = plan(request);
+      return {
+        ...cellsOf(planned, owedCells(planned).length),
+        ...heightsOf(planned),
+      };
+    },
     forUpdate(request) {
-      failed.clear();
-      failedPaint = undefined;
-      failedSquares = undefined;
-      failedWhole.clear();
+      tryAllAgain();
       const planned = plan(request);
       const own = cellUnder(request.position);
       return answer(

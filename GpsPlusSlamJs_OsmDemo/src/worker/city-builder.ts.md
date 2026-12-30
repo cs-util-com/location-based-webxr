@@ -10,6 +10,9 @@ repaint of the ground and the squares at the cells' edges.
 ## Public API
 
 - `createCityBuilder(sources): CityBuilder`
+  - `look(request)`: what a full pass can say before it builds anything: the
+    cells, how many are owed, and the levelled heights when the page has
+    others. The areas go to the page with it. It too forgets what failed.
   - `forUpdate(request)`: for a full pass. Builds the cell under the user when
     it is owed, and no other. Forgets which cells and paint failed, so a refresh
     tries them again.
@@ -150,7 +153,8 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
 
 - `city-builder.test.ts`: when the details come (the user's cell, all cells), the order of the builds (user, nearest, a late
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
-  when a cell is built again and when not; the window; cells and paint that
+  when a cell is built again and when not; a look builds nothing and levels the
+  water first; the window; cells and paint that
   fail, and that a failed cell's old part does not speak for the whole city
   after a scheme switch; what a cell leaves to an earlier one, also with files of different age
   and with a building whose parts are spread over two files; the squares over

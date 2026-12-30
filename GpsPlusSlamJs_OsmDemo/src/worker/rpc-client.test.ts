@@ -95,6 +95,37 @@ describe("createRpcClient", () => {
     await expect(second).resolves.toBe("second");
   });
 
+  it("hands steps to their own call before its reply, and none after an abort", async () => {
+    // WHY: a step is a scored place. One that reached another call, or came
+    // through after the abort, would paint a place the user has left; one
+    // taken for the reply would settle the call without its houses.
+    const fake = fakeTransport();
+    const client = createRpcClient(fake.transport);
+    const payload = { position: { lat: 0, lng: 0 }, category: "walkable" };
+    const seen: unknown[] = [];
+    const leave = new AbortController();
+    const left = client.call("update", payload, {
+      signal: leave.signal,
+      onStep: (step) => seen.push(["left", step]),
+    });
+    const stays = client.call("update", payload, {
+      onStep: (step) => seen.push(["stays", step]),
+    });
+    const [a, b] = fake.posted;
+    fake.reply({ id: b?.id, step: { snapshot: 1 } });
+    leave.abort();
+    fake.reply({ id: a?.id, step: { snapshot: 2 } });
+    fake.reply({ id: b?.id, step: { scene: 3 } });
+    fake.reply({ id: b?.id, ok: true, value: "houses" });
+    await expect(left).rejects.toBeInstanceOf(RpcAbortError);
+    await expect(stays).resolves.toBe("houses");
+    fake.reply({ id: b?.id, step: { scene: 4 } });
+    expect(seen).toEqual([
+      ["stays", { snapshot: 1 }],
+      ["stays", { scene: 3 }],
+    ]);
+  });
+
   it("rejects on a failure reply rather than leaving the call pending", async () => {
     const fake = fakeTransport();
     const client = createRpcClient(fake.transport);

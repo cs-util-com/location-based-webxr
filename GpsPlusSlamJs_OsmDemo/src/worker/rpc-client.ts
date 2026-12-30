@@ -32,11 +32,13 @@ import {
   isMeshBuildChoices,
   isWorkerNotice,
   isWorkerReply,
+  isWorkerStep,
   MeshBuildError,
   type WorkerCallKind,
   type WorkerCalls,
   type WorkerEnvelope,
   type WorkerNotice,
+  type WorkerStepOf,
 } from "./protocol.js";
 
 /** The minimum a message channel has to offer. `Worker` satisfies it. */
@@ -46,15 +48,20 @@ export interface Transport {
   terminate(): void;
 }
 
-interface RpcCallOptions {
+interface RpcCallOptions<K extends WorkerCallKind> {
   readonly signal?: AbortSignal;
+  /**
+   * Receives what the worker has ready before the reply, in its order and
+   * always before the call settles; never after an abort.
+   */
+  readonly onStep?: (step: WorkerStepOf<K>) => void;
 }
 
 export interface RpcClient {
   call<K extends WorkerCallKind>(
     kind: K,
     payload: WorkerCalls[K]["request"],
-    options?: RpcCallOptions,
+    options?: RpcCallOptions<K>,
   ): Promise<WorkerCalls[K]["result"]>;
   /**
    * Records a fatal worker failure: rejects every pending call, and every later
@@ -98,6 +105,7 @@ export function createRpcClient(
   interface Pending {
     resolve(value: unknown): void;
     reject(error: Error): void;
+    step(step: unknown): void;
     /** Removes the abort listener; held so it cannot outlive the call. */
     cleanup(): void;
   }
@@ -118,6 +126,10 @@ export function createRpcClient(
         // A broken subscriber must not break the listener every reply
         // arrives through.
       }
+      return;
+    }
+    if (isWorkerStep(data)) {
+      pending.get(data.id)?.step(data.step);
       return;
     }
     // GUARDED rather than cast. A worker's message channel is shared with
@@ -144,7 +156,7 @@ export function createRpcClient(
   function call<K extends WorkerCallKind>(
     kind: K,
     payload: WorkerCalls[K]["request"],
-    options?: RpcCallOptions,
+    options?: RpcCallOptions<K>,
   ): Promise<WorkerCalls[K]["result"]> {
     if (disposed) {
       return Promise.reject(new Error("The worker client has been disposed"));
@@ -181,6 +193,7 @@ export function createRpcClient(
       pending.set(id, {
         resolve,
         reject,
+        step: (step) => options?.onStep?.(step as WorkerStepOf<K>),
         cleanup: () => {
           signal?.removeEventListener("abort", onAbort);
         },

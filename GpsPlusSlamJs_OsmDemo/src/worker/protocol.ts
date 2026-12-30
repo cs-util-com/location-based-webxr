@@ -363,7 +363,8 @@ export interface UpdateResult {
    * never waits for a second cell's build.
    */
   readonly city: CityUpdate;
-  readonly slabs: RegionSlabs;
+  /** Absent, like `underground`, when a step of the same call brought them. */
+  readonly slabs?: RegionSlabs;
   /**
    * The below-surface features' outlines, in ENU, packed x,y per point.
    *
@@ -375,7 +376,7 @@ export interface UpdateResult {
    * EMPTY UNLESS THE LAYER IS ON: a diagnostic that is off by default should
    * not be built or transferred for nobody.
    */
-  readonly underground: readonly Float32Array[];
+  readonly underground?: readonly Float32Array[];
   /**
    * Stages 6–7 and the worker's own wall clock.
    *
@@ -395,6 +396,27 @@ export interface UpdateResult {
   readonly memory?: WorkerMemory;
   /** How long its steps took, under the same condition. */
   readonly stepTimes?: WorkerStepTimes;
+}
+
+/**
+ * What an `update` has ready before its reply: the areas are scored seconds
+ * before the houses of the cell are built, and nobody should wait for those.
+ *
+ * A step has `snapshot`, `scene` or both. Each comes at most once per call.
+ */
+export interface UpdateStep {
+  /** The scored areas, for the flat map. */
+  readonly snapshot?: DemoSnapshot;
+  /** The same areas standing on their ground, for the 3D view. */
+  readonly scene?: UpdateScene;
+}
+
+/** What a pass draws in 3D without building any part of the city. */
+export interface UpdateScene {
+  /** The cells and heights of this place; never a part. */
+  readonly city: CityUpdate;
+  readonly slabs: RegionSlabs;
+  readonly underground: readonly Float32Array[];
 }
 
 /** One terrain load, in worker time, ms (`worker-times.ts`). */
@@ -747,6 +769,7 @@ export interface WorkerCalls {
       readonly reportMemory?: boolean;
     };
     readonly result: UpdateResult;
+    readonly step: UpdateStep;
   };
   /**
    * One more cell of the city, after an `update` said that some are owed.
@@ -1036,6 +1059,13 @@ interface TransferableCellMesh {
 
 export type WorkerCallKind = keyof WorkerCalls;
 
+/** What a call of this kind may report before its reply; most report nothing. */
+export type WorkerStepOf<K extends WorkerCallKind> = WorkerCalls[K] extends {
+  readonly step: infer S;
+}
+  ? S
+  : never;
+
 /** What the main thread posts. `abort` carries the id it is cancelling. */
 export type WorkerEnvelope =
   | {
@@ -1072,6 +1102,23 @@ export type WorkerReply =
        */
       readonly stack?: string;
     };
+
+/**
+ * A part of a running call's answer that is ready before the rest. It has the
+ * call's `id` and settles nothing: the {@link WorkerReply} still comes. After
+ * an abort the page has forgotten the id, so a late step is dropped.
+ */
+export interface WorkerStep {
+  readonly id: number;
+  readonly step: unknown;
+}
+
+/** True for a {@link WorkerStep}; a reply (it has `ok`) is none. */
+export function isWorkerStep(value: unknown): value is WorkerStep {
+  if (typeof value !== "object" || value === null) return false;
+  if (typeof (value as Partial<WorkerStep>).id !== "number") return false;
+  return "step" in value && !("ok" in value);
+}
 
 /**
  * The worker's one UNSOLICITED message: something the page should know while

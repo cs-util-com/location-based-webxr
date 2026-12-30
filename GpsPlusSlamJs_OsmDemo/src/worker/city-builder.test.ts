@@ -19,6 +19,7 @@ import { buildCityPart } from "./city-part.js";
 import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import type { buildCityNear } from "./city-near.js";
+import type { DrawnHeights } from "./protocol.js";
 import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
@@ -265,6 +266,47 @@ describe("when a cell is built again", () => {
     expect(east.finishUpdate().part).toBeUndefined();
     east.startUpdate(at(300, 0));
     expect(east.finishUpdate().part).toBeDefined();
+  });
+});
+
+describe("a look at the city before anything is built", () => {
+  it("names the cells and what is owed, and builds nothing", () => {
+    // WHY: the areas go to the page with this answer. One build inside it and
+    // they wait for houses again.
+    const build = vi.fn(buildCityPart);
+    const paint = vi.fn<typeof buildCityGroundTint>();
+    const world = cityWorld({ build, paint });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()), { dropped: true });
+    build.mockClear();
+    paint.mockClear();
+    const { builder } = world;
+    expect(builder.look(world.request())).toEqual({ cells: [own], owed: 1 });
+    expect(build).not.toHaveBeenCalled();
+    expect(paint).not.toHaveBeenCalled();
+    // It takes nothing away from the build that follows.
+    expect(builder.forUpdate(world.request()).part?.cell).toBe(own);
+  });
+
+  it("levels the water first and brings the heights the page lacks", () => {
+    // WHY: the areas are put on the ground right after this. On the heights
+    // from before the levelling they would hang over a river bed.
+    const events: string[] = [];
+    const heights = { version: 7 } as unknown as DrawnHeights;
+    const world = cityWorld({
+      water: {
+        relevel: () => events.push("level"),
+        stampOf: () => 0,
+        heightsFor: () => (events.push("read"), heights),
+      },
+    });
+    const { builder } = world;
+    expect(builder.look(world.request()).heights).toBe(heights);
+    expect(events).toEqual(["level", "read"]);
+    const drawn = { parts: {}, heights: 7 };
+    expect(builder.look({ ...world.request(), drawn })).not.toHaveProperty(
+      "heights",
+    );
   });
 });
 

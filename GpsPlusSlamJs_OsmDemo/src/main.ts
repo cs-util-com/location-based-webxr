@@ -1896,10 +1896,20 @@ async function main(): Promise<void> {
     // widening ring or a layer switch changes them while the city stands.
     // The parts already held stay until a new one replaces them
     // (`held-city.ts`).
-    onCity: ({ city: update, slabs, underground }) => {
+    onCity: ({ city: update, slabs, underground, housesDue }) => {
       // EVERY REFRESH TRIES WHAT FAILED AGAIN, so the notes start anew.
-      city = { ...withoutTrouble(city), slabs, underground };
+      city = {
+        ...withoutTrouble(city),
+        // ABSENT when the same pass brought them ahead of the houses.
+        ...(slabs === undefined ? {} : { slabs }),
+        ...(underground === undefined ? {} : { underground }),
+      };
+      areHousesDue = housesDue === true;
       takeCity(update);
+    },
+    redraw: () => {
+      redrawCity();
+      writeStatus();
     },
   });
 
@@ -3374,6 +3384,8 @@ async function main(): Promise<void> {
    * before it is, or as owed after. Only the worker's answers change them, no user does.
    */
   let city: HeldCity = EMPTY_CITY;
+  /** The areas are drawn and the same pass still builds the user's cell. */
+  let areHousesDue = false;
 
   /**
    * Terrain under the current position, or `undefined` while it is flat.
@@ -3703,7 +3715,9 @@ async function main(): Promise<void> {
     // three mesh layers by name, so adding one meant remembering two places and
     // forgetting either gave a layer that toggles in the UI but never draws.
     const wantsMeshLayers = wantsAnyMeshLayer(layers);
-    if (city.parts.length > 0 && wantsMeshLayers) {
+    // THE AREAS ALONE ARE A CITY TOO: they are there before the first house.
+    const holdsAny = city.parts.length > 0 || city.slabs !== undefined;
+    if (holdsAny && wantsMeshLayers) {
       // ONE SCALE, BOTH VIEWS, derived in one place: two derivations of the
       // same thing would differ one day, and silently, because each view
       // stays consistent with itself.
@@ -3764,6 +3778,7 @@ async function main(): Promise<void> {
       buildingView.renderCells(EMPTY_CELL_MESH);
       mesh = undefined;
       city = EMPTY_CITY;
+      areHousesDue = false;
       return;
     }
     const view = selectOsmView(store.getState());
@@ -3848,6 +3863,8 @@ async function main(): Promise<void> {
       // indication that more was coming. The numbers were never wrong; the
       // impression that they were final was.
       isFinalRing(snapshot.radius) ? "" : "widening…",
+      // Its counters are of the areas alone then.
+      areHousesDue ? "building the houses…" : "",
       `${snapshot.cellCount} cells`,
       // ALWAYS SHOWN, even with the layer off: the exclusion is otherwise
       // invisible, and an absurd count is the cheapest signal that the

@@ -716,9 +716,14 @@ export async function waitForRefresh(page) {
   // last ring, and it exists for the USER first — the app was announcing a
   // final-looking answer three times. Waiting for its absence is exact, and it
   // is also faster than waiting out 750 ms of stability the app never needed.
-  await expect(page.locator("#status")).not.toContainText("widening", {
-    timeout: 30000,
-  });
+  //
+  // `building the houses…` likewise: the last pass publishes its areas first
+  // and its houses seconds later, and the counters in between are of the areas
+  // alone.
+  await expect(page.locator("#status")).not.toContainText(
+    /widening|building the houses/,
+    { timeout: 30000 },
+  );
 
   // AND FOR THE FORESTS: their tiles are asked after the city is built and
   // land later, so a test that captures pixels or counts after this helper

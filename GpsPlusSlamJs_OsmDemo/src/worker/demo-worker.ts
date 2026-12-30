@@ -77,7 +77,7 @@ import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
 import { WorkerTimesLog } from "./worker-times.js";
-import { transferablesOf } from "./mesh-transfer.js";
+import { transferablesOf, transferablesOfStep } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
 import { createGroundLevel, createGroundWater } from "./ground-level.js";
@@ -100,19 +100,26 @@ import {
 import { userFirst } from "./cell-order.js";
 import { startEarlyCell } from "./early-cell.js";
 import { readHeapMemory } from "../forest-perf.js";
-import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
+import {
+  createTerrainGate,
+  needsTerrainFor,
+  terrainStandsFor,
+} from "./terrain-gate.js";
 import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
+import { buildsWithThisPass, publishPass } from "./update-pass.js";
 import { createTerrainUpgradeSink } from "./terrain-upgrade-sink.js";
 import {
   failedBuildOf,
   isWorkerEnvelope,
   MeshBuildError,
   type UpdateResult,
+  type UpdateStep,
   type CityPlacement,
   type CityUpdate,
   type WorkerCallKind,
   type WorkerCalls,
   type WorkerNotice,
+  type WorkerStep,
 } from "./protocol.js";
 import { WORKER_STARTED } from "./worker-start.js";
 
@@ -520,6 +527,8 @@ async function handle<K extends WorkerCallKind>(
   kind: K,
   payload: WorkerCalls[K]["request"],
   signal: AbortSignal,
+  /** Posts what is ready before the reply. */
+  send: (step: UpdateStep) => void,
 ): Promise<unknown> {
   switch (kind) {
     case "init": {
@@ -811,50 +820,75 @@ async function handle<K extends WorkerCallKind>(
       // where the held field is ~99 m out. The comment above predicted this
       // class of failure and named the frame origin; the datum got there first.
       const wantedField = { ...position, undulationM: geoidUndulationM };
-      // THROWS FOR A SUPERSEDED REQUEST, before the prefetch is aimed and the
-      // city is built: both would be for the place the user has left.
-      await terrainStandsFor(
-        terrainGate,
-        terrainLoads.centre,
-        wantedField,
-        signal,
-      );
-      const terrainWaitMs = Math.max(0, nowMs() - terrainStart);
-      // THE RING, AFTER the visible work. Queued here rather than before the
-      // fetch loop because the user's own tile must never wait behind a
-      // background one — the public instances allocate ~2 slots
-      // per client. `replace` states the whole desired set, so moving away
-      // drops the tiles of the place left behind, including the one in
-      // flight. CLOCKED, though it is small and does not await. It is a TENTH
-      // thing this handler does, and any unenumerated step in this handler
-      // lands in the residual. Naming it now costs one clock and avoids
-      // chasing stray milliseconds later.
-      const prefetchStart = nowMs();
-      prefetch.replace(prefetchList(position, ring, pipeline, skipNeighbours));
-      const prefetchMs = Math.max(0, nowMs() - prefetchStart);
-      // Legitimately near zero on a pass that has nothing to build, which is
-      // why every timing line is tagged with its ring.
-      const meshStart = nowMs();
+      let terrainWaitMs = 0;
+      let prefetchMs = 0;
+      let meshMs = 0;
       const origin = cityRequest.frameOrigin;
-      const city = loggedBuild(reportMemory, () =>
-        cityBuilder.forUpdate(cityRequest),
-      );
-      // WITH EVERY PASS: the areas are a product of the scoring, which is what
-      // a widening ring changes, and the outlines of a layer switch.
-      const ground = meshOptions(origin);
-      const slabs = {
-        ...placementAt(origin),
-        regions: snapshot.regions.map((region) => ({
-          id: region.id,
-          medianScore: region.medianScore,
-          tiles: buildAreaTiles(region, ground),
-        })),
-      };
-      const underground = packUnderground(
-        snapshot.undergroundOutlines,
-        ground.frame,
-      );
-      const meshMs = Math.max(0, nowMs() - meshStart);
+      const drawn = await publishPass({
+        snapshot,
+        send,
+        groundIsDue: needsTerrainFor(terrainLoads.centre, wantedField),
+        async groundStands() {
+          // THROWS FOR A SUPERSEDED REQUEST, before the prefetch is aimed and
+          // the city is built: both would be for the place the user has left.
+          await terrainStandsFor(
+            terrainGate,
+            terrainLoads.centre,
+            wantedField,
+            signal,
+          );
+          terrainWaitMs = Math.max(0, nowMs() - terrainStart);
+          // THE RING, AFTER the user's own fetch. Queued here rather than
+          // before the fetch loop because the user's own tile must never wait
+          // behind a background one: the public instances allocate ~2 slots
+          // per client. `replace` states the whole desired set, so moving away
+          // drops the tiles of the place left behind, including the one in
+          // flight. CLOCKED, though it is small and does not await: any
+          // unenumerated step in this handler lands in the residual.
+          const prefetchStart = nowMs();
+          prefetch.replace(
+            prefetchList(position, ring, pipeline, skipNeighbours),
+          );
+          prefetchMs = Math.max(0, nowMs() - prefetchStart);
+        },
+        scene() {
+          const start = nowMs();
+          // BEFORE THE AREAS: a look at the city also levels the water of the
+          // cells that came, and the areas stand on the levelled ground.
+          const city = cityBuilder.look(cityRequest);
+          // WITH EVERY PASS: the areas are a product of the scoring, which is
+          // what a widening ring changes, and the outlines of a layer switch.
+          const ground = meshOptions(origin);
+          const slabs = {
+            ...placementAt(origin),
+            regions: snapshot.regions.map((region) => ({
+              id: region.id,
+              medianScore: region.medianScore,
+              tiles: buildAreaTiles(region, ground),
+            })),
+          };
+          const underground = packUnderground(
+            snapshot.undergroundOutlines,
+            ground.frame,
+          );
+          meshMs += Math.max(0, nowMs() - start);
+          return { city, slabs, underground };
+        },
+        buildsNow: buildsWithThisPass(
+          radius,
+          fetchTilesForScoreWorkingSet(DemoPipeline.chunkFor(position)),
+          (cell) => heldResultOf(cell) !== undefined,
+        ),
+        build() {
+          const start = nowMs();
+          const city = loggedBuild(reportMemory, () =>
+            cityBuilder.forUpdate(cityRequest),
+          );
+          meshMs += Math.max(0, nowMs() - start);
+          return city;
+        },
+      });
+      const { city } = drawn;
       // AFTER THE CLOCK: measuring the reply walks all of it.
       if (reportMemory === true) buildMemory.replied(city);
       // WHAT THE CITY IS STANDING ON. Recorded unconditionally, also when this
@@ -870,9 +904,7 @@ async function handle<K extends WorkerCallKind>(
       const ringStatus = ring?.status();
       return {
         snapshot,
-        city,
-        slabs,
-        underground,
+        ...drawn,
         ...(ringStatus === undefined ? {} : { ring: ringStatus }),
         ...workerReport(reportMemory, pipeline, ring),
         workerTimings: {
@@ -1118,7 +1150,10 @@ self.addEventListener("message", (event: MessageEvent) => {
   // thread, so a request whose failure is not turned into a message is a promise
   // that never settles — a demo that silently stops, which is strictly worse
   // than one that reports an error.
-  void handle(kind, payload as never, controller.signal)
+  void handle(kind, payload as never, controller.signal, (step) => {
+    if (controller.signal.aborted) return;
+    postToMain({ id, step } satisfies WorkerStep, transferablesOfStep(step));
+  })
     .then(
       (value) => {
         // A superseded request must not resolve: the caller has already rejected

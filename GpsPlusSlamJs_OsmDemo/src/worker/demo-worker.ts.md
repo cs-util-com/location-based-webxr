@@ -245,6 +245,9 @@ What is built is [`city-builder.ts`](city-builder.ts.md)'s decision: the page
 sends the keys of what it draws (`drawn`), and every part carries its own, so a
 reply dropped on the way (an aborted pass) is built again.
 
+- **`update` answers in steps** ([`update-pass.ts`](update-pass.ts.md)): the
+  scored areas first, then the build. One pass of a refresh builds, the last
+  one unless a wider ring waits for a download.
 - **`update` builds at most the cell under the user**, and says how many more
   are owed. The areas and the below-surface outlines come with every
   `update`.

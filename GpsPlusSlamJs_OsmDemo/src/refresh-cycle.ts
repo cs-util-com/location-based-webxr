@@ -45,6 +45,7 @@ import {
   type ClickTimings,
 } from "./click-timings.js";
 import { nowMs, nowEpochMs } from "./monotonic-clock.js";
+import type { DemoSnapshot } from "./demo-pipeline.js";
 import type { CityDetail } from "./city-detail.js";
 import { isLayerEnabled } from "./layers.js";
 import type { AnchorHolder } from "./scene-anchor.js";
@@ -58,6 +59,7 @@ import type {
   DrawnCityKeys,
   MeshBuildChoices,
   UpdateResult,
+  UpdateStep,
 } from "./worker/protocol.js";
 
 /**
@@ -117,7 +119,7 @@ interface RefreshWorker {
       /** Whether the worker reports its memory; see `protocol.ts`. */
       reportMemory?: boolean;
     },
-    options: { signal: AbortSignal },
+    options: { signal: AbortSignal; onStep: (step: UpdateStep) => void },
   ): Promise<UpdateResult>;
 }
 
@@ -166,6 +168,12 @@ export interface RefreshCycleOptions extends StoreAccess {
    * hence a callback rather than a return value.
    */
   readonly onCity: (built: BuiltCity) => void;
+  /**
+   * Draws the 3D view again from what `onCity` was given last: called when a
+   * pass brings more after its snapshot is published, because the same
+   * snapshot dispatched twice would draw the flat map twice too.
+   */
+  readonly redraw?: () => void;
   /**
    * Where the scene is anchored — READ, never decided here.
    *
@@ -354,7 +362,10 @@ function reportLoad(
 }
 
 /** What a pass brings for the 3D view's geometry. */
-export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground">;
+export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground"> & {
+  /** The same pass is still building the houses of the user's cell. */
+  readonly housesDue?: boolean;
+};
 
 /** The fields whose value is not `undefined`, so absent stays absent. */
 function definedOnly<T extends object>(
@@ -445,6 +456,28 @@ export function createRefreshCycle(
           // than an elapsed time — and every existing timing in this demo is
           // taken inside the worker, so nothing here warned about it.
           const callStart = nowMs();
+          let isPublished = false;
+          let drawMs = 0;
+          /** False when the run is over: superseded, or its data has failed. */
+          const mayPublish = (): boolean =>
+            !signal.aborted &&
+            selectDataFailures(store.getState()) === failuresAtStart;
+          /**
+           * Hands the geometry over, then the snapshot, each pass's once: a
+           * later part of the same pass only draws the 3D view again.
+           */
+          const publish = (
+            snapshot: DemoSnapshot | undefined,
+            scene: BuiltCity | undefined,
+          ): void => {
+            const drawStart = nowMs();
+            if (scene !== undefined) onCity(scene);
+            if (snapshot !== undefined && !isPublished) {
+              isPublished = true;
+              store.dispatch(actions.snapshotReady(snapshot));
+            } else options.redraw?.();
+            drawMs += Math.max(0, nowMs() - drawStart);
+          };
           const reply = await worker.call(
             "update",
             {
@@ -467,7 +500,15 @@ export function createRefreshCycle(
               // and the protocol means ABSENT by "desktop datum".
               ...postTimeReads(options),
             },
-            { signal },
+            {
+              signal,
+              // THE AREAS, SECONDS BEFORE THE HOUSES. Under the same guards as
+              // the reply below, for the same reasons.
+              onStep: ({ snapshot, scene }) => {
+                if (!mayPublish()) return;
+                publish(snapshot, scene && { ...scene, housesDue: true });
+              },
+            },
           );
           const { snapshot, city, slabs, underground, workerTimings } = reply;
           const roundTripMs = Math.max(0, nowMs() - callStart);
@@ -481,7 +522,7 @@ export function createRefreshCycle(
           // It also ENDS THE LOOP, which is the other half of the guarantee: the
           // remaining rings belong to a place the user has left, and scoring them
           // would spend the worker on ground nobody is looking at.
-          if (signal.aborted) return;
+          //
           // A DATA FAILURE REPORTED WHILE THIS PASS WAS IN FLIGHT ENDS THE RUN
           // (the worker died): the store dropped the snapshot, and this reply
           // must not bring one back over the error.
@@ -493,7 +534,8 @@ export function createRefreshCycle(
           //
           // CHECKED HERE, immediately before publishing, because the failure
           // can arrive while a pass is already in flight.
-          if (selectDataFailures(store.getState()) !== failuresAtStart) return;
+          if (!mayPublish()) return;
+          const built = definedOnly({ slabs, underground });
           // Mesh FIRST, then dispatch. The 3D view draws from a snapshot
           // subscription, so a dispatch before the mesh is in place would draw the
           // new snapshot's cells over the PREVIOUS mesh — one frame of buildings
@@ -515,16 +557,12 @@ export function createRefreshCycle(
               failedBuildError(city.failed),
               options.onBuildFailed,
             );
-            onCity({ city, slabs, underground });
-            store.dispatch(actions.snapshotReady(snapshot));
+            publish(snapshot, { city, ...built });
             store.dispatch(actions.nonFatalError(city.failed.message));
             reportLoad(options.onLoadReport, reply);
             return;
           }
-          const drawStart = nowMs();
-          onCity({ city, slabs, underground });
-          store.dispatch(actions.snapshotReady(snapshot));
-          const drawMs = Math.max(0, nowMs() - drawStart);
+          publish(snapshot, { city, ...built });
           reportLoad(options.onLoadReport, reply);
 
           // REPORTED AFTER THE PUBLISH, so measuring never delays what the user

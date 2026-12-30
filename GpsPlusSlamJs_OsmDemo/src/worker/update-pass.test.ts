@@ -1,0 +1,138 @@
+import { PROGRESSIVE_RADII, SCORE_DISK_MAX_RADIUS } from "osm-h3";
+import { describe, expect, it } from "vitest";
+
+import type { DemoSnapshot } from "../demo-pipeline.js";
+import type { UpdateScene, UpdateStep } from "./protocol.js";
+import { buildsWithThisPass, publishPass } from "./update-pass.js";
+
+/**
+ * What one pass sends, and when.
+ *
+ * WHY THESE TESTS MATTER. The areas are scored in a fraction of a second and
+ * the houses of a cell take several. In one reply the user waited for the
+ * houses to see the areas, and every value in it was right: only the order
+ * says that something is wrong.
+ */
+
+const snapshot = { category: "walkable" } as unknown as DemoSnapshot;
+const scene: UpdateScene = {
+  city: { cells: ["own"], owed: 1 },
+  slabs: { regions: [], frameOrigin: { lat: 0, lng: 0 } },
+  underground: [],
+};
+const houses = { cells: ["own"], owed: 0 };
+
+/** Runs a pass and lists what happened, in order. */
+async function play(options: {
+  readonly groundIsDue: boolean;
+  readonly buildsNow: boolean;
+  readonly ground?: () => Promise<void>;
+}) {
+  const events: string[] = [];
+  const steps: UpdateStep[] = [];
+  const run = publishPass({
+    ...options,
+    snapshot,
+    send(step) {
+      steps.push(step);
+      events.push(`send ${Object.keys(step).join("+")}`);
+    },
+    async groundStands() {
+      await options.ground?.();
+      events.push("ground");
+    },
+    scene() {
+      events.push("areas");
+      return scene;
+    },
+    build() {
+      events.push("houses");
+      return houses;
+    },
+  });
+  const reply = await run.catch((error: unknown) => error);
+  return { events, steps, reply };
+}
+
+describe("publishPass", () => {
+  it("sends the areas before it starts on the houses", async () => {
+    const { events, steps, reply } = await play({
+      groundIsDue: false,
+      buildsNow: true,
+    });
+    expect(events).toEqual([
+      "ground",
+      "areas",
+      "send snapshot+scene",
+      "houses",
+    ]);
+    expect(steps).toEqual([{ snapshot, scene }]);
+    // The areas' buffers have moved to the page: a second copy would be empty.
+    expect(reply).toEqual({ city: houses });
+  });
+
+  it("shows the flat map before the heights of the place are there", async () => {
+    // WHY: the flat map stands on nothing, and a height download takes up to a
+    // second. The 3D areas do wait, or they would hang over the new ground.
+    const { events, steps } = await play({
+      groundIsDue: true,
+      buildsNow: true,
+    });
+    expect(events).toEqual([
+      "send snapshot",
+      "ground",
+      "areas",
+      "send scene",
+      "houses",
+    ]);
+    expect(steps).toEqual([{ snapshot }, { scene }]);
+  });
+
+  it("answers in one piece when it builds nothing", async () => {
+    // WHY: a step costs the page a draw. Four of the five passes of a tap
+    // have nothing to wait for.
+    const { events, reply } = await play({
+      groundIsDue: false,
+      buildsNow: false,
+    });
+    expect(events).toEqual(["ground", "areas"]);
+    expect(reply).toEqual(scene);
+  });
+
+  it("neither draws nor builds for a place the user has left", async () => {
+    // WHY: the wait for the heights is where a tap most often overtakes a
+    // pass; going on would hold the worker for seconds.
+    const left = new Error("superseded");
+    const { events, reply } = await play({
+      groundIsDue: true,
+      buildsNow: true,
+      ground: () => Promise.reject(left),
+    });
+    expect(events).toEqual(["send snapshot"]);
+    expect(reply).toBe(left);
+  });
+});
+
+describe("buildsWithThisPass", () => {
+  const passes = (isHeld: (cell: string) => boolean) =>
+    PROGRESSIVE_RADII.filter((radius) =>
+      buildsWithThisPass(radius, ["own", "next"], isHeld),
+    );
+
+  it("leaves the houses to the last pass when every cell is held", () => {
+    // WHY: built with the first one, the areas farther out wait for them.
+    expect(passes(() => true)).toEqual([SCORE_DISK_MAX_RADIUS]);
+  });
+
+  it("does not let the houses wait for the download of the next cell", () => {
+    // WHY: near a border that download can take a minute, and the city the
+    // user stands in is there. Every pass may build then; one that finds
+    // nothing due builds nothing.
+    expect(passes((cell) => cell === "own")).toEqual([...PROGRESSIVE_RADII]);
+  });
+
+  it("builds with a pass that names no radius", () => {
+    // WHY: such a caller asks once, and no wider pass would follow.
+    expect(buildsWithThisPass(undefined, ["own"], () => true)).toBe(true);
+  });
+});

@@ -53,6 +53,8 @@ import {
   MeshBuildError,
   type DrawnCityKeys,
   type UpdateResult,
+  type UpdateScene,
+  type UpdateStep,
 } from "./worker/protocol.js";
 
 const COLOGNE = { lat: 50.9413, lng: 6.9583 };
@@ -713,9 +715,124 @@ describe("createRefreshCycle - the city is built once per click", () => {
       part,
       ...Array.from({ length: passes - 1 }, () => undefined),
     ]);
-    expect(held.map((built) => built.slabs.regions[0]?.medianScore)).toEqual(
+    expect(held.map((built) => built.slabs?.regions[0]?.medianScore)).toEqual(
       Array.from({ length: passes }, (_, i) => i + 1),
     );
+  });
+});
+
+describe("createRefreshCycle - the areas come before the houses", () => {
+  /**
+   * WHY THESE TESTS MATTER. The worker has the areas in a fraction of a second
+   * and the houses seconds later, so a pass answers in steps. A step the page
+   * kept back until the reply would look right in the end and be the wait all
+   * over again; one it took too readily would paint a place the user has left.
+   */
+  function steppedCycle(
+    during: (demo: ReturnType<typeof createDemoStore>) => void = () => {},
+    steps?: readonly UpdateStep[],
+  ) {
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const events: string[] = [];
+    const shown = snapshotAt("walkable", SCORE_DISK_MAX_RADIUS);
+    const scene: UpdateScene = {
+      city: { cells: ["own"], owed: 1 },
+      slabs: { regions: [], frameOrigin: COLOGNE },
+      underground: [],
+    };
+    const refresh: ReturnType<typeof createRefreshCycle> = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: async (_kind, _payload, { onStep }) => {
+          // On a later turn, as every message comes.
+          await Promise.resolve();
+          during(demo);
+          for (const step of steps ?? [{ snapshot: shown }, { scene }]) {
+            // A copy, as every message brings one.
+            onStep({
+              ...step,
+              ...(step.snapshot && { snapshot: { ...shown } }),
+            });
+          }
+          events.push("houses built");
+          return {
+            snapshot: { ...shown },
+            city: { cells: ["own"], owed: 0 },
+            workerTimings: ZERO_WORKER_TIMINGS,
+          };
+        },
+      },
+      onCity: ({ slabs, housesDue }) => {
+        events.push(
+          `city${slabs ? " with areas" : ""}${housesDue ? ", more to come" : ""}`,
+        );
+      },
+      redraw: () => events.push("redraw"),
+    });
+    demo.subscribe(
+      (view) => view.snapshot,
+      (now) => events.push(now === undefined ? "cleared" : "snapshot"),
+    );
+    return { demo, events, refresh, shown, scene };
+  }
+  const firstPass = (events: readonly string[]) =>
+    events.slice(0, events.indexOf("houses built") + 3);
+
+  it("draws each step when it comes, and the flat map once a pass", async () => {
+    const { events, refresh } = steppedCycle();
+    await refresh();
+    expect(firstPass(events)).toEqual([
+      "snapshot",
+      "city with areas, more to come",
+      "redraw",
+      "houses built",
+      "city",
+      "redraw",
+    ]);
+    expect(events.filter((one) => one === "snapshot")).toHaveLength(
+      PROGRESSIVE_RADII.length,
+    );
+  });
+
+  it("hands the areas over before the snapshot that draws them", async () => {
+    // WHY: the 3D view draws when the snapshot changes, from what it holds.
+    const { shown, scene } = steppedCycle();
+    const { events, refresh } = steppedCycle(undefined, [
+      { snapshot: shown, scene },
+    ]);
+    await refresh();
+    expect(firstPass(events)).toEqual([
+      "city with areas, more to come",
+      "snapshot",
+      "houses built",
+      "city",
+      "redraw",
+    ]);
+  });
+
+  it("takes no step of a run that a newer tap has ended", async () => {
+    let runs = 0;
+    const cycle = steppedCycle(() => {
+      runs += 1;
+      if (runs === 1) void cycle.refresh();
+    });
+    await cycle.refresh();
+    // Not one event of the first run's pass but its worker's own.
+    expect(cycle.events[0]).toBe("houses built");
+    expect(cycle.events[1]).toBe("snapshot");
+  });
+
+  it("takes no step over a data failure from outside the run", async () => {
+    // WHY: the store has dropped the snapshot, and a step must not bring one
+    // back over the error.
+    const { demo, events, refresh } = steppedCycle(({ store, actions }) => {
+      store.dispatch(actions.fetchFailed("the worker died"));
+    });
+    await refresh();
+    expect(events).toEqual(["houses built"]);
+    expect(selectOsmView(demo.store.getState()).snapshot).toBeUndefined();
   });
 });
 
