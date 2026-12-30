@@ -84,4 +84,29 @@ describe("maker-ui", () => {
     expect(box.children).toHaveLength(0);
     vi.useRealTimers();
   });
+
+  // Why: what cannot be taken back, such as the folder of a character, is
+  // removed only then: not before, not twice, and never after an Undo.
+  it("says once when an offer can no longer be pressed", () => {
+    vi.useFakeTimers();
+    const box = document.createElement("div");
+    const [undo, gone] = [vi.fn(), vi.fn()];
+    offerUndo(box, "Pip deleted", undo, gone);
+    vi.advanceTimersByTime(5999);
+    expect(gone).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(gone).toHaveBeenCalledOnce();
+
+    offerUndo(box, "Rita deleted", undo, gone);
+    const next = vi.fn();
+    offerUndo(box, "Gerd deleted", undo, next);
+    expect(gone).toHaveBeenCalledTimes(2);
+    expect(box.textContent).toContain("Gerd");
+    box.querySelector("button")!.click();
+    vi.advanceTimersByTime(20_000);
+    expect(undo).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+    expect(gone).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
 });

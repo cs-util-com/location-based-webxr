@@ -10,7 +10,7 @@ import type { LibraryFile, LibraryStore } from "./character-library.js";
 const ROOT = "characters";
 
 /** Thrown when this browser has no private file system for the page. */
-export class LibraryUnavailable extends Error {
+class LibraryUnavailable extends Error {
   constructor() {
     super(
       "This browser cannot keep characters for this page. Open it in a current Chrome or Edge.",

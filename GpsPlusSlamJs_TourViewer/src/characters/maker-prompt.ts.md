@@ -4,7 +4,9 @@
 
 ## Public API
 
-- `PROMPT_HEAD`, `PROMPT_EMPTY` (the placeholder for an empty description), `PROMPT_BODY`, `IDEAS` (four example descriptions), `promptText(desc)`.
+- `promptText(desc)`: the whole prompt, with `PROMPT_EMPTY` for an empty description. `promptHtml(desc)`: the same words as HTML, those of the author marked.
+- `IDEAS`: four example descriptions.
+- `selectAllOf(element)`: selects the words shown in it, for a browser that does not copy; `PROMPT_SELECTED` says so, `PROMPT_COPIED` is for one that does.
 
 ## Invariants
 

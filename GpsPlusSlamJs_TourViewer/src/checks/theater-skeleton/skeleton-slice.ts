@@ -33,7 +33,10 @@ import {
 interface ShownFigure {
   /** Its skeleton is kept under this. */
   readonly key: string;
+  /** As it was called when it came. That of a character can change since. */
   readonly name: string;
+  /** Its id in the library, for a character of this device. */
+  readonly libraryId?: string;
   /** How wide its picture is, times its height. */
   readonly aspect: number;
   /** All of its sheet, in heights of the figure; empty for one that is no
@@ -71,6 +74,12 @@ export interface SkeletonPageState {
   readonly doing: string;
   /** What went wrong, in words. */
   readonly trouble: string;
+  /** Set for a figure that should be in the library and is not: why, and
+   *  whether it is being saved again. */
+  readonly unsaved: {
+    readonly reason: string;
+    readonly isSaving: boolean;
+  } | null;
   /** Whether this browser keeps the skeleton as it is now. */
   readonly isKept: boolean;
   readonly guess: Skeleton | null;
@@ -89,7 +98,7 @@ export interface SkeletonPageState {
 
 export const pageStart = (kept: KeptPage = NEW_PAGE): SkeletonPageState => ({
   ...{ figure: null, isBusy: true, doing: "", trouble: "", effects: null },
-  isKept: true,
+  ...{ isKept: true, unsaved: null },
   ...{ guess: null, skeleton: null, past: [], future: [], before: null },
   selected: null,
   ...kept,
@@ -143,18 +152,46 @@ const slice = createSlice({
     figureShown: (
       state,
       {
-        payload: { figure, guess, kept },
+        payload: { figure, guess, kept, unsaved },
       }: PayloadAction<{
         readonly figure: ShownFigure;
         readonly guess: Skeleton;
         readonly kept: Skeleton | null;
+        /** Why it could not be saved. */
+        readonly unsaved?: string | undefined;
       }>,
     ) => ({
       ...state,
+      unsaved:
+        unsaved === undefined ? null : { reason: unsaved, isSaving: false },
       ...{ figure, guess, skeleton: kept ?? guess },
       ...{ past: [], future: [], before: null, selected: null },
       ...{ effects: null, isBusy: false, trouble: "", isKept: true },
     }),
+    /** The figure with that key is being saved again. */
+    savedAgain: (state) => ({
+      ...state,
+      unsaved: state.unsaved && { ...state.unsaved, isSaving: true },
+    }),
+    /** What became of it, unless another figure is shown by now. */
+    savingEnded: (
+      state,
+      {
+        payload: { key, reason, saved },
+      }: PayloadAction<{
+        readonly key: string;
+        readonly reason?: string;
+        readonly saved?: Required<
+          Pick<ShownFigure, "key" | "name" | "libraryId">
+        >;
+      }>,
+    ) => {
+      const { figure } = state;
+      if (figure?.key !== key || state.unsaved === null) return state;
+      return saved === undefined
+        ? { ...state, unsaved: { reason: reason ?? "", isSaving: false } }
+        : { ...state, unsaved: null, figure: { ...figure, ...saved } };
+    },
     keepingTried: (state, { payload }: PayloadAction<boolean>) => ({
       ...state,
       isKept: payload,

@@ -552,7 +552,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   (`/tour/theater-skeleton.html`, linked from nothing), a page on which a
   person puts the points of a figure's rough skeleton where they belong, while
   copies of it walk, talk, strike and turn beside it. It opens a sheet of the
-  character maker with all its drawings, and bends those that have the stance of
+  character maker with all its drawings, saves it at once as a character of the
+  device, holds the library of those characters, and bends those that have the stance of
   the first one (`theater/stance.ts`). What it rests on is made to last:
   `theater/skeleton.ts` has the points and their rules,
   `theater/skeleton-guess.ts` makes the first one, `theater/held-guess.ts` finds

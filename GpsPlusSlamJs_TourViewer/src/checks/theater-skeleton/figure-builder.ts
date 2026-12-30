@@ -23,7 +23,8 @@ import {
 } from "../../theater/posed-figure";
 import type { ActId } from "../../theater/figure-poses";
 import type { Skeleton } from "../../theater/skeleton";
-import { skeletonIn, type Frame } from "./figure-drawings";
+import type { Frame } from "./drawing-place";
+import { skeletonIn } from "./figure-drawings";
 
 /** Rows of the picture that are looked at while a finger moves. */
 const COARSE_ROWS = 80;
