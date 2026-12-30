@@ -26,28 +26,34 @@ const VERTEX_BODY = `
 vAreaEdges = areaEdges;
 vAreaPlace = position.xz;`;
 
+/** `areaLine` is 1 within m metres of where d is 0, never thinner than a pixel. */
 const FRAGMENT_HEAD = `
 varying vec2 vAreaEdges;
 varying vec2 vAreaPlace;
-/** 1 within m metres of where d is 0, and never thinner than a pixel. */
 float areaLine(float d, float m, float pixelM) {
   float edge = max(m, pixelM * 1.4);
   return 1.0 - smoothstep(edge - pixelM * 0.5, edge + pixelM * 0.5, d);
 }`;
 
+/**
+ * `pixelM` is the metres one pixel covers.
+ *
+ * THE TILES are just readable near by. Where their lines crowd they are only a
+ * breath: at full strength they would tint a whole park and flicker.
+ *
+ * THE HUE AT FULL STRENGTH: the low end of a scale is too dark for a line.
+ *
+ * Notes stand here, not in the text: a comment in it would be shipped.
+ */
 const FRAGMENT_BODY = `
 {
-  // Metres one pixel covers here.
   float pixelM = max(length(fwidth(vAreaPlace)) * 0.7, 1e-4);
-  // THE TILES, just readable near by. Where their lines crowd they are only a
-  // breath: at full strength they would tint a whole park and flicker.
   float tiles = areaLine(vAreaEdges.y, 0.1, pixelM)
     * mix(0.45, 0.075, smoothstep(0.25, 1.5, pixelM));
   float wide = areaLine(vAreaEdges.x, 0.65, pixelM);
   float bright = areaLine(vAreaEdges.x, 0.45, pixelM);
   float ink = max(tiles, wide * 0.9);
   if (ink < 0.004) discard;
-  // THE HUE AT FULL STRENGTH: the low end of a scale is too dark for a line.
   vec3 hue = diffuseColor.rgb;
   vec3 light = mix(hue / max(max(hue.r, hue.g), max(hue.b, 0.05)), vec3(1.0), 0.18);
   diffuseColor = vec4(mix(light, hue * 0.08, wide - bright), ink);
