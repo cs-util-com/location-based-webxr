@@ -10265,7 +10265,7 @@ describe(
     // about earlier work was open, and it names the way back to it: another
     // item may be selected by then, or none.
     const TYPED =
-      "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station.";
+      "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station, or Add for a new pin.";
 
     it("says Opening on the card until the sheet is there", async () => {
       const { a } = await withOpenSheet(() => undefined);
@@ -10412,6 +10412,21 @@ describe(
       await openAgain();
       expect(a.setup.finishNow()).toBe(true);
       expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+    });
+
+    // Why: leaving the tour asks about words in a new pin's form too. A Done
+    // that said nothing of them left that question without a reason.
+    it("keeps the creator once on a Done over a new pin's words as well", async () => {
+      const { a } = await withOpenSheet(() => undefined);
+      a.setup.selectInView(null);
+      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      a.setup.adds.startText("pin");
+      a.dom.pinLabel.value = "Mill";
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(note(a)).toBe(TYPED);
       expect(a.setup.finishNow()).toBe(true);
       expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
     });

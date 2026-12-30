@@ -158,7 +158,7 @@ const DONE_WAITS_FOR_MEASURING =
 /** Said when AR ends, or Done is tapped, over a text that was refused. The
  *  item it belongs to may not be the selected one. */
 const TYPED_NOT_SAVED =
-  "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station.";
+  "A text you typed is not saved. It is still in its field: in AR, tap Edit on that item or station, or Add for a new pin.";
 
 /**
  * Whether an AR session is live, from the controller's status.
@@ -691,9 +691,10 @@ export function wireCreatorSetup(deps: {
   /** Whether a Done has told of the refused text in this visit, and the
    *  sheet was not opened since. */
   let typedTextSaid = false;
-  /** Whether the sheet, open or closed, keeps a typed text that was
-   *  refused. */
-  const holdsTypedText = () => arEdit?.holdsText() === true;
+  /** Whether the sheet, open or closed, keeps a typed text that was refused,
+   *  or a new item's form one that was not saved. */
+  const holdsTypedText = () =>
+    arEdit?.holdsText() === true || placement.holdsText();
   /** Closes the sheet before a Finish, which reads the tour and refuses
    *  every edit. True when a typed text was refused: it is said, and the
    *  creator stays, once. */
@@ -1357,7 +1358,7 @@ export function wireCreatorSetup(deps: {
       draftPersists: ctx.session !== null && draft.persists(),
       finishFailed: finishFailed(ctx.tourDocument.state()),
       editWaits: ctx.store.draftGate.waiting(),
-      textWaits: holdsTypedText() || placement.holdsText(),
+      textWaits: holdsTypedText(),
     };
   }
 
