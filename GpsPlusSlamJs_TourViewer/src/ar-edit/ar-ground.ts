@@ -206,22 +206,23 @@ const HANGS_FROM_M = 0.3;
 
 /**
  * The height of an item's pose once it is put on level ground at `newY`: as
- * far over that as it hung over its own `ground`, or with its lower edge on
- * it. Where nothing showed its ground, one whose pose is its middle is held
- * against `newY`, and any other stands. `shape`: how high its lower edge is
- * over its foot, and how high it is.
+ * far over that as it hung over its own `ground`, or on it as a new item is:
+ * on its pose, or on its lower edge where the pose is its `middle`. Where
+ * nothing showed its ground, the latter is held against `newY`, and any other
+ * stands. `edgeM`: how high over its foot its lower edge is.
  */
 export function heightOn(
   newY: number,
-  footY: number,
-  shape: { readonly edgeM: number; readonly heightM: number },
+  item: { readonly foot: WorldPoint; readonly middle: boolean },
+  edgeM: number,
   ground: Ground,
 ): number {
-  // A drawing that begins over its foot stands on its foot.
-  const lowM = Math.max(0, -shape.edgeM);
-  const guess = lowM > shape.heightM / 4 ? newY : footY - lowM;
+  const { y } = item.foot;
+  const low = y + Math.min(0, edgeM);
+  const liftM = item.middle ? y - low : 0;
+  const guess = liftM > 0 ? newY : low;
   const wasY = ground.guessed ? guess : ground.y;
-  return newY + (footY - lowM - wasY > HANGS_FROM_M ? footY - wasY : lowM);
+  return newY + (low - wasY > HANGS_FROM_M ? y - wasY : liftM);
 }
 
 /** Steps up from a point under the ground until one is over it (m). */

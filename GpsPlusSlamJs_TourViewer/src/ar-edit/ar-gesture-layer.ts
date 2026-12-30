@@ -644,7 +644,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
       // the item's own.
       const facing = host.surfaceAt({ x: 0, y: 0 });
       if (facing !== null && facing.up < AR_GROUND.leastUp) return null;
-      return heightOn(ringY, hand.item.foot.y, hand.shape, hand.ground);
+      return heightOn(ringY, hand.item, hand.shape.edgeM, hand.ground);
     },
     end() {
       letGo();

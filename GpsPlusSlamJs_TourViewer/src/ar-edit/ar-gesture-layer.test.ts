@@ -547,6 +547,22 @@ describe("the height of an item at the ring", () => {
     expect(at(page, "free-model")).toBeCloseTo(RING, 6);
   });
 
+  // Why: a new model's pose goes to the ring, wherever in it the pose is. The
+  // same model moved must not come to stand otherwise.
+  it.each([null, FLOOR])(
+    "puts a model whose pose is its middle there as a new one (mesh: %s)",
+    (mesh) => {
+      const page = setUp();
+      if (mesh !== null) page.page.surfaceAt = floorOf(page, () => mesh);
+      const y = mesh === null ? 1.5 : 0;
+      page.stands.get("free-model")!.at[1] = y;
+      page.roots.get("free-model")!.position.y = y;
+      body(page, "free-model", 2, -1);
+      page.take("free-model");
+      expect(at(page, "free-model")).toBeCloseTo(RING, 6);
+    },
+  );
+
   // Why: a sound's icon floats over its spot. Its pose stays the spot.
   it("sinks none whose drawing begins over its pose", () => {
     const page = setUp();
