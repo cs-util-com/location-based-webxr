@@ -8,11 +8,9 @@
  * @see item-ground.ts.md
  */
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import { TOUR_MAX_GROUND_M } from "gps-plus-slam-app-framework/ar/tour-blocks";
 import type { TourStation } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourFreeEntries } from "gps-plus-slam-app-framework/ar/tour-station-pose";
-
-/** The format takes no ground farther from the pose (m, either way). */
-const FARTHEST_M = 500;
 
 /** Two places nearer than this are one (m): a pose read back from its station's
  *  frame is off by rounding. */
@@ -86,7 +84,7 @@ export function posedInGround<T extends InGround>(
   if (groundM === undefined || risesM <= 0) return posed;
   const left = groundM - risesM / scale;
   // So far under the item it hides nothing.
-  return withGround(posed, left < -FARTHEST_M ? null : left);
+  return withGround(posed, left < -TOUR_MAX_GROUND_M ? null : left);
 }
 
 /** Whether the height `edit` leaves `item` as it is. */

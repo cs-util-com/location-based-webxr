@@ -20,6 +20,8 @@ their import path here.
 
 - `TourBlockKind` - `shortText | longText | picture | video | audio |
 model | character`.
+- `TOUR_MAX_GROUND_M` (500) - the farthest from its pose, either way, that a
+  block's `groundM` may say the ground meets it.
 - `TOUR_BLOCK_VIEWS` - the views this reader draws, per kind:
   - `shortText`: `pin`, `card`; `longText`: `lectern` (a reading stand in the
     square), `reading` (a short sign that opens the whole text on a tap),
