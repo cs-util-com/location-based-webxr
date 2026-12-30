@@ -44,7 +44,8 @@ look through `selectWeatherLook`; `main.ts` wires it only for `weather=live`.
   now.** The page opens in the afternoon's sun; in the evening that hour is
   past, and outside part of Europe no service has past hours, so the plain
   link would show no weather. It is real weather of that place, of a later
-  hour.
+  hour. Now is asked for even when a stored answer knows the past hour, or an
+  earlier evening's forecast would never be renewed.
 - **No hour known** (a scene weeks away, or yesterday where only the service
   without past hours reaches): `ready` with `hour` null, today's fixed sky,
   since a borrowed hour would be a made-up sky.

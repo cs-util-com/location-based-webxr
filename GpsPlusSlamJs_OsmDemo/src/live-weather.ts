@@ -179,15 +179,11 @@ function lookAfter(
 ): number {
   source.load(place, instantMs);
   const isPast = instantMs < nowMs && nowMs - instantMs <= NOW_COUNTS_MS;
-  if (
-    !isPast ||
-    source.status(place) === "loading" ||
-    source.at(place, instantMs) !== undefined
-  ) {
-    return instantMs;
-  }
+  if (!isPast || source.status(place) === "loading") return instantMs;
+  // Also when the hour is known: by an answer of days ago, perhaps, which
+  // only a question about now can renew where no service has past hours.
   source.load(place, nowMs);
-  return nowMs;
+  return source.at(place, instantMs) === undefined ? nowMs : instantMs;
 }
 
 /** Puts what the source knows of an instant at the scene in the store. */

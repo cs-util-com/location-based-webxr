@@ -211,41 +211,66 @@ describe("followLiveWeather", () => {
     expect(urls.length).toBeGreaterThan(0);
   });
 
-  // Why this test matters: the page opens in the afternoon's sun. In the
-  // evening that hour is past, and outside part of Europe no service knows
-  // past hours, so without this the plain link would show no weather at all.
-  it("shows the weather of now for an hour of today no service knows", async () => {
-    const store = demoStore();
-    const far = { lat: 40.71, lng: -74.01 };
-    const now = NOON + 5 * HOUR;
-    const met = {
+  describe("an hour of today that is past, where no service has past hours", () => {
+    const FAR = { lat: 40.71, lng: -74.01 };
+
+    /** MET Norway's answer at `now`: every hour of the next 6 days. */
+    const met = (now: number, cover: number) => ({
       properties: {
-        timeseries: [
-          {
-            time: new Date(now).toISOString().replace(".000", ""),
-            data: {
-              instant: { details: { cloud_area_fraction: 90 } },
-              next_1_hours: { details: { precipitation_amount: 0 } },
-            },
+        timeseries: Array.from({ length: 6 * 24 }, (_, i) => ({
+          time: new Date(now + i * HOUR).toISOString().replace(".000", ""),
+          data: {
+            instant: { details: { cloud_area_fraction: cover } },
+            next_1_hours: { details: { precipitation_amount: 0 } },
           },
-        ],
+        })),
       },
-    };
-    store.dispatch(sunPlaceMoved(far, NOON));
-    const { urls } = follow(store, () => met, { now });
-    await settle();
-    await settle();
-    expect(urls).toHaveLength(1);
-    const { status, hour } = selectLiveWeather(store.getState());
-    expect(status).toBe("ready");
-    expect(hour?.cloudCover).toBe(0.9);
-    // Yesterday, the weather of now would be a made-up sky.
-    store.dispatch(sunMoved(NOON - 12 * HOUR));
-    await settle();
-    expect(selectLiveWeather(store.getState()).hour).toBeNull();
-    expect(urls).toHaveLength(1);
+    });
+
+    // Why this test matters: the page opens in the afternoon's sun. In the
+    // evening that hour is past, and outside part of Europe no service knows
+    // past hours, so without this the plain link would show no weather.
+    it("shows the weather of now", async () => {
+      const store = demoStore();
+      const now = NOON + 5 * HOUR;
+      store.dispatch(sunPlaceMoved(FAR, NOON));
+      const { urls } = follow(store, () => met(now, 90), { now });
+      await settle();
+      await settle();
+      expect(urls).toHaveLength(1);
+      const { status, hour } = selectLiveWeather(store.getState());
+      expect(status).toBe("ready");
+      expect(hour?.cloudCover).toBe(0.9);
+      // Yesterday, the weather of now would be a made-up sky.
+      store.dispatch(sunMoved(NOON - 12 * HOUR));
+      await settle();
+      expect(selectLiveWeather(store.getState()).hour).toBeNull();
+      expect(urls).toHaveLength(1);
+    });
+
+    // Why this test matters: an answer of days ago knows the hour too, and
+    // no service can be asked about it any more; without a look at now, each
+    // later evening would show a forecast days old and ask nobody.
+    it("replaces the forecast of an earlier evening", async () => {
+      const store = demoStore();
+      let now = NOON + 5 * HOUR;
+      let cover = 90;
+      store.dispatch(sunPlaceMoved(FAR, NOON));
+      const { urls, setNow } = follow(store, () => met(now, cover), { now });
+      await settle();
+      await settle();
+      now += 3 * DAY;
+      cover = 20;
+      setNow(now);
+      store.dispatch(sunMoved(NOON + 3 * DAY));
+      await settle();
+      await settle();
+      expect(urls).toHaveLength(2);
+      expect(selectLiveWeather(store.getState()).hour?.cloudCover).toBe(0.2);
+    });
   });
 
+  // Why this test matters: when no service answers, the scene keeps
   // today's values with one warning, and the place is asked again after
   // 10 minutes, not on every store change.
   it("falls back to today's sky and asks again after 10 minutes", async () => {
