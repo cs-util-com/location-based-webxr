@@ -19,7 +19,7 @@ GLSL function in the haze's own shader (`HazeGroundLayerLook` of the framework's
   and between them a thinner, bluer and darker haze. One shader with four sets of
   numbers: `m1` few low banks, `m2` banks over about half the land, `m3` a sea of
   fog in nearly clear air, `m4` few great banks in more haze. The banks are a sum
-  of 4 steps with the noise from a texture (`haze-noise.ts`); a view that stays over
+  of 3 steps with the noise from a texture (`haze-noise.ts`); a view that stays over
   the highest bank takes none.
 
 ## Public API

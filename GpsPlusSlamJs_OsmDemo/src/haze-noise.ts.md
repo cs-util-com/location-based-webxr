@@ -8,8 +8,8 @@ already, spread evenly.
 
 ## Public API
 
-- `createHazeNoise() -> THREE.DataTexture`: 256 x 256, red only, repeating, with
-  mipmaps. The caller disposes it.
+- `createHazeNoise() -> THREE.DataTexture`: 256 x 256, red only, repeating, one
+  level. The caller disposes it.
 - `evenlySpread(values) -> Uint8Array`: each value's place among all of them, 0 to
   255; the given array stays as it is. An empty one gives an empty one.
 

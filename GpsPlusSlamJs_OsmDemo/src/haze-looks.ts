@@ -2,7 +2,8 @@
  * Looks for the haze around the drawn city (`cityhaze=a` to `d` and `m1` to `m4`),
  * each one a function in the haze's own shader (`HazeGroundLayerLook`): clean low
  * air, air by the place it lies over, fog in the hollows, land that pales like a
- * watercolour, and four mixes of fog banks and clean air. All lie on the land, under the air, in the ground's own light.
+ * watercolour, and four mixes of fog banks and clean air. All lie on the land,
+ * under the air, in the ground's own light.
  *
  * @see haze-looks.ts.md
  */
@@ -243,21 +244,14 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
 /**
  * Fog banks with gaps, and a thinner clean haze between and beyond them: the
  * haze is `CLEAN`'s closed form over the valley's floor, bluer and darker than
- * the banks, which are a sum of four steps along the way. The banks' noise comes from a texture, and a view that stays over the highest
- * bank takes no step at all.
+ * the banks, which are a sum of three steps along the way. The banks' noise
+ * comes from a texture, and a view that stays over the highest bank takes no
+ * step at all.
  */
 const MIX = /* glsl */ `${COMMON}
 uniform sampler2D hazeNoise;
 /** The haze's density over the banks', its height; the banks' cover and size. */
 uniform vec4 hazeMix;
-/** Whether a place is under a bank, and how deep in its heart. */
-vec2 hazeBank(vec2 at, float more, float lod) {
-  vec2 a = (at + vec2(4.0, 1.5) * hazeTime) / hazeMix.w;
-  vec2 b = mat2(0.80, 0.60, -0.60, 0.80) * (at + vec2(2.5, 3.0) * hazeTime) / (0.37 * hazeMix.w);
-  float noise = 0.68 * textureLod(hazeNoise, a, lod).r + 0.32 * textureLod(hazeNoise, b, lod + 1.4).r;
-  float gaps = 1.0 - hazeMix.z - more;
-  return vec2(smoothstep(gaps - 0.17, gaps + 0.17, noise), noise - gaps);
-}
 vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   if (atmLayerAir.x <= 0.0) return surface;
   HazeView v = hazeView(eye, dir, way);
@@ -272,26 +266,32 @@ vec3 atmLayerLook(vec3 surface, vec3 eye, vec3 dir, float way, float land) {
   float high = atmLayerAir.y;
   if (over - max(0.0, v.dir.y) * run > 2.4 * high) return seen;
   run = min(run, 2.2 * high / max(abs(v.dir.y), 0.004));
-  float lod = log2(1.0 + v.way / 9000.0);
+  // Banks of one size over a slower noise that drifts another way, so they
+  // come and go. The slow one is read once: along a view it hardly changes.
+  vec2 slow = mat2(0.80, 0.60, -0.60, 0.80) * (v.at.xz + vec2(-6.0, 9.0) * hazeTime) / (2.7 * hazeMix.w);
+  float gaps = 1.0 - hazeMix.z - 0.12 * (1.0 - land) - 0.25 * texture2D(hazeNoise, slow).r;
   float depth = 0.0;
   float bright = 0.0;
   float from = 0.0;
-  for (float i = 1.0; i < 4.5; i += 1.0) {
+  for (float i = 1.0; i < 3.5; i += 1.0) {
     // The steps grow with the way back from the point; how much of one lies
     // under the bank's top is worked out, so its rim has no steps.
-    float to = i * i / 16.0;
+    float to = i * i / 9.0;
     float middle = 0.5 * (from + to);
     vec3 at = v.at - v.dir * run * middle;
     float height = hazeHeight(at);
-    vec3 ground = hazeLandAt(at.xz, min(height, v.height));
+    vec3 ground = i < 1.5 ? below : hazeLandAt(at.xz, min(height, v.height));
     float deep = smoothstep(10.0, 150.0, ground.b - ground.g);
-    vec2 bank = hazeBank(at.xz, 0.1 * deep + 0.12 * (1.0 - land), lod);
-    float top = ground.g + high * (bank.x * (1.0 + deep) - 0.1);
+    vec2 place = (at.xz + vec2(4.0, 1.5) * hazeTime) / hazeMix.w;
+    // How deep in the heart of a bank.
+    float heart = 0.75 * texture2D(hazeNoise, place).r + 0.1 * deep - gaps;
+    float bank = smoothstep(-0.17, 0.17, heart);
+    float top = ground.g + high * (bank * (1.0 + deep) - 0.1);
     float span = abs(v.dir.y) * run * (to - from) + 0.9 * high;
     float part = clamp((top - height) / span + 0.5 - 0.45 * high / span, 0.0, 1.0);
     part *= part * (3.0 - 2.0 * part) * run * (to - from);
     depth += part;
-    bright += part * bank.y;
+    bright += part * heart;
     from = to;
     if (depth * atmLayerAir.x > 5.0) break;
   }

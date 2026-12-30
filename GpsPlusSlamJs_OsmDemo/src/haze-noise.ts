@@ -7,7 +7,7 @@
  * @see haze-noise.ts.md
  */
 import { createCloudTexture } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-layer";
-import type * as THREE from "three";
+import { type DataTexture, LinearFilter } from "three";
 
 /** Each value's place among all of them, 0 to 255. */
 export function evenlySpread(values: Uint8Array): Uint8Array {
@@ -24,9 +24,12 @@ export function evenlySpread(values: Uint8Array): Uint8Array {
 }
 
 /** The texture, red only; the caller disposes it. */
-export function createHazeNoise(): THREE.DataTexture {
+export function createHazeNoise(): DataTexture {
   const noise = createCloudTexture();
   // The sky holds the same values: a copy is spread, never the values themselves.
   noise.image.data = evenlySpread(noise.image.data as Uint8Array);
+  // One level, read in a loop: a mipmap's would need a slope that no loop has.
+  noise.generateMipmaps = false;
+  noise.minFilter = LinearFilter;
   return noise;
 }
