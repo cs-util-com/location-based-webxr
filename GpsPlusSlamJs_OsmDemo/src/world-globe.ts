@@ -475,11 +475,20 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     };
     /** The field whose heights the ground's water is drawn by. */
     let heightsOf: Heightfield | undefined;
+    /** The height over the sea that the fog's land was last measured from. */
+    let fogDatumM: number | undefined;
     /** One base colour on both sides of the edge, for this frame. */
     const followGround = () => {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
+      if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
+        frameAt = enuFrameAt({ lat, lng });
+        placer.moveTo(frameAt);
+      }
+      const datumM = field?.datum ?? landM;
+      if (datumM !== fogDatumM) options.surroundings?.landChanged();
+      fogDatumM = datumM;
       options.surroundings?.matchLand({
         atMs: performance.now(),
         nearFromWorld,
@@ -493,15 +502,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
             place.lat * DEG,
             place.lng * DEG,
           );
-          return heightAt === null
-            ? undefined
-            : heightAt - (field?.datum ?? landM);
+          return heightAt === null ? undefined : heightAt - datumM;
         },
       });
-      if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
-        frameAt = enuFrameAt({ lat, lng });
-        placer.moveTo(frameAt);
-      }
       const { x, z } = parts.ground.position;
       const centre = frameAt.toLatLng({ x, y: -z });
       const around = Math.cos(centre.lat * DEG);

@@ -7,8 +7,10 @@ land's map and the map of the city's edge side by side, and a noise that repeats
 in the channel both leave free.
 
 One texture, because a fragment program may read only 16 on many phones, and the
-globe's relief reads 14 without the fog (15 with a street map on it). With three
-more it did not link there, and the globe was gone.
+globe's relief reads up to 15 without the fog. With three more it did not link
+there, and the globe was gone. **One combination is still too many:** a street map
+laid over a relief tile whose own picture is not loaded yet, under the fog (17).
+No page draws it; one that wants to must share another texture first.
 
 ## Public API
 

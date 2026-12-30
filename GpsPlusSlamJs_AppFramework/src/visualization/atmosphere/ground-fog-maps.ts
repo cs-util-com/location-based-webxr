@@ -3,7 +3,7 @@
  * the drawn city, the heights of the land, and the noise its banks follow.
  *
  * WHY ONE. A fragment program may read 16 textures on many phones, and the
- * globe's relief with its sea, its sky and the clouds' shadow already reads 14.
+ * globe's relief with its sea, its sky and the clouds' shadow already reads 15.
  * Three more did not link there, and with it the globe was gone.
  *
  * @see ground-fog-maps.ts.md

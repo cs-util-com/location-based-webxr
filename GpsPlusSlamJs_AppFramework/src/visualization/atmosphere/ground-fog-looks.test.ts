@@ -136,8 +136,8 @@ describe('groundFogGlsl', () => {
     groundFogGlsl(steps).replace(/\/\*[^]*?\*\/|\/\/.*$/gm, '');
 
   // WHY THIS TEST MATTERS. Every lit material carries this text, and the
-  // globe's relief already reads 14 textures beside it. A second one here, with
-  // the street map on the relief, is one more than many phones have.
+  // globe's relief already reads 15 textures beside it. A second one here is one more
+  // than many phones have.
   it('reads one texture', () => {
     for (const steps of Object.values(GROUND_FOG_STEPS)) {
       expect(code(steps).match(/uniform\s+sampler\w+/g)).toHaveLength(1);
