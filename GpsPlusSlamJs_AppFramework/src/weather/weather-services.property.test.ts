@@ -135,6 +135,18 @@ describe('any answer', () => {
     );
   });
 
+  // Why: JSON keeps the sign of -0, and a stamp of -0 is not equal to 0.
+  it('keeps an hour stored with a stamp of -0, as 0', () => {
+    const raw = {
+      service: 'met-norway',
+      fetchedAtMs: 0,
+      expiresAtMs: 0,
+      hours: [{ atMs: -0, kind: 'measured' }],
+    };
+    const answer = checkedAnswer(raw, ['met-norway'], 1000);
+    expect(answer?.hours).toEqual([{ atMs: 0, kind: 'measured' }]);
+  });
+
   it('is refused or gives values in range when read back from storage', () => {
     const hour = fc.record(
       {

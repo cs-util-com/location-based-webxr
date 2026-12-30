@@ -71,7 +71,7 @@ so a mesh can never be recorded under heights it does not stand on.
 const heldTerrain = createHeldTerrain();
 heldTerrain.heightsChanged(); // the store took new heights
 heldTerrain.hold(field.hasData ? field : undefined);
-heldTerrain.meshBuilt(position); // after a build
+heldTerrain.meshBuilt(position); // before a build, which may rest
 const meshOutdated = heldTerrain.meshOutdated({ centre, updatesInFlight });
 ```
 

@@ -1384,23 +1384,6 @@ test.describe("the geo-event", () => {
 });
 
 test.describe("the cell layer toggle", () => {
-  /**
-   * WHY THIS TEST EXISTS (F58).
-   *
-   * Round 10 stage B made switching the cell layer ON asynchronous: the snapshot
-   * omits the array while the layer is off, so the toggle triggers a refresh
-   * rather than a redraw. The round-10 summary ESTIMATED that this stays under
-   * the "few hundred milliseconds" at which the root `CLAUDE.md` requires an
-   * in-progress state, and flagged the estimate as an estimate.
-   *
-   * MEASURED AT ~1880 ms with the tiles already held — about 5x over. So the
-   * switch needs a transitional state, and this asserts it is reached rather
-   * than asserting a latency bound, which would be a machine-speed test.
-   *
-   * The rule the removed `setAvailable` left behind applies: DISABLED, never
-   * hidden, stored value untouched. A control that disappears reads as a bug,
-   * and one whose value is silently reset loses the choice just made.
-   */
   test("builds the 3D grid again on heights that came during the houses' build", async ({
     page,
   }) => {
@@ -1475,6 +1458,23 @@ test.describe("the cell layer toggle", () => {
     await expect.poll(async () => (await late()).gridsSince).toBeGreaterThan(0);
   });
 
+  /**
+   * WHY THIS TEST EXISTS (F58).
+   *
+   * Round 10 stage B made switching the cell layer ON asynchronous: the snapshot
+   * omits the array while the layer is off, so the toggle triggers a refresh
+   * rather than a redraw. The round-10 summary ESTIMATED that this stays under
+   * the "few hundred milliseconds" at which the root `CLAUDE.md` requires an
+   * in-progress state, and flagged the estimate as an estimate.
+   *
+   * MEASURED AT ~1880 ms with the tiles already held — about 5x over. So the
+   * switch needs a transitional state, and this asserts it is reached rather
+   * than asserting a latency bound, which would be a machine-speed test.
+   *
+   * The rule the removed `setAvailable` left behind applies: DISABLED, never
+   * hidden, stored value untouched. A control that disappears reads as a bug,
+   * and one whose value is silently reset loses the choice just made.
+   */
   test("hides 'below threshold' while the cell layer is off, and shows an in-progress state while the cells are fetched", async ({
     page,
   }) => {
