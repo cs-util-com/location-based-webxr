@@ -36,7 +36,12 @@ import {
   SCORE_DISK_RADIUS,
 } from "osm-h3";
 
-import { createDemoStore, selectLayers, selectOsmView } from "./osm-store.js";
+import {
+  createDemoStore,
+  selectHousesDue,
+  selectLayers,
+  selectOsmView,
+} from "./osm-store.js";
 import {
   createRefreshCycle,
   isFinalRing,
@@ -764,9 +769,10 @@ describe("createRefreshCycle - the areas come before the houses", () => {
           };
         },
       },
-      onCity: ({ slabs, housesDue }) => {
+      onCity: ({ slabs }) => {
+        const more = selectHousesDue(demo.store.getState());
         events.push(
-          `city${slabs ? " with areas" : ""}${housesDue ? ", more to come" : ""}`,
+          `city${slabs ? " with areas" : ""}${more ? ", more to come" : ""}`,
         );
       },
       redraw: () => events.push("redraw"),

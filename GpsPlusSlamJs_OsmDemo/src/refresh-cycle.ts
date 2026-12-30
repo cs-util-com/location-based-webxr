@@ -50,7 +50,9 @@ import type { CityDetail } from "./city-detail.js";
 import { isLayerEnabled } from "./layers.js";
 import type { AnchorHolder } from "./scene-anchor.js";
 import {
+  housesDueChanged,
   selectDataFailures,
+  selectHousesDue,
   selectLayers,
   selectOsmView,
   type DemoStore,
@@ -362,10 +364,7 @@ function reportLoad(
 }
 
 /** What a pass brings for the 3D view's geometry. */
-export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground"> & {
-  /** The same pass is still building the houses of the user's cell. */
-  readonly housesDue?: boolean;
-};
+export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground">;
 
 /** The fields whose value is not `undefined`, so absent stays absent. */
 function definedOnly<T extends object>(
@@ -469,9 +468,19 @@ export function createRefreshCycle(
           const publish = (
             snapshot: DemoSnapshot | undefined,
             scene: BuiltCity | undefined,
+            /** The same pass still builds the houses of the user's cell. */
+            housesDue: boolean,
           ): void => {
             const drawStart = nowMs();
-            if (scene !== undefined) onCity(scene);
+            // A SNAPSHOT ALONE SAYS NOTHING ABOUT HOUSES: which pass builds
+            // them is decided when the ground stands.
+            if (scene !== undefined) {
+              // Only a change: every dispatch wakes every subscriber.
+              if (selectHousesDue(store.getState()) !== housesDue) {
+                store.dispatch(housesDueChanged(housesDue));
+              }
+              onCity(scene);
+            }
             if (snapshot !== undefined && !isPublished) {
               isPublished = true;
               store.dispatch(actions.snapshotReady(snapshot));
@@ -506,7 +515,7 @@ export function createRefreshCycle(
               // the reply below, for the same reasons.
               onStep: ({ snapshot, scene }) => {
                 if (!mayPublish()) return;
-                publish(snapshot, scene && { ...scene, housesDue: true });
+                publish(snapshot, scene, true);
               },
             },
           );
@@ -557,12 +566,12 @@ export function createRefreshCycle(
               failedBuildError(city.failed),
               options.onBuildFailed,
             );
-            publish(snapshot, { city, ...built });
+            publish(snapshot, { city, ...built }, false);
             store.dispatch(actions.nonFatalError(city.failed.message));
             reportLoad(options.onLoadReport, reply);
             return;
           }
-          publish(snapshot, { city, ...built });
+          publish(snapshot, { city, ...built }, false);
           reportLoad(options.onLoadReport, reply);
 
           // REPORTED AFTER THE PUBLISH, so measuring never delays what the user

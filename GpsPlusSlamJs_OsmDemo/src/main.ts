@@ -270,6 +270,7 @@ import {
   selectInventedRoofs,
   selectMarkings,
   selectForests,
+  selectHousesDue,
   selectLayers,
   selectOsmView,
   selectSun,
@@ -1896,7 +1897,7 @@ async function main(): Promise<void> {
     // widening ring or a layer switch changes them while the city stands.
     // The parts already held stay until a new one replaces them
     // (`held-city.ts`).
-    onCity: ({ city: update, slabs, underground, housesDue }) => {
+    onCity: ({ city: update, slabs, underground }) => {
       // EVERY REFRESH TRIES WHAT FAILED AGAIN, so the notes start anew.
       city = {
         ...withoutTrouble(city),
@@ -1904,7 +1905,6 @@ async function main(): Promise<void> {
         ...(slabs === undefined ? {} : { slabs }),
         ...(underground === undefined ? {} : { underground }),
       };
-      areHousesDue = housesDue === true;
       takeCity(update);
     },
     redraw: () => {
@@ -3386,8 +3386,6 @@ async function main(): Promise<void> {
    * before it is, or as owed after. Only the worker's answers change them, no user does.
    */
   let city: HeldCity = EMPTY_CITY;
-  /** The areas are drawn and the same pass still builds the user's cell. */
-  let areHousesDue = false;
 
   /**
    * Terrain under the current position, or `undefined` while it is flat.
@@ -3780,7 +3778,6 @@ async function main(): Promise<void> {
       buildingView.renderCells(EMPTY_CELL_MESH);
       mesh = undefined;
       city = EMPTY_CITY;
-      areHousesDue = false;
       return;
     }
     const view = selectOsmView(store.getState());
@@ -3866,7 +3863,7 @@ async function main(): Promise<void> {
       // impression that they were final was.
       isFinalRing(snapshot.radius) ? "" : "widening…",
       // Its counters are of the areas alone then.
-      areHousesDue ? "building the houses…" : "",
+      selectHousesDue(store.getState()) ? "building the houses…" : "",
       `${snapshot.cellCount} cells`,
       // ALWAYS SHOWN, even with the layer off: the exclusion is otherwise
       // invisible, and an absurd count is the cheapest signal that the

@@ -29,8 +29,10 @@
   same two guards as the reply (superseded, data failure from outside). The
   snapshot is dispatched once per pass, with whichever message brings it first;
   geometry that comes after it goes to `onCity` and then to the optional
-  `redraw()`, which draws the 3D view without the flat map. `onCity` gets
-  `housesDue: true` with a step, for the status line.
+  `redraw()`, which draws the 3D view without the flat map. Before
+  each `onCity` the store is told whether houses are still due
+  (`housesDueChanged`: true with a step, false with the reply), for the status
+  line.
 
 ## Invariants & assumptions
 
