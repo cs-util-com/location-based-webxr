@@ -77,6 +77,34 @@ it("is coarse while a finger moves a point, and fine when it left", () => {
   expect(found).toHaveLength(2);
 });
 
+// Why: a drawing that is bent takes over from the first one in the middle of a
+// movement. Without its mesh, or with that of another skeleton, it would jump.
+it("makes the drawings that are bent last, and none while a finger moves", () => {
+  const frame = { high: 1.1, above: 0.1, under: 0 };
+  const strike = { id: "strike" as const, pixels, look, frame };
+  const work = createFigureBuilder(pixels, look, (l) => found.push(l), [
+    strike,
+  ]);
+  const all = (): BuiltFigure => {
+    let built: BuiltFigure | null = null;
+    while (!work.isDone()) built = work.work(1000) ?? built;
+    return built!;
+  };
+  work.want(first, 1, false);
+  expect(measured(work).own.size).toBe(0);
+  expect(work.isDone()).toBe(false);
+  const strikes = all().own.get("strike")!;
+  // The same skeleton: a hand is where it is on the first drawing.
+  const [, , hand] = strikes.skin.joints.armR;
+  const high = 1 - first.points.handR[1] - strikes.skin.below * frame.high;
+  expect(hand![1] * frame.high).toBeCloseTo(high, 5);
+  work.want(other, 1, true);
+  expect(work.work(1000)!.own.size).toBe(0);
+  expect(work.isDone()).toBe(true);
+  work.want(other, 1, false);
+  expect(all().own.get("strike")).not.toBe(strikes);
+});
+
 it("rests after a coarse mesh, but not when the finger leaves", () => {
   const { work } = ready();
   const more = (x: number): Skeleton =>

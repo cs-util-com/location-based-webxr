@@ -12,6 +12,7 @@
  * @see optimizer-client.ts.md
  */
 
+import { reportWorkerErrors } from "gps-plus-slam-app-framework/utils/app-monitor";
 import type { TourAssetKind } from "gps-plus-slam-app-framework/ar/tour-manifest";
 import { tourMediaTypeOf } from "gps-plus-slam-app-framework/ar/tour-media";
 
@@ -329,7 +330,9 @@ export function createOptimizerHost(
 
 /** The device seam: the real module Worker (not unit-tested). */
 export function spawnOptimizerWorker(): OptimizerWorker {
-  return new Worker(new URL("./asset-optimizer.worker.ts", import.meta.url), {
-    type: "module",
-  }) as unknown as OptimizerWorker;
+  return reportWorkerErrors(
+    new Worker(new URL("./asset-optimizer.worker.ts", import.meta.url), {
+      type: "module",
+    }),
+  ) as unknown as OptimizerWorker;
 }

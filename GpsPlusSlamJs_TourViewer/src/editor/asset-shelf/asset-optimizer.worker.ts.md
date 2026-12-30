@@ -12,6 +12,9 @@
 - `createOptimizerHost` spawns the Worker only on a run, so a tour with no picture, sound or model job never starts it.
 - Every message is checked with `inboundOf` before it is read: a non-object, an unknown type or a malformed run is ignored, never thrown on (a throw would reach the page as the Worker's error event, which it reads as a crash).
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
+
 ## Tests
 
 The device seam: not unit-tested (it needs a real Worker). The loop is covered by `optimizer-protocol.test.ts`, the page side by `optimizer-client.test.ts`.

@@ -5,12 +5,15 @@
 // token to an install script, to the build or to a page under test, or a
 // trigger that would deploy by itself.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+
+import { EXIT_BLOCKED } from '../../scripts/check-site.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const workflow = parse(readFileSync(join(ROOT, '.github/workflows/deploy-site.yml'), 'utf8'));
@@ -187,9 +190,81 @@ describe('deploy-site.yml', () => {
     expect(job.env.BUILT_SITE).toBe("${{ inputs.version == '' && 'dist-site' || '' }}");
     for (const name of ['Check the preview', 'Check the live site']) {
       expect(steps[indexOf(name)].run, name).toMatch(
-        /node scripts\/check-site\.mjs "\$(PREVIEW|SITE)" \$\{BUILT_SITE:\+"\$BUILT_SITE"\}\s*$/,
+        /node scripts\/check-site\.mjs "\$(PREVIEW|SITE)" \$\{BUILT_SITE:\+"\$BUILT_SITE"\}/,
       );
     }
+  });
+
+  describe('when bot protection answers at the live address', () => {
+    /** Runs the live check with a `node` that gives these exit codes in turn. */
+    const run = (codes, { preview = 'success', switched = 'success' } = {}) => {
+      const folder = mkdtempSync(join(tmpdir(), 'live-check-'));
+      try {
+        const at = (name) => join(folder, name);
+        writeFileSync(at('codes'), codes.map((code) => `${code}\n`).join(''));
+        writeFileSync(at('sleep'), '#!/bin/bash\n', { mode: 0o755 });
+        writeFileSync(
+          at('node'),
+          `#!/bin/bash\necho "asked $2"\ncode=$(head -n1 '${at('codes')}')\nsed -i 1d '${at('codes')}'\nexit "$code"\n`,
+          { mode: 0o755 },
+        );
+        const { status, stdout } = spawnSync(
+          'bash',
+          ['-e', '-o', 'pipefail', '-c', steps[indexOf('Check the live site')].run],
+          {
+            env: {
+              PATH: `${folder}${delimiter}${process.env.PATH}`,
+              GITHUB_OUTPUT: at('output'),
+              SITE: 'https://live.test',
+              PREVIEW: 'https://preview.test',
+              PREVIEW_CHECK: preview,
+              SWITCHED: switched,
+            },
+            encoding: 'utf8',
+          },
+        );
+        return {
+          status,
+          asked: Array.from(stdout.matchAll(/^asked (.*)$/gm), ([, address]) => address),
+          warns: /^::warning::/m.test(stdout),
+        };
+      } finally {
+        rmSync(folder, { recursive: true });
+      }
+    };
+
+    it('ends green with a warning after a good preview and a confirmed switch', () => {
+      // Why: a run that is red every time hides the one that is really broken.
+      expect(run([EXIT_BLOCKED])).toEqual({
+        status: 0,
+        asked: ['https://live.test'],
+        warns: true,
+      });
+      expect(steps[indexOf('Check the preview')].id).toBe('preview');
+      expect(steps[indexOf('Check the live site')].env).toMatchObject({
+        PREVIEW_CHECK: '${{ steps.preview.outcome }}',
+        SWITCHED: '${{ steps.switch.outcome }}',
+      });
+      // The switch step fails unless the new version is the only one live.
+      expect(steps[indexOf('Go live')].run).toMatch(/jq -e .*length == 1 and .*version_id == \$id/);
+      expect(steps[indexOf('Go live')]).not.toHaveProperty('continue-on-error');
+    });
+
+    it('checks the preview address of a rollback now, and is red when that is bad', () => {
+      // Why: a rollback switches before any check, so nothing else has proven it.
+      const rollback = { preview: 'skipped' };
+      const asked = ['https://live.test', 'https://preview.test'];
+      expect(run([EXIT_BLOCKED, 0], rollback)).toEqual({ status: 0, asked, warns: true });
+      expect(run([EXIT_BLOCKED, 1], rollback)).toEqual({ status: 1, asked, warns: false });
+      expect(run([EXIT_BLOCKED, EXIT_BLOCKED], rollback).status).toBe(EXIT_BLOCKED);
+    });
+
+    it('stays red for every other result, and without a confirmed switch', () => {
+      // Why: the way out is for a challenge alone, never for a broken site.
+      expect(run([1])).toMatchObject({ status: 1, warns: false });
+      expect(run([EXIT_BLOCKED], { switched: 'failure' }).status).toBe(EXIT_BLOCKED);
+      expect(run([0])).toMatchObject({ status: 0, warns: false });
+    });
   });
 
   it('says how to go back when a run fails or is cut off after the switch', () => {

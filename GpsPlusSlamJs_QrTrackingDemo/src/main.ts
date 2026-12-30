@@ -19,6 +19,7 @@
  * device and through the faked Playwright e2e.
  */
 
+import "./monitor-start.js";
 import {
   qrFrameChanged,
   recordQrDetection,

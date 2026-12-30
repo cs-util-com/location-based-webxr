@@ -72,6 +72,11 @@ import {
 import { runPackagingJob } from './packaging-job';
 import { buildSessionSummary } from './build-session-summary';
 import {
+  measurementList,
+  type MeasurementListItem,
+} from '../measuring/measurement-list';
+import { selectMeasurementsView } from '../state/measurements-view';
+import {
   sanitizedPageUrl,
   writeSessionMetadata,
 } from 'gps-plus-slam-app-framework/storage/session-metadata-record';
@@ -420,6 +425,7 @@ export async function performStop(
     alignmentMatrix: gpsEvents?.alignmentMatrix ?? null,
     alignmentSnapshotNuePositions,
     refPoints,
+    measurements: measurementsForSummary(store),
   });
 
   // The session log stays open until the summary is left, so a retry of zip
@@ -435,6 +441,19 @@ export async function performStop(
   runtime.captureFailureTracker = null;
   store.dispatch(stopStepReached('done'));
   return errors;
+}
+
+/** The list of what was measured. A failure costs the list, never the Stop:
+ *  the measurements are in the recorded actions either way. */
+function measurementsForSummary(
+  store: ReturnType<StopRecordingDeps['getStore']>
+): MeasurementListItem[] {
+  try {
+    return measurementList(selectMeasurementsView(store.getState()));
+  } catch (err) {
+    log.warn('The measurements could not be listed:', err);
+    return [];
+  }
 }
 
 /** The zip's name; a failing lookup must not cost the recording its zip. */

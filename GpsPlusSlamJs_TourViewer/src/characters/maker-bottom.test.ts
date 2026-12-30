@@ -25,6 +25,13 @@ describe("what is saved of a lower row", () => {
     expect(bottomSizesOf(saved.sizes)).toEqual(saved.sizes);
   });
 
+  // Why this test matters: the author may leave out as many of the eight
+  // drawings below as the row has, and the back must not go with them.
+  it("is the whole row when only drawings below it were left out", () => {
+    const bottom = row();
+    expect(bottomToSave(bottom, [4, 5, 6, 7])).toEqual(bottom);
+  });
+
   it("is nothing without a row, or with nothing of it", () => {
     expect(bottomToSave(undefined, [])).toBeNull();
     expect(bottomToSave(row(), [2, 1, 0, 3])).toBeNull();

@@ -6,6 +6,7 @@
  * @see live-main.ts.md
  */
 
+import "./monitor-start.js";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
 import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device";

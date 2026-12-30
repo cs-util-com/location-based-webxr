@@ -9,8 +9,11 @@
  *
  * @see model-import.worker.ts.md
  */
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import { serveSteps } from "../asset-shelf/optimizer-protocol.js";
 import { convertImport } from "./import-step.js";
+
+forwardWorkerErrors();
 
 // `self` is typed as `Window` under the app's DOM lib (no webworker lib);
 // its `postMessage` and `addEventListener` already fit the loop's scope.

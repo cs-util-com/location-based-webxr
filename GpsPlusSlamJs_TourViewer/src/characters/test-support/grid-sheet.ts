@@ -9,7 +9,25 @@
 import { blankImage, type RgbaImage } from "../rgba-image.js";
 import { box, shapesOf, type Shape } from "./row-sheet.js";
 
+/** Strike, cast and guard in the stance of drawing 1, staff and all, or nearly
+ *  so. Lengths are parts of the figure's height. */
+export interface StanceSpec {
+  /** Another face: the head so many times as wide (1). */
+  readonly headWide?: number;
+  /** Small lines beside the head of the staff. */
+  readonly hasLines?: boolean;
+  /** Drawn larger or smaller (1). */
+  readonly size?: number;
+  /** The free arm, or the one with the staff, turned about its shoulder,
+   *  degrees outwards. */
+  readonly armTurn?: number;
+  readonly staffTurn?: number;
+}
+
 export interface GridSheetSpec {
+  /** Drawings 9 to 11 that stand as drawing 1 does, or nearly so; in stances
+   *  of their own unless given. */
+  readonly stances?: Readonly<Record<number, StanceSpec>>;
   /** Width and height (1024). */
   readonly side?: number;
   /** The height, where the picture is not square. */
@@ -81,12 +99,44 @@ const lying = (
   box(-0.2, 0.97, 0.1, 1),
 ];
 
+function inStance(spec: StanceSpec): Shape[] {
+  const { size = 1, armTurn = 0, staffTurn = 0 } = spec;
+  const all = shapesOf(1, { headWide: 0.9 * (spec.headWide ?? 1) });
+  const about = (shape: Shape, px: number, degrees: number): Shape => {
+    const [cos, sin] = [Math.cos, Math.sin].map((of) =>
+      of((degrees * Math.PI) / 180),
+    ) as [number, number];
+    return turned(shape, (x, y) => [
+      px + (x - px) * cos - (y - SHOULDER) * sin,
+      SHOULDER + (x - px) * sin + (y - SHOULDER) * cos,
+    ]);
+  };
+  // The fourth shape is the free arm, the fifth the other one, and the last
+  // three are what it holds.
+  const shapes = all.map((shape, i) =>
+    i === 3
+      ? about(shape, 0.135, armTurn)
+      : i === 4 || i >= all.length - 3
+        ? about(shape, -0.135, -staffTurn)
+        : shape,
+  );
+  if (spec.hasLines === true) {
+    for (const y of [0.1, 0.15, 0.2]) {
+      shapes.push(box(-0.4, y, -0.29, y + 0.02));
+    }
+  }
+  return shapes.map((s) => turned(s, (x, y) => [x / size, 1 - (1 - y) / size]));
+}
+const SHOULDER = 0.28;
+
 /** Drawing `n` in parts of the figure's height: y is 1 at its lowest point. */
 function drawingOf(
   n: number,
   reach: number,
-  last: GridSheetSpec["last"],
+  { last, stances }: GridSheetSpec,
 ): Shape[] {
+  const stance = stances?.[n];
+  if (stance !== undefined) return inStance(stance);
   const low = upright(1);
   switch (n) {
     case 9:
@@ -136,7 +186,7 @@ export function gridSheet(spec: GridSheetSpec = {}): GridSheet {
   for (let n = 1; n <= columns * rows; n++) {
     if (spec.without?.includes(n)) continue;
     const kind = ((n - 1) % 16) + 1;
-    const shapes = drawingOf(kind, spec.reach ?? 0.56, spec.last);
+    const shapes = drawingOf(kind, spec.reach ?? 0.56, spec);
     const [mx, my] = spec.moved?.[n] ?? [0, 0];
     const cx = (((n - 1) % columns) + 0.5 + mx) * cw;
     const row = Math.floor((n - 1) / columns);

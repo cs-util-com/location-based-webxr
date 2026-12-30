@@ -17,6 +17,7 @@ function preview(x: number, y: number, z: number): Group {
   const group = new Group();
   const object = new Object3D();
   object.position.set(x, y, z);
+  object.userData["objectId"] = "item";
   group.add(object);
   return group;
 }
@@ -57,6 +58,40 @@ describe("createSelectionMark", () => {
     mark.show(after);
     expect(marks(before)).toHaveLength(0);
     expect((marks(after)[0] as Mesh).position.toArray()).toEqual([4, 0, 2]);
+  });
+
+  // Why: a model whose pose changes is moved within the group it was drawn in
+  // (an Undo with its sheet open). Placed once per group, the ring would stay
+  // at the old place.
+  it("follows the object when it moves within the same group", () => {
+    const mark = createSelectionMark();
+    const root = preview(1, 0, 1);
+    mark.show(root);
+    root.children[0]!.position.set(6, 0.5, -2);
+    mark.show(root);
+    expect(marks(root)).toHaveLength(1);
+    expect((marks(root)[0] as Mesh).position.toArray()).toEqual([6, 0.5, -2]);
+  });
+
+  // Why: an item of a station is drawn in a group under its station's frame.
+  // Taken for the item, that group put the ring at the station's origin,
+  // metres away from the item.
+  it("rings an item drawn in its station, not the station's origin", () => {
+    const mark = createSelectionMark();
+    const station = new Group();
+    station.position.set(10, 0, 10);
+    station.rotation.y = 1;
+    const inner = preview(3, 0, 2);
+    station.add(inner);
+    mark.show(station);
+    station.updateMatrixWorld(true);
+    const [ring] = marks(inner);
+    const item = inner.children[0]!;
+    expect(ring).toBeDefined();
+    const at = ring!.getWorldPosition(new Vector3());
+    expect(at.distanceTo(item.getWorldPosition(new Vector3()))).toBeCloseTo(0);
+    mark.show(null);
+    expect(marks(inner)).toHaveLength(0);
   });
 
   // Why (M3 review #7): a photo's anchor is where it was taken, so a flat

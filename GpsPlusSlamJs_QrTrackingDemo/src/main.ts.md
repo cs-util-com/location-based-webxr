@@ -53,6 +53,9 @@ boot store + AR session + debug view + controller → per-frame
   veto off and restores the per-decode pixel copy - the pre-fix pipeline, in the
   same build, for the on-phone A/B.
 
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
+
 ## Verification
 
 Not unit-tested (pure logic lives in the sibling modules). Verified via the

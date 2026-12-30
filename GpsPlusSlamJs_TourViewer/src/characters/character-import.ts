@@ -14,10 +14,15 @@ import {
   ImportRefusal,
   inspectExchange,
   type InspectedExchange,
+  posesOf,
   SHEET_H,
-  withoutBottom,
 } from "./character-exchange.js";
-import type { CharacterActions, CharacterBottom } from "./character-library.js";
+import type { Skeleton } from "../theater/skeleton.js";
+import type {
+  CharacterActions,
+  CharacterBottom,
+  SaveRequest,
+} from "./character-library.js";
 import type { ActionSizes } from "./character-record.js";
 import { rowsOf, squareOf } from "./character-rows.js";
 import { CUT_SETTINGS } from "./cut-settings.js";
@@ -39,6 +44,8 @@ export interface AcceptedCharacter {
   readonly bottom?: CharacterBottom;
   /** The eight drawings below it, when the file has them. */
   readonly actions?: CharacterActions;
+  /** The skeleton that a person corrected, when the file has a good one. */
+  readonly skeleton?: Skeleton;
   /** What did not come with it, for a person; else empty. */
   readonly note: string;
   /** Why it has no name, for the question about it. */
@@ -137,11 +144,43 @@ export async function readCharacterFile(
     ...(info.whyNameless && { whyNameless: info.whyNameless }),
     framesBlob: info.isTall
       ? await pngOf(sheet)
-      : new Blob([new Uint8Array(withoutBottom(bytes))], { type: "image/png" }),
+      : new Blob([new Uint8Array(posesOf(bytes))], { type: "image/png" }),
     imageBlob: await firstCell(sheet),
     ...(bottom && { bottom }),
     ...(actions && { actions }),
+    ...(info.skeleton && { skeleton: info.skeleton }),
   };
+}
+
+/** What the library is asked to save of an accepted file. Both places that
+ *  import use it, so that neither forgets a part. */
+export const saveRequestOf = ({
+  name,
+  steady,
+  describedAs,
+  framesBlob,
+  imageBlob,
+  bottom,
+  actions,
+  skeleton,
+}: AcceptedCharacter): SaveRequest => ({
+  ...{ name, steady, describedAs, frames: framesBlob, image: imageBlob },
+  ...(bottom && { bottom }),
+  ...(actions && { actions }),
+  ...(skeleton && { skeleton }),
+});
+
+/** What is said behind the words about an import: what did not come with the
+ *  file, and that this device did not keep the skeleton. Empty for neither. */
+export function afterImport(
+  { note }: Pick<AcceptedCharacter, "note">,
+  { isSkeletonLost }: { readonly isSkeletonLost?: true },
+): string {
+  const lost = isSkeletonLost
+    ? "Its skeleton could not be kept on this device."
+    : "";
+  const said = [note, lost].filter((words) => words !== "").join(" ");
+  return said && `. ${said}`;
 }
 
 export interface ImportFlowDeps {

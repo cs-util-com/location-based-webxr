@@ -14,7 +14,9 @@
   because this is the one app built at the site root, where `/legal/` lives.
 - **Plugin:** `thirdPartyLicences` (`scripts/third-party-licences.mjs` at the
   repository root) serves the licences of the bundled libraries from
-  `third-party-licenses/`.
+  `third-party-licenses/`. `errorReportPlugins`
+  (`scripts/error-report-plugins.mjs`) gives the error reports their version
+  and uploads and deletes the source maps when the token is set.
 - **Tests:** `tests/repo-config/legal-page.test.js` checks that the legal
   entry is here; `playwright-tests/legal.spec.js` opens the page on the dev
   server; the build itself is exercised by `pnpm build` and the site build.

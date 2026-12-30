@@ -22,6 +22,9 @@ Binds the exact photo positions to this page: the switch in the address, the pos
 const startPhotoPositions = photoPositionsStarter(window.location.search);
 ```
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `photo-positions-app.test.ts`: every other address gives none, the worker's address, and the end with the page: the job ends and writes nothing.

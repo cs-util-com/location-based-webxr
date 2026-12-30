@@ -57,6 +57,9 @@ revisit.onDepth(depthSample);
 revisit.dispose();
 ```
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 - `wire-revisit-correction.test.ts` drives the real recorder store, the real framework feed and registry, and a fake worker. It checks:

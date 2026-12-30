@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-30
+
 ### ⚠️ Breaking changes
 
 - **`DraftFileStore` reads reject when a file is there and cannot be read**
@@ -13,8 +15,33 @@
 - **`DraftFileStore.clear` is gone** (`storage/opfs-draft-store`): nothing
   empties a whole draft any more. Remove the keys with `remove`.
 - **`utils/sentry-options`** (deep import) no longer starts the SDK:
-  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting` and
-  `workerSentryOptions` are gone, use `utils/app-monitor`.
+  `initSentry`, `startErrorReporting`, `startWorkerErrorReporting`,
+  `workerSentryOptions` and the type `ErrorReportingStart` are gone, use
+  `utils/app-monitor`.
+- **Requires `gps-plus-slam-js` 1.33.0 or later** (was 1.31.0). Local metres
+  are true metres of the ellipsoid at the zero point now, up to 0.7 % different
+  from before. An app that draws its own map in metres takes them from
+  `metersPerDegreeAt` of that library, or from `osm-h3`, whose `enuFrameAt`
+  follows. Reference points and anchors stored earlier shift by up to 0.27 m per
+  100 m from their zero point at 51 degrees; they are not converted. Since 1.31.1
+  the licence limits the liability by statute instead of by an amount.
+- **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
+  (`visualization/occluder-sink`): a hand-written handle (a test double) must
+  add it.
+- **`writeAction` and `writeFrame` resolve to the bytes they wrote**
+  (`storage/opfs-storage`; was: nothing). Code that passes or
+  returns them where a `Promise<void>` is expected, such as a hand-written
+  `StorageBackend`, must await them instead.
+- **`groundBaseColour` in `GROUND_BASE_GLSL` takes nine arguments**
+  (`visualization/ground-base-colour`; was six), and `gain` is a
+  `vec3`: a shader that calls it must pass the new ones.
+- **`PerfTimeline` has a new required field `unjudgedIntervals`**
+  (`utils/perf-recorder`): code that builds a timeline for `summarizeFrames`
+  or `buildPerfReport` by hand must set it, to 0 when the governor judged every
+  frame.
+- **`MockOPFSDirectoryHandle.removeEntry` rejects for a folder that is not
+  empty** (`test-utils/browser-mocks`), with an `InvalidModificationError` as in
+  a browser, unless `recursive` is set (was: it removed the folder).
 
 ### Added
 
@@ -23,6 +50,10 @@
   nothing is sent from an automated browser or from a host that is not named.
   `startWorkerMonitor` and `workerReportName` do the same for a worker. Options
   for an app of its own: `hosts`, `fixedMessages`, `noClicks`.
+  `reportWorkerErrors` reports the errors of a worker that reports nothing
+  itself, with their stack.
+- **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
+  worker calls. It loads no error service.
 - **`utils/report-setting`** (deep import): the setting of that switch.
 - **`utils/report-switch`** (deep import): its checkbox.
 - **`TOUR_MAX_GROUND_M`** (`ar/tour-blocks`): the largest `groundM` that the tour
@@ -47,6 +78,11 @@
   one draw.
 - **`utils/within`** (deep import): a time limit for a promise that may never
   settle, which a blocked thread does not use up.
+- **`utils/measured-point`** (deep import): `measurePoint`, the point where rays
+  aimed at one spot from several places meet, with its expected error and with
+  one missed ray left out.
+- **`utils/measured-shape`** (deep import): the length, level distance, height
+  difference and area of points in space.
 - **`weather`** (new entry `gps-plus-slam-app-framework/weather`):
   `createWeatherSource` gives the weather of a place and an hour as plain numbers
   from MET Norway or Bright Sky and keeps it on the device for use without a
@@ -95,7 +131,8 @@
   density along the line of sight instead of the density at the camera's
   height, so land seen from high up keeps its haze.
   `AtmosphereHaze.setAlongView` switches it, and throws on a haze made without
-  the option. Off by default.
+  the option. Its colour comes from the light along the line of sight, for which
+  it samples two more textures. Off by default.
 - **`SkyAtmosphereOptions.trueHorizon`** (`visualization/atmosphere`): the sky
   below the horizon repeats the sky just above the true horizon, which dips
   below level with the observer's height, so it meets an `alongView` haze.
@@ -148,29 +185,19 @@
   changes. It reads at most 8 more columns of the noise a pixel, usually 4.
   `setCloudSoftLight(false)` keeps the light before. Dome and sheet clouds are
   unchanged.
-- **A haze with `alongView` takes its colour from the light along the line of
-  sight** (`visualization/atmosphere/atmosphere-haze`), no longer from the sky
-  at the camera's height, whose thin blue air turned land seen from 10 km up
-  as blue as water. It samples two more textures, and the sky's own only
-  while `setAlongView(false)` switches it off. A haze without the option is
-  unchanged.
-- **`OccluderSinkHandle` has a new required member `occlusionMesh()`**
-  (`visualization/occluder-sink`): a hand-written handle (a test double) must
-  add it.
+- **The feed that the `subscribe` option of `createMeshSurface` returns may
+  carry `reset()`** (`ar/mesh-surface`): `MeshSurface.reset()` then calls it. A
+  plain function still works.
 - **The physics demo's mesh is filled through the occluder sink**, so its
   `OcclusionMesh.getAabbs()` is always empty: that list comes only from
   `OcclusionMesh.update`. Take the boxes from the mesher
   (`meshOccupiedCells(...).aabbs`) and the triangles from `getTriangles()`.
-- **Requires `gps-plus-slam-js` 1.33.0 or later** (was 1.31.0). Local metres
-  are true metres of the ellipsoid at the zero point now, up to 0.7 % different
-  from before. An app that draws its own map in metres takes them from
-  `metersPerDegreeAt` of that library, or from `osm-h3`, whose `enuFrameAt`
-  follows. Reference points and anchors stored earlier shift by up to 0.27 m per
-  100 m from their zero point at 51 degrees; they are not converted. Since 1.31.1
-  the licence limits the liability by statute instead of by an amount.
 
 ### Fixed
 
+- **`raycastPointer` aims through the pointer in a running AR session**
+  (`visualization`): three.js leaves the camera's inverse projection stale there,
+  so a ray missed the pointer the more, the closer it was to the screen's edge.
 - **Clouds near the horizon have clean edges** (`cloudMode: 'slab'`,
   `visualization/atmosphere/cloud-slab`): against a bright evening sky they were
   jagged like a comb. The march places its samples alike in every pixel, and a

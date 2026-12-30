@@ -38,7 +38,7 @@ export interface Box {
 
 /** Around all that is opaque, `[left, top, right, bottom]`; upside down when
  *  nothing is. */
-function edgesOf({ data, width, height }: Pixels) {
+export function edgesOf({ data, width, height }: Pixels) {
   let [left, top, right, bottom] = [width, height, 0, 0];
   for (let i = 0; i < width * height; i++) {
     if (data[i * 4 + 3]! <= SOLID) continue;
@@ -190,20 +190,36 @@ export async function backOf({
   const size = bottom?.sizes[0];
   if (bottom === undefined || typeof size !== "number") return undefined;
   const [back] = await picturesOf(bottom.picture, 1);
-  if (back === undefined || size === 1) return back;
-  // About its feet. What reached out of the cell then is lost.
-  const { width: w, height: h } = back;
+  return back && asTall(back, size);
+}
+
+/** A drawing of the lower row as tall as the first one: about its feet. What
+ *  reached out of the cell then is lost. */
+export function asTall(
+  picture: HTMLCanvasElement,
+  size: number,
+): HTMLCanvasElement {
+  if (size === 1) return picture;
+  const { width: w, height: h } = picture;
   const canvas = canvasOf(w, h);
   const [left, top] = [(w - w / size) / 2, BASELINE * h * (1 - 1 / size)];
-  penOf(canvas).drawImage(back, left, top, w / size, h / size);
+  penOf(canvas).drawImage(picture, left, top, w / size, h / size);
   return canvas;
 }
 
 /** The figure of saved pictures. Throws when no picture can be read from
  *  them, or nobody is in it. */
 export async function performerOf(saved: SavedPictures): Promise<Performer> {
-  const mouths = await mouthsOf(saved.frames);
-  const behind = await backOf(saved);
+  return performerIn(await mouthsOf(saved.frames), await backOf(saved));
+}
+
+/** The figure of the three pictures of its mouth and of its back, all as the
+ *  cells of a sheet have them. `box`: what of each cell is kept. Throws when
+ *  nobody is in the first. */
+export function performerIn(
+  mouths: readonly HTMLCanvasElement[],
+  behind?: HTMLCanvasElement,
+): Performer & { readonly box: Box } {
   const pictures = behind ? [...mouths, behind] : mouths;
   const plan = planSheet(pictures.map(pixelsOf));
   if (plan === null) throw new Error("the picture is empty");
@@ -215,6 +231,7 @@ export async function performerOf(saved: SavedPictures): Promise<Performer> {
   });
   return {
     ...figure,
+    box,
     sheet: {
       layout,
       pictures: {

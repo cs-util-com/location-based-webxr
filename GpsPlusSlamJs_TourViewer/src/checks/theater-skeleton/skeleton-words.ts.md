@@ -8,6 +8,8 @@ The words of the page: what each point is called and for, and what the settings 
 
 - `nameOf(name)`, `spokenNameOf(name)` (with the hand where only a colour shows it), `panelOf(selected, skeleton, effects) -> Panel | null`.
 
+- `OTHER_STANCE`: said at a copy whose drawing is not bent.
+
 ## Invariants & assumptions
 
 - A setting is asked only where it changes something on this figure, and not before that is known.

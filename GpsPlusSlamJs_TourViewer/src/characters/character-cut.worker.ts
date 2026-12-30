@@ -7,9 +7,12 @@
  * @see character-cut.worker.ts.md
  */
 
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import type { CutAnswer } from "./cut-protocol.js";
 import { createCutService } from "./cut-service.js";
 import { decodePicture } from "./decode-picture.js";
+
+forwardWorkerErrors();
 
 // `self` is typed as `Window` under the app's DOM lib (no webworker lib).
 const ctx = self as unknown as {

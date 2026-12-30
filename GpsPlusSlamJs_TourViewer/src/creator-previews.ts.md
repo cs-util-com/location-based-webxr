@@ -168,12 +168,23 @@ injectable so a node test can see which bytes a photo is decoded from.
 - **Incremental, by id** (`previewKey`: the whole object - any field may
   be part of its look now that every kind is drawn, a view, a size, a
   clip - and the local pose when rigid): a preview whose object changed
-  look or pose is replaced (see below), one
+  look or pose is replaced or moved (see below), one
   whose object is gone is disposed, the rest are left alone, so each
   placement decodes only its own photo and two placements cannot race each
   other's disposal. A render that lands after its visit ended, or after its
   object changed, is disposed; a throwing label or plane forgets its key so
   a later sync retries.
+- **A model of which only the pose changed is moved, not drawn anew**
+  (`moveDrawing`): its place, height, heading or its station's place. No file
+  is read, which for a model of 10 MB holds the main thread for a noticeable
+  moment, and which fails where the connection is gone. The same drawing is put
+  where a new one would stand, in the frame it belongs to, whatever a finger
+  did to its root.
+  - Everything else draws it anew (`lookOf`: any other field, how deep it stands in
+    the ground, its folders' scale, another station), and so does a pose that
+    changes while a drawing of it is still on its way.
+  - Models only: their files are the large ones, and in the edit mode they read
+    nothing from their station's frame. Every other kind is drawn anew.
 - **An edit does not make an item blink:** the old drawing stays, alive and
   tappable, until the new one's files are read; the new one waits hidden and
   belongs to this module until then (`arriving`), which frees it when the
@@ -203,6 +214,12 @@ injectable so a node test can see which bytes a photo is decoded from.
   and ticks until the new one has loaded, never both visible; a drawing
   that still loads is freed at a second edit, a delete, the visit's end and
   the tour's close; a delete and a failure take the old one away.
+- `creator-previews.test.ts` "a model of which only the pose changed": no
+  file is read for another place, height or heading, and it stays when its
+  file can no longer be read; another file, size, view, depth, folder scale or
+  a drawing on its way draws it anew; a matrix a finger left is let go; and as
+  a property over edits between earlier, placed and turned, with and without
+  a code or a station: it stands where a new drawing would.
 - `creator-previews.test.ts` "every kind through the world door" (the door
   mocked at its boundary): every free kind drawn under its root by id;
   the edit mode, the page's model reader and this device's bytes first; a

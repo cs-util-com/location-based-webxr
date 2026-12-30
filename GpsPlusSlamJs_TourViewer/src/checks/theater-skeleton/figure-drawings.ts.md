@@ -1,0 +1,24 @@
+# figure-drawings.ts
+
+## Purpose
+
+All drawings of a sheet beside the figure that is made of it, and which of them its skeleton can bend.
+
+## Public API
+
+- `figureOfCut(analysis)`: the figure of a sheet that was just cut. Throws when nobody is in its first drawing.
+- `figureOfSaved(library, id)`: that of a saved character. Rejects when it is gone or cannot be read.
+- Both give `{ sheet, sure, drawings }`. `drawings.shown`: every drawing without the air around it, with its name and its size in heights of the figure. `drawings.own`: the strike, cast and guard, how much of the outline each shares with the first drawing (`stance.ts`), whether it is bent, and its picture with its `Frame`.
+- `skeletonIn(skeleton, frame)`: the skeleton of the figure for a picture that reaches further than the first one.
+- `NO_DRAWINGS`: for a figure that is no sheet.
+
+## Invariants & assumptions
+
+- The figure itself is cut from its mouths and its back alone, as before. A skeleton that is kept for it goes on to fit, whatever the other drawings are like.
+- All sizes are undone exactly: a drawing of the lower row is 1 / size, one of the last eight 1 / (0.5 size) times as large in the first cell, each about the middle of its cell and the line of its feet.
+- A drawing that is bent is laid over the first one first (the `fit`). One that is not keeps its place and size.
+- The pictures of `own` have the same middle as the figure, but may be wider and higher: small lines at a weapon would be cut off else.
+
+## Tests
+
+`playwright-tests/theater-skeleton.spec.js` opens a sheet and a saved character; `skeletonIn` in `figure-builder.test.ts`.

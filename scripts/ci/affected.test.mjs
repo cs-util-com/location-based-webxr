@@ -76,13 +76,14 @@ describe('affected: one case per kind of change', () => {
     expect(result.packages).toContain('GpsPlusSlamJs_TourViewer');
   });
 
-  it('a framework change runs every package that depends on it, and the design system that serves it', () => {
+  it('a framework change runs every package that depends on it, the design system that serves it and the start page that takes its error reports', () => {
     const result = run(['GpsPlusSlamJs_AppFramework/src/index.ts']);
     expect(result.packages).toEqual([
       'GpsPlusSlamJs_AnchorStarter',
       'GpsPlusSlamJs_AppFramework',
       'GpsPlusSlamJs_DesignSystem',
       'GpsPlusSlamJs_Globe',
+      'GpsPlusSlamJs_Landing',
       'GpsPlusSlamJs_MinimalExample',
       'GpsPlusSlamJs_OsmDemo',
       'GpsPlusSlamJs_PhysicsDemo',
@@ -99,6 +100,7 @@ describe('affected: one case per kind of change', () => {
       'test:starter',
       'test:example',
       'test:qr-demo',
+      'test:landing',
       'test:physics',
       'test:wayfinding',
     ]);

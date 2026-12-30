@@ -35,6 +35,9 @@ await initAR(
 depth.read(true);
 ```
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 - `room-depth.test.ts` - with the framework's own grid and mesher on made samples: when it is built, coordinates that move.

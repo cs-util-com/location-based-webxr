@@ -1,5 +1,6 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
+import { drawGuardSheet, makeCharacter } from "./character-sheet.js";
 
 /**
  * Why this test matters: the rules of the skeleton have unit tests, but only a
@@ -159,4 +160,235 @@ test("names, a point after zooming in, a copy beside, and a setting @pr", async 
   await expect(page.locator("#figure")).toHaveText("Ada, arms apart");
   await isReady(page);
   expect(await held()).toEqual(dragged);
+});
+
+/** @param {Page} page @param {Parameters<typeof drawGuardSheet>[0]} how */
+async function openSheet(page, how) {
+  const b64 = await page.evaluate(drawGuardSheet, how);
+  await page.locator("#file").setInputFiles({
+    name: "guard.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(b64, "base64"),
+  });
+}
+
+/**
+ * Why this test matters: the drawings go through a worker, three textures and
+ * three meshes before a strike shows its own face. Only the page shows that a
+ * strike in the stance of the first drawing is bent, that a lunge is shown as
+ * it is and says so, and that a sheet that was refused is no figure.
+ */
+test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words", async ({
+  page,
+}) => {
+  /** @type {string[]} */
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("guard", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const drawings = () => ask(page, (p) => p.drawings());
+  const bent = /** @type {any} */ (await drawings());
+  expect(bent.count).toBe(16);
+  for (const id of ["strike", "cast", "guard"]) {
+    expect(bent.own[id].is).toBe("bent");
+    expect(bent.own[id].share).toBeGreaterThan(0.95);
+  }
+  await expect(page.locator(".drawing-name")).toHaveCount(16);
+  const strike = page.locator('[data-copy="strike"]');
+  await expect(strike).toHaveAttribute("data-other", "");
+  // The copy of the strike is seen at once, under the buttons.
+  const at = /** @type {any} */ (await ask(page, (p) => p.copyAt("strike")));
+  expect(at.y).toBeGreaterThan(56);
+  // With everything on a phone the names of the points would cover it.
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await expect(page.locator(".name:visible")).toHaveCount(0);
+  const guessOf = () =>
+    ask(page, (p) => {
+      const { figure, guess } = p.state();
+      return { aspect: figure.aspect, points: guess.points };
+    });
+  const alone = await guessOf();
+
+  // Another sheet, by the older prompt.
+  await openSheet(page, { lunge: true });
+  await expect
+    .poll(async () => /** @type {any} */ (await drawings()).own.strike.is, {
+      timeout: 20_000,
+    })
+    .toBe("as it is");
+  await isReady(page);
+  await expect(strike).toHaveAttribute("data-other", /Another stance/);
+  // Its lunge reaches further, and yet each point is where it was: only the
+  // mouths and the back say how the figure is cut, so that a skeleton that a
+  // device kept goes on to fit.
+  expect(await guessOf()).toEqual(alone);
+
+  // One whose sword is too long for its cell is no figure at all.
+  await openSheet(page, { isOut: true });
+  const status = page.locator("#status");
+  await expect(status).toContainText("cell of its own", { timeout: 20_000 });
+  await expect(status).toContainText("10 (cast) reaches out");
+  expect(/** @type {any} */ (await drawings()).own.strike.is).toBe("as it is");
+  await status.click();
+  await expect(status).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+/** Why this test matters: a saved character has its drawings in three kinds of
+ *  files, and one figure alone must still open as one. */
+test("a saved character has all its drawings, a single figure has none", async ({
+  page,
+}) => {
+  await page.goto("/characters.html?start=new");
+  await page.locator("#desc").fill("a guard");
+  for (let i = 0; i < 3; i++) await page.locator("#nextBtn").click();
+  const b64 = await page.evaluate(drawGuardSheet, {});
+  await page.locator("#picFile").setInputFiles({
+    name: "guard.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(b64, "base64"),
+  });
+  await expect(page.locator('[data-panel="4"]')).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.locator("#nextBtn").click();
+  await page.locator("#charName").fill("Gerd");
+  await page.locator("#nextBtn").click();
+  await expect(page.locator("#savedBox")).toContainText("Gerd is on", {
+    timeout: 20_000,
+  });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("Gerd");
+  const saved = /** @type {any} */ (await ask(page, (p) => p.drawings()));
+  expect(saved.count).toBe(16);
+  expect(saved.own.strike.is).toBe("bent");
+
+  const one = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [300, 600];
+    const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+    x.fillStyle = "#a33b2e";
+    x.arc(150, 100, 60, 0, 7);
+    x.fill();
+    x.fillRect(135, 150, 30, 40);
+    x.fillRect(80, 180, 140, 220);
+    for (const left of [90, 160]) x.fillRect(left, 390, 50, 190);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator("#file").setInputFiles({
+    name: "alone.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(/** @type {string} */ (one), "base64"),
+  });
+  await expect(page.locator("#figure")).toHaveText("alone", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  expect(await ask(page, (p) => p.drawings().count)).toBe(0);
+});
+
+// Why: the skeleton is kept by one page, put into a file and taken away by
+// another, and read again by the first. Only a browser has all of them, with
+// the storage that they share.
+test("a corrected point goes with the character's file and comes back with it", async ({
+  page,
+}) => {
+  const kept = () =>
+    page.evaluate(() =>
+      Object.entries(localStorage).filter(([key]) =>
+        key.startsWith("theater-skeleton.saved:"),
+      ),
+    );
+  const openRita = async () => {
+    await page.goto("/theater-skeleton.html");
+    await isReady(page);
+    await page.locator("#figure").click();
+    await page
+      .locator("#who")
+      .getByRole("button", { name: "Ranger Rita" })
+      .click();
+    await expect(page.locator("#figure")).toHaveText("Ranger Rita");
+    await isReady(page);
+  };
+  const hand = () => ask(page, (p) => p.state().skeleton.points.handR);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/characters.html");
+  await page.locator("#makeBtn").click();
+  await makeCharacter(page, page, "Ranger Rita");
+
+  await openRita();
+  const guessed = await hand();
+  const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
+  await drag(page, at, { x: at.x + 14, y: at.y - 24 });
+  await page.mouse.up();
+  const corrected = await hand();
+  expect(corrected).not.toEqual(guessed);
+  const [[oldKey, text]] = await kept();
+
+  await page.goto("/characters.html");
+  const row = page.locator("#libList li", { hasText: "Ranger Rita" });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    row.locator('[data-act="file"]').click(),
+  ]);
+  const file = await download.path();
+  await row.locator('[data-act="delete"]').click();
+  await row.locator("[data-ok]").click();
+  await expect(row).toHaveCount(0);
+  expect(await kept()).toEqual([]);
+
+  await page.locator("#impFile").setInputFiles(file);
+  await expect(row).toBeVisible();
+  const [[newKey, again]] = await kept();
+  expect(newKey).not.toBe(oldKey);
+  expect(JSON.parse(again)).toEqual(JSON.parse(text));
+  await openRita();
+  expect(await hand()).toEqual(corrected);
+});
+
+/** Why this test matters: a person who brings a character to a device whose small
+ *  storage is full keeps the character and loses its corrected skeleton. Only
+ *  these words say so. */
+test("an import whose skeleton finds no room says so", async ({ page }) => {
+  await page.goto("/characters.html");
+  await page.locator("#makeBtn").click();
+  await makeCharacter(page, page, "Ranger Rita");
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("Ranger Rita");
+  const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
+  await drag(page, at, { x: at.x + 14, y: at.y - 24 });
+  await page.mouse.up();
+
+  await page.goto("/characters.html");
+  const row = page.locator("#libList li", { hasText: "Ranger Rita" });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    row.locator('[data-act="file"]').click(),
+  ]);
+  const file = await download.path();
+  await page.evaluate(() => {
+    // Smaller and smaller pieces, until not one more character fits.
+    for (let size = 1 << 20; size >= 1; size = Math.floor(size / 2)) {
+      try {
+        for (let n = 0; ; n++) {
+          localStorage.setItem(`full-${size}-${n}`, "x".repeat(size));
+        }
+      } catch {
+        // This size does not fit any more.
+      }
+    }
+  });
+  await page.locator("#impFile").setInputFiles(file);
+  await expect(
+    page.getByText("Its skeleton could not be kept on this device."),
+  ).toBeVisible();
+  await expect(row).toHaveCount(2);
 });

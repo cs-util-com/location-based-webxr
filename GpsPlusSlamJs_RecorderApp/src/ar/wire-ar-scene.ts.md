@@ -74,6 +74,9 @@ camera follower) construct directly and will propagate a throw to
   `arWorldGroup`, not the scene root, so it rides the alignment matrix like
   the camera does. The camera follower and the survey points are
   deliberately at scene root: both are placed in the GPS world.
+- **Measurements** (`visualization/wire-measurement-display.ts`): always
+  wired, in `arContent` when the AR-space correction is on. They stay in view
+  when the measuring mode is closed.
 - **Survey points** (`survey-points/`): one block starts the display and the
   loading, after the occupancy grid, which gives the floor under the user.
   The loading's disposer is also in `resources.stopSurveyPointLoading`.

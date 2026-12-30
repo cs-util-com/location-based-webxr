@@ -25,6 +25,9 @@
 - **Being added is the runner's, not the store's:** while a converted model is delivered (`delivering`), the row still reads converting and `remove` returns false. It lasts one `addFile` (hashing and storing the model), no view shows it apart, and keeping it in the runner keeps the slice's import statuses to the ones a view draws (queued, converting, failed).
 - Blobs are never state: each import's files live in the runner's table until it leaves.
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `model-import-runner.test.ts` with a fake host and a real store: delivery with notes, every model of a zip one import each (renamed, part of the zip, its size once), one at a time in order, waiting for the optimizer, refusal, crash with Retry and no automatic retry, remove while converting (the next model converts in a Worker of its own, the fake host rejecting held runs on close like the real one), a refused delivery, held pictures released once the models are done and held while a model failed, a picture the model names and left out said once by its left-out note (the real converter step as host: neither released nor named unused), a GIF the model names and left out released with the left-out note, a loose picture released though a zip's model names one of the same name, an unused loose part named once on the drop's last model and none when each part was some model's, close; a property over random outcomes, removals and retries (never two conversions at once, entries only through the delivery).

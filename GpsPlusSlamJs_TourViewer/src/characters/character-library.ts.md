@@ -5,11 +5,14 @@
 ## Public API
 
 - `LibraryStore { ids, read, write, remove }`: the device seam (`opfs-library-store.ts` in the page, an in-memory store in the tests).
-- `createCharacterLibrary(store, clock?)` returns a `CharacterLibrary`:
-  - `save(req)` (module-private `SaveRequest` shape): tidies away interrupted folders, writes the pictures, then the record. An empty name becomes the next free "Guide N" with `autoName: true`.
+- `createCharacterLibrary(store, clock?, skeletons?)` returns a `CharacterLibrary`:
+  - `save(req: SaveRequest)`: tidies away interrupted folders, writes the pictures, then the record. An empty name becomes the next free "Guide N" with `autoName: true`. When a write throws, the save removes its own folder and its skeleton and rejects with that first error; what cannot be removed waits for the tidying.
+    - `skeleton?` of the request is kept under the new id before the record is written. When the browser cannot keep it the character is saved all the same, and the record that comes back has `isSkeletonLost: true` (never stored).
   - `list()`: `{ entries (newest first), interrupted }`; `interrupted` counts interrupted folders and records that do not read.
-  - `rename(id, name)`, `remove(id)`, `files(id)` (`{ record, frames, image, bottom? }`), `action(id, i)`, `tidy()` (removes interrupted folders).
+  - `rename(id, name)`, `remove(id)`, `files(id)` (`{ record, frames, image, bottom?, skeleton? }`), `action(id, i)`, `tidy()` (removes interrupted folders).
   - `UNFINISHED_AGE_MS`: the age above.
+  - `remove(id)` removes the folder and then the skeleton of that id. When the folder cannot be removed it rejects and both stay.
+  - `skeletons` is the browser's small storage (`pageStorage()` unless a test gives one), read and written only through `theater/kept-skeleton.ts`.
 - Errors are plain `Error`s whose message is shown as is ("This character is no longer on this device.", a `nameProblem` text).
 
 - `CharacterBottom { sizes, picture }`: the lower row, in `save` and out of `files`. `sizes` is `bottomRow` of the record.
@@ -25,8 +28,10 @@
 - The eight are only kept so far: no play shows them.
 
 - `character.json` is always the last write of a save, so a reader never sees a record whose pictures are missing.
+- **The skeleton that a person corrected is no file of the folder and not in the record:** the page of the skeletons writes it, and a second place could differ from the first. `files` reads it as it is now. A character without one is on the guess.
+- A skeleton is there before its record and goes after its folder, so a page that closes in between never leaves a listed character without it. What it can leave is a skeleton that no character has, about 1 KB: that of a save goes with the folder at the tidying, that of a removal stays, as nothing looks for it.
 - A record that does not read (perhaps written by a newer version) is counted but never removed.
 
 ## Tests
 
-`character-library.test.ts` (write order, automatic names, listing order, interrupted saves and their tidying, a folder's age swept from an hour in the future to an hour past the cap, another tab's save in flight surviving a save here, an id with no time, rename and remove, a failed write leaving no listed entry, a lower row with its record, without its picture and without any; the eight drawings one by one; a page that closes at each file of a save, and at a rename; the bytes of a record without the eight).
+`character-library.test.ts` (write order, automatic names, listing order, interrupted saves and their tidying, a folder's age swept from an hour in the future to an hour past the cap, another tab's save in flight surviving a save here, an id with no time, rename and remove, a failed write leaving no listed entry, a lower row with its record, without its picture and without any; the eight drawings one by one; a page that closes at each file of a save, and at a rename; the bytes of a record without the eight; the skeleton: kept, handed out, corrected and forgotten, before the record wherever the page closes, not kept by a full browser, gone with its character only, still there after a removal that failed; a save that fails at each file leaves nothing and the others whole, and rejects with the first error).
