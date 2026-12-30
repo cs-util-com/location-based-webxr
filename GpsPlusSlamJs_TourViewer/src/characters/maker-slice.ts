@@ -31,6 +31,7 @@ import {
   reachable,
   type TalkChoice,
   TEXT_MAX,
+  toggled,
 } from "./maker-draft.js";
 
 /** `cutting` while a picture is cut, `ready` while a cut is shown. */
@@ -163,12 +164,9 @@ const makerSlice = createSlice({
       s.draft.choice = a.payload;
       s.version += 1;
     },
-    /** A drawing of the lower row (0-3) is left out, or taken in again. */
+    /** A drawing below the upper row (0-11) is left out, or taken in again. */
     bottomToggled(s, a: PayloadAction<number>) {
-      // In their order, as a stored draft is read back.
-      s.draft.leftOut = [0, 1, 2, 3].filter(
-        (i) => s.draft.leftOut.includes(i) !== (i === a.payload),
-      );
+      s.draft.leftOut = toggled(s.draft.leftOut, a.payload);
     },
     groundChosen(s, a: PayloadAction<BackdropId>) {
       if (isBackdropId(a.payload)) s.draft.ground = a.payload;

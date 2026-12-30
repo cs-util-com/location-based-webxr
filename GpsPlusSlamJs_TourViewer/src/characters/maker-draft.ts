@@ -67,9 +67,13 @@ export interface MakerDraft {
   readonly failure: string;
   readonly cut: CutChoice;
   readonly ground: BackdropId;
-  /** Which drawings of the lower row are not taken, 0 (back) to 3 (hurt). */
+  /** Which drawings below the upper row are not taken, 0 (back) to 11
+   *  (defeated, face down). */
   readonly leftOut: number[];
 }
+
+/** How many drawings a sheet of 16 has below its upper row. */
+const LOWER = 12;
 
 export function freshDraft(): MakerDraft {
   return {
@@ -121,8 +125,18 @@ export function cutChoiceOf(v: unknown): CutChoice {
   };
 }
 
+/** In their order. */
 const leftOutOf = (v: unknown): number[] =>
-  Array.isArray(v) ? [0, 1, 2, 3].filter((i) => v.includes(i)) : [];
+  Array.isArray(v)
+    ? Array.from({ length: LOWER }, (_, i) => i).filter((i) => v.includes(i))
+    : [];
+
+/** `leftOut` with drawing `i` in it, or without it where it was; any other
+ *  number changes nothing. */
+export const toggled = (leftOut: readonly number[], i: number): number[] =>
+  leftOutOf(
+    leftOut.includes(i) ? leftOut.filter((n) => n !== i) : [...leftOut, i],
+  );
 
 /** A stored draft read back, field by field; never throws. */
 export function draftOf(v: unknown): MakerDraft {

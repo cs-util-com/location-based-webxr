@@ -1,7 +1,8 @@
 /**
  * The character library on this device: each character is a folder with
  * `frames.png` (the four poses), `bottom.png` (the lower row, where the sheet
- * had one), `image.png` (the author's picture) and
+ * had one), `action-1.png` to `action-8.png` (each of the drawings below it that
+ * was taken, where it had 16), `image.png` (the author's picture) and
  * `character.json` (the record). The record is written last, so a folder
  * without one is a save under way or an interrupted one. Only one older
  * than `UNFINISHED_AGE_MS` (by the time in its id) counts as interrupted:
@@ -15,6 +16,7 @@
  */
 
 import {
+  type ActionSizes,
   type BottomSizes,
   type CharacterRecord,
   CHARACTER_FORMAT,
@@ -28,14 +30,18 @@ import {
 } from "./character-record.js";
 
 /** How old a folder without a record must be to count as an interrupted
- *  save. A save writes two pictures of a few MB and a small record, under
+ *  save. A save writes a few pictures of up to a few MB and a small record, under
  *  a second even on a slow phone; a tab the browser froze in the
  *  background mid-save may resume minutes later. Ten minutes covers both
  *  with room, and costs only that a real leftover waits that long. */
 export const UNFINISHED_AGE_MS = 10 * 60_000;
 
 export type LibraryFile =
-  "frames.png" | "bottom.png" | "image.png" | "character.json";
+  | "frames.png"
+  | "bottom.png"
+  | `action-${number}.png`
+  | "image.png"
+  | "character.json";
 
 /** Back, step, raised and hurt: four cells side by side as in `frames.png`,
  *  that of a drawing that was left out empty. */
@@ -43,6 +49,26 @@ export interface CharacterBottom {
   readonly sizes: BottomSizes;
   readonly picture: Blob;
 }
+
+/** One of the eight drawings of a sheet of 16 below its lower row: a square
+ *  picture of 512 pixels, and its size in it (`ActionSizes`). */
+export interface CharacterAction {
+  readonly size: number;
+  readonly picture: Blob;
+}
+
+/** All eight in their order, `null` for one that was left out. */
+export type CharacterActions = readonly (CharacterAction | null)[];
+
+/** What a record says of them; nothing when none is there. */
+export function actionSizes(actions: CharacterActions): {
+  readonly actions?: ActionSizes;
+} {
+  const sizes = actions.map((one) => one?.size ?? null);
+  return sizes.some((size) => size !== null) ? { actions: sizes } : {};
+}
+
+const actionFile = (i: number): LibraryFile => `action-${i + 1}.png`;
 
 export interface LibraryStore {
   /** The ids of every folder, complete or not. */
@@ -60,6 +86,7 @@ interface SaveRequest {
   readonly frames: Blob;
   readonly image: Blob;
   readonly bottom?: CharacterBottom;
+  readonly actions?: CharacterActions;
   readonly tool?: string;
 }
 
@@ -83,6 +110,10 @@ export interface CharacterLibrary {
   rename(id: string, name: string): Promise<CharacterRecord>;
   remove(id: string): Promise<void>;
   files(id: string): Promise<CharacterFiles>;
+  /** One of the eight drawings below the lower row (0 strike to 7 defeated,
+   *  face down), read when it is asked for: `files` has none of them, as each
+   *  that is drawn costs memory. `null` for one that is not there. */
+  action(id: string, i: number): Promise<CharacterAction | null>;
   /** Removes the interrupted saves now, as the next save would. */
   tidy(): Promise<void>;
 }
@@ -160,10 +191,14 @@ export function createCharacterLibrary(
         describedAs: req.describedAs,
         tool: req.tool ?? DEFAULT_TOOL,
         ...(req.bottom && { bottomRow: req.bottom.sizes }),
+        ...(req.actions && actionSizes(req.actions)),
       };
       await store.write(rec.libraryId, "frames.png", req.frames);
       if (req.bottom) {
         await store.write(rec.libraryId, "bottom.png", req.bottom.picture);
+      }
+      for (const [i, one] of (req.actions ?? []).entries()) {
+        if (one) await store.write(rec.libraryId, actionFile(i), one.picture);
       }
       await store.write(rec.libraryId, "image.png", req.image);
       await store.write(rec.libraryId, "character.json", jsonBlob(rec));
@@ -208,6 +243,12 @@ export function createCharacterLibrary(
       const picture = sizes && (await store.read(id, "bottom.png"));
       const bottom = sizes && picture ? { sizes, picture } : undefined;
       return { record, frames, image, ...(bottom && { bottom }) };
+    },
+
+    async action(id, i) {
+      const size = (await existing(id)).actions?.[i] ?? null;
+      const picture = size && (await store.read(id, actionFile(i)));
+      return size && picture ? { size, picture } : null;
     },
   };
 }

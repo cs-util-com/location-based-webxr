@@ -80,6 +80,76 @@ describe("character-library", () => {
     expect(await lib.files(plain.libraryId)).not.toHaveProperty("bottom");
   });
 
+  const actions = [1, 1, 0.7, null, 1, 1, 1, 1].map((size, i) =>
+    size === null ? null : { size, picture: png(`action ${i}`) },
+  );
+  const bottom = { sizes: [1, 1, 1, 1], picture: png("lower") };
+
+  // Why: the eight drawings cost memory only when somebody asks for one, so
+  // `files` has none of them, and one that was left out has no file.
+  it("keeps the drawings of a sheet of 16 one by one", async () => {
+    const { store, lib } = library();
+    const { libraryId } = await lib.save({ ...SAVE, bottom, actions });
+    expect(store.writes.map((name) => name.split("/")[1])).toEqual([
+      ...["frames.png", "bottom.png"],
+      ...[1, 2, 3, 5, 6, 7, 8].map((n) => `action-${n}.png`),
+      ...["image.png", "character.json"],
+    ]);
+    await lib.rename(libraryId, "Rita");
+    for (const [i, one] of actions.entries()) {
+      expect(await lib.action(libraryId, i)).toEqual(one);
+    }
+    const { record, ...pictures } = await lib.files(libraryId);
+    expect(record.actions).toEqual([1, 1, 0.7, null, 1, 1, 1, 1]);
+    expect(Object.keys(pictures)).toEqual(["frames", "image", "bottom"]);
+    const plain = await lib.save({ ...SAVE, bottom });
+    expect(await lib.action(plain.libraryId, 0)).toBeNull();
+  });
+
+  // Why: a page can close between any two files. What was there stays as it
+  // was, and half a character is never shown as one.
+  it("leaves nothing worse when the page closes at any file of a save", async () => {
+    const all = library();
+    await all.lib.save({ ...SAVE, bottom, actions });
+    const names = all.store.writes.map((name) => name.split("/")[1]!);
+    expect(names).toHaveLength(11);
+    for (const name of names) {
+      const { store, lib, later } = library();
+      const { libraryId } = await lib.save({ ...SAVE, bottom, actions });
+      const before = new Map(store.files);
+      store.failNextWriteOf(name);
+      await expect(lib.save({ ...SAVE, bottom, actions })).rejects.toThrow();
+      const { entries } = await lib.list();
+      expect(entries.map((e) => e.libraryId)).toEqual([libraryId]);
+      later(UNFINISHED_AGE_MS);
+      await lib.tidy();
+      expect(store.files).toEqual(before);
+      // The one write there is into a character that is saved.
+      store.failNextWriteOf("character.json");
+      await expect(lib.rename(libraryId, "Rita")).rejects.toThrow();
+      expect(store.files).toEqual(before);
+    }
+  });
+
+  // Why: a character without them is stored as it was before there were sheets
+  // of 16, so that an older page in another tab finds nothing it does not know.
+  it("stores a character without them byte for byte as before", async () => {
+    const textOf = async (more: object): Promise<string> => {
+      const store = memoryLibraryStore();
+      const clock = { now: () => 1.8e12, random: () => 0.5 };
+      const lib = createCharacterLibrary(store, clock);
+      const { libraryId } = await lib.save({ ...SAVE, ...more });
+      return store.files.get(`${libraryId}/character.json`)!.text();
+    };
+    const plain =
+      '{"format":1,"libraryId":"cmywpiww0i00000","name":"Pip","autoName":false,"createdAtIso":"2027-01-15T08:00:00.000Z","steady":false,"describedAs":"a fox","tool":"character maker"';
+    expect(await textOf({})).toBe(`${plain}}`);
+    const lower = { sizes: [1, null, 0.8, 1], picture: png("lower") };
+    expect(await textOf({ bottom: lower })).toBe(
+      `${plain},"bottomRow":[1,null,0.8,1]}`,
+    );
+  });
+
   // Why: a save interrupted before its record (a closed page) leaves a
   // folder the list must skip and count, and the next save tidies it.
   it("skips and later tidies an interrupted save", async () => {

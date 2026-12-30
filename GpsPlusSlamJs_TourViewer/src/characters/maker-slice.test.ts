@@ -131,7 +131,9 @@ describe("maker-slice", () => {
     const s = run(ready(), A.bottomToggled(3), A.bottomToggled(0));
     expect(s.draft.leftOut).toEqual([0, 3]);
     expect(run(s, A.bottomToggled(3)).draft.leftOut).toEqual([0]);
-    expect(run(s, A.bottomToggled(4)).draft.leftOut).toEqual([0, 3]);
+    // The last one of a sheet of 16, and one that no sheet has.
+    expect(run(s, A.bottomToggled(11)).draft.leftOut).toEqual([0, 3, 11]);
+    expect(run(s, A.bottomToggled(12)).draft.leftOut).toEqual([0, 3]);
     expect(run(s, A.cutReplaced(), A.went(5)).draft.leftOut).toEqual([0, 3]);
     expect(run(s, A.cutStarted()).draft.leftOut).toEqual([]);
   });
