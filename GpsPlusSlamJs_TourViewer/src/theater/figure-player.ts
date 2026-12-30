@@ -26,6 +26,7 @@ import {
 import { BONE, MOST_BONES, type FigureSkin } from "./figure-skin";
 import {
   LIMBS,
+  SIDES,
   type LimbName,
   type Side,
   type Skeleton,
@@ -103,6 +104,10 @@ const NARROW = {
 } as const;
 /** Less than this nobody sees move. */
 const SEEN = degToRad(2.5);
+/** A hand holds something when so much of the height lies beyond it, and so
+ *  many times as much as beyond the other one. Painted blades gave 0.30 and
+ *  0.32, open hands up to 0.16. */
+const BEYOND = { least: 0.22, times: 1.4 } as const;
 /** Squares of the picture that are looked at for what lies on what, and how
  *  many of them more than at rest make a difference. */
 const SQUARES = 32;
@@ -251,6 +256,8 @@ interface PoseMoment {
   readonly moment: Moment;
   /** How loud it speaks, 0 to 1. */
   readonly loud: number;
+  /** Its own drawing is seen now, where the figure has one. */
+  readonly isOwn: boolean;
 }
 
 const byJoint = <T>(of: (joint: Joint) => T): Record<Joint, T> =>
@@ -263,6 +270,26 @@ const byLimb = <T>(of: (limb: LimbName) => T): Record<LimbName, T> =>
     LimbName,
     T
   >;
+
+/** The side whose hand has far more of the picture beyond it than the other
+ *  one, or none. */
+function beyond({ count, bones, shares, joints, x, y }: FigureSkin): Side[] {
+  const [right, left] = SIDES.map((side) => {
+    const [, , hand] = joints[`arm${side}`] as readonly [Spot, Spot, Spot];
+    const lower = BONE[`arm${side}`] + 1;
+    let most = 0;
+    for (let k = 0; k < count * MOST_BONES; k++) {
+      if (bones[k] !== lower || shares[k]! < 0.8) continue;
+      const i = Math.floor(k / MOST_BONES);
+      most = Math.max(most, Math.hypot(x[i]! - hand[0], y[i]! - hand[1]));
+    }
+    return most;
+  }) as [number, number];
+  const isMore = (a: number, b: number): boolean =>
+    a >= BEYOND.least && a >= BEYOND.times * b;
+  if (isMore(right, left)) return ["R"];
+  return isMore(left, right) ? ["L"] : [];
+}
 
 /** The movements for one figure, still without what it bears as a whole. */
 function scriptOf(
@@ -284,6 +311,14 @@ function scriptOf(
   };
   // A little farther is no reason to change arms while a point is moved.
   const free: Side = reach("L") > reach("R") + SEEN ? "L" : "R";
+  /** The arm with something in its hand, or at least one that is held still as
+   *  if it had, or one with much more beyond its hand: a blade is too wide to
+   *  be taken for something held. Else the one that goes farther. */
+  const laden = SIDES.filter((side) => skin.held.some((h) => h.side === side));
+  const stiff = SIDES.filter((side) => !limbs[`arm${side}`].swings);
+  const holder =
+    [laden, stiff, beyond(skin)].find(({ length }) => length === 1)?.[0] ??
+    free;
 
   function anglesOf(
     limb: LimbName,
@@ -308,14 +343,15 @@ function scriptOf(
    *  left one it is the other way round. */
   function keyOf(pose: Pose, key: PoseKey, heading: number): Wanted {
     const isWalk = pose.isWalk === true;
-    const isTurned = free === "L" && !isWalk;
+    const lead = pose.isByHolder === true ? holder : free;
+    const isTurned = lead === "L" && !isWalk;
     const way = isTurned ? -1 : 1;
     const turn = way * degToRad(key.turn ?? 0) + heading;
     // Towards the viewer a walk only lifts the feet.
     const ahead = isWalk ? Math.sin(turn) : way;
     const keys: Record<LimbName, ArmKey | LegKey | undefined> = {
-      armR: free === "R" ? key.free : key.other,
-      armL: free === "L" ? key.free : key.other,
+      armR: lead === "R" ? key.free : key.other,
+      armL: lead === "L" ? key.free : key.other,
       legR: isTurned ? key.legL : key.legR,
       legL: isTurned ? key.legR : key.legL,
     };
@@ -412,6 +448,73 @@ function scriptOf(
   return { wantedAt, sharesOf, momentOf };
 }
 
+/** How much of one movement is borne, for each step from ahead to the side.
+ *  `onLook` sees the mesh at each moment that was looked at. */
+function* followOf(
+  skin: FigureSkin,
+  script: ReturnType<typeof scriptOf>,
+  pose: Pose,
+  out: Float32Array,
+  onLook: () => void = () => {},
+): Generator<undefined, readonly Follow[]> {
+  const shares = script.sharesOf(pose);
+  const aside = skin.held.length > 0 ? ASIDE_HELD : ASIDE;
+  /** The most of it that is borne at every look from there. */
+  function* followFrom(
+    headings: readonly number[],
+    count: number,
+  ): Generator<undefined, Follow> {
+    // Also at each key: there it goes farthest, for a moment only.
+    const parts = new Set([
+      ...Array.from({ length: count }, (_, n) => n / count),
+      ...pose.keys.map(({ at }) => at % 1),
+    ]);
+    const looks = headings.flatMap((heading) =>
+      [...parts].map((part) => script.wantedAt(pose, part, heading)),
+    );
+    const isFineAt = (now: Follow): boolean => {
+      const bad = looks.findIndex((want) => {
+        const m = script.momentOf(want, shares, now, false);
+        return !isBorne(skin, m, BEARABLE.whole, out);
+      });
+      // What looked broken first is mostly broken with a little less too.
+      if (bad > 0) looks.unshift(...looks.splice(bad, 1));
+      return bad < 0;
+    };
+    function* most(of: (k: number) => Follow): Generator<undefined, Follow> {
+      let k = 1;
+      for (let n = 0; n < TRIES; n++) {
+        const now = of(k);
+        const isFine = isFineAt(now);
+        yield;
+        if (isFine) return now;
+        k *= LESS;
+      }
+      return of(0);
+    }
+    // First what the head does alone, then the rest of the body on top;
+    // mostly all of it is borne at once.
+    const whole = { head: 1, rest: 1 };
+    let found: Follow = whole;
+    if (!isFineAt(whole)) {
+      const { head } = yield* most((k) => ({ head: k, rest: 0 }));
+      found = yield* most((k) => ({ head, rest: k }));
+    }
+    for (const want of looks) {
+      bendFigure(skin, script.momentOf(want, shares, found, false), out);
+      onLook();
+    }
+    yield;
+    return found;
+  }
+  return besides([
+    yield* followFrom([0], LOOKS),
+    yield* followFrom([STEP, -STEP], LOOKS),
+    yield* followFrom([2 * STEP, -2 * STEP], LOOKS),
+    yield* followFrom(aside, LOOKS_ASIDE),
+  ]);
+}
+
 /**
  * Measures what a figure bears, a little at a time: the caller goes on with it
  * between two frames until it is done.
@@ -426,70 +529,39 @@ export function* measureLimits(
   const narrow = narrowOf(skin, out);
   const script = scriptOf(skin, limbs, strength, { ranges, narrow });
   const seesOverlap = overlapsIn(skin);
-  const aside = skin.held.length > 0 ? ASIDE_HELD : ASIDE;
   const overlaps = byLimb(() => false);
   const follow: Partial<Record<PoseId, readonly Follow[]>> = {};
-
   for (const pose of POSES) {
-    const shares = script.sharesOf(pose);
-    /** The most of it that is borne at every look from there. */
-    function* followFrom(
-      headings: readonly number[],
-      count: number,
-    ): Generator<undefined, Follow> {
-      // Also at each key: there it goes farthest, for a moment only.
-      const parts = new Set([
-        ...Array.from({ length: count }, (_, n) => n / count),
-        ...pose.keys.map(({ at }) => at % 1),
-      ]);
-      const looks = headings.flatMap((heading) =>
-        [...parts].map((part) => script.wantedAt(pose, part, heading)),
-      );
-      const isFineAt = (now: Follow): boolean => {
-        const bad = looks.findIndex((want) => {
-          const m = script.momentOf(want, shares, now, false);
-          return !isBorne(skin, m, BEARABLE.whole, out);
-        });
-        // What looked broken first is mostly broken with a little less too.
-        if (bad > 0) looks.unshift(...looks.splice(bad, 1));
-        return bad < 0;
-      };
-      function* most(of: (k: number) => Follow): Generator<undefined, Follow> {
-        let k = 1;
-        for (let n = 0; n < TRIES; n++) {
-          const now = of(k);
-          const isFine = isFineAt(now);
-          yield;
-          if (isFine) return now;
-          k *= LESS;
-        }
-        return of(0);
+    follow[pose.id] = yield* followOf(skin, script, pose, out, () => {
+      for (const limb of LIMBS) {
+        overlaps[limb] = overlaps[limb] || seesOverlap[limb](out);
       }
-      // First what the head does alone, then the rest of the body on top;
-      // mostly all of it is borne at once.
-      const whole = { head: 1, rest: 1 };
-      let found: Follow = whole;
-      if (!isFineAt(whole)) {
-        const { head } = yield* most((k) => ({ head: k, rest: 0 }));
-        found = yield* most((k) => ({ head, rest: k }));
-      }
-      for (const want of looks) {
-        bendFigure(skin, script.momentOf(want, shares, found, false), out);
-        for (const limb of LIMBS) {
-          overlaps[limb] = overlaps[limb] || seesOverlap[limb](out);
-        }
-      }
-      yield;
-      return found;
-    }
-    follow[pose.id] = besides([
-      yield* followFrom([0], LOOKS),
-      yield* followFrom([STEP, -STEP], LOOKS),
-      yield* followFrom([2 * STEP, -2 * STEP], LOOKS),
-      yield* followFrom(aside, LOOKS_ASIDE),
-    ]);
+    });
   }
   return { ranges, narrow, follow: follow as FigureLimits["follow"], overlaps };
+}
+
+/**
+ * The same limits, with the movement `id` followed no more than another drawing
+ * of the figure bears, too, on whose mesh `skin` it goes on: both are then at
+ * the same place when one takes over from the other.
+ */
+export function* measureOwn(
+  skin: FigureSkin,
+  limbs: Skeleton["limbs"],
+  strength: number,
+  limits: FigureLimits,
+  id: PoseId,
+): Generator<undefined, FigureLimits> {
+  const out = new Float32Array(2 * skin.count);
+  const pose = POSES.find((one) => one.id === id)!;
+  const script = scriptOf(skin, limbs, strength, limits);
+  const own = yield* followOf(skin, script, pose, out);
+  const least = limits.follow[id].map(({ head, rest }, n) => ({
+    head: Math.min(head, own[n]!.head),
+    rest: Math.min(rest, own[n]!.rest),
+  }));
+  return { ...limits, follow: { ...limits.follow, [id]: least } };
 }
 
 /** All of `measureLimits` at once. */
@@ -540,7 +612,7 @@ export function createFigurePlayer(
     POSES.map((pose) => [
       pose.id,
       {
-        pose: pose,
+        pose,
         shares: script.sharesOf(pose),
         follow: limits.follow[pose.id],
       },
@@ -551,9 +623,11 @@ export function createFigurePlayer(
     const part = (((second / pose.seconds) % 1) + 1) % 1;
     const want = script.wantedAt(pose, part, heading);
     const now = followAt(follow, heading);
+    const { own }: Pose = pose;
     return {
       moment: script.momentOf(want, shares, now, hasMouths),
       loud: want.loud,
+      isOwn: own !== undefined && part >= own.from && part < own.to,
     };
   };
 }

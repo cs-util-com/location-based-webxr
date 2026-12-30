@@ -19,6 +19,8 @@ with it. Both places therefore refuse the same files with the same words.
   character; a picture that does not decode is "This picture could not be
   opened".
 - `IMPORT_MAX_BYTES` (32 MiB): `readCharacterFile` refuses a larger file by its size before reading it ("This file is too large to be a character"). An exchange file is at most 2048 x 3072 pixels, about 25 MB uncompressed.
+- `saveRequestOf(accepted)`: what the library is asked to save of it. Both places that import use it, so that neither forgets a part.
+- `afterImport(accepted, saved): string`: what is said behind the words about an import, `""` or `". <sentences>"`: the `note`, and "Its skeleton could not be kept on this device." when `saved.isSkeletonLost`.
 - `createImportFlow(deps): ImportFlow` - `(file: Blob) => Promise<AcceptedCharacter | null>` with `cancel()`, which settles an open name question with `null`, quietly (the page closed or moved on, so Import is never left disabled).
   - `deps.errBox` - where a refusal card is drawn (title, words, "Nothing was
     added.", "Choose another file", "Close"); the refusal is also toasted as
@@ -36,7 +38,7 @@ with it. Both places therefore refuse the same files with the same words.
     refused or cancelled. A second file while a name is being asked for
     cancels that question (it resolves `null`).
 - Type `AcceptedCharacter` (`name`, `steady`, `describedAs`, `framesBlob`,
-  `imageBlob`, `bottom?` and `actions?` as the library takes them, and `note`: what did not
+  `imageBlob`, `bottom?`, `actions?` and `skeleton?` as the library takes them, and `note`: what did not
   come with the file, for the name question and for the place to say after it;
   empty for nothing; `whyNameless`:
   for the question about the name alone, never said after it).
@@ -47,7 +49,9 @@ with it. Both places therefore refuse the same files with the same words.
   library, and in the editor also into the tour).
 - `framesBlob` is always one row of 2048 x 1024, and so is `bottom.picture`: a
   tour is made with the frames, and would carry the lower row a second time,
-  unread. A file of one row keeps its bytes (but for a lower row in a chunk).
+  unread. A file of one row keeps its bytes (but for a lower row in a chunk
+  and a skeleton in the record: a tour knows a character by the bytes of its
+  poses, and would take him for another one after each correction).
   The halves of a tall one are written anew, which changes no pixel that a
   canvas wrote before (`character-rows.ts.md`).
 - A tall picture is decoded once; up to three buffers of 16 MB (24 with all 16
@@ -62,14 +66,7 @@ with it. Both places therefore refuse the same files with the same words.
 ```ts
 const importFlow = createImportFlow({ errBox, askBox, chooseAgain, toast });
 const accepted = await importFlow(file);
-if (accepted)
-  await library.save({
-    ...accepted,
-    frames: accepted.framesBlob,
-    image: accepted.imageBlob,
-    ...(accepted.bottom && { bottom: accepted.bottom }),
-    ...(accepted.actions && { actions: accepted.actions }),
-  });
+if (accepted) await library.save(saveRequestOf(accepted));
 ```
 
 ## Tests
@@ -87,5 +84,8 @@ if (accepted)
   in the picture and back in their cells, all 16 there and back, without a lower
   row and without the record, a drawing left out, the lower row in a
   chunk, one row byte for byte, a tall picture without its record, a fault in
-  either half, a file that is cut off or does not decode. Else it is covered through the maker's browser tests and the
+  either half, a file that is cut off or does not decode. A skeleton from one
+  library through a file of 1, 2 and 4 rows into another; a broken one, one of
+  another version and none; that it is not left in the four poses; the words
+  after an import. Else it is covered through the maker's browser tests and the
   exchange checks in `character-exchange.test.ts`.

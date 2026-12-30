@@ -31,7 +31,7 @@ Layout - follow it exactly:
 - Row 3, from left to right:
   9. STRIKE - exactly like drawing 1, same stance, same arms, only the face is different: a grim battle cry, brows drawn down, teeth showing, mouth wide open. Three or four small, thin, pale motion lines lie right along the outer edge of the held item (or beside the fist, if nothing is held). They touch the item and are no longer than it.
   10. CAST - exactly like drawing 1, same stance, same arms, only the face is different: deep concentration, eyes wide open and fixed on a target, mouth open as if calling out a magic word. No light, no effect, no lines.
-  11. GUARD - exactly like drawing 1, same stance, same arms, only the face is different: eyes narrowed, teeth clenched, mouth closed, braced for a blow. No lines.
+  11. GUARD - exactly like drawing 1, same stance, same arms, only the face is different: a wary look straight at the viewer, brows drawn down, lips pressed together. The free hand stays open and the head is not turned. No lines.
   12. KNEELING - a pose of its own: down on one knee, exhausted, head lowered, one hand on the ground.
 - Row 4, from left to right:
   13. SITTING - sitting on the ground, relaxed, as beside a camp fire, calm face.

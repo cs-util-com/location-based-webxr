@@ -33,7 +33,8 @@ const guess = madeSkeleton();
 const shown = after(
   pageStart(),
   figureShown({
-    ...{ figure: { key: "k", name: "K", aspect: 0.8 }, guess, kept: null },
+    figure: { key: "k", name: "K", aspect: 0.8, drawings: [], own: [] },
+    ...{ guess, kept: null },
   }),
 );
 const dragged = (name: SpotName, ...ways: Spot[]): Action[] => [
@@ -132,4 +133,16 @@ it("shows what was kept, and can still go back to the guess", () => {
   const again = after(shown, figureShown({ figure, guess, kept }));
   expect(again.skeleton).toEqual(kept);
   expect(after(again, guessTaken()).skeleton).toEqual(guess);
+});
+
+// Why: the words of a refused sheet are long and lie over the figure that is
+// still there, and the steps of a cut must not stay when the next one begins.
+it("takes the words of a fault away once they are read", () => {
+  const { figureAsked, figureFailed, figureTold, troubleRead } = pageActions;
+  const busy = after(shown, figureAsked(), figureTold("Finding the poses…"));
+  expect(busy.doing).toBe("Finding the poses…");
+  const failed = after(busy, figureFailed("Drawing 9 is missing."));
+  expect(failed.figure).toEqual(shown.figure);
+  expect(after(failed, troubleRead()).trouble).toBe("");
+  expect(after(failed, figureAsked()).doing).toBe("");
 });
