@@ -24,6 +24,7 @@
 import type * as THREE from 'three';
 import {
   createEnvironmentMesh,
+  type EnvironmentGrid,
   type EnvironmentMesh,
 } from 'gps-plus-slam-app-framework/ar/environment-mesh';
 import type { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
@@ -35,6 +36,7 @@ import type { RecordingOptions } from '../state/recording-options';
 import { createOccluderMeshWorker } from './occluder-mesh-worker-client';
 import {
   wireViewCoverage,
+  type ViewCoverageDeps,
   type ViewCoverageHandle,
 } from './wire-view-coverage';
 import { wireOccupancyGridSubscribers } from './wire-occupancy-grid-subscribers';
@@ -68,7 +70,7 @@ export interface OccupancyStackDeps {
    * options stay as they are, because a recording carries them. Without the
    * persistent occluder there is no surface and nothing is counted.
    */
-  readonly viewCoverage?: boolean;
+  readonly viewCoverage?: boolean | undefined;
   /** Appended to the grid-update error log, e.g. `'during replay'`. */
   readonly logContext?: string;
 }
@@ -91,7 +93,7 @@ export function wireOccupancyStack({
   occupancy,
   depthIntervalMs,
   showCubes,
-  viewCoverage = false,
+  viewCoverage,
   logContext,
 }: OccupancyStackDeps): OccupancyStackHandle {
   // Noise filter: only render voxels seen >= minConfidence times.
@@ -125,11 +127,8 @@ export function wireOccupancyStack({
       mesh: occupancy.persistentOcclusion
         ? {
             meshMode: occupancy.occluderMeshMode,
-            debugStyle: coverage
-              ? 'view-coverage'
-              : occupancy.occluderDebugStyle,
             radiusM: occupancy.occluderRadiusM,
-            ...(coverage && { cellLevel: (key) => coverage.level(key) }),
+            ...occluderSkin(occupancy, coverage),
           }
         : null,
       createWorker: () => createOccluderMeshWorker(),
@@ -161,30 +160,53 @@ export function wireOccupancyStack({
         };
       },
     });
-    const { grid } = environment;
-    const { occlusionMesh }: Partial<EnvironmentMesh> = environment;
-    if (coverage === null || occlusionMesh === undefined) {
-      return { grid, onCapture: null, dispose: environment.dispose };
-    }
-    // After the grid's own feed, so that a photo finds the latest surface.
-    const lines = wireViewCoverage({
+    return withCoverageLines(environment, coverage, {
       store,
-      grid,
-      coverage,
       minConfidence: occupancy.minConfidence,
-      onChanged: () => occlusionMesh().refreshCellLevels(),
       onError: (err) => log.warn(`View coverage update failed${suffix}`, err),
     });
-    return {
-      grid,
-      onCapture: lines.onCapture,
-      dispose: () => {
-        lines.dispose();
-        environment.dispose();
-      },
-    };
   } catch (err) {
     cubes?.dispose();
     throw err;
   }
+}
+
+/** The occluder's skin: the lines of the coverage, else the debug style. */
+function occluderSkin(
+  occupancy: RecordingOptions['occupancy'],
+  coverage: ViewCoverage | null
+) {
+  return coverage
+    ? {
+        debugStyle: 'view-coverage' as const,
+        cellLevel: (key: number) => coverage.level(key),
+      }
+    : { debugStyle: occupancy.occluderDebugStyle };
+}
+
+/** Feeds the coverage and redraws its lines, for as long as the stack lives. */
+function withCoverageLines(
+  environment: EnvironmentGrid | EnvironmentMesh,
+  coverage: ViewCoverage | null,
+  deps: Pick<ViewCoverageDeps, 'store' | 'minConfidence' | 'onError'>
+): OccupancyStackHandle {
+  const { grid } = environment;
+  if (coverage === null || !('occlusionMesh' in environment)) {
+    return { grid, onCapture: null, dispose: environment.dispose };
+  }
+  // After the grid's own feed, so that a photo finds the latest surface.
+  const lines = wireViewCoverage({
+    ...deps,
+    grid,
+    coverage,
+    onChanged: () => environment.occlusionMesh().refreshCellLevels(),
+  });
+  return {
+    grid,
+    onCapture: lines.onCapture,
+    dispose: () => {
+      lines.dispose();
+      environment.dispose();
+    },
+  };
 }

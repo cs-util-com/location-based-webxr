@@ -98,7 +98,7 @@ export interface WireArSceneDeps {
   readonly options: RecordingOptions;
   /** Draw the measured surface as lines that show which spots have enough
    *  photos (a scan for a splat). Not an option: a recording carries those. */
-  readonly viewCoverage?: boolean;
+  readonly viewCoverage?: boolean | undefined;
   /** Teardown registry — every block below registers into it. */
   readonly scope: ArSessionScope;
   /** Slots the blocks below fill and their disposers null out again. */
@@ -124,7 +124,7 @@ export function wireArScene({
   arScene,
   appContainer,
   options,
-  viewCoverage = false,
+  viewCoverage,
   scope,
   resources,
   store,
