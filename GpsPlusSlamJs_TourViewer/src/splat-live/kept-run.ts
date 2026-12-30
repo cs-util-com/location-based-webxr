@@ -1,8 +1,9 @@
 /**
  * The live page's one kept run on the disk, step by step: a new file first,
  * then the record that names it, then what no record names goes. So a crash
- * after any step leaves the splat before it or the new one, whole. Whoever
- * calls holds the run's lock and lets one call end before the next.
+ * after any step leaves the splat before it or the new one, whole, and every
+ * other piece as it was. Whoever calls holds the run's lock and lets one call
+ * end before the next.
  *
  * @see kept-run.ts.md
  */
@@ -12,6 +13,10 @@ import type { CheckedDraftFileStore } from "gps-plus-slam-app-framework/storage"
 import { type OnDisk, readRecord } from "../splat-trainer/kept-files.js";
 import { judgeRecord } from "../splat-trainer/kept-records.js";
 import {
+  type LeftOut,
+  numberOf,
+  type PartRecord,
+  plannedNumbers,
   readStart,
   RUN_READERS,
   RUN_VERSION,
@@ -24,30 +29,46 @@ const RECORD = "record";
 
 /** A splat with what is known of it. */
 export interface KeptSplat extends Pick<
-  RunRecord,
+  PartRecord,
   "step" | "carry" | "over" | "result"
 > {
   readonly ply: Blob;
 }
 
-/** A run's start once it is on the disk. */
-export type StoredStart = Pick<RunRecord, "start" | "startBytes" | "textBytes">;
+/** A piece's start once it is on the disk. */
+export type StoredStart = Pick<
+  PartRecord,
+  "start" | "startBytes" | "textBytes"
+>;
 
-export interface FoundRun {
+/** A piece that has a splat. */
+export interface FoundPart {
+  readonly number: number;
   readonly start: RunStart;
   readonly splat: KeptSplat;
-  /** How often it stopped in a row with this as its newest splat. */
+  readonly stored: StoredStart;
+}
+
+export interface FoundRun {
+  readonly id: string;
+  /** Along the walk, at least one. */
+  readonly parts: readonly FoundPart[];
+  readonly leftOut: readonly LeftOut[];
+  /** For the pieces that were not begun; null without any, or where it could
+   *  not be stored. Still on the disk. */
+  readonly recording: Blob | null;
+  /** How often it stopped in a row without a newer splat; 0 for one with
+   *  nothing left to do. */
   readonly stopped: number;
   readonly log: string;
-  readonly stored: StoredStart;
 }
 
 /** What lies there. `newer`: of another version of the page, and left alone.
  *  `unreadable`: the disk did not say. `damaged`: it was read, and is no run. */
 export type Found =
   | { readonly kind: "found"; readonly run: FoundRun }
-  /** `start`: the run its record names, where the record could be read. */
-  | { readonly kind: "damaged"; readonly start: string | null }
+  /** `id`: of the run its record names, where the record could be read. */
+  | { readonly kind: "damaged"; readonly id: string | null }
   | { readonly kind: "none" | "newer" | "unreadable" };
 
 /** `not-allowed`: another version's record lies there. `another-run`: a run
@@ -67,12 +88,12 @@ async function recordOf(
 }
 
 /** The outcome when the disk must not be written over, else null. `known` are
- *  the starts of the runs that may be. */
+ *  the runs that may be. */
 function refusalOf(
   found: OnDisk<RunRecord>,
   known: readonly (string | null)[],
 ): KeepOutcome | null {
-  if (found.kind === "ok" && !known.includes(found.record.start))
+  if (found.kind === "ok" && !known.includes(found.record.run))
     return "another-run";
   if (found.kind === "unreadable") return "storage-failed";
   return found.kind === "newer" || found.kind === "older"
@@ -80,54 +101,95 @@ function refusalOf(
     : null;
 }
 
-/** Deletes what the record does not name; nothing where it could not be read
- *  or is of another version. */
-export async function sweep(store: CheckedDraftFileStore): Promise<void> {
+const filesOf = ({ parts, recording }: RunRecord): readonly string[] => [
+  ...[RECORD, ...parts.flatMap(({ start, splat }) => [start, splat])],
+  ...(recording === null ? [] : [recording.file]),
+];
+
+/** Deletes what neither the record nor `spared` names; nothing where the
+ *  record could not be read or is of another version. */
+export async function sweep(
+  store: CheckedDraftFileStore,
+  spared: readonly string[] = [],
+): Promise<void> {
   const found = await recordOf(store);
   if (found.kind !== "ok" && found.kind !== "none") return;
-  const named =
-    found.kind === "none"
-      ? []
-      : [RECORD, found.record.start, found.record.splat];
+  const named = found.kind === "none" ? [] : filesOf(found.record);
   for (const key of (await store.listKeys()) ?? []) {
-    if (!named.includes(key)) await store.remove(key);
+    if (!named.includes(key) && !spared.includes(key)) await store.remove(key);
   }
 }
 
-/** What lies there, with the splat in memory: its file goes once a newer one
- *  is stored, or the run is saved. */
+/** One piece's files, the splat in memory: its file goes once a newer one is
+ *  stored, or the run is saved. Null for one that is not whole. */
+async function readPart(
+  store: CheckedDraftFileStore,
+  part: PartRecord,
+): Promise<FoundPart | null | "unreadable"> {
+  const start = await store.read(part.start);
+  const splat = await store.read(part.splat);
+  if (start === "failed" || splat === "failed") return "unreadable";
+  if (
+    start === "absent" ||
+    splat === "absent" ||
+    start.size !== part.startBytes ||
+    splat.size !== part.splatBytes
+  )
+    return null;
+  try {
+    const begun = await readStart(start, part.textBytes);
+    const { number, step, carry, over, result } = part;
+    if (begun === null || numberOf(begun) !== number || carry.lastRefine > step)
+      return null;
+    const ply = new Blob([await splat.arrayBuffer()]);
+    return {
+      ...{ number, start: begun, splat: { ply, step, carry, over, result } },
+      stored: part,
+    };
+  } catch {
+    return "unreadable";
+  }
+}
+
+/** What lies there. A piece that is not whole is left out of it: the others
+ *  are as good as they were. */
 export async function findRun(store: CheckedDraftFileStore): Promise<Found> {
   const found = await recordOf(store);
   if (found.kind === "older") return { kind: "newer" };
-  if (found.kind === "damaged") return { kind: "damaged", start: null };
+  if (found.kind === "damaged") return { kind: "damaged", id: null };
   if (found.kind !== "ok") return found;
   const { record } = found;
-  const damaged = { kind: "damaged", start: record.start } as const;
-  const start = await store.read(record.start);
-  const splat = await store.read(record.splat);
-  if (start === "failed" || splat === "failed") return { kind: "unreadable" };
-  const torn =
-    start === "absent" ||
-    splat === "absent" ||
-    start.size !== record.startBytes ||
-    splat.size !== record.splatBytes;
-  if (torn) return damaged;
-  try {
-    const begun = await readStart(start, record.textBytes);
-    const { step, carry, over, result, tries, log } = record;
-    if (begun === null || carry.lastRefine > step) return damaged;
-    const ply = new Blob([await splat.arrayBuffer()]);
-    const run: FoundRun = {
-      ...{ start: begun, splat: { ply, step, carry, over, result } },
-      ...{ stopped: over === null ? tries + 1 : 0, log, stored: record },
+  // Begun again without a splat so far: there is nothing to come back to.
+  if (record.parts.length === 0)
+    return {
+      kind: (await removeRun(store, record.run)) ? "none" : "unreadable",
     };
-    return { kind: "found", run };
-  } catch {
-    return { kind: "unreadable" };
+  const parts: FoundPart[] = [];
+  for (const part of record.parts) {
+    const read = await readPart(store, part);
+    if (read === "unreadable") return { kind: "unreadable" };
+    if (read !== null) parts.push(read);
   }
+  const [first] = parts;
+  if (first === undefined) return { kind: "damaged", id: record.run };
+  const { file, bytes } = record.recording ?? { file: null, bytes: 0 };
+  const zip = file === null ? "absent" : await store.read(file);
+  if (zip === "failed") return { kind: "unreadable" };
+  const recording = zip === "absent" || zip.size !== bytes ? null : zip;
+  const { leftOut, tries, log } = record;
+  const begun = new Set([...parts, ...leftOut].map(({ number }) => number));
+  const waits =
+    parts.some(({ splat }) => splat.over === null) ||
+    (recording !== null &&
+      plannedNumbers(first.start).some((n) => !begun.has(n)));
+  const run: FoundRun = {
+    ...{ id: record.run, parts, leftOut, recording },
+    ...{ stopped: waits ? tries + 1 : 0, log },
+  };
+  return { kind: "found", run };
 }
 
-/** A run's start as a file no record names yet; null when it could not be
+/** A piece's start as a file no record names yet; null when it could not be
  *  written. */
 export async function writeStart(
   store: CheckedDraftFileStore,
@@ -141,87 +203,136 @@ export async function writeStart(
   return null;
 }
 
-/** What became of `record` when its write reported an error: it can have
- *  landed all the same, and taking its splat back would then lose both. */
-async function afterFailedRecord(
+/** Writes `record`; it can have landed when its write reported an error. */
+async function writeRecord(
   store: CheckedDraftFileStore,
   record: RunRecord,
-): Promise<KeepOutcome> {
+): Promise<"kept" | "not" | "unknown"> {
+  const text = JSON.stringify(record);
+  if (await store.put(RECORD, text)) return "kept";
   const now = await recordOf(store);
-  if (now.kind === "ok" && now.record.splat === record.splat) return "kept";
-  if (now.kind !== "unreadable") await store.remove(record.splat);
+  if (now.kind === "unreadable") return "unknown";
+  return now.kind === "ok" && JSON.stringify(now.record) === text
+    ? "kept"
+    : "not";
+}
+
+/** One piece's newest splat, and what the record says beside it. */
+export interface SplatWrite {
+  /** The run's own name. */
+  readonly id: string;
+  readonly number: number;
+  readonly start: StoredStart;
+  readonly splat: KeptSplat;
+  readonly leftOut: readonly LeftOut[];
+  /** Whether pieces are still to begin once this is stored; the recording
+   *  goes with the last of them. */
+  readonly more: boolean;
+  readonly log: string;
+  /** The other run whose place it may take. */
+  readonly replaces: string | null;
+  /** Files no record names yet that must stay. */
+  readonly spared?: readonly string[];
+}
+
+/** Stores a piece's newest splat in place of its older one, beside the run's
+ *  other pieces; or as the first of a run in place of a damaged record or of
+ *  the run `replaces`. */
+export async function writeSplat(
+  store: CheckedDraftFileStore,
+  w: SplatWrite,
+): Promise<KeepOutcome> {
+  const found = await recordOf(store);
+  const refusal = refusalOf(found, [w.id, w.replaces]);
+  if (refusal !== null) return refusal;
+  const own =
+    found.kind === "ok" && found.record.run === w.id ? found.record : null;
+  const { ply, step, carry, over, result } = w.splat;
+  const { start, startBytes, textBytes } = w.start;
+  const part: PartRecord = {
+    ...{ number: w.number, start, startBytes, textBytes },
+    ...{ splat: `${crypto.randomUUID()}.ply`, splatBytes: ply.size },
+    ...{ step, carry, over, result },
+  };
+  const others = (own?.parts ?? []).filter((p) => p.number !== w.number);
+  const record: RunRecord = {
+    ...{ version: RUN_VERSION, run: w.id },
+    parts: [...others, part].sort((a, b) => a.number - b.number),
+    leftOut: w.leftOut,
+    recording: w.more ? (own?.recording ?? null) : null,
+    ...{ tries: 0, log: w.log },
+  };
+  // One that would not read back must not take the place of one that does.
+  if (
+    judgeRecord(JSON.stringify(record), RUN_READERS, RUN_VERSION).kind !== "ok"
+  )
+    return "not-allowed";
+  if (!(await store.put(part.splat, ply))) {
+    await store.remove(part.splat);
+    return "storage-failed";
+  }
+  const landed = await writeRecord(store, record);
+  if (landed === "kept") {
+    await sweep(store, w.spared);
+    return "kept";
+  }
+  // Taking the splat back where the record may name it would lose both.
+  if (landed === "not") await store.remove(part.splat);
   return "storage-failed";
 }
 
-/** Stores `splat` as the newest one of the run begun with `start`, in place of
- *  that run's older one, a damaged record or the run begun with `replaces`. */
-export async function writeSplat(
+/** The record when it is that of the run `id`. */
+async function ownRecord(
   store: CheckedDraftFileStore,
-  { start, startBytes, textBytes }: StoredStart,
-  { ply, step, carry, over, result }: KeptSplat,
-  log: string,
-  replaces: string | null = null,
+  id: string,
+): Promise<RunRecord | null> {
+  const found = await recordOf(store);
+  return found.kind === "ok" && found.record.run === id ? found.record : null;
+}
+
+/** Changes what is noted of the run, then deletes what is no longer named. */
+export async function noteRun(
+  store: CheckedDraftFileStore,
+  id: string,
+  change: (was: RunRecord) => Partial<Omit<RunRecord, "version" | "run">>,
+  spared: readonly string[] = [],
 ): Promise<KeepOutcome> {
-  const refusal = refusalOf(await recordOf(store), [start, replaces]);
-  if (refusal !== null) return refusal;
-  const record: RunRecord = {
-    ...{ version: RUN_VERSION, start, startBytes, textBytes },
-    ...{ splat: `${crypto.randomUUID()}.ply`, splatBytes: ply.size },
-    ...{ step, carry, over, result, tries: 0, log },
-  };
-  const text = JSON.stringify(record);
-  // One that would not read back must not take the place of one that does.
-  if (judgeRecord(text, RUN_READERS, RUN_VERSION).kind !== "ok")
-    return "not-allowed";
-  if (!(await store.put(record.splat, ply))) {
-    await store.remove(record.splat);
-    return "storage-failed";
-  }
-  const outcome = (await store.put(RECORD, text))
-    ? "kept"
-    : await afterFailedRecord(store, record);
-  if (outcome === "kept") await sweep(store);
+  const was = await ownRecord(store, id);
+  if (was === null) return "storage-failed";
+  const record = { ...was, ...change(was) };
+  if ((await writeRecord(store, record)) !== "kept") return "storage-failed";
+  if (filesOf(record).join() !== filesOf(was).join())
+    await sweep(store, spared);
+  return "kept";
+}
+
+/** Stores the recording, for the pieces that wait. */
+export async function writeRecording(
+  store: CheckedDraftFileStore,
+  id: string,
+  zip: Blob,
+  spared: readonly string[] = [],
+): Promise<KeepOutcome> {
+  const file = `${crypto.randomUUID()}.zip`;
+  const recording = { file, bytes: zip.size };
+  const outcome = (await store.put(file, zip))
+    ? await noteRun(store, id, () => ({ recording }), spared)
+    : "storage-failed";
+  // The record may name it all the same, so the disk is asked.
+  if (outcome !== "kept") await sweep(store, spared);
   return outcome;
 }
 
-/** The record when it is that of the run begun with `start`. */
-async function ownRecord(
-  store: CheckedDraftFileStore,
-  { start }: StoredStart,
-): Promise<RunRecord | null> {
-  const found = await recordOf(store);
-  return found.kind === "ok" && found.record.start === start
-    ? found.record
-    : null;
-}
-
-/** Changes what is noted of the run; its splat stays. */
-export async function noteRun(
-  store: CheckedDraftFileStore,
-  start: StoredStart,
-  change: (
-    was: RunRecord,
-  ) => Partial<Pick<RunRecord, "tries" | "over" | "log">>,
-): Promise<KeepOutcome> {
-  const was = await ownRecord(store, start);
-  if (was === null) return "storage-failed";
-  const text = JSON.stringify({ ...was, ...change(was) });
-  return (await store.put(RECORD, text)) ? "kept" : "storage-failed";
-}
-
-/** Deletes the run begun with `start`, its record first; another run stays.
- *  False when it may still be there. */
+/** Deletes the run `id`, its record first; another run stays. False when it
+ *  may still be there. */
 export async function removeRun(
   store: CheckedDraftFileStore,
-  start: StoredStart,
+  id: string,
 ): Promise<boolean> {
-  if ((await ownRecord(store, start)) !== null) {
-    await store.remove(RECORD);
-    if ((await recordOf(store)).kind !== "none") return false;
-    await sweep(store);
-    return true;
-  }
-  await store.remove(start.start);
-  const left = await recordOf(store);
-  return left.kind !== "unreadable";
+  if ((await ownRecord(store, id)) === null)
+    return (await recordOf(store)).kind !== "unreadable";
+  await store.remove(RECORD);
+  if ((await recordOf(store)).kind !== "none") return false;
+  await sweep(store);
+  return true;
 }

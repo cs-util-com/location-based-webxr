@@ -14,7 +14,8 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 
 ## Invariants & assumptions
 
-- At most one main action. Came back: Go on, and Good enough beside it; the other way
+- At most one main action. Asking: Make all, and Only the first with its minutes beside it.
+  Came back: Go on, and Good enough beside it; the other way
   round once it stopped twice in a row; Good enough alone where the card is refused.
   Lining up: none, "first look" with its minutes. Training:
   Pause with the minutes left. Paused: Continue, and Good enough beside it.
@@ -23,6 +24,9 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 - The export opened: a moment's wait, then SPZ (main) and PLY with their real sizes, or
   the PLY alone where no SPZ could be made, then Exporting, then Save again as before. Nothing to save: no control.
 - With `beside=ar`, until the test has run: Start AR, and Pause beside it.
+- **Several pieces:** the minutes are those of the whole walk, also while photos are lined up.
+  The note of Good enough says which splat comes then. Between two there is none to end; where
+  going on stopped twice there, Save now is the main action.
 - No minutes are shown before there are any.
 
 ## Tests

@@ -31,7 +31,8 @@ landing page.
   11 km, and the Recorder's survey points with `surveyPoints=1`, a box of
   300 m).
 
-- The splat part says that the Splat Maker keeps the photos and the newest splat
+- The splat part says that the Splat Maker keeps the photos and the newest splat,
+  of a long walk every finished one and the recording while pieces wait,
   until the splat is saved (`GpsPlusSlamJs_TourViewer/src/splat-live/run-keeper.ts`),
   that a splat of the older page is gone with it unless it is saved, and that the
   calculated photo positions of 20 recordings are kept

@@ -9,6 +9,8 @@ programs.
 
 - `POSES_ENTRY` - `poses.json`.
 - `posesFile({ photos, folder, positions, bend? }) -> string`. Never throws.
+- `joinPoses(files) -> string | null` - the texts of several pieces in one; that of one piece
+  as it is, null without any. A text that cannot be read is left out. Never throws.
 
 ## The file
 
@@ -26,7 +28,9 @@ programs.
   Without it the numbers are those of the photo as a pinhole would have taken it, which is
   what was trained on.
 - `use`: `trained` or `held-out` (only scored).
-- `position`: `recorded` or `corrected`; the same for the whole run.
+- `position`: `recorded` or `corrected`; the same for a whole piece.
+- `stretch` (only in a file of several pieces): the number of the splat it belongs to.
+  Neighbouring pieces share photos, so a name can come twice, each with its own place.
 
 ## Invariants & assumptions
 

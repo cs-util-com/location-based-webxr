@@ -42,7 +42,7 @@ describe("the words of the run", () => {
     expect(wordsOf(state(failed)).line).toBe(
       "The card gave up. Reload the page to try again.",
     );
-    expect(wordsOf(state({ ...failed, kept })).line).toMatch(
+    expect(wordsOf(state({ ...failed, kept, stored: true })).line).toMatch(
       /^The card gave up\. .*save it/,
     );
   });
@@ -153,10 +153,15 @@ describe("the words of a run that came back", () => {
   // Why this test matters: a save ends the way back into the training, so
   // whoever could still go on must hear of it before.
   it("say after a failure that it can go on, only where it is stored", () => {
-    const line = (unkept: boolean) =>
-      wordsOf(state({ phase: "failed", failure: "Gone.", kept, unkept })).line;
-    expect(line(false)).toMatch(/reload the page to go on/);
-    expect(line(true)).not.toMatch(/reload/);
+    const line = (stored: boolean, unkept: boolean) =>
+      wordsOf(
+        state({ phase: "failed", failure: "Gone.", kept, stored, unkept }),
+      ).line;
+    expect(line(true, false)).toMatch(/reload the page to go on/);
+    expect(line(true, true)).not.toMatch(/reload/);
+    // The first write may still be on its way, or never have been asked for.
+    expect(line(false, false)).not.toMatch(/reload/);
+    expect(line(false, false)).toMatch(/can still be saved/);
   });
 
   // Why this test matters: "none" and "could not be read" are not the same to

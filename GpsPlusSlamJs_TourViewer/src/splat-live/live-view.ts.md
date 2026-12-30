@@ -13,6 +13,8 @@ The live page's 3D view, on the viewer's stage and free hands.
 
 - `begin` stands the first photo in the scene as large as its camera saw it, 2 m
   ahead, so the splat that follows lies in the same place and nothing is stretched.
+- It can `begin` again, at the next piece of a walk: the splat in the picture goes at once,
+  and one that was still on its way never comes. `home` is then the new place.
 - A newer splat replaces the older once a picture held it. No renewal touches the
   camera.
 - A splat that arrives while the view moves waits until it rests (350 ms), but for

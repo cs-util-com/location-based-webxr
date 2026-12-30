@@ -15,7 +15,8 @@ page with a splat that is not saved.
 
 ## Invariants & assumptions
 
-- On from the chosen recording to the end of the run, a pause included; not while a run that came back waits for an answer.
+- On from the chosen recording to the end of the last piece, a pause included, and
+  `WAITS_MS` at most while it asks how much of a long walk is made; not while a run that came back waits for an answer.
 - After the run it stays on until the splat is saved or exported, `WAITS_MS` at most: a
   phone forgotten on the table must not stay on all night. Nothing to save: off at once.
 - The log says when the screen is held, when the device takes that away, and when the page

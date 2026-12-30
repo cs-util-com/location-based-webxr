@@ -14,10 +14,11 @@ None.
 - The store holds the page's state and the viewer's (for its hands).
 - The settings are the trainer page's first version for this device, but for the number
   of steps (`run-plan.ts`).
-- An exported file has the recording's name (`splatFileName`). It is the file whose size
-  was shown.
+- An exported file has the recording's name (`splatFileName`), with `.zip` behind it where it
+  holds a file for each splat. It is the file whose size was shown. How much is joined to one
+  (`JOIN_MOST`): `live-files.ts.md`.
 - The run is kept in the browser's private storage (`run-keeper.ts`); it goes once a save
-  is done, not after an export, nor when the chosen file could not be written.
+  of all of it is done, not after "Save now" in the pause or an export, nor when the chosen file could not be written.
 - The screen is kept on by `screen-on.ts`.
 - Corrected photo positions come from the recording, from the browser's database
   `splat-photo-positions` or from the calculation, whose code is fetched only then.

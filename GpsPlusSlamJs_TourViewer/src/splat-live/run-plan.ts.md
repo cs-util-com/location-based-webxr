@@ -15,6 +15,7 @@ Example: `plannedSteps("?trainer=phone&steps=1000", 1000) === 1000`.
 
 ## Invariants & assumptions
 
+- Every piece of a long walk makes the whole plan.
 - Measured on one indoor recording with one seed: the numbers are provisional.
 - **Why 15,000:** 27.35 dB on photos it never saw, against 26.22 with 8,000; the picture
   gets better until about 12,000. It is behind the shorter plan until about step 4,900,

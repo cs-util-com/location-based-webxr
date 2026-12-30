@@ -4,7 +4,7 @@
  * @see live-words.ts.md
  */
 
-import { canTrain, type LiveState } from "./live-slice.js";
+import { canTrain, isOver, type LiveState, nextPiece } from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
 export interface Words {
@@ -25,10 +25,48 @@ const LONG =
   "This is a long recording: only its first part becomes a splat here.";
 /** `line`, and of a long walk that this is not all of it. */
 const orPart = (s: LiveState, line: string, more: string): string =>
-  s.pieces > 1 ? `${line} ${more}` : line;
+  s.pieces > s.goal ? `${line} ${more}` : line;
 const PART = "It shows the first part of your walk.";
 const inDownloads = (s: LiveState): string =>
   orPart(s, "The file is in your downloads, or on its way.", PART);
+
+/** "splat 2", "splats 1 and 3", "splats 1, 2 and 4". */
+function named(numbers: readonly number[]): string {
+  const all = [...numbers].sort((a, b) => a - b).map(String);
+  const last = all.pop() ?? "";
+  return all.length === 0
+    ? `splat ${last}`
+    : `splats ${all.join(", ")} and ${last}`;
+}
+const capital = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+/** Which pieces are missing in the end, or so far. */
+function lacks(s: LiveState): string {
+  const none = isOver(s)
+    ? Array.from({ length: s.goal }, (_, i) => i + 1).filter(
+        (n) => !s.finished.includes(n) && n !== (s.kept && s.piece),
+      )
+    : s.leftOut;
+  if (none.length === 0) return "";
+  return `${capital(named(none))} could not be made and ${none.length > 1 ? "are" : "is"} left out.`;
+}
+const joined = (...lines: readonly string[]): string =>
+  lines.filter((line) => line !== "").join(" ");
+
+/** What the card says while a piece of several is made: which one, and that
+ *  the picture went on to it. */
+function onItsWay(s: LiveState): string {
+  const at = `Splat ${String(s.piece)} of ${String(s.goal)}`;
+  const turned = s.phase === "preparing" && s.piece > 1 && s.shows === "photo";
+  return joined(
+    turned ? `${at}, now in the picture.` : `${at}.`,
+    lacks(s),
+    ...[STAY, s.unkept ? RISK : ""],
+  );
+}
+/** What "Save now" gives, where it is offered. */
+const saveNow = (s: LiveState): string =>
+  s.finished.length === 0 ? "" : `Save now gives you ${named(s.finished)}.`;
 
 const RISK =
   "The newest splat could not be stored in this browser, so a crash would lose it.";
@@ -63,10 +101,15 @@ export function wordsOf(s: LiveState): Words {
     case "start":
     case "reading":
       return words("", "");
+    case "asking":
+      return asks(s);
     case "returned":
-      return words(HERE, afterReturn(s));
+      return afterSave(s) ?? words(HERE, afterReturn(s));
     case "preparing":
-      return words(STAGE[s.stage], orPart(s, STAY, LONG));
+      return words(
+        STAGE[s.stage],
+        s.goal > 1 ? onItsWay(s) : orPart(s, STAY, LONG),
+      );
     case "training":
       if (s.ar.status === "starting") return words("Starting AR", "");
       if (s.ar.status === "error")
@@ -83,21 +126,35 @@ export function wordsOf(s: LiveState): Words {
         );
       return words(
         "Getting sharper by itself",
-        orPart(s, s.unkept ? `${STAY} ${RISK}` : STAY, LONG),
+        s.goal > 1
+          ? onItsWay(s)
+          : orPart(s, s.unkept ? `${STAY} ${RISK}` : STAY, LONG),
       );
     case "paused":
-      return words(
-        "Paused",
-        "Nothing is lost. Look\u00a0round as long as you like.",
+      return (
+        afterSave(s) ??
+        words(
+          "Paused",
+          joined(
+            "Nothing is lost. Look\u00a0round as long as you like.",
+            saveNow(s),
+          ),
+        )
       );
     case "finishing":
       return s.turning
         ? words("Finishing", "It rests while you look, and goes on after.")
-        : words("Finishing", "A few last steps. Keep this page open.");
+        : words(
+            "Finishing",
+            nextPiece({ ...s, finished: [...s.finished, s.piece] }) === null
+              ? "A few last steps. Keep this page open."
+              : `A few last steps of splat ${String(s.piece)}, then the next. Keep this page open.`,
+          );
     case "ended":
       return (
         ofExport(s) ??
         afterSave(s) ??
+        (s.goal > 1 ? allReady(s) : null) ??
         (s.back === "over"
           ? words(
               HERE,
@@ -126,29 +183,72 @@ export function wordsOf(s: LiveState): Words {
         afterSave(s) ??
         words(
           "It had to stop early",
-          s.kept === null
-            ? `${why} Reload the page to try again.`
-            : orPart(
-                s,
-                s.unkept
-                  ? `${why} Your splat is fine and can still be saved.`
-                  : `${why} Your splat is fine: save it, or reload the page to go on from here.`,
-                PART,
-              ),
+          s.goal > 1 && s.finished.length > 0
+            ? `${why} What is finished is fine${canGoOn(s) ? ": save it, or reload the page to go on from here." : " and can still be saved."}`
+            : s.kept === null
+              ? `${why} Reload the page to try again.`
+              : orPart(
+                  s,
+                  canGoOn(s)
+                    ? `${why} Your splat is fine: save it, or reload the page to go on from here.`
+                    : `${why} Your splat is fine and can still be saved.`,
+                  PART,
+                ),
         )
       );
     }
   }
 }
 
+/** Whether a reload finds what is there now. */
+const canGoOn = (s: LiveState): boolean => s.stored && !s.unkept;
+
+/** Before the minutes start: how many pieces, and how long they take. */
+function asks({ pieces, ask }: LiveState): Words {
+  return words(
+    `This walk makes ${String(pieces)}\u00a0splats, about ${String(ask?.minutes ?? 0)} minutes`,
+    joined(
+      "One after the other, by themselves. Keep this page open and in front.",
+      ask?.measured === true ? "" : "The time is a guess for a new phone.",
+    ),
+  );
+}
+
+/** The end of a run of several pieces. */
+function allReady(s: LiveState): Words {
+  const [n, all] = [s.finished.length, s.goal];
+  const never = s.back === "over" ? `Never saved so far. ${REPLACES}` : "";
+  return words(
+    n === all
+      ? `Your ${String(n)} splats are ready`
+      : `${String(n)} of ${String(all)} splats ${n === 1 ? "is" : "are"} ready`,
+    joined(lacks(s), "Save puts all of it into one file.", never),
+  );
+}
+
+/** What a run of several pieces that came back can do. */
+function afterReturnOfSeveral(s: LiveState): string {
+  const next = `splat ${String(s.between ? nextPiece(s) : s.piece)} of ${String(s.goal)}`;
+  const go = !canTrain(s)
+    ? "This browser cannot go on with it right now."
+    : s.stopped > 1
+      ? `It stopped ${often(s)} at ${next}.`
+      : s.between
+        ? `Go on with ${next}.`
+        : `Go on with ${next}, where it stopped.`;
+  return joined(go, lacks(s), saveNow(s), REPLACES);
+}
+const often = (s: LiveState): string =>
+  s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
+
 /** What a run that came back can do, and that going on may not help. */
 function afterReturn(s: LiveState): string {
+  if (s.goal > 1) return afterReturnOfSeveral(s);
   if (!canTrain(s))
     return `This browser cannot go on with it right now, but you can keep it like this. ${REPLACES}`;
   if (s.stopped < 2)
     return `Go on where it stopped, or keep it like this. ${REPLACES}`;
-  const often = s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
-  return `It stopped ${often} at this point. Keep it like this, or try once more. ${REPLACES}`;
+  return `It stopped ${often(s)} at this point. Keep it like this, or try once more. ${REPLACES}`;
 }
 
 /** What the export asks for or came to, once it was opened. */
@@ -161,9 +261,17 @@ function ofExport(s: LiveState): Words | null {
     case "choosing":
       return words(
         "Export splat",
-        s.export.sizes.spz === null
-          ? "The small file could not be made, so there is only the full one. Tap the picture to go back."
-          : "One file, to open in a splat editor. Tap the picture to go back.",
+        joined(
+          s.export.sizes.zipped === true
+            ? "One file for each splat, together in a zip: they are too large for one."
+            : s.export.sizes.spz === null
+              ? ""
+              : "One file, to open in a splat editor.",
+          s.export.sizes.spz === null
+            ? "The small file could not be made, so there is only the full one."
+            : "",
+          "Tap the picture to go back.",
+        ),
       );
     case "writing":
       return words("Exporting", "One moment.");
@@ -187,7 +295,12 @@ function afterSave(s: LiveState): Words | null {
     case "saving":
       return words("Saving", "One moment.");
     case "saved":
-      return words("Saved", inDownloads(s));
+      return words(
+        "Saved",
+        isOver(s)
+          ? inDownloads(s)
+          : `${capital(named(s.finished))} ${s.finished.length > 1 ? "are" : "is"} in your downloads, or on the way. The others can still be made.`,
+      );
     case "failed":
       return words("Saving did not work", "Try again.");
   }

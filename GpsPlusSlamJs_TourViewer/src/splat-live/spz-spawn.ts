@@ -1,38 +1,72 @@
 /**
- * A splat's SPZ, made in a worker of its own that ends with the work and
- * takes the library's memory with it.
+ * A splat's SPZ, or several pieces joined for an editor, made in a worker of
+ * its own that ends with the work and takes the library's memory with it.
  *
  * @see spz-spawn.ts.md
  */
 
+import type { WalkedLine } from "../splat-view/splat-package-format.js";
 import { within } from "../splat-viewer/time-limit.js";
-import type { SpzAnswer } from "./spz.worker.js";
+import type { JoinPart } from "./joined-splat.js";
+import type { SplatAnswer, SplatAsk } from "./spz.worker.js";
 
 /** Longer than a slow phone needs. A worker that never answers must not hold
  *  up a save for good, ms of seen time. */
 const LIMIT_MS = 60_000;
+/** The same for each of several pieces. */
+const JOIN_LIMIT_MS = 30_000;
 
-/** Rejects, with the reason, where no SPZ could be made; the PLY is as good. */
-export async function spzOf(ply: Blob): Promise<Blob> {
-  const bytes = await ply.arrayBuffer();
+async function inWorker(
+  ask: SplatAsk,
+  given: ArrayBuffer[],
+  limitMs: number,
+): Promise<Blob> {
   // From its own address and not from a `blob:`: see the sidecar.
   const worker = new Worker(new URL("./spz.worker.ts", import.meta.url), {
     type: "module",
   });
   try {
     const answer = await within(
-      new Promise<SpzAnswer>((resolve, reject) => {
-        worker.onmessage = ({ data }: MessageEvent<SpzAnswer>) => resolve(data);
+      new Promise<SplatAnswer>((resolve, reject) => {
+        worker.onmessage = ({ data }: MessageEvent<SplatAnswer>) =>
+          resolve(data);
         worker.onerror = ({ message }) =>
           reject(new Error(message || "its worker did not start"));
-        worker.postMessage(bytes, [bytes]);
+        worker.postMessage(ask, given);
       }),
-      LIMIT_MS,
+      limitMs,
     );
     if (answer === "late") throw new Error("it took too long");
     if ("error" in answer) throw new Error(answer.error);
-    return new Blob([answer.spz], { type: "application/octet-stream" });
+    return new Blob([answer.file], { type: "application/octet-stream" });
   } finally {
     worker.terminate();
   }
+}
+
+/** Rejects, with the reason, where no SPZ could be made; the PLY is as good. */
+export async function spzOf(ply: Blob): Promise<Blob> {
+  const bytes = await ply.arrayBuffer();
+  return inWorker(bytes, [bytes], LIMIT_MS);
+}
+
+/** A piece's splat, and where along the walk it was made. */
+export type JoinedPiece = Omit<JoinPart, "ply"> & { readonly ply: Blob };
+
+/** The pieces as one PLY, turned for editors. Rejects where they cannot be
+ *  joined; each is as good by itself. */
+export async function joinedOf(
+  pieces: readonly JoinedPiece[],
+  line: WalkedLine,
+): Promise<Blob> {
+  const parts = await Promise.all(
+    pieces.map(async ({ fromM, toM, ply }) => ({
+      ...{ fromM, toM, ply: await ply.arrayBuffer() },
+    })),
+  );
+  return inWorker(
+    { parts, line },
+    parts.map(({ ply }) => ply),
+    JOIN_LIMIT_MS * parts.length,
+  );
 }

@@ -24,6 +24,25 @@ The live splat page keeps its run in the browser and goes on with it after a cra
   and what was stored is deleted once it was handed over. Keeping it until the next run's
   first splat would be safer, but the page would then offer a splat that was saved.
 
+## A long walk in several splats: what is left open
+
+- **Finished splats do not stay in the picture.** Each takes about 38 MB on the page and as
+  much on the card at 400,000 splats (`src/splat-view/splat-layer.ts.md`), beside a trainer that
+  has the photos there too. How much of that a phone has was not measured, so the picture goes
+  on to the next one. A way: after the end, when no trainer runs, show those the phone can hold.
+- **A splat that fails is left out whole,** also one that had been trained for ten minutes. The
+  file could hold its newest state without a score, as a run of one splat does.
+- **Joined exports were not compared by eye.** How the seams look, and whether 35 degrees and
+  cubes of 1 m (`src/splat-live/joined-splat.ts.md`) are right, needs a real walk of two pieces.
+- **Not measured on a phone:** the time a walk takes against what was said before it, the
+  warmth of a phone after an hour, how long the recording takes to be written, and joining
+  four full splats, for which 256 MB is a guess.
+- **A recording of more than 200 MB is read where it lies** (`file-in-memory.ts`), for as long as
+  splats are to come. If it is moved or deleted meanwhile the ones after that are left out,
+  though a copy is in the browser's storage. A way: read that copy then.
+- **The recording's readings stay in memory for the whole run,** depth readings among them. They
+  could be read again for each splat, for a few seconds each.
+
 ## What is stored
 
 Measured in desktop Chromium, three runs each, random data:
@@ -33,3 +52,14 @@ Measured in desktop Chromium, three runs each, random data:
   in 0.1 to 0.2 s. The page was never held up for more than 18 ms.
 - At most about 162 MB while a splat is written, and twice the photos when another
   recording takes over.
+
+Of a long walk, calculated from the numbers above for splats of 250,000 (62 MB as PLY) and
+photos of 250 kB; a piece trains on 300 photos at most. The most is there when the last splat
+is first stored: the others, the recording, the photos of the last one, and its splat.
+
+- **4 splats:** 1200 photos in the recording (300 MB): 623 MB at the most, 248 MB when all are
+  finished. With 150 photos a piece 436 MB at the most.
+- **10 splats:** 3000 photos in the recording (750 MB): 1.45 GB at the most, 620 MB when all are
+  finished. With 150 photos a piece 1.03 GB at the most.
+- A finished splat keeps one photo and its text, under 1 MB. Its other photos, up to 75 MB, go
+  with the write of its last state, and the recording once the last splat is on its way.

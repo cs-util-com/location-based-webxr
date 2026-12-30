@@ -296,13 +296,23 @@ is "the live page".
 
 It is one 3D view from the first moment: it opens on the recording's first photo, then shows the start splats, then the splat as it gets
 sharper, and one can look round in it all the time; after a double tap on a thing one finger
-turns round it. It is one run of 15,000 steps, about 12 minutes on a new phone,
-that ends by itself. "Pause" holds it as long as one likes, then "Continue" goes on
+turns round it. A splat takes 15,000 steps, about 12 minutes on a new phone,
+and ends by itself. "Pause" holds it as long as one likes, then "Continue" goes on
 and "Good enough" ends it for good after 300 more steps. At the end there is "Save"
-(the trainer page's package, with a smaller splat file). A run that had to stop early still saves
-the newest splat it showed; that file says that it has no score. Only the first
-piece of a long walk is trained; the start screen, the card of words before and at the end
-of the run, and the words after a save say so.
+(the trainer page's package, with a smaller splat file). A run of one splat that had to stop early
+still saves the newest one it showed; that file says that it has no score.
+
+- **A long walk becomes several splats,** one for each piece of up to 90 m, made one after the
+  other by themselves, each with its own whole training, photo positions and score.
+  - Once the recording is read the page says how many, and how long they take, from what this
+    device took before, else from a guess, corrected after the first. "Make all" starts them,
+    "Only the first" makes that one. Nothing is calculated before.
+  - The ring and the minutes are those of the whole walk. The picture shows the splat that is
+    being made and goes on to the next; finished ones do not stay in it.
+  - "Good enough" ends the splat it is at and goes on with the next. "Save now", in the card
+    while it is paused, saves those that are finished; the run goes on.
+  - "Save" makes one zip with all of them, which the viewer opens whole. One that could not be
+    made is left out, named in the zip and on the card, and the others go on.
 
 - **One round control** shows a ring of progress and the minutes left, measured from
   the last minute of work. The words above it fade while it trains and come back at a
@@ -310,7 +320,8 @@ of the run, and the words after a save say so.
 
 - **"Export splat"** beside Save, once the run is over, also early: the splat as one file
   for an editor such as SuperSplat, an SPZ (small) or a PLY (full), named after the
-  recording. It is turned 180 degrees about z against the splat in the zip, because
+  recording. Several splats become one, each thing from the splat that saw it best; above
+  256 MB on a phone and 768 MB on a computer they stay one file each, in a zip. It is turned 180 degrees about z against the splat in the zip, because
   editors turn it back. It is not a save: that zip alone holds the walk, the poses and the
   log.
 - Where no SPZ can be made, the zip holds the PLY, and the log says why.
@@ -344,8 +355,12 @@ of the run, and the words after a save say so.
   its newest splat are kept in the browser's private storage, the splat about once a
   minute, until it is saved. Before the first one is stored there is nothing to come back
   to. The next visit shows it at once:
-  - "Go on" trains from there to the end of the plan; the recording is not needed again.
-  - "Good enough" keeps it as it is, without any calculation. It is the main button once
+  - Of a long walk every finished splat is there, the one in progress goes on, and those that
+    were not begun are made from the recording, which is stored until then. "Save now" is
+    there too.
+  - "Go on" trains from there to the end of the plan; the recording is not asked for again.
+  - "Good enough" keeps that splat as it is, without any calculation, and goes on with the
+    next where there is one. It is the main button once
     the page stopped twice without a newer splat in between.
   - "Open another recording" lets go of it, once that one has a splat of its own.
   - A run that was over and never saved comes back with "Save".
@@ -363,8 +378,7 @@ of the run, and the words after a save say so.
 
 It turns a recording from the recorder app into one Gaussian splat of the walk,
 on the device's own graphics card; the recording is
-never uploaded. It trains every piece of a long walk, where the page above trains the
-first one only, and goes once that page trains them all. Only the start screen of that page links to it,
+never uploaded. Only the start screen of the page above links to it,
 and it is not for search engines. It loads Splat.js from jsDelivr. In this package's docs
 "the trainer page" is this one.
 
