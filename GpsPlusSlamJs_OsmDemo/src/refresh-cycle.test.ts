@@ -840,6 +840,44 @@ describe("createRefreshCycle - the areas come before the houses", () => {
     expect(events).toEqual(["houses built"]);
     expect(selectOsmView(demo.store.getState()).snapshot).toBeUndefined();
   });
+
+  it("reports a step that could not be drawn like any other failure", async () => {
+    // WHY: the step comes through the listener of the worker's messages, not
+    // through the awaited call. Lost there, the visitor got houses without
+    // their areas, or none at all, and no message.
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    let reply: (data: unknown) => void = () => {};
+    let updates = 0;
+    const worker = createRpcClient({
+      post: ({ id, kind }) => {
+        if (kind !== "update") return;
+        updates += 1;
+        queueMicrotask(() =>
+          reply({ id, step: { scene: { city: { cells: [], owed: 1 } } } }),
+        );
+      },
+      listen: (handler) => {
+        reply = handler;
+      },
+      terminate: () => {},
+    });
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker,
+      onCity: () => {
+        throw new Error("no room for the areas");
+      },
+    });
+    await refresh();
+    expect(updates).toBe(1);
+    expect(selectOsmView(demo.store.getState()).loading).toEqual({
+      phase: "error",
+      message: "no room for the areas",
+    });
+    expect(selectHousesDue(demo.store.getState())).toBe(false);
+  });
 });
 
 /**
