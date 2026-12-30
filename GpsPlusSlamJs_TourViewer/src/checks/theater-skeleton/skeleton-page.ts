@@ -521,8 +521,11 @@ export function startSkeletonPage(root: Document): void {
     const { figure } = getState();
     dispatch(pageActions.savedAgain());
     try {
-      const own = ownSkeleton();
-      const { name } = await pictures.saveAgain(key, request, own);
+      const { name } = await pictures.saveAgain(
+        ...([key, request, ownSkeleton()] as const),
+        // A character that was deleted to make room is there as long as Undo.
+        shelf.room(),
+      );
       say(`Saved on this device: ${name}`);
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);

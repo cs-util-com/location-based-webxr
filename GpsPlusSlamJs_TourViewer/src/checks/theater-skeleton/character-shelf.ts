@@ -22,6 +22,9 @@ export interface CharacterShelf {
   /** Takes it out of sight, and off the device once Undo is gone. `back`: Undo
    *  was pressed. */
   remove(entry: CharacterRecord, back: () => void): void;
+  /** Resolves when all that were deleted until now are off the device, or are
+   *  to stay. Never rejects. */
+  room(): Promise<void>;
 }
 
 export function createCharacterShelf({
@@ -65,6 +68,9 @@ export function createCharacterShelf({
     await refresh();
   }
 
+  /** For each one that is deleted, until it is gone or stays. */
+  const going = new Set<Promise<void>>();
+
   return {
     refresh,
     async rename(id, name) {
@@ -76,15 +82,26 @@ export function createCharacterShelf({
     remove(entry, back) {
       const { libraryId, name } = entry;
       dispatch(charactersActions.removalAsked(libraryId));
+      let settle!: () => void;
+      const own = new Promise<void>((done) => (settle = done));
+      going.add(own);
+      const over = (): void => {
+        going.delete(own);
+        settle();
+      };
       offerUndo(
         offers,
         `${name} deleted from this device`,
         () => {
           dispatch(charactersActions.stays(libraryId));
           back();
+          over();
         },
-        () => void takeAway(entry),
+        () => void takeAway(entry).then(over),
       );
+    },
+    async room() {
+      await Promise.all(going);
     },
   };
 }

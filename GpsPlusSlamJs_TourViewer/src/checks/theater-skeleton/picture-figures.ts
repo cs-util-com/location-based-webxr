@@ -48,12 +48,13 @@ export interface PictureFigures {
   /** Keeps a skeleton for the figure of `key`, `null` for the guess, and says
    *  whether this browser did. What is being saved goes with it. */
   keep(key: string, skeleton: Skeleton | null): boolean;
-  /** Saves what could not be saved before. `key`: that of the file. Rejects
-   *  as the library does. */
+  /** Saves what could not be saved before. `key`: that of the file. `room`:
+   *  what it waits for, which must not reject. Rejects as the library does. */
   saveAgain(
     key: string,
     request: SaveRequest,
     skeleton: Skeleton | null,
+    room?: Promise<void>,
   ): Promise<SavedRecord>;
 }
 
@@ -284,8 +285,9 @@ export function createPictureFigures({
           : fromSheet(file, tell),
       ),
     take: (file) => choice(file, (tell) => fromCharacter(file, tell)),
-    saveAgain(key, request, skeleton) {
+    async saveAgain(key, request, skeleton, room) {
       newest.delete(key);
+      await room;
       return inTurn(() => save(key, request, skeleton));
     },
   };

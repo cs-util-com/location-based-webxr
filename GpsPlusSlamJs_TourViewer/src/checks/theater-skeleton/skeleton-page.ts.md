@@ -19,6 +19,7 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - Each word about a fault stays its nine seconds, whatever is said after it, and several stand below each other.
 - `drawings()` of the probe: how many the figure has, and for strike, cast and guard `bent`, `as it is` or `missing` with the measured share.
 - The pictures of a figure that could not be saved are kept beside the store until it is saved or another one is shown. What a finger does to it meanwhile is kept under the key of its file. Once it is saved, the figure on the canvas is that character, and what is corrected from then on is kept with it.
+- "Save it again" waits, and shows that it does, until the characters that were deleted before are off the device. Undo can be pressed meanwhile; then it tries at once.
 - When its file is opened again, the new figure takes over what the canvas has at that moment, with what a finger is still dragging.
 - While a figure is made ready the copies stand still: a browser writes pictures only when it is idle, which it hardly is while they move. With 16 drawings that was 15 seconds against 2.
 - The shown name is that of the list, so a name is changed in one place.

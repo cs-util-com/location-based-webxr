@@ -10,6 +10,7 @@ Lists, renames and deletes the characters of this device for the skeleton page.
   - `refresh()`: reads the list anew. Never rejects; a fault goes into the state.
   - `rename(id, name)`: rejects with words to show.
   - `remove(entry, back)`: hides it, offers Undo in `offers`, and calls `back` when that is pressed.
+  - `room()`: resolves when the folders of all that were deleted until now are gone, or when they are to stay after all. Never rejects.
 
 ## Invariants & assumptions
 

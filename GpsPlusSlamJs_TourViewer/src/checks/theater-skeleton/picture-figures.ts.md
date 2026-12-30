@@ -10,7 +10,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
   - `open(file)`: a `FigureChoice` for whatever was opened as a picture. A character's file (`isCharacterFile`, up to the size an import takes) is imported, everything else goes to the cut.
   - `take(file)`: the same for a file that is meant to be a character. What is none is refused in the words of the import.
   - `keep(key, skeleton)`: keeps the skeleton of a figure, `null` for the guess, and says whether the browser did. The page keeps all of them this way, so that a save under way hears of each.
-  - `saveAgain(key, request, skeleton)`: saves what could not be saved. Rejects as the library's `save` does.
+  - `saveAgain(key, request, skeleton, room?)`: saves what could not be saved, once `room` has resolved. Other pictures do not wait for that. Rejects as the library's `save` does.
 - `accept` is the flow of an import (`character-import.ts`), which asks for a missing name; `null` means that nothing came of it and the person knows.
 - What cannot be opened rejects with the name of the file and the reason.
 - `say` gets what became of a picture when another figure is shown by then. `saved` gets the record of each new character and the key of its file, before anything else can happen.

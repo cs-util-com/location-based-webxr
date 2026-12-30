@@ -131,6 +131,48 @@ describe("a character that is deleted", () => {
   });
 });
 
+// Why: a delete makes room only when Undo is gone. A save that does not wait
+// for that fails on a full device, and one that waits for ever is as bad.
+describe("the room of a deleted character", () => {
+  /** Whether its folder was still there when the waiting was over. */
+  async function waiting() {
+    const all = page();
+    const rita = await all.save("Rita");
+    all.shelf.remove(rita, () => {});
+    const over = vi.fn<(isThere: boolean) => void>();
+    void all.shelf.room().then(() => {
+      over([...all.files.files.keys()].some((k) => k.includes(rita.libraryId)));
+    });
+    await vi.advanceTimersByTimeAsync(5900);
+    expect(over).not.toHaveBeenCalled();
+    return { ...all, over };
+  }
+
+  it("is there once its folder is gone", async () => {
+    const { over } = await waiting();
+    await undoIsGone();
+    expect(over).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("is not waited for any longer after Undo", async () => {
+    const { over, undo } = await waiting();
+    undo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("is not waited for when the folder cannot be removed", async () => {
+    const { over, files } = await waiting();
+    vi.spyOn(files, "remove").mockRejectedValue(new Error("it is in use"));
+    await undoIsGone();
+    expect(over).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("needs no waiting when nothing was deleted", async () => {
+    await expect(page().shelf.room()).resolves.toBeUndefined();
+  });
+});
+
 describe("the list", () => {
   it("has the new name at once, and refuses none", async () => {
     const { save, shelf, names } = page();

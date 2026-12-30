@@ -246,6 +246,23 @@ describe("a point that is corrected while its sheet is saved again", () => {
     expect(all.skeletonOf(libraryId)).toEqual(corrected(-0.1));
   });
 
+  it("goes with it too while the room for it is waited for", async () => {
+    const all = await failed();
+    let isFree!: () => void;
+    const room = new Promise<void>((done) => (isFree = done));
+    const { saveAgain, keep } = all.figures;
+    const saving = saveAgain(KEY, all.request, corrected(), room);
+    await settled();
+    expect(await all.names()).toEqual([]);
+    // Another picture does not have to wait for that.
+    expect((await all.open(new File(["x"], "other.png")))!.name).toBe(
+      "Guide 1",
+    );
+    keep(KEY, corrected(-0.1));
+    isFree();
+    expect(all.skeletonOf((await saving).libraryId)).toEqual(corrected(-0.1));
+  });
+
   it("stays where it was when there is no room for it with the character", async () => {
     const all = await failed();
     duringSave(all, () => {

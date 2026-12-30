@@ -850,6 +850,94 @@ test("a character deleted while it is fetched is not shown", async ({
   await expect(page.locator("#figure")).toHaveText("Guide 1");
 });
 
+/** Undo stays, and with it all else that lasts six seconds, until `lapse` is
+ *  called. @param {Page} page */
+const holdUndo = (page) =>
+  page.evaluate(() => {
+    const all = /** @type {any} */ (window);
+    const { setTimeout: set, clearTimeout: clear } = window;
+    const held = new Map();
+    all.setTimeout = (/** @type {any} */ run, /** @type {number} */ ms) => {
+      const id = set(ms === 6000 ? () => {} : run, ms);
+      if (ms === 6000) held.set(id, run);
+      return id;
+    };
+    all.clearTimeout = (/** @type {number} */ id) => {
+      held.delete(id);
+      clear(id);
+    };
+    all.lapse = () => {
+      const due = [...held.values()];
+      held.clear();
+      for (const run of due) run();
+    };
+  });
+const undoOf = (/** @type {Page} */ page) =>
+  page.locator("#offers").getByRole("button", { name: "Undo" });
+
+/** Why this test matters: whoever deletes a character to make room for a sheet
+ *  taps "Save it again" at once. Until Undo is gone there is no room, so it was
+ *  refused, and the next character deleted in vain. */
+test("saving again waits for the room of a deleted character", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  // Full as long as there is a character.
+  await page.evaluate(() => {
+    const { prototype } = FileSystemFileHandle;
+    const write = prototype.createWritable;
+    prototype.createWritable = async function (...args) {
+      const root = await navigator.storage.getDirectory();
+      const all = /** @type {any} */ (
+        await root.getDirectoryHandle("characters")
+      );
+      for await (const one of all.values()) {
+        // The file is there, and empty, before its record is written.
+        const isWhole = await one
+          .getFileHandle("character.json")
+          .then((/** @type {FileSystemFileHandle} */ file) => file.getFile())
+          .then(
+            (/** @type {File} */ { size }) => size > 0,
+            () => false,
+          );
+        if (isWhole) throw new DOMException("disk full");
+      }
+      return write.apply(this, args);
+    };
+  });
+  await holdUndo(page);
+  await openSheet(page, {});
+  const again = page.locator("#unsaved button");
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  const rows = await listed(page);
+  const close = page.locator("#who .close");
+  await removeListed(page, "Guide 1");
+  await close.click();
+  await again.click();
+  await expect(again).toHaveText("Saving…");
+  // Taken back there is no room, which is said at once.
+  await undoOf(page).click();
+  await expect(page.getByText("guard was not saved: disk full")).toBeVisible();
+  await expect(again).toHaveText("Save it again");
+
+  await listed(page);
+  await expect(rows).toHaveText(["Guide 1"]);
+  await removeListed(page, "Guide 1");
+  await close.click();
+  await again.click();
+  await expect(again).toHaveText("Saving…");
+  await page.evaluate(() => /** @type {any} */ (window).lapse());
+  await expect(page.locator("#unsaved")).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(await listed(page)).toHaveText(["Guide 1"]);
+});
+
 /** Why this test matters: the description of the old page has to be here, and
  *  whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({
