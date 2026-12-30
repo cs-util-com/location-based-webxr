@@ -29,6 +29,7 @@ import {
 } from "../test-support/viewer-stage-fake.js";
 import { createLiveOpening, type LiveOpening } from "./live-opening.js";
 import { type LivePage, mountLivePage } from "./live-page.js";
+import { liveActions as A } from "./live-slice.js";
 
 let mounted: { page: LivePage; opening: LiveOpening } | null = null;
 beforeEach(() => {
@@ -66,7 +67,16 @@ async function onPage(
     gpu = { kind: "ready" },
     canDraw = true,
     add,
-  }: { gpu?: GpuProbe; canDraw?: boolean; add?: AddStretch } = {},
+    loads = true,
+    onLoad,
+  }: {
+    gpu?: GpuProbe;
+    canDraw?: boolean;
+    add?: AddStretch;
+    /** Whether the part that makes splats can be fetched. */
+    loads?: boolean;
+    onLoad?: (v: LiveVisit) => void;
+  } = {},
 ) {
   await settled(v);
   const store = v.whole;
@@ -96,7 +106,11 @@ async function onPage(
     onExport: () => Promise.resolve(true),
   });
   const opening = createLiveOpening({
-    ...{ win: window, root, store, page, log: v.log, run: v.run },
+    ...{ win: window, root, store, page, log: v.log, run: () => v.run },
+    make: () => {
+      onLoad?.(v);
+      return loads ? Promise.resolve(v.run) : Promise.reject(new Error("off"));
+    },
     ...{ keep: 2, touch: true, canDraw: () => canDraw, calm: () => false },
     probe: () => Promise.resolve(gpu),
     makeStage: (hooks) => {
@@ -253,6 +267,39 @@ describe("a file from the start page", () => {
     const { file } = await buildSyntheticRecording({ frames: 6 });
     await p.open(file, "walk.zip");
     expect(p.live()).toMatchObject({ open: "run", phase: "preparing" });
+  });
+
+  // Why: that part comes over the network only now. Without a word the page
+  // would hang at "Opening your file" on a train.
+  it("says when what makes splats could not be fetched", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const p = await start({ loads: false });
+    await p.open(file, "walk.zip");
+    expect(p.ref("head").textContent).toMatch(/could not be loaded/);
+    expect(p.shows("choose")).toBe(true);
+  });
+
+  // Why: another tab can store a run and be closed while this one stands at
+  // its start page. The recording would take the place of a splat unseen.
+  it("does not replace a run that turned up meanwhile", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const p = await start({
+      onLoad: ({ store }) => {
+        store.dispatch(A.earlierRun("looking"));
+        setTimeout(() => {
+          store.dispatch(A.earlierRun("opening"));
+          store.dispatch(
+            A.cameBack({
+              ...{ step: 3000, until: 8000, over: null, result: null },
+              stopped: 1,
+            }),
+          );
+        }, 20);
+      },
+    });
+    await p.open(file, "other.zip");
+    expect(p.live()).toMatchObject({ phase: "returned", sorting: false });
+    expect(p.v.read).not.toHaveBeenCalled();
   });
 
   it("says when the browser cannot draw", async () => {

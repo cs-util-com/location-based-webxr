@@ -19,6 +19,8 @@ takes the picture.
   view away (`stepAside`) and gets it back; nothing it stored is touched, and its state stays.
   A refused file changes nothing of it either.
 - There is one picture at a time: a phone has no room for two graphics contexts.
+- What makes splats is loaded for a recording only (`make`). It looks into the storage once more:
+  a run that another tab left meanwhile is shown, and the recording not opened.
 - The graphics card for training is asked about only for a recording.
 - The log of a saved splat begins anew; after leaving it stands behind that of the run, so
   that "Copy log" has both.

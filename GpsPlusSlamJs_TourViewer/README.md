@@ -331,7 +331,7 @@ still saves the newest one it showed; that file says that it has no score.
   splats), `small=0` (full-size photos from the start), `steps=0` (usual step
   sizes), `round=0` (splats may get so flat that they draw lines from the side),
   `far=0` (leave out what is beyond the depth readings' reach), `early=0` (build
-  the graphics programs only once a recording is chosen). `positions=recorded`
+  the graphics programs only once the training begins, not as soon as a recording is chosen). `positions=recorded`
   trains on the positions as recorded, whatever is stored. With `trainer=phone` the trainer page's
   limits work too, `steps=` for a shorter or longer run among them. The log names them.
   With `beside=ar`, a tap after the first step measures picture rate, tracking

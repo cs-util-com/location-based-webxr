@@ -96,6 +96,19 @@ test("a saved splat opens without WebGPU, and can be left @pr", async ({
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "gpu", { value: undefined });
   });
+  // The trainer, its worker and the calculation of the positions are large, and
+  // a saved splat needs none of them.
+  /** @type {string[]} */
+  const calculates = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (
+      /live-making|live-run\.|trainer\.worker|splat-js\/|gpu-trainer|photo-poses|piece-positions/.test(
+        pathname,
+      )
+    )
+      calculates.push(pathname);
+  });
   await page.goto("/splat/");
   await expect(button(page, "Open a zip file")).toBeVisible();
   await openSaved(page);
@@ -114,5 +127,6 @@ test("a saved splat opens without WebGPU, and can be left @pr", async ({
   await button(page, "Back to start").click();
   await phase(page, "empty");
   await expect(button(page, "Open a zip file")).toBeVisible();
+  expect(calculates).toEqual([]);
   expect(faults).toEqual([]);
 });

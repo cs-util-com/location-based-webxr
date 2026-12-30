@@ -18,7 +18,7 @@ import {
   type WalkOpeningDeps,
 } from "../splat-viewer/walk-opening.js";
 import type { LivePage } from "./live-page.js";
-import { deviceRefusal, fileRefusal } from "./live-refusals.js";
+import { deviceRefusal, fileRefusal, NOT_LOADED } from "./live-refusals.js";
 import type { LiveRun } from "./live-run.js";
 import {
   canOpen,
@@ -27,6 +27,8 @@ import {
   type Refusal,
 } from "./live-slice.js";
 import { sortFile } from "./sort-file.js";
+
+type OpenedRun = Pick<LiveRun, "open" | "stepAside" | "comeForward">;
 
 export interface LiveOpeningDeps extends Pick<
   WalkOpeningDeps,
@@ -43,7 +45,10 @@ export interface LiveOpeningDeps extends Pick<
   /** The most stretches of a saved splat held at once. */
   readonly keep: number;
   readonly probe: () => Promise<GpuProbe>;
-  readonly run: Pick<LiveRun, "open" | "stepAside" | "comeForward">;
+  /** The run, or null while nothing of it is loaded. */
+  readonly run: () => OpenedRun | null;
+  /** Loads what makes splats; rejects where it cannot be fetched. */
+  readonly make: () => Promise<OpenedRun>;
 }
 
 export interface LiveOpening {
@@ -57,7 +62,7 @@ export interface LiveOpening {
 }
 
 export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
-  const { store, page, log, run, win } = deps;
+  const { store, page, log, win } = deps;
   const live = (): LiveState => store.getState().live;
   const viewer: ShowDeps["store"] = {
     getState: () => store.getState().viewer,
@@ -89,7 +94,7 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
   /** The picture is the walk's from now on. */
   function enter(): void {
     if (hands !== null) return;
-    run.stepAside();
+    deps.run()?.stepAside();
     hands = attachFreeHands({
       ...{ view: page.view, stick: page.stick, glide: page.glide, win },
       ...{ store: viewer, turnAtTap: true, leavesAtTouch: true },
@@ -110,11 +115,23 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
     runLog = null;
     store.dispatch(A.savedClosed());
   }
+  /** Resolves once it is known what an earlier visit left. */
+  const looked = (): Promise<void> =>
+    new Promise((resolve) => {
+      const isDone = (): boolean =>
+        !["looking", "opening"].includes(live().earlier);
+      if (isDone()) return resolve();
+      const off = store.subscribe(() => {
+        if (!isDone()) return;
+        off();
+        resolve();
+      });
+    });
   const turnAway = (refusal: Refusal, why: string): void => {
     log.line(`file refused: ${why}`);
     if (live().open === "saved") {
       leaveSaved();
-      void run.comeForward();
+      void deps.run()?.comeForward();
     }
     store.dispatch(A.turnedAway(refusal));
   };
@@ -139,15 +156,24 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
       if (disposed) return;
       const refusal = deviceRefusal(found);
       if (refusal !== null) return turnAway(refusal, found.kind);
+      const wasAtStart = live().phase === "start";
+      const run = await deps.make().catch(() => null);
+      if (disposed) return;
+      if (run === null) return turnAway(NOT_LOADED, "the trainer's code");
+      // It looks into the storage once more, as another tab may have left a run.
+      await looked();
+      if (disposed) return;
       if (live().open === "saved") leaveSaved();
       store.dispatch(A.sorted("recording"));
+      // Then that one is shown, and not replaced unseen.
+      if (wasAtStart && live().phase !== "start") return;
       return run.open(file);
     },
     again: () => walk.again(),
     leave() {
       if (live().open !== "saved" || live().sorting) return false;
       leaveSaved();
-      void run.comeForward();
+      void deps.run()?.comeForward();
       return true;
     },
     dispose() {

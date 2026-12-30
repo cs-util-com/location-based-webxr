@@ -24,6 +24,14 @@ export function fileRefusal(kind: BadFile): Refusal {
   return { head: title, body: [text] };
 }
 
+/** The part of the page that makes splats did not arrive. */
+export const NOT_LOADED: Refusal = {
+  head: "This page could not be loaded whole",
+  body: [
+    "The part that makes splats is missing. Check the connection, then reload the page and open the recording again.",
+  ],
+};
+
 /** Null for a device that can train. */
 export function deviceRefusal(found: GpuProbe): Refusal | null {
   if (found.kind !== "no-webgpu" && found.kind !== "no-adapter") return null;
