@@ -548,7 +548,7 @@ test("says whose added debug data is - another tour's, or a plain recording - re
  * @param {import("@playwright/test").Page} page
  * @param {{ name: string, buffer: Buffer }[]} files
  */
-async function dropOnOpenBox(page, files) {
+async function dropOnOpenBox(page, files, { open = true } = {}) {
   const dropped = await page.evaluateHandle(
     (given) => {
       const data = new DataTransfer();
@@ -563,7 +563,7 @@ async function dropOnOpenBox(page, files) {
   );
   await page.locator(".start-choice:has(#start-tour)").click();
   await page.locator("#drop").dispatchEvent("drop", { dataTransfer: dropped });
-  await page.locator("#start-open").click();
+  if (open) await page.locator("#start-open").click();
 }
 
 test("a scan chosen where the tour is asked for is kept as the scan, never opened as a tour, and shown once the tour opens", async ({
@@ -660,7 +660,9 @@ test("a tour and a scan dropped together open the tour, then add the scan; an un
   // Why (the async-UI rule): one drop, one action - the tour opens first,
   // since there is no add without a tour, then the scan is added. A file
   // whose scan identity does not read is sorted out before anything
-  // opens: it must not cost the tour, and a toast names it as left out.
+  // opens: it must not cost the tour, and the card names it as left out,
+  // beside the line about a scan it keeps. Changed expectation: this was a
+  // toast, which the card now covers.
   const tour = await editorTour();
   const bundle = await debugBundleOf({
     tour: "Editor fixture",
@@ -680,15 +682,34 @@ test("a tour and a scan dropped together open the tour, then add the scan; an un
     { path: "actions/000001.json", data: "[]" },
     { path: "debug-bundle.json", data: "{ not json" },
   ]);
-  await dropOnOpenBox(page, [
-    { name: "editor-fixture.zip", buffer: tour },
-    { name: "walk.zip", buffer: broken },
-  ]);
+  const leftOut = page.locator("#open-status", {
+    hasText: "Left out walk.zip:",
+  });
+  await dropOnOpenBox(
+    page,
+    [
+      { name: "editor-fixture-debug.zip", buffer: bundle },
+      { name: "walk.zip", buffer: broken },
+    ],
+    { open: false },
+  );
+  await expect(leftOut).toContainText(
+    "editor-fixture-debug.zip is a scan, not a tour",
+  );
+  await page.reload();
+  await dropOnOpenBox(
+    page,
+    [
+      { name: "editor-fixture.zip", buffer: tour },
+      { name: "walk.zip", buffer: broken },
+    ],
+    { open: false },
+  );
+  await expect(leftOut).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(0);
+  await page.locator("#start-open").click();
   await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
   await expect(page.locator("#open-modal")).toBeHidden();
-  await expect(
-    page.locator(".toast", { hasText: "Left out walk.zip:" }),
-  ).toBeVisible();
   await expect(page.locator("#debug-status")).not.toContainText(
     "Scan walk.zip",
   );
@@ -1074,6 +1095,20 @@ test("saves in place with the walk recording, and refuses to write over a file t
   await editText(page, WRAPPED_PIN, "Not over theirs");
   await save(page);
   const refusal = page.locator(".toast", { hasText: "changed on disk" });
+  await expect(refusal).toBeVisible();
+  // The line says to open the file again: it must not lie over the button
+  // of the card that does so, at any place.
+  page.once("dialog", (dialog) => void dialog.accept());
+  await openAnother(page);
+  await expect(page.locator("#open-modal")).toBeVisible();
+  expect(
+    await refusal.evaluate((toast) => {
+      const { left, top, width, height } = toast.getBoundingClientRect();
+      const at = document.elementFromPoint(left + width / 2, top + height / 2);
+      return at?.closest("#open-modal") !== null;
+    }),
+  ).toBe(true);
+  await page.locator("#open-cancel").click();
   await expect(refusal).toBeVisible();
   // Refused before the build: the change is still pending, and the
   // refusal pauses autosave (E2b-2) so it never retries into theirs.

@@ -3011,9 +3011,13 @@ function showModal(on: boolean): void {
     openError.hidden = true;
     resetStartCard();
   }
+  // The card said the open save dialog's question; from here on a toast does.
+  else if (saveQuestion !== "") {
+    saveQuestionToast = toast(saveQuestion, undefined, null, false);
+  }
   // An autosave held while the dialog showed may start now, and so may a
   // resave.
-  else {
+  if (!on) {
     autosave.poke();
     void resaveIfDue();
   }
@@ -3144,10 +3148,28 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+/** The question of the save dialog a new tour has open ("" for none). The
+ *  card says it above its own line until the card closes, then a toast. */
+let saveQuestion = "";
+let saveQuestionToast: HTMLElement | null = null;
+
+function askSaveQuestion(question: string): void {
+  const said = openStatus.textContent.replace(saveQuestion, "").trim();
+  saveQuestion = question;
+  saveQuestionToast?.remove();
+  sayInCard(said);
+}
+
+function sayInCard(...lines: readonly string[]): void {
+  openStatus.textContent = [saveQuestion, ...lines]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
 function setBusy(on: boolean, text: string): void {
   store.dispatch(editorViewActions.busyChanged({ busy: on }));
   cancelButton.disabled = on;
-  openStatus.textContent = text;
+  sayInCard(text);
   // The loading line keeps its last words between two steps.
   if (text !== "") startLoading.textContent = text;
   renderStartCard();
@@ -3496,7 +3518,13 @@ async function chooseScan(
   }
   if (outcome.kind === "cancelled") return;
   if (outcome.kind === "unreadable") {
-    toast(`The chosen file could not be read: ${outcome.reason}`);
+    const line = `The chosen file could not be read: ${outcome.reason}`;
+    // The card lies over the toasts; the debug panel's button has no card.
+    if (modal.hidden) toast(line);
+    else {
+      openError.textContent = line;
+      openError.hidden = false;
+    }
     return;
   }
   scanHandles.set(outcome.file, outcome.handle);
@@ -3580,13 +3608,14 @@ async function holdTourFiles(
     openError.hidden = false;
     return false;
   }
-  for (const left of pick.ignored) {
-    toast(`Left out ${left.file.name}: ${left.reason}`);
-  }
+  const leftOut = pick.ignored.map(
+    (left) => `Left out ${left.file.name}: ${left.reason}`,
+  );
+  sayInCard(...leftOut);
   if (pick.scan !== null) holdScan(pick.scan);
   if (pick.tour === null) {
     // Only a scan came: kept for question 2 (a refusal names no file).
-    openStatus.textContent = scanKeptInsteadLine(pick.scan?.name ?? "");
+    sayInCard(...leftOut, scanKeptInsteadLine(pick.scan?.name ?? ""));
     return false;
   }
   // One tour at a time: a file chosen replaces a link typed.
@@ -4122,16 +4151,17 @@ async function openFromLink(): Promise<void> {
 /**
  * A new, empty tour (`startNewTour`, its own minted id, so its own draft),
  * then the scan beside it when one is held. The save dialog is asked IN
- * the click; a toast asks the card's question while it is open.
+ * the click; the page says its question while it is open.
  */
 function startNew(scan: File | null): void {
-  let asking: HTMLElement | null = null;
   void startNewTour<Promise<SaveFilePick> | null>({
     askSaveFile: (name) => {
       const pick = askOpenSaveFile(name);
       if (pick !== null) {
-        asking = toast(NEW_TOUR_SAVE_QUESTION, undefined, null, false);
-        void pick.finally(() => asking?.remove());
+        askSaveQuestion(NEW_TOUR_SAVE_QUESTION);
+        void pick.finally(() => {
+          askSaveQuestion("");
+        });
       }
       return pick;
     },

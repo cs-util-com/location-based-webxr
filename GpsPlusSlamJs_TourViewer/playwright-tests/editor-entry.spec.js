@@ -169,11 +169,28 @@ test.describe("the start card", () => {
     );
     await page.locator(".start-choice:has(#start-new)").click();
     await expect(open).toBeEnabled();
+    // The card says it, above the toasts; once the tour is open behind the
+    // dialog, the card is gone and a toast says it on.
+    const hasText = "Where should your new tour be saved?";
+    await page.evaluate((text) => {
+      const w = /** @type {any} */ (window);
+      const status = document.getElementById("open-status");
+      new MutationObserver(() => {
+        const card = document.getElementById("open-modal");
+        const said = status?.textContent ?? "";
+        if (card?.hidden === false && said.includes(text)) {
+          (w.__saidInCard ??= []).push(said);
+        }
+      }).observe(/** @type {Node} */ (status), { childList: true });
+    }, hasText);
     await open.click();
-    const question = page.locator(".toast", {
-      hasText: "Where should your new tour be saved?",
-    });
+    const question = page.locator(".toast", { hasText });
     await expect(question).toBeVisible();
+    await expect(page.locator("#open-modal")).toBeHidden();
+    // Also beside the line about the open itself, which came after it.
+    expect(
+      await page.evaluate(() => /** @type {any} */ (window).__saidInCard),
+    ).toEqual([hasText, `${hasText}\nOpening new-tour.zip…`]);
     await page.evaluate(() =>
       /** @type {any} */ (window).__answerSave("first.zip"),
     );
@@ -188,6 +205,30 @@ test.describe("the start card", () => {
     expect(
       await page.evaluate(() => /** @type {any} */ (window).__saveAsks),
     ).toBe(1);
+  });
+
+  test("a scan that cannot be read is said in the card, not in a toast under it", async ({
+    page,
+  }) => {
+    // Why: the card lies above the toasts, so a refusal there is unseen.
+    await page.addInitScript(() => {
+      /** @type {any} */ (window).showOpenFilePicker = () =>
+        Promise.resolve([
+          {
+            kind: "file",
+            name: "walk.zip",
+            getFile: () => Promise.reject(new Error("it was moved")),
+          },
+        ]);
+    });
+    await page.goto("/edit.html");
+    await page.locator(".start-choice:has(#start-new)").click();
+    await page.locator("#start-scan-btn").click();
+    await expect(page.locator("#open-error")).toHaveText(
+      /^The chosen file could not be read: /,
+    );
+    await expect(page.locator("#open-error")).toBeVisible();
+    await expect(page.locator(".toast")).toHaveCount(0);
   });
 
   test("a second new tour is never offered the first one's changes", async ({
