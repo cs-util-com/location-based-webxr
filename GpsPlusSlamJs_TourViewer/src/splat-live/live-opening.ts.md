@@ -26,6 +26,8 @@ dispose() }`.
 - **The pieces of a run have the picture only once somebody touches the line.** Until then the
   newest splat stays, and nothing is loaded for a line nobody uses. When the run goes on, the
   picture and its memory go back to it at once.
+- When another piece is over while somebody walks ("Good enough" of a run that came back), the
+  run's own picture comes back, and the line goes on at the same place, with that piece.
 - While the run is only paused at most 2 pieces are held, because the trainer keeps its memory.
 - Where the pieces cannot be shown the run's own picture comes back, and the line goes on at the
   same place at the next tap.

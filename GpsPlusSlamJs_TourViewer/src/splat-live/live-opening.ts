@@ -193,17 +193,18 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
   };
   const follow = (): void => {
     const s = live();
-    if (s.walks) {
-      const { trouble } = viewer.getState();
-      // It calculates again, or the run has another picture.
-      if (!canSave(s)) leaveWalk();
-      else if (trouble !== null)
-        leaveWalk({ failed: true, atM: placeOn(viewer.getState()) });
-      return;
-    }
     const now = canSave(s)
       ? [...s.finished, s.kept?.step, s.phase, s.piece].join()
       : "";
+    if (s.walks) {
+      const failed = viewer.getState().trouble !== null;
+      // It calculates again, or the run has another picture.
+      if (now === "") leaveWalk();
+      // Another piece is over, which the walk does not have.
+      else if (failed || now !== offeredFor)
+        leaveWalk({ failed, atM: placeOn(viewer.getState()) });
+      return;
+    }
     if (now === offeredFor) return;
     offeredFor = now;
     if (now !== "") queueMicrotask(offer);
