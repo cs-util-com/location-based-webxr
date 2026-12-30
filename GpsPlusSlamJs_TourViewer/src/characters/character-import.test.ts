@@ -575,6 +575,10 @@ describe("a character file there and back", () => {
         bytesOf((await readCharacterFile(fileOf(file))).framesBlob);
       const file = exchangeBytes(upperPng, record, skeleton);
       expect(areSame(await frames(file), plain)).toBe(true);
+      // One without is not written anew, however its record is set.
+      const spaced = '{ "format": 1,  "name": "Pip" }';
+      const odd = withTextChunk(upperPng, TEXT_KEY, spaced);
+      expect(areSame(await frames(odd), odd)).toBe(true);
       const broken = asciiJson({ format: 1, name: "Pip", skeleton: "broken" });
       const without = asciiJson({ format: 1, name: "Pip" });
       expect(

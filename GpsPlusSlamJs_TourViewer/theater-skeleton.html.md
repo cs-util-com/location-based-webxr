@@ -12,7 +12,7 @@ A page on which a person puts the points of a figure's rough skeleton where they
 - A tapped point says what it is for. For an arm or a leg it asks whether it moves in a walk and what is before what, where that changes anything.
 - A tapped hand asks what it holds. "Something stiff" has three points: its two ends and its side, such as the corner of a blade. All between them stays in shape and moves with the hand.
 - "How far it moves" goes from calm to wild. "More" has the way back to the guess, the first arrangement of the copies, and the skeleton as JSON.
-- The skeleton is kept on this device for each figure, and the places of the copies for all.
+- The skeleton is kept on this device for each figure, and the places of the copies for all. That of a saved character goes with its file ("Save as file" of `characters.html`) and is removed with it.
 
 ## Code and tests
 

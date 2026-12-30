@@ -400,6 +400,17 @@ describe("a character's skeleton", () => {
     }
   });
 
+  // Why: hardly anybody taps "Tidy up now"; the next save does the same, and
+  // nobody would ever find a skeleton that it left behind.
+  it("goes with an interrupted save that the next save tidies", async () => {
+    const all = library();
+    await closedAt(all, "character.json", whole);
+    expect(all.skeletons.all.size).toBe(1);
+    all.later(UNFINISHED_AGE_MS);
+    await all.lib.save(SAVE);
+    expect(all.skeletons.all.size).toBe(0);
+  });
+
   // Why: with a full storage the pictures can still have room. The character
   // counts more than its skeleton, and the page has to say what is missing.
   it("does not stop the save when the browser cannot keep it, and the page hears of it", async () => {

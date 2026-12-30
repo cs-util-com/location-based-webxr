@@ -1,6 +1,8 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 
+import { makeCharacter } from "./character-sheet.js";
+
 /**
  * Why this test matters: the rules of the skeleton have unit tests, but only a
  * browser shows that a finger on a zoomed picture arrives at the point it is
@@ -159,4 +161,63 @@ test("names, a point after zooming in, a copy beside, and a setting @pr", async 
   await expect(page.locator("#figure")).toHaveText("Ada, arms apart");
   await isReady(page);
   expect(await held()).toEqual(dragged);
+});
+
+// Why: the skeleton is kept by one page, put into a file and taken away by
+// another, and read again by the first. Only a browser has all of them, with
+// the storage that they share.
+test("a corrected point goes with the character's file and comes back with it", async ({
+  page,
+}) => {
+  const kept = () =>
+    page.evaluate(() =>
+      Object.entries(localStorage).filter(([key]) =>
+        key.startsWith("theater-skeleton.saved:"),
+      ),
+    );
+  const openRita = async () => {
+    await page.goto("/theater-skeleton.html");
+    await isReady(page);
+    await page.locator("#figure").click();
+    await page
+      .locator("#who")
+      .getByRole("button", { name: "Ranger Rita" })
+      .click();
+    await expect(page.locator("#figure")).toHaveText("Ranger Rita");
+    await isReady(page);
+  };
+  const hand = () => ask(page, (p) => p.state().skeleton.points.handR);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/characters.html");
+  await page.locator("#makeBtn").click();
+  await makeCharacter(page, page, "Ranger Rita");
+
+  await openRita();
+  const guessed = await hand();
+  const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
+  await drag(page, at, { x: at.x + 14, y: at.y - 24 });
+  await page.mouse.up();
+  const corrected = await hand();
+  expect(corrected).not.toEqual(guessed);
+  const [[oldKey, text]] = await kept();
+
+  await page.goto("/characters.html");
+  const row = page.locator("#libList li", { hasText: "Ranger Rita" });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    row.locator('[data-act="file"]').click(),
+  ]);
+  const file = await download.path();
+  await row.locator('[data-act="delete"]').click();
+  await row.locator("[data-ok]").click();
+  await expect(row).toHaveCount(0);
+  expect(await kept()).toEqual([]);
+
+  await page.locator("#impFile").setInputFiles(file);
+  await expect(row).toBeVisible();
+  const [[newKey, again]] = await kept();
+  expect(newKey).not.toBe(oldKey);
+  expect(JSON.parse(again)).toEqual(JSON.parse(text));
+  await openRita();
+  expect(await hand()).toEqual(corrected);
 });
