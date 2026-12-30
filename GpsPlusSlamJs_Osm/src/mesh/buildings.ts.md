@@ -127,6 +127,20 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
     extent by definition, so they can neither lower the base nor raise the rise.
   - A non-finite sample is SKIPPED rather than compared, or one NaN from a provider
     would poison the whole building and a NaN position silently drops triangles.
+- **A part with a `min_height` is raised by the rise as well**, like every roof:
+  all heights of a building are measured from its highest ground, and only walls
+  that stand on the ground run down to the lowest. Left at the lowest ground, an
+  upper storey reached down over the storey below by the whole rise, two walls in
+  one plane that flickered (104 m2 on one building in Prague).
+  - **Not with nothing under it:** such a part keeps its height over the lowest
+    ground, or it hovers over the low side (25 m at a hall in Singapore, 57 parts
+    of 100 m2 and more in 13 cities). It counts as carried when another part that
+    starts lower, or the outline where that is drawn, lies under at least half of
+    it (an 8 x 8 grid over its bounds).
+  - A part is raised either way when its tags or its outline's mean the air
+    (`gapIsMeant`: a bridge, an arch, a roof).
+  - The price: a tower on open ground with no part mapped below it has its lowest
+    block hang down by the rise.
 - **A wall mapped by its outline is no building here**, nor in the plans of the invented roofs, whatever its `building` tag
   (`wallArea`, [`sloped-walls.ts`](sloped-walls.ts.md)): its top follows the
   ground, and `buildBarriers` draws it. `solidBuildingFootprints` still holds it, so

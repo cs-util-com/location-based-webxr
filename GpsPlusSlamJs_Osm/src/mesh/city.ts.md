@@ -41,6 +41,11 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   twice); `buildings` are `MeshChunk`s with per-vertex `colors` (LINEAR light,
   `linearChunkColours`; `roads` stay raw sRGB),
   `featureRand` and `height01`; `trees` are `TreePlacement`s.
+- **A face two of them share is drawn once in `buildings`**
+  ([`doubled-faces.ts`](doubled-faces.ts.md)), or it flickers in both colours;
+  the meshes in `volumes` and `barriers` stay whole. The chunk a volume goes to
+  and its `featureRand` come from the whole mesh. `height01` runs over what is
+  drawn of it.
 - `buildCity(features, ground, { withinM })` keeps only volumes, barriers
   and trees whose own position (a mesh's centroid, a tree's placement) lies
   within `withinM` metres of the origin in both directions. **A building is

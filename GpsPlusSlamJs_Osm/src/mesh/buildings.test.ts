@@ -764,11 +764,88 @@ describe("buildBuildings — one base per BUILDING, not per part", () => {
       throw new Error("both parts must be built");
     }
 
-    // The hall starts at the building's base; the tower starts `min_height`
-    // above THAT SAME base. Both numbers are relative to one ground, which is
-    // the whole claim.
+    // The hall starts at the building's base; the tower, with nothing under
+    // it, `min_height` above THAT SAME base, not above its own ground.
     expect(lowestY(hall.mesh)).toBeCloseTo(10, 3);
     expect(lowestY(tower.mesh)).toBeCloseTo(10 + 12, 3);
+  });
+
+  it("starts a part exactly where the part under it ends, on a slope too", () => {
+    // Why this test matters: tops were raised by the slope under the building
+    // and `min_height` was not, so an upper storey reached down over the wall
+    // of the storey below by the whole rise. The two walls lay in one plane and
+    // flickered in both colours.
+    const storey = (id: number, tags: Record<string, string>): OsmFeature => ({
+      ...HALL,
+      id,
+      tags: { "building:part": "yes", ...tags },
+    });
+    const lower = storey(103, { height: "12" });
+    const upper = storey(104, { min_height: "12", height: "15" });
+    for (const riseM of [0, 0.4, 3, 20]) {
+      const volumes = buildBuildings([OUTLINE, lower, upper], {
+        frame: FRAME,
+        groundHeightM: ({ lng }) => (lng < 6.95895 ? 10 + riseM : 10),
+      });
+      const mesh = (key: string) => {
+        const found = volumes.find((v) => v.feature === key);
+        if (found === undefined) throw new Error(`${key} must be built`);
+        return found.mesh;
+      };
+      expect(lowestY(mesh("way/104"))).toBeCloseTo(
+        highestY(mesh("way/103")),
+        3,
+      );
+    }
+  });
+
+  it("does not raise a part with nothing under it over the low side", () => {
+    // Why this test matters: raised by the whole slope, a hall that starts one
+    // storey up hovered 25 m over the street on the low side.
+    const hall: OsmFeature = {
+      ...OUTLINE,
+      id: 102,
+      tags: { "building:part": "yes", min_height: "3", height: "15" },
+    };
+    const volume = buildBuildings([OUTLINE, hall], {
+      frame: FRAME,
+      groundHeightM: SLOPE,
+    }).find((v) => v.feature === "way/102");
+    if (volume === undefined) throw new Error("the hall must be built");
+    expect(lowestY(volume.mesh)).toBeCloseTo(10 + 3, 3);
+  });
+
+  it("raises a part over the slope where its tags or its outline explain it", () => {
+    // Why this test matters: left on the low side while its top goes up, the
+    // deck of a bridge between two houses is thicker by the whole slope, and a
+    // tower on a drawn building reaches down over its walls.
+    const lowest = (
+      outlineTags: Record<string, string>,
+      partTags: Record<string, string>,
+      part = OUTLINE,
+    ) => {
+      const volume = buildBuildings(
+        [
+          { ...OUTLINE, tags: outlineTags },
+          { ...part, id: 102, tags: { min_height: "5", ...partTags } },
+        ],
+        { frame: FRAME, groundHeightM: SLOPE },
+      ).find((v) => v.feature === "way/102");
+      if (volume === undefined) throw new Error("the part must be built");
+      return lowestY(volume.mesh);
+    };
+    const plain = { "building:part": "yes", height: "9" };
+    expect(
+      lowest({ building: "yes" }, { ...plain, "building:part": "bridge" }),
+    ).toBeCloseTo(30 + 5, 3);
+    expect(lowest({ building: "bridge" }, plain)).toBeCloseTo(30 + 5, 3);
+    // A tower on half of a house that is drawn itself: it stands on the house.
+    expect(lowest({ building: "yes", height: "5" }, plain, TOWER)).toBeCloseTo(
+      30 + 5,
+      3,
+    );
+    // And with no reason to, it stays.
+    expect(lowest({ building: "yes" }, plain)).toBeCloseTo(10 + 5, 3);
   });
 
   it("uses the minimum under the WHOLE building, including its parts", () => {

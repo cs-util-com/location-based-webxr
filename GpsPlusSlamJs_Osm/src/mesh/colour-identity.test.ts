@@ -25,6 +25,9 @@ import { nominalFrameAt } from "./enu.js";
  * were recorded again so when skillion roofs got their side walls, a lantern dome
  * of Cologne a wall under it, open roofs their posts, and two outlines in Park
  * Slope gave way to their parts: of 4 762 volumes none had changed its paint.
+ * And again when a face two volumes share came to be drawn once
+ * (`doubled-faces.ts`): of 5 018 volumes none got a new colour, and 3 lost one
+ * of their two with the last face that wore it.
  *
  * INVENTED ROOFS ARE OFF HERE, deliberately: an
  * invented roof is new geometry, not a colour change, so it moves the
@@ -120,7 +123,7 @@ const SITES = [
  */
 const GOLDEN: Record<(typeof SITES)[number], Digests> = {
   "heidelberg-altstadt": {
-    buildings: "60af31276086313a",
+    buildings: "8f0b4b1293874fdc",
     roads: "0104b1c0ab0e4b3d",
     trees: "93f3ae6fa1531927",
   },
@@ -130,52 +133,52 @@ const GOLDEN: Record<(typeof SITES)[number], Digests> = {
     trees: "3473b1fde39e367f",
   },
   "nyc-park-slope": {
-    buildings: "d271c1e98686a973",
+    buildings: "6a514f1ca9622825",
     roads: "e3b9e04d329b6566",
     trees: "e3b0c44298fc1c14",
   },
   "berlin-alexanderplatz": {
-    buildings: "d8435e59b35804d8",
+    buildings: "8e5a1f567880a2f1",
     roads: "9ce97c12ae476ff5",
     trees: "ededf35a632e4b5c",
   },
   "woodland-hinterzarten": {
-    buildings: "03f631b34a3ae172",
+    buildings: "899b2eba765f0683",
     roads: "ab572d65ed7dcafe",
     trees: "e2f0094d5501901a",
   },
   "cologne-cathedral": {
-    buildings: "d26ab930cb921a35",
+    buildings: "a3866c37556a15d1",
     roads: "1fb92154bcdf76dc",
     trees: "b690534dd59bc999",
   },
   "london-tower-bridge": {
-    buildings: "ae683da5aac6336f",
+    buildings: "c2f8bf3e63be214f",
     roads: "98e84426e03d6b3d",
     trees: "7c6b9039dc8b7bc1",
   },
   "london-westminster": {
-    buildings: "d193b2c3e900b26f",
+    buildings: "111ca8653d7c9bae",
     roads: "0efbf9ac737efb98",
     trees: "0334f1a32fa058ec",
   },
   "manhattan-midtown": {
-    buildings: "cd1dae7bb990a6d7",
+    buildings: "94e55bccb9a58c06",
     roads: "b754933116bc7a3e",
     trees: "14b22c85be5c994f",
   },
   "sylt-westerland": {
-    buildings: "8d1eab536e9d4d59",
+    buildings: "a4a237ca905e14d0",
     roads: "58bb1ced6e5c77bc",
     trees: "e3b0c44298fc1c14",
   },
   "tokyo-shinjuku": {
-    buildings: "6658f3297ae696bb",
+    buildings: "272dc85ab8198c7a",
     roads: "232fd87618d9d169",
     trees: "85d600403415f088",
   },
   "lucerne-reuss": {
-    buildings: "aca2c55c9695246f",
+    buildings: "d9df282f1e76ec01",
     roads: "e44fdae2352e6eaf",
     trees: "5f474d2260d18a2f",
   },

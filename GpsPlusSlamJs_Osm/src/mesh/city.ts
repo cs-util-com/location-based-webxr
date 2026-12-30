@@ -42,7 +42,8 @@ import {
   type LookPaint,
   type MeshChunk,
 } from "./chunk-meshes.js";
-import type { EnuFrame, EnuPoint } from "./enu.js";
+import { withoutDoubledFaces } from "./doubled-faces.js";
+import { signedArea2, type EnuFrame, type EnuPoint } from "./enu.js";
 import { roofTonesNearby } from "./roof-colours-nearby.js";
 import { roadColour } from "./feature-colours.js";
 import {
@@ -270,7 +271,8 @@ export interface City {
   readonly knownBarriers: readonly BarrierVolume[];
   /**
    * Volumes and barriers merged per chunk, with a colour per vertex and the
-   * shell attributes (`featureRand`, `height01`).
+   * shell attributes (`featureRand`, `height01`). A face two of them share is
+   * in one of them only (`doubled-faces.ts`); `volumes` keep theirs whole.
    */
   readonly buildings: readonly MeshChunk[];
   /** One placement per `natural=tree` node. */
@@ -416,7 +418,7 @@ export function buildCity(
   const tonesNearby = readsHouseColours
     ? roofTonesNearby(built, tagsByKey, ground.frame)
     : (): undefined => undefined;
-  const drawn = [
+  const painted = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
       const outline =
@@ -443,8 +445,17 @@ export function buildCity(
           scheme.houseColours ? nearbyRoofs : undefined,
         );
       return {
+        whole: volume.mesh,
         mesh: volume.mesh,
         roofVertexRanges: volume.roofVertexRanges,
+        claim: {
+          tier: volume.parentFeature === undefined ? 1 : 2,
+          areaM2: volume.outerRings.reduce(
+            (sum, ring) => sum + Math.abs(signedArea2(ring)) / 2,
+            0,
+          ),
+          key: volume.feature,
+        },
         ...paint(colours),
         ...(looks === undefined ? {} : { looks: looks.map(paint) }),
       };
@@ -452,7 +463,9 @@ export function buildCity(
     ...barriers.map((barrier) => {
       const tags = tagsByKey.get(barrier.feature) ?? {};
       return {
+        whole: barrier.mesh,
         mesh: barrier.mesh,
+        claim: { tier: 0, areaM2: 0, key: barrier.feature },
         // A barrier has no roof block: it is all wall, in its own muted kind
         // colour, not a building's. Only a fountain has a second colour, its
         // water's.
@@ -470,6 +483,10 @@ export function buildCity(
       };
     }),
   ];
+  // A FACE TWO OF THEM SHARE IS DRAWN ONCE, or it flickers in both colours.
+  // Only among what this build draws: a neighbour another build draws may
+  // stand differently there, and a gap in a wall is worse.
+  const drawn = withoutDoubledFaces(painted);
   const roofPaint = (
     roof: number | undefined,
     vertexRanges: (typeof drawn)[number]["roofVertexRanges"],
@@ -481,12 +498,14 @@ export function buildCity(
     chunkMeshes(
       drawn,
       (item) => item.mesh,
-      (item) => meshCentroidEnu(item.mesh),
+      // The chunk and the phase come from the whole volume, so neither moves
+      // when a neighbour takes a wall.
+      (item) => meshCentroidEnu(item.whole),
       undefined,
       (item) => item.wall,
       // The shell shader's phase, from the feature's own geometry, so it is
       // stable across rebuilds (an index would re-shuffle on every refresh).
-      (item) => shellRandFor(item.mesh),
+      (item) => shellRandFor(item.whole),
       (item) => roofPaint(item.roof, item.roofVertexRanges),
       looks === undefined
         ? undefined
