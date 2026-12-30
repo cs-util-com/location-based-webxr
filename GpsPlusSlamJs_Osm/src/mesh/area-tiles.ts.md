@@ -50,3 +50,8 @@ scene.add(areaObject(tiles, 0x4caf50));
 no outline across a narrow place, shared corners, holes and separate parts, the
 ground's height at every point, heights that are not finite, triangles that
 face up, and an area without tiles.
+
+`area-tiles.property.test.ts`: for random connected sets of cells anywhere on
+the globe, the distance to the edge equals the one found by trying every
+segment, the triangles cover exactly the cells' area, and every index, value
+and winding is sound.
