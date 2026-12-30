@@ -22,13 +22,21 @@
  */
 
 import type * as THREE from 'three';
-import { createEnvironmentMesh } from 'gps-plus-slam-app-framework/ar/environment-mesh';
+import {
+  createEnvironmentMesh,
+  type EnvironmentMesh,
+} from 'gps-plus-slam-app-framework/ar/environment-mesh';
 import type { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
+import { ViewCoverage } from 'gps-plus-slam-app-framework/ar/view-coverage';
 import { OccupancyCubesVisualizer } from 'gps-plus-slam-app-framework/visualization/occupancy-cubes-visualizer';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { RecorderStore } from '../state/recorder-store';
 import type { RecordingOptions } from '../state/recording-options';
 import { createOccluderMeshWorker } from './occluder-mesh-worker-client';
+import {
+  wireViewCoverage,
+  type ViewCoverageHandle,
+} from './wire-view-coverage';
 import { wireOccupancyGridSubscribers } from './wire-occupancy-grid-subscribers';
 
 const log = createLogger('Recorder');
@@ -54,6 +62,13 @@ export interface OccupancyStackDeps {
    * InstancedMesh is allocated.
    */
   readonly showCubes: boolean;
+  /**
+   * Draw the occluder's surface as lines that turn green with the photos that
+   * saw each spot, whatever `occluderDebugStyle` says (default off). The
+   * options stay as they are, because a recording carries them. Without the
+   * persistent occluder there is no surface and nothing is counted.
+   */
+  readonly viewCoverage?: boolean;
   /** Appended to the grid-update error log, e.g. `'during replay'`. */
   readonly logContext?: string;
 }
@@ -61,6 +76,8 @@ export interface OccupancyStackDeps {
 export interface OccupancyStackHandle {
   /** The live grid, for the call site to publish or export. */
   readonly grid: OccupancyGrid;
+  /** Tell the lines of a photo; null unless `viewCoverage` draws them. */
+  readonly onCapture: ViewCoverageHandle['onCapture'] | null;
   /** Stops the feed, then releases the visualizer and the occluder it fed. */
   dispose(): void;
 }
@@ -74,6 +91,7 @@ export function wireOccupancyStack({
   occupancy,
   depthIntervalMs,
   showCubes,
+  viewCoverage = false,
   logContext,
 }: OccupancyStackDeps): OccupancyStackHandle {
   // Noise filter: only render voxels seen >= minConfidence times.
@@ -92,8 +110,10 @@ export function wireOccupancyStack({
   // `arWorldGroup` must be released HERE or they leak per attempt; the
   // framework does the same for the occluder's mesh and Web Worker.
   // Same guard as `wireFrameTileStack`.
+  const coverage =
+    viewCoverage && occupancy.persistentOcclusion ? new ViewCoverage() : null;
   try {
-    return createEnvironmentMesh({
+    const environment = createEnvironmentMesh({
       parent: arWorldGroup,
       cellSizeM: occupancy.cellSizeM,
       // The SAME noise floor the cubes use (clamped 1-10): any voxel solid
@@ -105,8 +125,11 @@ export function wireOccupancyStack({
       mesh: occupancy.persistentOcclusion
         ? {
             meshMode: occupancy.occluderMeshMode,
-            debugStyle: occupancy.occluderDebugStyle,
+            debugStyle: coverage
+              ? 'view-coverage'
+              : occupancy.occluderDebugStyle,
             radiusM: occupancy.occluderRadiusM,
+            ...(coverage && { cellLevel: (key) => coverage.level(key) }),
           }
         : null,
       createWorker: () => createOccluderMeshWorker(),
@@ -138,6 +161,28 @@ export function wireOccupancyStack({
         };
       },
     });
+    const { grid } = environment;
+    const { occlusionMesh }: Partial<EnvironmentMesh> = environment;
+    if (coverage === null || occlusionMesh === undefined) {
+      return { grid, onCapture: null, dispose: environment.dispose };
+    }
+    // After the grid's own feed, so that a photo finds the latest surface.
+    const lines = wireViewCoverage({
+      store,
+      grid,
+      coverage,
+      minConfidence: occupancy.minConfidence,
+      onChanged: () => occlusionMesh().refreshCellLevels(),
+      onError: (err) => log.warn(`View coverage update failed${suffix}`, err),
+    });
+    return {
+      grid,
+      onCapture: lines.onCapture,
+      dispose: () => {
+        lines.dispose();
+        environment.dispose();
+      },
+    };
   } catch (err) {
     cubes?.dispose();
     throw err;

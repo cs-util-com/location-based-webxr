@@ -122,8 +122,8 @@ describe("the 'view-coverage' style", () => {
         { createWorker }
       ).sink.refresh(wall());
     }
-    expect(request.mock.calls.map((call) => call[5] as boolean)).toEqual([
-      false,
+    expect(request.mock.calls.map((call) => call[5] as unknown)).toEqual([
+      undefined,
       true,
     ]);
   });

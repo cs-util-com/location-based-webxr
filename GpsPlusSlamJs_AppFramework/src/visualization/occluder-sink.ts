@@ -170,7 +170,7 @@ export function createOccluderSink(
             );
           }
         },
-        options.cellLevel !== undefined
+        ...(options.cellLevel ? [true] : [])
       );
     },
     clear: (): void => {
