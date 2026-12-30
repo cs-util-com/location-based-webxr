@@ -39,11 +39,13 @@ the camera moves. This draws such a face in one of the two volumes only.
 
 ## Why the face is cut and nothing is moved
 
-- **No depth buffer orders two equal depths.** A nearer far plane, a logarithmic
-  or a reversed depth part faces that are close, not those in one plane.
-- **Moving one back** by a fixed distance works near the camera only: a 24 bit
-  depth buffer with its near plane at 0.5 m tells 3 cm apart up to 500 m and
-  70 cm at 2.4 km.
+- **No depth buffer orders two equal depths.** Measured in three.js over New York,
+  the camera moved by 1 to 5 cm, 60 m away: 8 300 pixels changed with the plain
+  buffer, 8 000 with a logarithmic and 7 900 with a reversed one, 1 400 after the
+  cut, which are the edges that move.
+- **Moving one back** by 10 cm changes as few pixels as the cut. By 3 cm it still
+  flickers from about 1 km on. It draws both faces and every wall beside a moved
+  one has to follow, so the cut does the same for less.
 - **A cut costs no triangles**: over 14 dense cells 4.88 million before and after,
   because faces that vanish whole make up for the pieces. It takes 0.3 to 0.6 s
   of a build of 3 to 8 s in the worker, and nothing per picture.
