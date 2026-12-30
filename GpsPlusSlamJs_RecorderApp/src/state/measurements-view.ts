@@ -105,7 +105,7 @@ export interface MeasurementsView {
 const qualities = new WeakMap<readonly MeasuredRay[], PointQuality>();
 
 /** `measurePoint`, once per list of rays: the lists never change. */
-export function qualityOf(rays: readonly MeasuredRay[]): PointQuality {
+function qualityOf(rays: readonly MeasuredRay[]): PointQuality {
   const known = qualities.get(rays);
   if (known) return known;
   const quality = measurePoint(rays);

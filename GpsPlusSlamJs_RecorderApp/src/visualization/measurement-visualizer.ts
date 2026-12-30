@@ -46,7 +46,9 @@ const COLOR = {
 } as const;
 const LINE_PX = 4;
 const RAY_PX = 1.5;
+/** The dark edge around a line; a thin ray would drown in the full one. */
 const EDGE_PX = 3;
+const RAY_EDGE_PX = 1.5;
 const POINT_PX = 18;
 const OPEN_POINT_PX = 30;
 /** The label's canvas and its height on the screen; the pill inside of it is
@@ -216,7 +218,7 @@ export class MeasurementVisualizer {
   private addLines(pairs: readonly Pair[], color: string, px: number): void {
     if (pairs.length === 0) return;
     for (const [lineColor, linePx, order] of [
-      [COLOR.edge, px + EDGE_PX, 2],
+      [COLOR.edge, px + (px === RAY_PX ? RAY_EDGE_PX : EDGE_PX), 2],
       [color, px, 3],
     ] as const) {
       const geometry = new LineSegmentsGeometry();

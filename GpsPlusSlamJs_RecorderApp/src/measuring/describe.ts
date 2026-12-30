@@ -67,7 +67,7 @@ export function describeMeasurement(m: MeasurementView): Description {
 export type CardAction =
   'close-area' | 'retake-point' | 'delete-point' | 'add-points' | 'dismiss';
 
-export interface CardButton {
+interface CardButton {
   readonly action: CardAction;
   readonly label: string;
   readonly isMain: boolean;

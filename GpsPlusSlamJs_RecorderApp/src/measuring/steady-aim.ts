@@ -12,7 +12,7 @@ import {
   unitOf,
 } from 'gps-plus-slam-app-framework/utils/vector3';
 
-export interface AimSample extends AimRay {
+interface AimSample extends AimRay {
   /** Epoch ms, the XR frame's clock. */
   readonly capturedAt: number;
 }

@@ -10,7 +10,6 @@ Works out everything that is shown of the measurements from their rays: places, 
   - `measurements`: each with `points`, `segments`, `totalM`, `area` (null for a line) and `isUncertain`.
   - `active`: the line new points go to. `open`: the point being aimed at, with its rays and its quality.
   - `canAddRay`, `canUndo`, and `closeProblem`: why the active line cannot become an area, or null.
-- `qualityOf(rays)`: `measurePoint` of the framework, worked out once per list of rays.
 
 ## Invariants and assumptions
 
