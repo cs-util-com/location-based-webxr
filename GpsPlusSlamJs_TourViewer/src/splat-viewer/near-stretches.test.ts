@@ -81,7 +81,7 @@ describe("how much of a stretch is seen", () => {
     expect(opacityAt(second, 30 - SEAM_M / 2, 0)).toBeCloseTo(0.5, 6);
   });
 
-  it("is all of every stretch from above", () => {
+  it("is all of every stretch off the walk", () => {
     expect(opacityAt(second, 140, 0.5)).toBe(1);
     expect(opacityAt(second, 140, 0.25)).toBe(0.5);
   });

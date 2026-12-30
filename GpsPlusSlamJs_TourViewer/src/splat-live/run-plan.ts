@@ -15,14 +15,14 @@ export const FINISH_STEPS = 300;
  *  no longer is. */
 export const SETTLE_STEPS = 300;
 
-/** The steps the address asks for with a phone's settings (`phoneSteps`, as
- *  the trainer page reads them), else the plan's. */
+/** The steps the address asks for with a phone's settings (`phoneSteps`,
+ *  as `phoneValuesFrom` reads them), else the plan's. */
 export function plannedSteps(
   search: string,
   phoneSteps: number | undefined,
 ): number {
-  // `steps=0` is a switch, and the trainer page answers a number it does not
-  // take with a default of its own: neither is a wish for that many.
+  // `steps=0` is a switch, and a number that is not taken is
+  // answered with a default: neither is a wish for that many.
   const asked = Number(new URLSearchParams(search).get("steps"));
   return phoneSteps === asked ? asked : RUN_STEPS;
 }

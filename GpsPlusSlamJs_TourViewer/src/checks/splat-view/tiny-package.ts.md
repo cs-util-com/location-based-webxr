@@ -4,7 +4,7 @@
 
 Builds a tiny splat package from made-up splats, in a browser or in Node:
 the input of the splat view's check page and of the reader's tests. The zip
-comes from the trainer page's own writer (`buildPackage`), so what is read
+comes from the page's own writer (`packSplats`), so what is read
 back is what that page would save.
 
 ## Public API

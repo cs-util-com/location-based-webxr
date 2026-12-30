@@ -22,7 +22,7 @@ import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { viewerReducer } from "../splat-viewer/viewer-slice.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
-import type { keptBed } from "./kept-stretches-bed.js";
+import type { keptBed } from "./kept-run-bed.js";
 import { idle } from "./live-run-bed.js";
 import { buildSyntheticRecording } from "./synthetic-recording.js";
 
@@ -74,7 +74,7 @@ export function visit(
     getState: () => whole.getState().live,
     dispatch: whole.dispatch,
   };
-  const log = createRunLog({ storage: null, now });
+  const log = createRunLog({ key: "log", storage: null, now });
   const sent: ToLive[] = [];
   const shown: Blob[] = [];
   /** The places the view stood at. */

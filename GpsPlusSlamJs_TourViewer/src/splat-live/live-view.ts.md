@@ -25,7 +25,7 @@ The live page's 3D view, on the viewer's stage and free hands.
 - For that moment two splats are in memory.
 - The way to move is the viewer's `glide`: one finger looks and, held still, goes
   ahead; two move sideways and closer. A double tap goes to a thing, and one finger then
-  turns round it, until it is held still for a moment (`turnAtTap`) or `home` is called.
+  turns round it, until it is held still for a moment or `home` is called.
 
 ## Tests
 
