@@ -938,6 +938,44 @@ test("saving again waits for the room of a deleted character", async ({
   await expect(await listed(page)).toHaveText(["Guide 1"]);
 });
 
+/** Why this test matters: a pasted picture that is not saved is nowhere but on
+ *  the canvas. Undo of an older delete put the deleted character there. */
+for (const state of ["not saved", "still being saved"]) {
+  test(`Undo of a delete leaves a figure that is ${state}`, async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto("/theater-skeleton.html");
+    await isReady(page);
+    await openSheet(page, {});
+    const figure = page.locator("#figure");
+    await expect(figure).toHaveText("Guide 1", { timeout: 20_000 });
+    await holdUndo(page);
+    await (state === "not saved" ? refuseWrites(page) : holdWrites(page));
+    await listed(page);
+    await removeListed(page, "Guide 1");
+    await openSheet(page, {});
+    if (state === "not saved") {
+      await expect(page.locator("#unsaved")).toBeVisible({ timeout: 20_000 });
+    } else {
+      await expect(page.locator("#status")).toHaveText("Saving…", {
+        timeout: 20_000,
+      });
+    }
+    await undoOf(page).click();
+    await release(page);
+    await isReady(page);
+    if (state === "not saved") {
+      await expect(page.locator("#unsaved")).toBeVisible();
+      await expect(figure).toHaveText("guard");
+      await expect(await listed(page)).toHaveText(["Guide 1"]);
+    } else {
+      await expect(figure).toHaveText("Guide 2");
+      await expect(await listed(page)).toHaveText(["Guide 2", "Guide 1"]);
+    }
+  });
+}
+
 /** Why this test matters: the description of the old page has to be here, and
  *  whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({

@@ -23,7 +23,7 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - When its file is opened again, the new figure takes over what the canvas has at that moment, with what a finger is still dragging.
 - While a figure is made ready the copies stand still: a browser writes pictures only when it is idle, which it hardly is while they move. With 16 drawings that was 15 seconds against 2.
 - The shown name is that of the list, so a name is changed in one place.
-- When the shown character is deleted the newest other one is shown, else a built-in one; Undo shows it again. One that is deleted while it is fetched is not shown.
+- When the shown character is deleted the newest other one is shown, else a built-in one; Undo shows it again, unless a figure that is not saved is on the canvas or a picture is on its way: then it is only in the list again. One that is deleted while it is fetched is not shown.
 - A new picture closes all sheets but the one with an open question for a name.
 - The list is read anew when the page comes to the front.
 - Ctrl+Z does nothing while a sheet is open.

@@ -449,6 +449,13 @@ export function startSkeletonPage(root: Document): void {
   const lastOf = (key: string, given: Skeleton | null): Skeleton | null =>
     getState().figure?.key === key ? ownSkeleton() : given;
 
+  /** So many pictures are on their way. */
+  let opening = 0;
+  function bring(choice: FigureChoice): void {
+    opening++;
+    void figures.ask(choice).finally(() => opening--);
+  }
+
   /** The question for a name is open. */
   let isAsking = false;
   const importFlow = createImportFlow({
@@ -507,11 +514,11 @@ export function startSkeletonPage(root: Document): void {
     say,
     open(files) {
       makeWay();
-      for (const file of files) void figures.ask(pictures.open(file));
+      for (const file of files) bring(pictures.open(file));
     },
     take(file) {
       makeWay();
-      void figures.ask(pictures.take(file));
+      bring(pictures.take(file));
     },
   });
 
@@ -545,7 +552,9 @@ export function startSkeletonPage(root: Document): void {
     remove(entry) {
       const isShown = getState().figure?.libraryId === entry.libraryId;
       shelf.remove(entry, () => {
-        if (isShown) void figures.ask(savedCharacter(entry));
+        // A picture that is not saved, or not yet, may be nowhere else.
+        const isFree = opening === 0 && getState().unsaved === null;
+        if (isShown && isFree) void figures.ask(savedCharacter(entry));
       });
       // Who corrects a point of one that goes away would lose it.
       if (isShown) void showAnother();
