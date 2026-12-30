@@ -88,6 +88,7 @@ async function singleFigure(file: File): Promise<FoundFigure> {
     name: plainName(file),
     sheet: { pictures, layout: look },
     sure,
+    isAlone: true,
   };
 }
 
@@ -141,8 +142,9 @@ export function createPictureFigures({
     return own;
   }
 
-  /** The last skeleton of what is being saved, `null` for the guess, by the
-   *  key of the file. It can change until the save is over. */
+  /** The last skeleton of what is not a character yet, `null` for the guess, by
+   *  the key of the file. It can change until the save is over, and is gone with
+   *  it. */
   const newest = new Map<string, Skeleton | null>();
   const newestOf = (key: string): Skeleton | null => newest.get(key) ?? null;
 
@@ -177,13 +179,19 @@ export function createPictureFigures({
     // Before the save: what cannot be shown does not become a character.
     const figure = await figureOf(request);
     const key = sheetKey(file);
-    newest.set(key, keptSkeleton(key, storage) ?? request.skeleton ?? null);
+    // What was chosen on the canvas since a try before counts first, also the
+    // guess, and also where the storage had no room for it.
+    if (!newest.has(key)) {
+      newest.set(key, keptSkeleton(key, storage) ?? request.skeleton ?? null);
+    }
     try {
       const rec = await save(key, request);
       const { libraryId, name } = rec;
+      const skeleton = newestOf(key);
+      newest.delete(key);
       return {
         ...{ ...figure, key: savedFigure(libraryId), name, libraryId },
-        ...{ skeleton: newestOf(key), news: news(rec) },
+        ...{ skeleton, news: news(rec) },
       };
     } catch (e) {
       const reason = reasonOf(e);
@@ -291,7 +299,13 @@ export function createPictureFigures({
     async saveAgain(key, request, skeleton, room) {
       newest.set(key, skeleton);
       await room;
-      return inTurn(() => save(key, request));
+      return inTurn(async () => {
+        // It may have become a character meanwhile, and is saved once more.
+        if (!newest.has(key)) newest.set(key, skeleton);
+        const rec = await save(key, request);
+        newest.delete(key);
+        return rec;
+      });
     },
   };
 }

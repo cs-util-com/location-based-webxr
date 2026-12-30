@@ -100,6 +100,39 @@ function page({
     skeletonOf: (id: string) => keptSkeleton(savedFigure(id), skeletons),
   };
 }
+/** One that another device gave away. */
+async function givenAway(poses: 4 | 8 | 16, name = "Rita"): Promise<File> {
+  const { frames, bottom, actions } = cutOf(poses, 1024);
+  const wide = async (all: readonly RgbaImage[]) => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [2048, 1024];
+    const pen = canvas.getContext("2d")!;
+    all.forEach((one, i) => pen.drawImage(canvasOf(one), 512 * i, 0));
+    return pngOf(canvas);
+  };
+  const request: SaveRequest = {
+    ...{ name, steady: false, describedAs: "a ranger" },
+    frames: await wide(frames),
+    image: await pngOf(canvasOf(frames[0]!)),
+    ...(bottom && {
+      bottom: { sizes: bottom.sizes, picture: await wide(bottom.frames) },
+    }),
+    ...(actions && {
+      actions: await Promise.all(
+        actions.frames.map(async (one, i) => ({
+          size: actions.sizes[i]!,
+          picture: await pngOf(canvasOf(one)),
+        })),
+      ),
+    }),
+    skeleton: corrected(),
+  };
+  const other = createCharacterLibrary(
+    ...[memoryLibraryStore(), undefined, memoryStorage()],
+  );
+  const { libraryId } = await other.save(request);
+  return (await characterFile(other, libraryId)).file;
+}
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
 describe("a sheet that is opened", () => {
@@ -324,6 +357,42 @@ describe("a point that is corrected while its sheet is saved again", () => {
     expect(kept).toEqual(corrected(-0.1));
   });
 
+  // Why: the import failed, the person went back to the guess, and that is what
+  // the canvas shows from then on. The skeleton inside of the file must not
+  // come back on the device alone.
+  it("stays the guess when the file with its own skeleton is opened again", async () => {
+    const all = page();
+    const file = await givenAway(4);
+    const key = `sheet:${file.name}:${file.size}:${file.lastModified}`;
+    all.store.failNextWriteOf("image.png");
+    expect((await all.open(file))!.skeleton).toEqual(corrected());
+    all.figures.keep(key, null);
+    const found = (await all.open(file))!;
+    expect(found.skeleton).toBeNull();
+    expect(all.skeletonOf(found.libraryId!)).toBeNull();
+  });
+
+  // Why: the canvas shows the corrected point after that, so the page has to
+  // say that the device does not have it.
+  it("is said to be lost when the small storage was full all along", async () => {
+    const all = await failed();
+    all.skeletons.isFull = true;
+    keepSkeleton(KEY, null, all.skeletons);
+    all.figures.keep(KEY, corrected(-0.1));
+    const found = (await all.open())!;
+    expect(found.skeleton).toEqual(corrected(-0.1));
+    expect(found.news).toContain("skeleton could not be kept");
+  });
+
+  // Why: what was chosen for a sheet counts until that sheet is a character.
+  // A later one of the same file begins anew.
+  it("does not go on to the next character of the same file", async () => {
+    const all = await failed();
+    await all.figures.saveAgain(KEY, all.request, corrected());
+    const found = (await all.open())!;
+    expect(all.skeletonOf(found.libraryId!)).toBeNull();
+  });
+
   it("is on the figure when that save fails as well", async () => {
     const all = await failed();
     duringSave(all, () => all.figures.keep(KEY, corrected(-0.1)), true);
@@ -357,40 +426,6 @@ describe("a picture that is no sheet", () => {
 });
 
 describe("the file of a character", () => {
-  /** One that another device gave away. */
-  async function givenAway(poses: 4 | 8 | 16, name = "Rita"): Promise<File> {
-    const { frames, bottom, actions } = cutOf(poses, 1024);
-    const wide = async (all: readonly RgbaImage[]) => {
-      const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [2048, 1024];
-      const pen = canvas.getContext("2d")!;
-      all.forEach((one, i) => pen.drawImage(canvasOf(one), 512 * i, 0));
-      return pngOf(canvas);
-    };
-    const request: SaveRequest = {
-      ...{ name, steady: false, describedAs: "a ranger" },
-      frames: await wide(frames),
-      image: await pngOf(canvasOf(frames[0]!)),
-      ...(bottom && {
-        bottom: { sizes: bottom.sizes, picture: await wide(bottom.frames) },
-      }),
-      ...(actions && {
-        actions: await Promise.all(
-          actions.frames.map(async (one, i) => ({
-            size: actions.sizes[i]!,
-            picture: await pngOf(canvasOf(one)),
-          })),
-        ),
-      }),
-      skeleton: corrected(),
-    };
-    const other = createCharacterLibrary(
-      ...[memoryLibraryStore(), undefined, memoryStorage()],
-    );
-    const { libraryId } = await other.save(request);
-    return (await characterFile(other, libraryId)).file;
-  }
-
   // Why: cut as a sheet it comes without its name, and the skeleton that
   // somebody corrected is gone without a word.
   it.each([4, 8, 16] as const)(

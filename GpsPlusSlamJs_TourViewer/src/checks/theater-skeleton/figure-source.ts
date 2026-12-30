@@ -30,6 +30,8 @@ export interface FoundFigure {
   readonly sure: FoundHead["sure"];
   /** Those of its sheet; none for one that is no sheet. */
   readonly drawings?: FigureDrawings;
+  /** A picture of one figure, which is never saved: the page alone has it. */
+  readonly isAlone?: true;
   /** Its id in the library, for a character of this device. */
   readonly libraryId?: string;
   /** The skeleton it comes with; missing: the one that is kept under `key`. */
