@@ -54,6 +54,7 @@ export function createLibraryPanel(
     describe,
     choose,
     remove,
+    isSaving,
     say,
   }: {
     readonly library: () => Promise<CharacterLibrary>;
@@ -65,6 +66,8 @@ export function createLibraryPanel(
     ) => void;
     readonly choose: (entry: CharacterRecord) => void;
     readonly remove: (entry: CharacterRecord) => void;
+    /** Whether a new cut of that one is on its way, which takes its place. */
+    readonly isSaving: (libraryId: string) => boolean;
     readonly say: (words: string, isError?: boolean) => void;
   },
 ): LibraryPanel {
@@ -74,6 +77,13 @@ export function createLibraryPanel(
     elementIn<HTMLButtonElement>(root, id);
   const entryOf = (libraryId: string): CharacterRecord | undefined =>
     state().entries?.find((one) => one.libraryId === libraryId);
+
+  /** Says so when it cannot be changed now. */
+  function isFree({ libraryId, name }: CharacterRecord): boolean {
+    const isBusy = isSaving(libraryId);
+    if (isBusy) say(`${name} is being saved. Try it again in a moment.`, true);
+    return !isBusy;
+  }
 
   // ---- the pictures of the list ----
   const thumbs = new Map<string, Promise<string>>();
@@ -116,7 +126,7 @@ export function createLibraryPanel(
   button("#one-delete").addEventListener("click", () => {
     const entry = entryOf(chosen);
     one.close();
-    if (entry !== undefined) remove(entry);
+    if (entry !== undefined && isFree(entry)) remove(entry);
   });
 
   // ---- its name ----
@@ -126,7 +136,7 @@ export function createLibraryPanel(
   let named = "";
   function askName(libraryId: string): void {
     const entry = entryOf(libraryId);
-    if (entry === undefined) return;
+    if (entry === undefined || !isFree(entry)) return;
     named = libraryId;
     // Another one may come onto the canvas behind it.
     const { name, autoName } = entry;

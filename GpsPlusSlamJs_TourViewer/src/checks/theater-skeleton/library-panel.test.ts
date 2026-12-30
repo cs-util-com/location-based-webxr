@@ -14,7 +14,11 @@ import { createLibraryPanel } from "./library-panel";
 const character = (libraryId: string, name: string, autoName: boolean) =>
   ({ libraryId, name, autoName }) as CharacterRecord;
 
-function panelOf(entries: () => CharacterRecord[]) {
+function panelOf(
+  entries: () => CharacterRecord[],
+  isSaving = (_id: string) => false,
+) {
+  const [remove, say] = [vi.fn(), vi.fn()];
   const page = readFileSync("theater-skeleton.html", "utf8");
   document.body.innerHTML = new DOMParser().parseFromString(
     page,
@@ -30,10 +34,9 @@ function panelOf(entries: () => CharacterRecord[]) {
     shelf: { rename, refresh: () => Promise.resolve() },
     sheets: { open: () => {}, closeAll: () => {}, isAnyOpen: () => true },
     state,
-    ...{ describe: () => {}, choose: () => {}, remove: () => {} },
-    say: () => {},
+    ...{ describe: () => {}, choose: () => {}, remove, isSaving, say },
   });
-  return { panel, rename, draw: () => panel.draw(state()) };
+  return { panel, rename, remove, say, draw: () => panel.draw(state()) };
 }
 
 it("the sheet for a name says whose it is, and gives it to that one", async () => {
@@ -87,4 +90,30 @@ it("the keyboard focus stays in the list when its rows are made anew", () => {
   (document.activeElement as HTMLElement).blur();
   document.querySelector("#name-it")!.dispatchEvent(new Event("close"));
   expect(document.activeElement).toBe(more("a"));
+});
+
+/**
+ * Why this test matters: a new cut takes the place of a character once it is
+ * saved. A name that was typed for the old one meanwhile was refused, as that
+ * one was gone.
+ */
+it("one that is being saved gets no name and is not deleted", () => {
+  const entries = [character("a", "Guide 1", true)];
+  const { panel, draw, remove, say } = panelOf(
+    () => entries,
+    (id) => id === "a",
+  );
+  draw();
+  panel.askName("a");
+  expect(document.querySelector("#name-title")!.textContent).toBe("");
+  document.querySelector<HTMLElement>('[data-id="a"] .btn')!.click();
+  const one = document.querySelector<HTMLDialogElement>("#one")!;
+  one.close = () => {};
+  document.querySelector<HTMLElement>("#one-delete")!.click();
+  expect(remove).not.toHaveBeenCalled();
+  expect(say).toHaveBeenCalledTimes(2);
+  expect(say).toHaveBeenCalledWith(
+    "Guide 1 is being saved. Try it again in a moment.",
+    true,
+  );
 });

@@ -11,9 +11,11 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 
 ## Invariants & assumptions
 
-- What is under a finger, in this order: the knob of the ring, a name, a point or a line (`point-hit.ts`; a line only for a tap), a copy, the ground.
+- What is under a finger, in this order: the knob of the ring, a name, a point or a line (`point-hit.ts`; a line only for a tap), a copy, a drawing of the sheet, the ground.
 - A skeleton is kept when a step ends, never during a drag. One that is the guess is not kept. When the browser does not keep it, the page says so and names the way to copy it. That line stays, and has no ✕: only what went wrong once can be tapped away.
 - A kept skeleton from before anything could be held gets what the picture shows. "Something stiff" begins with that as well, or else with a stick straight up through the hand.
+- A drawing opens only while no figure is fetched or saved.
+- "Show the figure" goes as near as all names need, whatever of the copies is out of sight then.
 - With a sheet that has a strike the first view shows its copy together with the figure, where the figure stays 112 pixels high or more and no arm of the three is cut off: on a phone held upright and on a desktop, not on a phone held sideways.
 - What went wrong with a file goes away by a tap on it.
 - Each word about a fault stays its nine seconds, whatever is said after it, and several stand below each other.
@@ -24,6 +26,10 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - While a figure is made ready the copies stand still, but for one that is dragged or a view that is moved: a browser writes pictures only when it is idle, which it hardly is while they move. With 16 drawings that was 15 seconds against 2.
 - The shown name is that of the list, so a name is changed in one place.
 - When the shown character is deleted the newest other one is shown, else a built-in one; Undo shows it again, unless a figure that is not saved or never will be (one alone) is on the canvas, or a picture is on its way: then it is only in the list again. One that is deleted while it is fetched is not shown.
+- A picture that cannot be opened does not keep a deleted character on the canvas.
+- The notes stand between the lines and the dock, beside the card in a wide window, or over an open sheet, which is so much less high then: they cover no button. For that `--lines-high`, `--dock-high` and `--notes-high` have the heights of these. More notes than fit are scrolled.
+- The keyboard focus is at "Save it again" once more when that failed, and at the name of the figure when it is saved.
+- A new cut takes the place of its character without moving the view (`mending-desk.ts`).
 - A new picture closes all sheets but the one with an open question for a name. When several files come at once, one that was refused is told in a note as soon as the next one takes its card away.
 - The list is read anew when the page comes to the front.
 - Ctrl+Z does nothing while a sheet is open.

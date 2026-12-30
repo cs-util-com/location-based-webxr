@@ -10,4 +10,4 @@
 
 ## Tests
 
-`character-maker.spec.js` reads these words.
+`character-maker.spec.js` and `src/checks/theater-skeleton/drawing-checks.test.ts` read these words.

@@ -6,7 +6,7 @@ The sheets of the characters of this device: the list, what can be done with one
 
 ## Public API
 
-- `createLibraryPanel(document, { library, shelf, sheets, state, describe, choose, remove, say })` gives:
+- `createLibraryPanel(document, { library, shelf, sheets, state, describe, choose, remove, isSaving, say })` gives:
   - `draw(state)`: puts what is known into the sheets. Only what changed is built anew.
   - `openList()`: opens the list and reads it anew.
   - `askName(libraryId)`: opens the one place where a name is changed. Does nothing for one that is not in the list.
@@ -15,6 +15,8 @@ The sheets of the characters of this device: the list, what can be done with one
 ## Invariants & assumptions
 
 - The sheet for a name says whose it is, and gives it to that character, whichever is on the canvas by then.
+- A character whose new cut is being saved is not renamed or deleted: another one takes its place in a moment. The page says so.
+- The keyboard focus stays in the list when its rows are made anew: at the same character, at the one in the place of a deleted one, or at "New character" when none is left.
 - A name that is refused stays in its field, with the reason below it.
 - The description is that of the maker page (`draft-storage.ts`): read when the sheet opens, written with each letter.
 - When the browser does not copy the prompt, its text is selected.
@@ -22,4 +24,4 @@ The sheets of the characters of this device: the list, what can be done with one
 
 ## Tests
 
-`library-panel.test.ts` (whose name it is); `playwright-tests/theater-skeleton.spec.js`.
+`library-panel.test.ts` (whose name it is, the keyboard focus, one that is being saved); `playwright-tests/theater-skeleton.spec.js`.

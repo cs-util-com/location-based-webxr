@@ -13,4 +13,4 @@
 
 ## Tests
 
-`talk-choice.test.ts` (both ways, the mark, a tap, the words); in use in `character-maker.spec.js`.
+`talk-choice.test.ts` (both ways, the mark, a tap, the words); in use in `character-maker.spec.js` and `theater-skeleton.spec.js`.

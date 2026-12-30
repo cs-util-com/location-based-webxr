@@ -694,11 +694,8 @@ export function startSkeletonPage(root: Document): void {
     ...{ library, shelf, sheets, say },
     ...{ state: characters, describe: dispatch },
     choose: (entry) => void figures.ask(savedCharacter(entry)),
+    isSaving: (libraryId) => desk.isSaving(libraryId),
     remove(entry) {
-      if (desk.isSaving(entry.libraryId)) {
-        say(`${entry.name} is being saved. Delete it when that is done.`, true);
-        return;
-      }
       const isShown = getState().figure?.libraryId === entry.libraryId;
       shelf.remove(entry, () => {
         // A picture that is not saved, or not yet, may be nowhere else.

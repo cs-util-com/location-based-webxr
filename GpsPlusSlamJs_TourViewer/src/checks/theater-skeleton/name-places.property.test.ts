@@ -75,6 +75,32 @@ it("shows the chosen name alone at its point where most have no room", () => {
   expect(last).toMatchObject(beside);
 });
 
+/** Why this test matters: over its point is the best place, but there may be the
+ *  feet of the copy above. */
+it("finds the free side of a point for the chosen name", () => {
+  const names = [
+    { name: "a", side: "left" as const, width: 60, at: { x: 190, y: 220 } },
+  ];
+  const beside = { left: 0, top: 150, right: 125, bottom: 500 };
+  const above = { left: 126, top: 100, right: 260, bottom: 210 };
+  expect(placeNames(names, figure, free, [beside, above], "a")).toEqual([
+    { name: "a", left: 160, top: 234, from: { x: 190, y: 220 } },
+  ]);
+});
+
+/** Why this test matters: one name of three looks as if two were forgotten. */
+it("shows no name of a side where most have no room", () => {
+  const names = [0, 1, 2].map((i) => ({
+    ...{ name: String(i), side: "right" as const, width: 60 },
+    at: { x: 200, y: 220 + 60 * i },
+  }));
+  const [low, lower] = [250, 310].map((top) => ({
+    ...{ left: 260, top, right: 380, bottom: 600 },
+  }));
+  expect(placeNames(names, figure, free, [low!])).toEqual([]);
+  expect(placeNames(names, figure, free, [lower!])).toHaveLength(2);
+});
+
 it("no name covers another one or the figure, and none leaves the screen", () => {
   fc.assert(
     fc.property(

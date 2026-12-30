@@ -28,6 +28,7 @@ with it. Both places therefore refuse the same files with the same words.
   - `deps.askBox` - where the name is asked for when the file carries none
     ("Import it" / "Cancel"; an empty name shows "Give it a name first").
     Cancel toasts "Not imported".
+    Enter in the name is "Import it" and presses nothing else.
   - `deps.chooseAgain` - the refusal card's "Choose another file".
   - `deps.toast(message, error?)` - the place's own toast.
   - `deps.read` - the reader, `readCharacterFile` unless a test stands in.

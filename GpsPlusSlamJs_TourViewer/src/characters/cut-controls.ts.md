@@ -16,4 +16,4 @@
 
 ## Tests
 
-`cut-controls.test.ts` (each slider sets its own setting, the shadow box, the way back, the lines); in use in `character-maker.spec.js`.
+`cut-controls.test.ts` (each slider sets its own setting, the shadow box, the way back, the lines); in use in `character-maker.spec.js` and `theater-skeleton.spec.js`.
