@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { madeSkeleton } from "../../test-support/made-skeleton";
 import { cutTo, pixelsOfDrawn } from "../../test-support/shape-pixels";
+import type { Pixels } from "../../theater/figure-picture";
 import type { FigureLimits } from "../../theater/figure-player";
 import { planSheet } from "../../theater/library-sheet";
 import { withPoint, type Skeleton } from "../../theater/skeleton";
@@ -16,8 +17,29 @@ import {
   type FigureBuilder,
 } from "./figure-builder";
 
+// One movement is enough for the order of the work: each more is measured for
+// up to a second on a slow machine, and the measuring has tests of its own.
+vi.mock("../../theater/figure-poses", async (original) => {
+  const all = await original<typeof import("../../theater/figure-poses")>();
+  return { ...all, POSES: all.POSES.filter(({ id }) => id === "strike") };
+});
+
 const whole = pixelsOfDrawn(DRAWN_FIGURES[0]!);
-const pixels = cutTo(whole, planSheet([whole])!.box);
+/** `picture` with this many rows. */
+function small({ data, width, height }: Pixels, rows: number): Pixels {
+  const w = Math.round((width * rows) / height);
+  const out = new Uint8ClampedArray(w * rows * 4);
+  for (let i = 0; i < w * rows; i++) {
+    const x = Math.floor((((i % w) + 0.5) * width) / w);
+    const y = Math.floor(((Math.floor(i / w) + 0.5) * height) / rows);
+    const from = (y * width + x) * 4;
+    out.set(data.subarray(from, from + 4), i * 4);
+  }
+  return { data: out, width: w, height: rows };
+}
+// Small, since the work grows with the square of the rows, and all here is
+// about the order of it. More rows than the coarse mesh looks at.
+const pixels = small(cutTo(whole, planSheet([whole])!.box), 120);
 const look = {
   hasMouths: false,
   uvOf: (x: number, y: number) => [x, y] as const,
