@@ -529,7 +529,7 @@ test("a save that fails can be repeated, with what was corrected", async ({
   const corrected = await correctHand(page);
   const again = card.getByRole("button");
   await again.click();
-  await expect(page.getByText(/^Saving did not work/)).toBeVisible();
+  await expect(page.getByText(/^guard was not saved: disk full/)).toBeVisible();
   await expect(again).toHaveText("Save it again");
 
   await release(page);
@@ -768,6 +768,41 @@ test("a refused import makes way for the next picture", async ({ page }) => {
   await expect(refusal).toBeHidden();
   await page.getByRole("button", { name: "Give it a name" }).click();
   await expect(page.locator("#name")).toBeFocused();
+});
+
+/** Why this test matters: of several pictures the one that was not kept is
+ *  named only once. Those words were gone when the next picture was there. */
+test("each picture that failed is named beside the one that was saved", async ({
+  page,
+}) => {
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  const b64 = await smallSheet(page);
+  const broken = await page.evaluate(drawGuardSheet, { isOut: true });
+  // Only the first save finds no room.
+  await page.evaluate(() => {
+    const { prototype } = FileSystemFileHandle;
+    const write = prototype.createWritable;
+    prototype.createWritable = () => {
+      prototype.createWritable = write;
+      return Promise.reject(new DOMException("disk full"));
+    };
+  });
+  await drop(page, [
+    { name: "broken.png", b64: String(broken) },
+    { name: "first.png", b64 },
+    { name: "alone.png", b64: String(await page.evaluate(drawAlone)) },
+    { name: "last.png", b64 },
+  ]);
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 30_000,
+  });
+  const bad = page.locator("#notes .bad");
+  await expect(bad).toHaveText([
+    /^broken\.png was not opened: .*cell of its own/,
+    "first was not saved: disk full. Open it again.",
+    /^alone is one figure alone/,
+  ]);
 });
 
 /** Why this test matters: the description of the old page has to be here, and

@@ -16,6 +16,7 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - A kept skeleton from before anything could be held gets what the picture shows. "Something stiff" begins with that as well, or else with a stick straight up through the hand.
 - With a sheet that has a strike the first view shows its copy together with the figure, where the figure stays 112 pixels high or more and no arm of the three is cut off: on a phone held upright and on a desktop, not on a phone held sideways.
 - What went wrong with a file goes away by a tap on it.
+- Each word about a fault stays its nine seconds, whatever is said after it, and several stand below each other.
 - `drawings()` of the probe: how many the figure has, and for strike, cast and guard `bent`, `as it is` or `missing` with the measured share.
 - The pictures of a figure that could not be saved are kept beside the store until it is saved or another one is shown. What a finger does to it meanwhile is kept under the key of its file. Once it is saved, the figure on the canvas is that character, and what is corrected from then on is kept with it.
 - When its file is opened again, the new figure takes over what the canvas has at that moment, with what a finger is still dragging.

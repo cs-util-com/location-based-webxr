@@ -443,4 +443,14 @@ describe("a second picture", () => {
       "alone is one figure alone, which is not saved. Open it by itself to see it.",
     ]);
   });
+
+  // Why: of several that fail each has to be known by its name, the last one
+  // too, which is told in another place.
+  it("is named with the reason when it cannot be opened", async () => {
+    const { figures, said, open, cut } = page();
+    cut.mockRejectedValue(new CutFailed("poses", "cell-crossed", "x", {}));
+    await expect(open()).rejects.toThrow(/^guard\.png was not opened: /);
+    figures.open(FILE).late!.failed("guard.png was not opened: It is broken.");
+    expect(said).toEqual(["guard.png was not opened: It is broken."]);
+  });
 });

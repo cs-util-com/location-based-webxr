@@ -7,7 +7,10 @@
 
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
-import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
+import {
+  createToast,
+  type Toast,
+} from "gps-plus-slam-app-framework/utils/toast-core";
 import { MathUtils } from "three";
 import {
   createImportFlow,
@@ -221,11 +224,19 @@ export function startSkeletonPage(root: Document): void {
     notes,
   );
   const toast = createToast(notes);
-  const say = (words: string, isError = false): void =>
-    toast.show(
-      words,
-      isError ? { className: "toast bad", lingerMs: TROUBLE_MS } : {},
-    );
+  /** Each word about a fault has its own place and time, so that nothing that
+   *  is said after it takes it away. The same words are there once. */
+  const troubles = new Map<string, Toast>();
+  function say(words: string, isError = false): void {
+    if (!isError) {
+      toast.show(words);
+      return;
+    }
+    const how = { className: "toast bad", lingerMs: TROUBLE_MS };
+    const own = troubles.get(words) ?? createToast(notes, how);
+    troubles.set(words, own);
+    own.show(words);
+  }
 
   const stage = createSkeletonStage(
     elementIn<HTMLCanvasElement>(host, "#scene"),
@@ -491,6 +502,7 @@ export function startSkeletonPage(root: Document): void {
   async function saveAgain(): Promise<void> {
     if (toSave === null || getState().unsaved?.isSaving !== false) return;
     const { key, request } = toSave;
+    const { figure } = getState();
     dispatch(pageActions.savedAgain());
     try {
       const own = ownSkeleton();
@@ -499,7 +511,7 @@ export function startSkeletonPage(root: Document): void {
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       dispatch(pageActions.savingEnded({ key, reason }));
-      say(`Saving did not work: ${reason}`, true);
+      say(`${figure!.name} was not saved: ${reason}`, true);
     }
   }
   elementIn(root, "#unsaved button").addEventListener(

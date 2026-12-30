@@ -564,8 +564,12 @@ dialog a {
   inset: auto 12px calc(16px + env(safe-area-inset-bottom));
   z-index: 2;
   display: grid;
+  grid-auto-rows: max-content;
   justify-items: center;
   gap: 8px;
+  /* Several faults with long reasons are more than a phone is high. */
+  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  overflow-y: auto;
   pointer-events: none;
 }
 /* Above the sheet, whose buttons are at the lower edge. */

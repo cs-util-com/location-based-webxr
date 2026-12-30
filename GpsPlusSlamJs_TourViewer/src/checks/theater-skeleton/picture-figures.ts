@@ -62,6 +62,9 @@ const ALONE = "A picture of one figure alone is fine, too.";
 const NOT_A_CHARACTER =
   "This is taken for one figure alone: it is shown here, and not saved as a character.";
 
+const reasonOf = (e: unknown): string =>
+  e instanceof Error ? e.message : String(e);
+
 /** The same file is known again. */
 const fileKey = ({ name, size, lastModified }: File): string =>
   `${name}:${size}:${lastModified}`;
@@ -188,7 +191,7 @@ export function createPictureFigures({
         ...{ skeleton: newestOf(key, before), news: news(rec) },
       };
     } catch (e) {
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = reasonOf(e);
       const name = request.name || plainName(file);
       const skeleton = newestOf(key, before);
       return { ...figure, key, name, skeleton, unsaved: { request, reason } };
@@ -244,7 +247,14 @@ export function createPictureFigures({
     load: (tell: Tell) => Promise<FoundFigure | null>,
   ): FigureChoice => ({
     name: file.name,
-    load: (tell) => inTurn(() => load(tell), tell),
+    async load(tell) {
+      try {
+        return await inTurn(() => load(tell), tell);
+      } catch (cause) {
+        const why = reasonOf(cause) || "It could not be read.";
+        throw new Error(`${file.name} was not opened: ${why}`, { cause });
+      }
+    },
     late: {
       found({ name, news = "", unsaved, libraryId }) {
         if (unsaved) {
@@ -258,7 +268,7 @@ export function createPictureFigures({
           say(`${news.replace(/\.$/, "")}. You find it in your characters.`);
         }
       },
-      failed: (words) => say(`${file.name} was not opened: ${words}`, true),
+      failed: (words) => say(words, true),
     },
   });
 
