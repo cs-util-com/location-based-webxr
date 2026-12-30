@@ -192,8 +192,8 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
     tiles;
   - the window: the boxes of the held cells cut to the drawn ground
     (`fetchedWindow`), recorded after each `update` and each `cityPart`;
-  - the busy flag (`forest-hold.ts`): a count of running `update` and
-    `terrain` handlers, kept in the message listener; when it returns to
+  - the busy flag (`forest-hold.ts`): a count of running `update`,
+    `cityPart` and `terrain` handlers, kept in the message listener; when it returns to
     zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
     idles in the DEM race (up to its 45 s deadline) and then describes the
     held field in one synchronous turn.
