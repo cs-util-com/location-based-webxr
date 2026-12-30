@@ -74,8 +74,9 @@ if (faceKind == 1) {
 } else if (faceKind == 10) {
   faceTone *= (0.86 + 0.22 * faceHash(vec2(floor(fuv.x / 0.22), 1.0))) * (1.0 - 0.4 * faceTrain(fuv.x / 0.22, fd.x / 0.22, 0.1));
 } else if (faceKind == 11) {
-  float n = faceHash(floor(vFaceAt.xz * 3.0) + floor(vFaceAt.y * 3.0) * 7.0);
-  faceTone *= 0.55 + 0.8 * n;
+  float n = faceHash(floor(vFaceAt.xz * 7.0 + vec2(floor(vFaceAt.y * 7.0) * 3.0, 0.0)));
+  float m = faceHash(floor(vFaceAt.xz * 2.3 + vec2(floor(vFaceAt.y * 2.3) * 3.0, 0.0)) + 40.0);
+  faceTone *= 0.3 + 0.5 * mix(0.5, n, clamp(1.3 - 0.03 * length(vViewPosition), 0.0, 1.0)) + 0.35 * m;
 } else if (faceKind == 12) {
   faceShine = 0.9;
 }

@@ -19,7 +19,10 @@ export function glassTone(
   tries: ReadonlySet<string>,
   front: PlacedFront | undefined,
   key: string,
+  tags: OsmTags,
 ): number | undefined {
+  // A MAPPED COLOUR stays: the panes only mirror over it.
+  if (tags["building:colour"] !== undefined) return undefined;
   if (!tries.has("glass") || front === undefined) return undefined;
   if (front.choice.pattern !== FRONT_PATTERN.curtain) return undefined;
   return GLASS[Math.floor(unit(key, "glass") * GLASS.length)];

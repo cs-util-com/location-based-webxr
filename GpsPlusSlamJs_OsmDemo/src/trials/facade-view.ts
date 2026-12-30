@@ -45,6 +45,8 @@ let shade: THREE.ShaderMaterial | undefined;
 export class FacadeView extends THREE.Group {
   private readonly blocks: Block[] = [];
   private readonly eye = new THREE.Vector3();
+  /** Milliseconds per frame that new blocks may take. */
+  static budgetMs = 8;
   /** Milliseconds spent and triangles made, for the readout. */
   readonly cost = { ms: 0, blocks: 0, triangles: 0 };
 
@@ -114,7 +116,11 @@ export class FacadeView extends THREE.Group {
     wanted.sort((a, b) => a.away - b.away);
     const from = performance.now();
     let k = 0;
-    for (; k < wanted.length && performance.now() - from < 8; k += 1) {
+    for (
+      ;
+      k < wanted.length && performance.now() - from < FacadeView.budgetMs;
+      k += 1
+    ) {
       const { block, tier } = wanted[k]!;
       block.made[tier] = this.make(block, tier);
       this.add(block.made[tier]);
@@ -141,6 +147,7 @@ export class FacadeView extends THREE.Group {
     this.cost.triangles += pen.triangles;
     const built = pen.build();
     const group = new THREE.Group();
+    group.userData["triangles"] = pen.triangles;
     solid ??= facadeMaterial();
     shade ??= shadeMaterial();
     const add = (
@@ -162,6 +169,7 @@ export class FacadeView extends THREE.Group {
 
   private drop(object: THREE.Object3D): void {
     this.remove(object);
+    this.cost.triangles -= object.userData["triangles"] as number;
     for (const mesh of object.children) (mesh as THREE.Mesh).geometry.dispose();
   }
 

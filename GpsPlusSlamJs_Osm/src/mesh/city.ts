@@ -476,7 +476,10 @@ export function buildCity(
         );
       const plain = paint(colours);
       const wall =
-        glassTone(tries, frontOf.get(volume), building) ??
+        glassTone(tries, frontOf.get(volume), building, {
+          ...outline,
+          ...tags,
+        }) ??
         tone(volume) ??
         plain.wall;
       paints.set(volume, { wall, roof: plain.roof ?? plain.wall });

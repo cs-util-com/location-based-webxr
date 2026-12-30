@@ -562,10 +562,16 @@ export function applyWallWindows(
         [
           "#include <alphatest_fragment>",
           [
+            "vec3 surfBase = diffuseColor.rgb;",
             surfaces(tries),
             "vec3 frontPlain = diffuseColor.rgb;",
             FRAGMENT_COVER,
-            COLOUR[look],
+            tries.size === 0
+              ? COLOUR[look]
+              : COLOUR[look].replaceAll(
+                  "0.3 * frontBlind) * diffuseColor.rgb",
+                  "0.3 * frontBlind) * surfBase",
+                ),
             tries.has("glass") ? GLASS_FRONT : "",
             tries.has("depth") ? DEPTH : "",
           ].join("\n"),

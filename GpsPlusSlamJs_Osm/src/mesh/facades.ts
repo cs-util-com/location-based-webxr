@@ -180,6 +180,7 @@ export function buildFacades(input: FacadeInput): CityFacades {
     return best;
   };
 
+  const covers = coverOf(volumes);
   const walls: number[] = [];
   const grid = new PointGrid<number>(12);
   const bySeed = new Map<string, number>();
@@ -193,6 +194,18 @@ export function buildFacades(input: FacadeInput): CityFacades {
     for (const w of f.walls) {
       const at = walls.length / FACADE_WALL;
       const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
+      // A WALL INSIDE ANOTHER HOUSE is not seen, and what stands on it would
+      // stick out of that one.
+      const hidden = [0.2, 0.5, 0.8].filter((t) =>
+        covers(
+          {
+            x: w.a.x + (w.b.x - w.a.x) * t + w.normal.x * 0.35,
+            y: w.a.y + (w.b.y - w.a.y) * t + w.normal.y * 0.35,
+          },
+          w.topM - 1,
+        ),
+      );
+      if (hidden.length > 0) continue;
       const street = f.onGround ? streetFrom(mid, w.normal) : 99;
       const length = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
       walls.push(
@@ -278,6 +291,12 @@ export function buildFacades(input: FacadeInput): CityFacades {
       addDoor(hit.at, hit.q, kind, unit(key, "door"));
       continue;
     }
+  }
+  // AFTER THE DOORS, which a shop front leaves free.
+  for (const f of features) {
+    if (f.type !== "node") continue;
+    const { tags } = f;
+    const key = featureKey(f);
     const isShop =
       tags["shop"] !== undefined || SHOPS.test(tags["amenity"] ?? "");
     if (!isShop || !level(tags) || tags["shop"] === "vacant") continue;
@@ -302,11 +321,14 @@ export function buildFacades(input: FacadeInput): CityFacades {
       if (from < -0.01 || from + bayM > W(at, 34) + 0.01) return;
       if (shopBays.has(`${at},${b}`)) return;
     }
-    for (let b = first; b < first + many; b += 1) shopBays.add(`${at},${b}`);
     const mid = s0 + (first + many / 2) * bayM;
     const dx = (W(at, 2) - ax) / W(at, 34);
     const dy = (W(at, 3) - ay) / W(at, 34);
     const on = { x: ax + dx * mid, y: ay + dy * mid };
+    const half = (many * bayM) / 2 + 0.9;
+    for (let d = 0; d < doors.length; d += FACADE_DOOR)
+      if (Math.hypot(doors[d]! - on.x, doors[d + 1]! - on.y) < half) return;
+    for (let b = first; b < first + many; b += 1) shopBays.add(`${at},${b}`);
     const amenity = tags["amenity"] ?? "";
     const kind = /pharmacy/.test(amenity)
       ? 1
@@ -319,6 +341,7 @@ export function buildFacades(input: FacadeInput): CityFacades {
               )
             ? 4
             : 0;
+    walls[at * FACADE_WALL + 19] = 1;
     shops.push(on.x, on.y, groundAt(on), W(at, 4), W(at, 5));
     shops.push(many * bayM - 0.25, Math.min(3.9, W(at, 14)), kind, seed);
   }
@@ -435,6 +458,28 @@ function boxOf(ring: readonly EnuPoint[]) {
     y: u * s + v * c,
   });
   return { yaw, u0, u1, v0, v1, at };
+}
+
+/** Whether a volume at least this high stands over a place. */
+function coverOf(
+  volumes: readonly BuildingVolume[],
+): (p: EnuPoint, topM: number) => boolean {
+  const cell = 24;
+  const cells = new Map<string, BuildingVolume[]>();
+  for (const v of volumes) {
+    const xs = v.footprint.map((p) => Math.floor(p.x / cell));
+    const ys = v.footprint.map((p) => Math.floor(p.y / cell));
+    for (let i = Math.min(...xs); i <= Math.max(...xs); i += 1)
+      for (let j = Math.min(...ys); j <= Math.max(...ys); j += 1) {
+        const list = cells.get(`${i},${j}`);
+        if (list === undefined) cells.set(`${i},${j}`, [v]);
+        else list.push(v);
+      }
+  }
+  return (p, topM) =>
+    (
+      cells.get(`${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`) ?? []
+    ).some((v) => v.topHeightM >= topM && insideRing(v.footprint, p));
 }
 
 function kindOf(
@@ -700,7 +745,10 @@ function worshipItems(input: FacadeInput & { readonly put: Put }): void {
       if (area < 260) at = { x: sx / n, y: sy / n };
       if (done.some((d) => Math.hypot(d.x - at.x, d.y - at.y) < 3)) continue;
       done.push(at);
-      const size = Math.max(1.1, Math.min(4.2, (v.topHeightM - foot) * 0.05));
+      const size = Math.max(
+        0.5,
+        Math.min(4.2, (v.topHeightM - foot) * 0.05, Math.sqrt(area) * 0.5),
+      );
       put(
         at,
         v.topHeightM - 0.1,
@@ -720,7 +768,8 @@ function worshipItems(input: FacadeInput & { readonly put: Put }): void {
           area > 14 &&
           area < 170 &&
           v.heights.eaveHeightM > 14 &&
-          v.footprint.length <= 9
+          v.heights.eaveHeightM < 60 &&
+          v.footprint.length <= 5
         );
       })
       .sort((a, b) => b.heights.eaveHeightM - a.heights.eaveHeightM)[0];
@@ -770,6 +819,7 @@ function siteItems(
     h: v.heights.totalHeightM,
   }));
   const cranes: EnuPoint[] = [];
+  const covers = coverOf(volumes);
   for (const f of features) {
     const site =
       f.tags["landuse"] === "construction" ||
@@ -787,7 +837,11 @@ function siteItems(
             box.u0 + u(`${salt}u${i}`) * (box.u1 - box.u0),
             box.v0 + u(`${salt}v${i}`) * (box.v1 - box.v0),
           );
-          if (insideRing(ring, p) && edgeFrom(ring, p) > r) return p;
+          if (!insideRing(ring, p) || edgeFrom(ring, p) <= r) continue;
+          // NOT ON A HOUSE that stands on the site already.
+          if (f.tags["building"] === undefined && covers(p, -Infinity))
+            continue;
+          return p;
         }
         return undefined;
       };

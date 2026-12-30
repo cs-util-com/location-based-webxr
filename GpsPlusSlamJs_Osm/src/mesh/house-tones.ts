@@ -80,12 +80,19 @@ export function townTones(
 ): (volume: BuildingVolume) => Rgb | undefined {
   const cells = new Map<string, Rgb[]>();
   const seen = new Set<string>();
+  const houses = new Map<string, number>();
+  const counted = new Set<string>();
   const cellOf = (v: BuildingVolume): readonly [number, number] => [
     Math.floor(v.footprint[0]!.x / CELL_M),
     Math.floor(v.footprint[0]!.y / CELL_M),
   ];
   for (const v of known) {
     const root = rootOf(v);
+    if (!counted.has(root)) {
+      counted.add(root);
+      const at = cellOf(v).join();
+      houses.set(at, (houses.get(at) ?? 0) + 1);
+    }
     if (seen.has(root)) continue;
     const tags = tagsByKey.get(root) ?? {};
     const tone =
@@ -125,11 +132,17 @@ export function townTones(
     else {
       const [cx, cy] = cellOf(v);
       const near: Rgb[] = [];
+      let all = 0;
       for (let i = -1; i <= 1; i += 1)
-        for (let j = -1; j <= 1; j += 1)
-          near.push(...(cells.get(`${cx + i},${cy + j}`) ?? []));
+        for (let j = -1; j <= 1; j += 1) {
+          const at = `${cx + i},${cy + j}`;
+          near.push(...(cells.get(at) ?? []));
+          all += houses.get(at) ?? 0;
+        }
       tone =
-        near.length >= 12 && unit(root, "tone-near") < 0.7
+        near.length >= 12 &&
+        // A FEW MAPPED ONES are the odd ones: they count as far as they go.
+        unit(root, "tone-near") < Math.min(0.8, (3 * near.length) / all)
           ? near[Math.floor(u * near.length)]!
           : weighted(world, u);
     }

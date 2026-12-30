@@ -192,7 +192,7 @@ function trim(pen: FacadePen, w: Wall, near: boolean): void {
       );
       if (h < w.top - 1.5 && h > w.groundY + 0.1)
         band(w.groundY - 1.2, h, 0.07, dark, "fte");
-      pen.shade(from, to, w.groundY - 0.2, w.groundY + 2.2, 0.26, 0, 0.09);
+      pen.shade(from, to, w.groundY - 0.2, w.groundY + 1.6, 0.14, 0, 0.09);
       if (isRich(w) && w.uppers > 0) {
         band(yG - 0.16, yG + 0.1, 0.17, pale);
         pen.shade(from, to, yG - 0.6, yG - 0.16, 0, 0.3);
