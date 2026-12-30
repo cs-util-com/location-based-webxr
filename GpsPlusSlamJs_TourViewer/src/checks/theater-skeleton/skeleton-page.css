@@ -36,7 +36,7 @@ main > svg {
   width: 100%;
   height: 100%;
 }
-[data-busy] #scene {
+[data-busy] main > canvas {
   opacity: 0.35;
 }
 [data-empty] > :is(svg, .name, .caption) {
@@ -154,6 +154,21 @@ main > svg {
 }
 .caption[data-chosen="true"] {
   color: var(--accent);
+}
+.caption[data-other]:not([data-other=""])::after {
+  content: attr(data-other);
+  display: block;
+  width: calc(var(--caption-wide) * 1.35);
+  margin: 0 calc(var(--caption-wide) * -0.375);
+  font-size: 0.9em;
+  text-wrap: balance;
+  color: var(--theater-dim);
+}
+main > canvas:not(#scene) {
+  transform-origin: 0 0;
+}
+.drawing-name {
+  max-width: calc(var(--caption-wide) * 0.95);
 }
 
 header {
@@ -290,8 +305,9 @@ fieldset .btn[aria-pressed="true"] {
 #status {
   position: absolute;
   inset: calc(60px + env(safe-area-inset-top)) 12px auto;
+  box-sizing: border-box;
   width: fit-content;
-  max-width: 30rem;
+  max-width: min(30rem, 100% - 24px);
   margin: 0 auto;
   padding: 8px 14px;
   border-radius: var(--radius);
@@ -299,6 +315,10 @@ fieldset .btn[aria-pressed="true"] {
 }
 #status.bad {
   background: var(--state-warn);
+  cursor: pointer;
+}
+#status.bad::after {
+  content: " \2715";
 }
 
 dialog header {

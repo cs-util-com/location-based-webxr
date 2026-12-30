@@ -13,11 +13,18 @@ import {
   handleAt,
   turnedHeadingDeg,
 } from "../../editor3d/gizmo-maths";
+import { createCutClient } from "../../characters/cut-client";
+import { spawnCutWorker } from "../../characters/spawn-cut-worker";
 import { pageStorage } from "../../page-storage";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
-import { POSES, type PoseId } from "../../theater/figure-poses";
+import {
+  ACTS,
+  POSES,
+  type ActId,
+  type PoseId,
+} from "../../theater/figure-poses";
 import {
   keepSkeleton,
   keptSkeleton,
@@ -59,11 +66,13 @@ import {
 import {
   aroundAll,
   copyPlaces,
+  drawingPlaces,
   keepPage,
   keptPage,
   type CopyPlace,
 } from "./copy-places";
 import { createFigureAsking } from "./figure-asking";
+import { NO_DRAWINGS } from "./figure-drawings";
 import { createFigureBuilder, type FigureBuilder } from "./figure-builder";
 import {
   BUILT_IN,
@@ -96,6 +105,10 @@ const BODY = { rows: 60, around: 3 } as const;
  *  of the copies would make it smaller, it is the second. */
 const LEAST_PX = 230;
 const START_PX = 300;
+/** The lowest name of a point is so far under the feet, heights of the figure. */
+const UNDER = 0.4;
+/** The figure with the copy of the strike is no smaller than that. */
+const LEAST_BOTH_PX = 130;
 /** One notch of a wheel of 100 pixels is a fifth. */
 const WHEEL = 0.0018;
 const NOT_KEPT =
@@ -132,6 +145,20 @@ export interface SkeletonProbe {
   readonly cost: () => { readonly bent: number; readonly ms: number };
   /** Where the limbs of a copy are at a second of its movement. */
   readonly momentOf: (id: PoseId, second: number) => Moment | null;
+  /** How many drawings the figure has, and what the movements that have one of
+   *  their own do with it. */
+  readonly drawings: () => {
+    readonly count: number;
+    readonly own: Readonly<
+      Record<
+        ActId,
+        {
+          readonly is: "bent" | "as it is" | "missing";
+          readonly share: number | null;
+        }
+      >
+    >;
+  };
   /** How long the last mesh took. */
   readonly buildMs: () => number;
   /** All that a figure bears is known, and nothing is left to be made. */
@@ -175,6 +202,14 @@ export function startSkeletonPage(root: Document): void {
 
   const placesOf = ({ moved, size, figure }: SkeletonPageState) =>
     copyPlaces(moved, size, figure?.aspect ?? 0.5);
+  const asideOf = ({ size, figure }: SkeletonPageState): readonly Place[] =>
+    drawingPlaces(figure?.drawings.length ?? 0, size, figure?.aspect ?? 0.5);
+  const allOf = (state: SkeletonPageState): Box =>
+    aroundAll(
+      Object.values(placesOf(state)),
+      state.figure?.aspect ?? 0.5,
+      asideOf(state),
+    );
 
   // ---- what is on the screen ----
   /** Read only when the page has another size: asked for in each frame it
@@ -194,7 +229,7 @@ export function startSkeletonPage(root: Document): void {
       (free.bottom - free.top) / (what.top - what.bottom),
     );
   function viewOfAll(state: SkeletonPageState): View {
-    const all = aroundAll(placesOf(state), state.figure?.aspect ?? 0.5);
+    const all = allOf(state);
     const middle = {
       x: (all.left + all.right) / 2,
       y: (all.top + all.bottom) / 2,
@@ -211,8 +246,17 @@ export function startSkeletonPage(root: Document): void {
     const all = viewOfAll(state);
     // All at once, where the names have their room then.
     if (all.px >= LEAST_PX && all.px <= widest) return all;
-    const px = Math.min(widest, tallest, START_PX);
-    const middle = { x: (right - left) / 2 / px, y: 0.5 };
+    // Whoever opens a sheet with a strike looks for that first: where its copy
+    // can be seen together with the figure, it is.
+    const top = placesOf(state).strike.y + 1.05;
+    const both = (free.bottom - free.top) / (top + UNDER);
+    const isBoth =
+      (state.figure?.own.length ?? 0) > 0 && top > 1 && both >= LEAST_BOTH_PX;
+    const px = Math.min(widest, tallest, isBoth ? both : START_PX);
+    const middle = {
+      x: (right - left) / 2 / px,
+      y: isBoth ? top - (free.bottom - free.top) / 2 / px : 0.5,
+    };
     return centred(state.size, free, middle, px);
   }
   /** The view as it was set by the page itself; a person's own stays when the
@@ -242,29 +286,56 @@ export function startSkeletonPage(root: Document): void {
         requestAnimationFrame(() => setTimeout(done)),
       );
     },
-    show({ key, name, sheet, sure }) {
+    tell: (words) => dispatch(pageActions.figureTold(words)),
+    show({ key, name, sheet, sure, drawings = NO_DRAWINGS }) {
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
       const pixels = pixelsOf(sheet.pictures.idle);
       const guess = guessSkeleton(pixels, sheet.layout, sure);
       look = createFigureLook(sheet);
-      stage.show(look);
+      const own = drawings.own.map((one) => ({
+        ...one,
+        look: createFigureLook({
+          pictures: { idle: one.picture },
+          layout: sheet.layout,
+        }),
+      }));
+      stage.show(look, own);
+      overlay.show(drawings.shown);
       body = groundOf(pixels, BODY.rows);
       ground = groundOf(pixels);
       isMeasured = false;
-      builder = createFigureBuilder(pixels, look, (limits) => {
-        isMeasured = true;
-        const effects = Object.fromEntries(
-          LIMBS.map((limb) => [
-            limb,
-            { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
-          ]),
-        ) as Effects;
-        dispatch(pageActions.effectsFound(effects));
-      });
-      const figure = { key, name, aspect: look.aspect };
-      const own = keptSkeleton(key);
-      const kept = own && withGuessedHeld(ground, own);
+      builder = createFigureBuilder(
+        pixels,
+        look,
+        (limits) => {
+          isMeasured = true;
+          const effects = Object.fromEntries(
+            LIMBS.map((limb) => [
+              limb,
+              { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
+            ]),
+          ) as Effects;
+          dispatch(pageActions.effectsFound(effects));
+        },
+        own
+          .filter(({ isBent }) => isBent)
+          .map((one) => ({
+            ...one,
+            pixels: pixelsOf(one.picture),
+          })),
+      );
+      const figure = {
+        ...{ key, name, aspect: look.aspect },
+        drawings: drawings.shown.map(({ index, name: called, wide, high }) => ({
+          ...{ index, name: called, wide, high },
+        })),
+        own: drawings.own.map(({ id, share, isBent }) => ({
+          ...{ id, share, isBent },
+        })),
+      };
+      const before = keptSkeleton(key);
+      const kept = before && withGuessedHeld(ground, before);
       dispatch(pageActions.figureShown({ figure, guess, kept }));
       seeFigure();
     },
@@ -466,7 +537,7 @@ export function startSkeletonPage(root: Document): void {
     );
   });
   const isAllSeen = (state: SkeletonPageState): boolean => {
-    const all = aroundAll(placesOf(state), state.figure?.aspect ?? 0.5);
+    const all = allOf(state);
     const { view, size } = state;
     const upper = toScreen(view, size, { x: all.left, y: all.top });
     const lower = toScreen(view, size, { x: all.right, y: all.bottom });
@@ -485,7 +556,7 @@ export function startSkeletonPage(root: Document): void {
     const bad = trouble || (isKept || isBusy ? "" : NOT_KEPT);
     setLine(
       elementIn(root, "#status"),
-      bad || (isBusy ? "Getting the figure ready…" : ""),
+      bad || (isBusy ? state.doing || "Getting the figure ready…" : ""),
     );
     elementIn(root, "#status").classList.toggle("bad", bad !== "");
     button("#undo").disabled = state.past.length === 0;
@@ -521,6 +592,9 @@ export function startSkeletonPage(root: Document): void {
     if (isAllSeen(state)) seeFigure();
     else dispatch(pageActions.viewed(viewOfAll(state)));
   });
+  elementIn(root, "#status").addEventListener("click", () =>
+    dispatch(pageActions.troubleRead()),
+  );
   button("#done").addEventListener("click", () =>
     dispatch(pageActions.selected(null)),
   );
@@ -572,6 +646,7 @@ export function startSkeletonPage(root: Document): void {
     );
   });
 
+  const cutter = createCutClient(spawnCutWorker);
   const picked = elementIn<HTMLInputElement>(root, "#file");
   function rowOf(choice: FigureChoice): HTMLElement {
     const row = root.createElement("button");
@@ -616,7 +691,7 @@ export function startSkeletonPage(root: Document): void {
     picked.value = "";
     if (file === undefined) return;
     who.close();
-    void figures.ask(pictureFigure(file));
+    void figures.ask(pictureFigure(file, cutter));
   });
 
   // ---- what follows from a change ----
@@ -666,7 +741,8 @@ export function startSkeletonPage(root: Document): void {
       isDrawn = true;
       drawPage(state);
       const isHeld = held?.is === "point";
-      overlay.draw({ state, free, places, below, isHeld });
+      const aside = asideOf(state);
+      overlay.draw({ state, free, places, aside, below, isHeld });
     }
     cost = stage.frame({
       ...{ view, size, places },
@@ -695,7 +771,21 @@ export function startSkeletonPage(root: Document): void {
     cost: () => cost,
     momentOf: (id, second) => player?.(id, second, 0).moment ?? null,
     buildMs: () => buildMs,
-    isReady: () => isMeasured && !getState().isBusy,
+    drawings() {
+      const { figure } = getState();
+      return {
+        count: figure?.drawings.length ?? 0,
+        own: Object.fromEntries(
+          ACTS.map((id) => {
+            const one = figure?.own.find((other) => other.id === id);
+            const is = !one ? "missing" : one.isBent ? "bent" : "as it is";
+            return [id, { is, share: one?.share ?? null }];
+          }),
+        ) as ReturnType<SkeletonProbe["drawings"]>["own"],
+      };
+    },
+    isReady: () =>
+      isMeasured && builder?.isDone() === true && !getState().isBusy,
   };
   Object.assign(root.defaultView!, { __skeleton: probe });
 

@@ -22,10 +22,11 @@ import {
   type SpotName,
 } from "../../theater/skeleton";
 import { toScreen, type Box, type Place } from "./canvas-view";
-import type { CopyPlace } from "./copy-places";
+import { DRAWING, type CopyPlace } from "./copy-places";
+import type { ShownDrawing } from "./figure-drawings";
 import { NAMES, placeNames, type PlacedName } from "./name-places";
 import type { SkeletonPageState } from "./skeleton-slice";
-import { nameOf, spokenNameOf } from "./skeleton-words";
+import { nameOf, OTHER_STANCE, spokenNameOf } from "./skeleton-words";
 
 /** Pixels. */
 const RADIUS = { point: 7, chosen: 10, held: 15 } as const;
@@ -50,6 +51,8 @@ interface OverlayFrame {
   /** Of the whole screen, what no panel covers. */
   readonly free: Box;
   readonly places: Readonly<Record<PoseId, CopyPlace>>;
+  /** Where the feet of the drawings are. */
+  readonly aside: readonly Place[];
   /** How far the picture's lower edge is below the ground, part of its
    *  height. */
   readonly below: number;
@@ -57,6 +60,8 @@ interface OverlayFrame {
 }
 
 export interface SkeletonOverlay {
+  /** The drawings of another figure. */
+  show(drawings: readonly ShownDrawing[]): void;
   draw(frame: OverlayFrame): void;
   /** Where the points and names were drawn last. */
   readonly points: () => ReadonlyMap<SpotName, Place>;
@@ -126,6 +131,12 @@ export function createSkeletonOverlay(
       return [id, caption];
     }),
   );
+  /** Under everything else, that of the copies included. */
+  let pictures: readonly {
+    readonly drawing: ShownDrawing;
+    readonly caption: HTMLElement;
+  }[] = [];
+
   const widths = new Map(
     [...names].map(([name, button]) => [
       name,
@@ -154,7 +165,25 @@ export function createSkeletonOverlay(
   };
 
   return {
-    draw({ state, free, places, below, isHeld }) {
+    show(drawings) {
+      for (const { drawing, caption } of pictures) {
+        drawing.picture.remove();
+        caption.remove();
+      }
+      pictures = drawings.map((drawing) => {
+        const caption = page.createElement("p");
+        caption.className = "caption drawing-name";
+        caption.textContent = drawing.name;
+        return { drawing, caption };
+      });
+      host.prepend(
+        ...pictures.flatMap(({ drawing, caption }) => [
+          drawing.picture,
+          caption,
+        ]),
+      );
+    },
+    draw({ state, free, places, aside, below, isHeld }) {
       const { skeleton, figure, view, size, selected } = state;
       host.toggleAttribute("data-empty", skeleton === null);
       // The ring of a copy beside the figure lies under the names.
@@ -250,7 +279,20 @@ export function createSkeletonOverlay(
           "data-chosen": String(name === chosen),
         });
       }
+      pictures.forEach(({ drawing: { picture, wide, high }, caption }, i) => {
+        const feet = toScreen(view, size, aside[i]!);
+        const px = DRAWING.scale * view.px;
+        move(
+          picture,
+          feet.x - (wide * px) / 2,
+          feet.y - high * px,
+          ` scale(${((wide * px) / picture.width).toFixed(4)})`,
+        );
+        move(caption, feet.x, feet.y + 0.02 * view.px, " translateX(-50%)");
+      });
       for (const [id, caption] of captions) {
+        const isOther = figure.own.some((one) => one.id === id && !one.isBent);
+        caption.dataset["other"] = isOther ? OTHER_STANCE : "";
         const feet = toScreen(view, size, places[id]);
         caption.dataset["chosen"] = String(
           selected?.is === "copy" && selected.id === id,

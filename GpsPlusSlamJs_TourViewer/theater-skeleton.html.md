@@ -8,10 +8,12 @@ A page on which a person puts the points of a figure's rough skeleton where they
 
 - In the middle of an endless canvas is the still picture with its fifteen points, guessed at once, each with its name. Two fingers or the wheel zoom, one finger on the ground pans.
 - A finger on or near a point moves it by as much as the finger moves. A dotted ring is only a guess.
-- Around it eight copies move all the time and follow each change. A copy is dragged by its body and turned by the ring at its feet.
+- Around it eleven copies move all the time and follow each change. A copy is dragged by its body and turned by the ring at its feet.
 - A tapped point says what it is for. For an arm or a leg it asks whether it moves in a walk and what is before what, where that changes anything.
 - A tapped hand asks what it holds. "Something stiff" has three points: its two ends and its side, such as the corner of a blade. All between them stays in shape and moves with the hand.
 - "How far it moves" goes from calm to wild. "More" has the way back to the guess, the first arrangement of the copies, and the skeleton as JSON.
+- "Open a picture file" takes a sheet of the character maker (4, 8 or 16 drawings) or a picture of one figure. A saved character comes with its drawings, too. They lie small beside the copies, each with its name.
+- The copies of strike, cast and guard show the drawing of that name while their arms are up or the weapon comes down: bent by the skeleton where it stands as the first drawing does, or as it is, which is said there.
 - The skeleton is kept on this device for each figure, and the places of the copies for all.
 
 ## Code and tests

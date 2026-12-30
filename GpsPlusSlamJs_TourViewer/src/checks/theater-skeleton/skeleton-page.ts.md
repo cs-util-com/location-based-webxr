@@ -14,6 +14,9 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - What is under a finger, in this order: the knob of the ring, a name, a point or a line (`point-hit.ts`; a line only for a tap), a copy, the ground.
 - A skeleton is kept when a step ends, never during a drag. One that is the guess is not kept. When the browser does not keep it, the page says so and names the way to copy it.
 - A kept skeleton from before anything could be held gets what the picture shows. "Something stiff" begins with that as well, or else with a stick straight up through the hand.
+- With a sheet that has a strike the first view shows its copy together with the figure, where the figure stays 130 pixels high or more: on a phone held upright and on a desktop, not on a phone held sideways.
+- What went wrong with a file goes away by a tap on it.
+- `drawings()` of the probe: how many the figure has, and for strike, cast and guard `bent`, `as it is` or `missing` with the measured share.
 - The free area, which no panel covers, is the element `#free` of the page.
 
 ## Tests

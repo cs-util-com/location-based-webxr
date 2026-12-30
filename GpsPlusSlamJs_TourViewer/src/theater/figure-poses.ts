@@ -48,11 +48,29 @@ export interface Pose {
   readonly seconds: number;
   /** A limb that is held still in a walk does not take part. */
   readonly isWalk?: true;
+  /** `free` is the arm that holds something then, where one does. */
+  readonly isByHolder?: true;
+  /** From when to when the drawing of its own is seen, where the figure has
+   *  one: which of the sheet's, by its number from 0. */
+  readonly own?: {
+    readonly drawing: number;
+    readonly from: number;
+    readonly to: number;
+  };
   readonly keys: readonly PoseKey[];
 }
 
 /** One step with the one leg, then the same with the other. */
 const WALK_TURN = 48;
+
+/** Arms before the body and the knees a little apart; `breath` from 0 to 1. */
+const guarding = (at: number, breath: number): PoseKey => ({
+  ...{ at, lean: 2 * breath, nod: -6 + 2 * breath, turn: 8 },
+  free: { to: [38 + 3 * breath, 158 - 5 * breath] },
+  other: { to: [36 + 3 * breath, 146 - 5 * breath] },
+  legR: { swing: [-10 + 2 * breath, 16 - 3 * breath] },
+  legL: { swing: [10 - 2 * breath, -16 + 3 * breath] },
+});
 
 export const POSES = [
   {
@@ -211,6 +229,78 @@ export const POSES = [
       { at: 0.86 },
     ],
   },
+  {
+    id: "strike",
+    name: "Strike",
+    seconds: 2.6,
+    isByHolder: true,
+    own: { drawing: 8, from: 0.44, to: 0.9 },
+    keys: [
+      { at: 0 },
+      { at: 0.08 },
+      // Back and up.
+      {
+        ...{ at: 0.34, lean: -9, tilt: -4, nod: 6, turn: -10 },
+        ...{ free: { to: [140, 208] }, other: { swing: [10, 8] } },
+        legR: { swing: [-4, 6] },
+      },
+      {
+        ...{ at: 0.44, lean: -10, tilt: -5, nod: 7, turn: -12 },
+        ...{ free: { to: [144, 216] }, other: { swing: [12, 10] } },
+        legR: { swing: [-4, 6] },
+      },
+      // Down across the body.
+      {
+        ...{ at: 0.54, lean: 13, tilt: 5, nod: -14, turn: 14 },
+        ...{ free: { to: [-34, -52] }, other: { swing: [-14, -10] } },
+        ...{ legR: { swing: [8, -12] }, legL: { swing: [8, -10] } },
+      },
+      {
+        ...{ at: 0.66, lean: 12, tilt: 5, nod: -12, turn: 13 },
+        ...{ free: { to: [-32, -48] }, other: { swing: [-13, -9] } },
+        ...{ legR: { swing: [7, -11] }, legL: { swing: [7, -9] } },
+      },
+      { at: 0.96 },
+    ],
+  },
+  {
+    id: "cast",
+    name: "Cast",
+    seconds: 3.4,
+    own: { drawing: 9, from: 0.24, to: 0.76 },
+    keys: [
+      { at: 0 },
+      { at: 0.1, lean: -3, nod: -6 },
+      {
+        ...{ at: 0.34, lean: 3, nod: 9, loud: 0.8 },
+        ...{ free: { to: [120, 158] }, other: { to: [60, 104] } },
+      },
+      {
+        ...{ at: 0.5, lean: 4, nod: 7, tilt: 2, loud: 0.5 },
+        ...{ free: { to: [124, 168] }, other: { to: [63, 112] } },
+      },
+      {
+        ...{ at: 0.66, lean: 3, nod: 9, loud: 0.8 },
+        ...{ free: { to: [120, 158] }, other: { to: [60, 104] } },
+      },
+      { at: 0.92 },
+    ],
+  },
+  {
+    id: "guard",
+    name: "Guard",
+    seconds: 4,
+    own: { drawing: 10, from: 0.12, to: 0.84 },
+    keys: [
+      { at: 0 },
+      { at: 0.04 },
+      ...[0.2, 0.34, 0.48, 0.62, 0.74].map((at, n) => guarding(at, n % 2)),
+      { at: 0.94 },
+    ],
+  },
 ] as const satisfies readonly Pose[];
 
 export type PoseId = (typeof POSES)[number]["id"];
+/** Those that a sheet of 16 has a drawing for. */
+export const ACTS = ["strike", "cast", "guard"] as const satisfies PoseId[];
+export type ActId = (typeof ACTS)[number];

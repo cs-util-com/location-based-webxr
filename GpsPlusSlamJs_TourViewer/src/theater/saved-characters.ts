@@ -7,6 +7,7 @@
 
 import {
   createCharacterLibrary,
+  type CharacterAction,
   type CharacterLibrary,
 } from "../characters/character-library";
 import { opfsLibraryStore } from "../characters/opfs-library-store";
@@ -32,6 +33,9 @@ export interface SavedCharacters {
   list(): Promise<readonly SavedCharacter[]>;
   /** The sheet of one, and its lower row. Rejects when it is gone. */
   picturesOf(id: string): Promise<SavedPictures>;
+  /** One of the eight drawings below those, 0 for the strike; `null` when it
+   *  is not there. Rejects when the character is gone. */
+  actionOf(id: string, i: number): Promise<CharacterAction | null>;
   /** Paints head and shoulders over the whole of `face`, also of one that this
    *  page paints itself. Nothing is painted when nobody is in the picture. */
   paintFace(id: string, face: HTMLCanvasElement): Promise<void>;
@@ -67,6 +71,7 @@ export function createSavedCharacters(
       return entries.map(({ libraryId, name }) => ({ id: libraryId, name }));
     },
     picturesOf,
+    actionOf: async (id, i) => (await opened()).action(id, i),
     async paintFace(id, face) {
       const painted = characterOf(id);
       if (painted !== undefined) {

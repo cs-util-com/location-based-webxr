@@ -45,6 +45,12 @@ const TALL: readonly (readonly [column: number, row: number])[] = [
     [-0.5, -2],
     [0.5, -2],
   ] as const),
+  // Strike, cast and guard, with room for a line of words at each.
+  ...([
+    [-1, 2.1],
+    [0, 2.1],
+    [1, 2.1],
+  ] as const),
 ];
 const WIDE: readonly (readonly [column: number, row: number])[] = [
   ...([
@@ -58,6 +64,11 @@ const WIDE: readonly (readonly [column: number, row: number])[] = [
     [0.5, 1],
     [-1.5, 1],
     [1.5, 1],
+  ] as const),
+  ...([
+    [-1, 2.25],
+    [0, 2.25],
+    [1, 2.25],
   ] as const),
 ];
 
@@ -80,17 +91,58 @@ export function copyPlaces(
   ) as Record<PoseId, CopyPlace>;
 }
 
-/** Around the still figure and all copies, on the canvas: y is up, so its
+/** How large the drawings of a sheet are against the figure, and the room of
+ *  each with its name, heights of the figure. */
+export const DRAWING = Object.freeze({ scale: 0.42, wide: 0.66, high: 0.64 });
+/** Those of a sheet of 16 on each side: columns away from the figure. */
+const ASIDE = { tall: 1, wide: 2 } as const;
+
+/** Where the feet of the `count` drawings of a sheet are: in their order row by
+ *  row, the first half on the left of all copies as they stand at first, the
+ *  others on their right. */
+export function drawingPlaces(
+  count: number,
+  size: Size,
+  aspect: number,
+): readonly Place[] {
+  const copies = Object.values(copyPlaces({}, size, aspect));
+  const { right, top, bottom } = aroundAll(copies, aspect);
+  const side = Math.ceil(count / 2);
+  const columns = size.h > size.w ? ASIDE.tall : ASIDE.wide;
+  const across = side > 4 ? columns : 1;
+  const rows = Math.ceil(side / across);
+  const upper = (top + bottom) / 2 + (rows / 2) * DRAWING.high;
+  return Array.from({ length: count }, (_, i) => {
+    const isLeft = i < side;
+    const n = isLeft ? i : i - side;
+    const column = n % across;
+    const out = (isLeft ? across - 1 - column : column) + 0.5;
+    const x = right + out * DRAWING.wide;
+    // The name is under the feet.
+    const y = upper - (Math.floor(n / across) + 0.8) * DRAWING.high;
+    return { x: isLeft ? -x : x, y };
+  });
+}
+
+/** Around the still figure, all copies and the drawings beside them, on the canvas: y is up, so its
  *  `top` is the higher number. */
 export function aroundAll(
-  places: Readonly<Record<PoseId, CopyPlace>>,
+  places: readonly Place[],
   aspect: number,
+  drawings: readonly Place[] = [],
 ): Box {
-  const all: readonly Place[] = [{ x: 0, y: 0 }, ...Object.values(places)];
+  const all: readonly Place[] = [{ x: 0, y: 0 }, ...places];
   const half = aspect / 2 + 0.1;
+  const aside = DRAWING.wide / 2;
   return {
-    left: Math.min(...all.map(({ x }) => x)) - half,
-    right: Math.max(...all.map(({ x }) => x)) + half,
+    left: Math.min(
+      ...all.map(({ x }) => x - half),
+      ...drawings.map(({ x }) => x - aside),
+    ),
+    right: Math.max(
+      ...all.map(({ x }) => x + half),
+      ...drawings.map(({ x }) => x + aside),
+    ),
     top: Math.max(...all.map(({ y }) => y)) + 1.05,
     bottom: Math.min(...all.map(({ y }) => y)) - 0.15,
   };

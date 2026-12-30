@@ -8,7 +8,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { MathUtils } from "three";
 import { STRENGTH } from "../../theater/figure-player";
-import type { PoseId } from "../../theater/figure-poses";
+import type { ActId, PoseId } from "../../theater/figure-poses";
 import {
   withHeld,
   withLimb,
@@ -36,6 +36,21 @@ interface ShownFigure {
   readonly name: string;
   /** How wide its picture is, times its height. */
   readonly aspect: number;
+  /** All of its sheet, in heights of the figure; empty for one that is no
+   *  sheet. */
+  readonly drawings: readonly {
+    readonly index: number;
+    readonly name: string;
+    readonly wide: number;
+    readonly high: number;
+  }[];
+  /** Those that a movement of their own shows: bent by the skeleton of the
+   *  first one, or as they are. `share`: of the outline, with the first one. */
+  readonly own: readonly {
+    readonly id: ActId;
+    readonly share: number;
+    readonly isBent: boolean;
+  }[];
 }
 
 export type Selected =
@@ -52,6 +67,8 @@ export interface SkeletonPageState {
   readonly figure: ShownFigure | null;
   /** Another one is being fetched. */
   readonly isBusy: boolean;
+  /** What that is doing now, in words; empty for nothing in particular. */
+  readonly doing: string;
   /** What went wrong, in words. */
   readonly trouble: string;
   /** Whether this browser keeps the skeleton as it is now. */
@@ -71,7 +88,7 @@ export interface SkeletonPageState {
 }
 
 export const pageStart = (kept: KeptPage = NEW_PAGE): SkeletonPageState => ({
-  ...{ figure: null, isBusy: true, trouble: "", effects: null },
+  ...{ figure: null, isBusy: true, doing: "", trouble: "", effects: null },
   isKept: true,
   ...{ guess: null, skeleton: null, past: [], future: [], before: null },
   selected: null,
@@ -109,7 +126,15 @@ const slice = createSlice({
   name: "theaterSkeleton",
   initialState: pageStart(),
   reducers: {
-    figureAsked: (state) => ({ ...state, isBusy: true, trouble: "" }),
+    figureAsked: (state) => ({
+      ...state,
+      ...{ isBusy: true, doing: "", trouble: "" },
+    }),
+    figureTold: (state, { payload }: PayloadAction<string>) => ({
+      ...state,
+      doing: payload,
+    }),
+    troubleRead: (state) => ({ ...state, trouble: "" }),
     figureFailed: (state, { payload }: PayloadAction<string>) => ({
       ...state,
       isBusy: false,
