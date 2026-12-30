@@ -110,7 +110,7 @@ export interface CharacterLibrary {
   rename(id: string, name: string): Promise<CharacterRecord>;
   remove(id: string): Promise<void>;
   files(id: string): Promise<CharacterFiles>;
-  /** One of the eight drawings below the lower row (0 strike to 7 defeated,
+  /** One of the eight drawings below the lower row (0 strike to 7 defeated
    *  face down), read when it is asked for: `files` has none of them, as each
    *  that is drawn costs memory. `null` for one that is not there. */
   action(id: string, i: number): Promise<CharacterAction | null>;

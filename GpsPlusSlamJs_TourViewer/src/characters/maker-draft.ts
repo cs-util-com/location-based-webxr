@@ -68,7 +68,7 @@ export interface MakerDraft {
   readonly cut: CutChoice;
   readonly ground: BackdropId;
   /** Which drawings below the upper row are not taken, 0 (back) to 11
-   *  (defeated, face down). */
+   *  (defeated face down). */
   readonly leftOut: number[];
 }
 
