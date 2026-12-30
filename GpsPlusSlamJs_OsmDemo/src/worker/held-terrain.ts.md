@@ -21,7 +21,7 @@ so a mesh can never be recorded under heights it does not stand on.
   - `heightsChanged()`: the DEM store may hold new heights; `grid` is as it was.
   - `hold(grid)`: a grid sampled from the store as it is now replaces the held
     one, an empty one (`undefined`) included.
-  - `meshBuilt(centre)`: the page now draws a mesh built on `grid`.
+  - `meshBuilt(centre)`: the mesh of this pass is built on `grid`.
   - `meshOutdated({ centre, updatesInFlight })`: whether the held grid arrived
     too late for the drawn mesh
     ([`terrain-arrival.ts`](./terrain-arrival.ts.md) decides).

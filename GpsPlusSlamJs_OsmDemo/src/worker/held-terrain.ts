@@ -45,7 +45,7 @@ export interface HeldTerrain {
   hold(grid: HeightfieldData | undefined): void;
   /** More of the map is held: its water is levelled in `grid` too. */
   relevel(): void;
-  /** The page now draws a mesh built on `grid`, for this position. */
+  /** The mesh of this pass is built on `grid`, for this position. */
   meshBuilt(centre: MeshBuildRecord["centre"]): void;
   /** Whether the held grid arrived too late for the drawn mesh. */
   meshOutdated(arrival: Omit<TerrainArrival, "terrainStamp">): boolean;
