@@ -291,7 +291,10 @@ export function createImportFlow(deps: ImportFlowDeps): ImportFlow {
       pendingAsk = done;
       child(askBox, "[data-keep]").addEventListener("click", keep);
       input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") keep();
+        if (e.key !== "Enter") return;
+        // The question goes, and the key would press what has the focus then.
+        e.preventDefault();
+        keep();
       });
       child(askBox, "[data-cancel]").addEventListener("click", () => {
         done(null);

@@ -84,6 +84,9 @@ const spotPlace = ([x, y]: Spot, below: number): Place => ({
   y: 1 - y - below,
 });
 
+/** So far under the feet of a copy one line of its own name goes, heights of
+ *  the figure. */
+const COPY_NAME = 0.14;
 /** No finger hits less, pixels. */
 const TARGET = 44;
 
@@ -270,6 +273,16 @@ export function createSkeletonOverlay(
 
       const corner = (x: number, y: number): Place =>
         toScreen(view, size, { x, y });
+      const around = (
+        { x, y }: Place,
+        half: number,
+        up: number,
+        down: number,
+      ): Box => {
+        const from = corner(x - half, y + up);
+        const to = corner(x + half, y - down);
+        return { left: from.x, top: from.y, right: to.x, bottom: to.y };
+      };
       const [upper, lower] = [
         corner(-figure.aspect / 2, 1 - below),
         corner(figure.aspect / 2, -below),
@@ -285,6 +298,21 @@ export function createSkeletonOverlay(
           })),
         { left: upper.x, top: upper.y, right: lower.x, bottom: lower.y },
         free,
+        [
+          ...Object.values(places).map((place) =>
+            around(place, figure.aspect / 2, 1 - below, COPY_NAME),
+          ),
+          ...aside.map((place) =>
+            // A fifth of its room is under its feet, for its name.
+            around(
+              place,
+              DRAWING.wide / 2,
+              0.8 * DRAWING.high,
+              0.2 * DRAWING.high,
+            ),
+          ),
+        ],
+        chosen,
       );
       const shown = new Map(placed.map((one) => [one.name, one]));
       for (const [name, button] of names) {

@@ -202,6 +202,20 @@ describe("a new cut of a character", () => {
     expect(handOf(skeletonOf(now!.libraryId))).toEqual([-0.2, 0.5]);
   });
 
+  // Why: a sheet whose last rows are not found any more is still a character.
+  // The mark of a drawing that is gone must not stand in the way of its save.
+  it("goes without a drawing that was left out and is not in it", async () => {
+    const { figures, libraryId, all } = await rita();
+    const which = { libraryId, skeleton: WITH };
+    await figures.leaveOut({ ...which, index: 8, isOut: true });
+    await figures.leaveOut({ ...which, index: STEP, isOut: true });
+    await figures.recut({ ...which, cut: otherCut(8), talk: "steady" });
+    const [now] = await all();
+    expect(now!.actions).toBeUndefined();
+    expect(now!.bottomRow).toEqual([1, null, 1, 1]);
+    expect(now!.leftOut!.filter((size) => size !== null)).toEqual([1]);
+  });
+
   it("follows a back that was left out just before it", async () => {
     const { figures, libraryId, all, skeletonOf } = await rita();
     const which = { libraryId, skeleton: WITH };

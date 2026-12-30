@@ -363,6 +363,12 @@ describe("a point that is corrected while its sheet is saved again", () => {
     await all.figures.saveAgain(KEY, all.request, corrected());
     const found = (await all.open())!;
     expect(all.skeletonOf(found.libraryId!)).toBeNull();
+    // One that was chosen while it was saved.
+    duringSave(all, () => all.figures.keep(KEY, corrected()));
+    await all.open();
+    vi.restoreAllMocks();
+    const third = (await all.open())!;
+    expect(all.skeletonOf(third.libraryId!)).toBeNull();
   });
 
   it("is on the figure when that save fails as well", async () => {
@@ -434,7 +440,8 @@ describe("the file of a character", () => {
       ...{ cutter: { cut }, library: () => Promise.resolve(library) },
       ...{ storage: null, say: () => {}, accept: () => Promise.resolve(null) },
     });
-    expect(await figures.take(FILE).load(() => {})).toBeNull();
+    const file = await givenAway(4);
+    expect(await figures.open(file).load(() => {})).toBeNull();
     expect(await names()).toEqual([]);
   });
 });

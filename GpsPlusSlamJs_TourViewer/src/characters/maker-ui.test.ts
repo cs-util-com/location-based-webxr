@@ -43,6 +43,27 @@ describe("maker-ui", () => {
     expect([b.textContent, b.disabled]).toEqual(["Import", false]);
   });
 
+  // Why: a disabled button loses the keyboard focus, and the next Tab would
+  // begin at the top of the page. Whoever went on meanwhile stays there.
+  it("has the focus again after the work, unless something else has it", async () => {
+    const b = button("Save as file");
+    const other = button("Close");
+    for (const now of [null, other]) {
+      b.focus();
+      await busy(b, "Making the file...", () => {
+        // What a browser does with a disabled one.
+        b.blur();
+        now?.focus();
+        return Promise.resolve();
+      });
+      expect(document.activeElement).toBe(now ?? b);
+    }
+    other.focus();
+    other.blur();
+    await busy(b, "Making the file...", () => Promise.resolve());
+    expect(document.activeElement).toBe(document.body);
+  });
+
   // Why: two overlapping runs on one button (an import waiting for a name
   // while a second starts) keep the first idle label and release last.
   it("keeps the idle label across overlapping runs", async () => {

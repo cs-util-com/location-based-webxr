@@ -137,9 +137,14 @@ test("names, a point after zooming in, a copy beside, and a setting @pr", async 
   await expect.poll(swing).toBe(0);
 
   // Something stiff in the other hand, and one end of it dragged.
-  await page.locator('[data-point="handL"]').click();
+  // The copy is where its name was, which is there once the point is chosen.
+  const left = /** @type {any} */ (await ask(page, (p) => p.pointAt("handL")));
+  await page.mouse.click(left.x, left.y);
+  await expect(page.locator('[data-point="handL"]')).toBeVisible();
   await page.getByRole("button", { name: "something stiff" }).click();
-  await expect(page.locator('[data-point="tipL"]')).toBeVisible();
+  await expect
+    .poll(() => ask(page, (p) => p.state().skeleton.held.L !== null))
+    .toBe(true);
   const tip = /** @type {any} */ (await ask(page, (p) => p.pointAt("tipL")));
   await drag(page, tip, { x: tip.x + 12, y: tip.y - 20 });
   await page.mouse.up();
@@ -536,10 +541,14 @@ test("a save that fails can be repeated, with what was corrected", async ({
   await again.click();
   await expect(page.getByText(/^guard was not saved: disk full/)).toBeVisible();
   await expect(again).toHaveText("Save it again");
+  // It was disabled and is gone in the end: who uses the keyboard goes on from
+  // there all the same.
+  await expect(again).toBeFocused();
 
   await release(page);
   await again.click();
   await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(page.locator("#figure")).toBeFocused();
   await expect(card).toBeHidden();
   await page.reload();
   await isReady(page);
@@ -692,29 +701,37 @@ test("a deleted character comes back with Undo, and goes without it", async ({
   await expect(page.locator("#saved")).toContainText("No characters are saved");
 });
 
-/** The picture alone. @param {Buffer} png */
-function withoutRecord(png) {
-  const parts = [png.subarray(0, 8)];
-  for (let at = 8; at < png.length;) {
-    const end = at + 12 + png.readUInt32BE(at);
-    const type = png.toString("latin1", at + 4, at + 8);
-    if (["IHDR", "IDAT", "IEND"].includes(type)) {
-      parts.push(png.subarray(at, end));
-    }
-    at = end;
-  }
-  return Buffer.concat(parts);
-}
-
-/** The same character by a page that is not there yet. @param {Buffer} png */
-function fromNewer(png) {
-  const at = png.indexOf('"format":1');
+/** The file with other bytes in its record, as many as before.
+ *  @param {Buffer} png @param {string} from @param {string} to */
+function withRecord(png, from, to) {
+  const at = png.indexOf(from);
   const start = png.lastIndexOf("tEXt", at) - 4;
   const end = start + 8 + png.readUInt32BE(start);
   const out = Buffer.from(png);
-  out.write('"format":9', at, "latin1");
+  out.write(to, at, "latin1");
   out.writeUInt32BE(crc32(out.subarray(start + 4, end)), end);
   return out;
+}
+/** The same character by a page that is not there yet. @param {Buffer} png */
+const fromNewer = (png) => withRecord(png, '"format":1', '"format":9');
+/** Its record cannot be read, and its name with it. @param {Buffer} png */
+const withoutName = (png) => withRecord(png, '"format":1', '"format"!1');
+
+/** The own file of the character that `drawGuardSheet` makes, opened and saved
+ *  on the page. @param {Page} page */
+async function characterFile(page) {
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await listed(page);
+  await page.getByRole("button", { name: "More for Guide 1" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save as file" }).click(),
+  ]);
+  return readFileSync(await download.path());
 }
 
 /** Why this test matters: a character's own file given to the button for
@@ -748,13 +765,13 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
   );
   await expect(await listed(page)).toHaveText(["Guide 1", "Guide 1"]);
 
-  // Without its record it has no name any more.
+  // A record that cannot be read has no name.
   const nameless = {
     name: "nameless.png",
     mimeType: "image/png",
-    buffer: withoutRecord(readFileSync(file)),
+    buffer: withoutName(readFileSync(file)),
   };
-  await page.locator("#character-file").setInputFiles(nameless);
+  await page.locator("#file").setInputFiles(nameless);
   const question = page.locator("#asks").getByRole("textbox");
   await expect(question).toBeFocused({ timeout: 20_000 });
   await question.fill("Gerd");
@@ -765,29 +782,28 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
 
   // Whoever closes the question has called it off. Were it still open, every
   // later picture would wait for it for ever.
-  await page.locator("#character-file").setInputFiles(nameless);
+  await page.locator("#file").setInputFiles(nameless);
   await expect(question).toBeFocused({ timeout: 20_000 });
   await page.locator("#asks .close").click();
   await expect(page.getByText("Not imported")).toBeVisible();
-  await page.locator("#character-file").setInputFiles(nameless);
+  await page.locator("#file").setInputFiles(nameless);
   await expect(question).toBeFocused({ timeout: 20_000 });
 });
 
 /** Why this test matters: an import sheet that is finished with lay over the
  *  character that came after it, and nothing behind it could be tapped. */
 test("a refused import makes way for the next picture", async ({ page }) => {
+  test.slow();
   await page.goto("/theater-skeleton.html");
   await isReady(page);
+  const file = { name: "newer.png", mimeType: "image/png" };
+  const buffer = fromNewer(await characterFile(page));
   const b64 = await smallSheet(page);
-  await page.locator("#character-file").setInputFiles({
-    name: "alone.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(String(await page.evaluate(drawAlone)), "base64"),
-  });
+  await page.locator("#file").setInputFiles({ ...file, buffer });
   const refusal = page.locator("#asks .errcard");
   await expect(refusal).toBeVisible({ timeout: 20_000 });
   await drop(page, [{ name: "good.png", b64 }]);
-  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+  await expect(page.locator("#figure")).toHaveText("Guide 2", {
     timeout: 20_000,
   });
   await expect(refusal).toBeHidden();
@@ -803,18 +819,7 @@ test("a refused import before a good one is told, and no sheet stays", async ({
   test.slow();
   await page.goto("/theater-skeleton.html");
   await isReady(page);
-  await openSheet(page, {});
-  await expect(page.locator("#figure")).toHaveText("Guide 1", {
-    timeout: 20_000,
-  });
-  await isReady(page);
-  await listed(page);
-  await page.getByRole("button", { name: "More for Guide 1" }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Save as file" }).click(),
-  ]);
-  const good = readFileSync(await download.path());
+  const good = await characterFile(page);
   await page.reload();
   await isReady(page);
   await drop(page, [
@@ -838,20 +843,9 @@ test("a question for a name stays when another picture comes", async ({
   test.slow();
   await page.goto("/theater-skeleton.html");
   await isReady(page);
-  await openSheet(page, {});
-  await expect(page.locator("#figure")).toHaveText("Guide 1", {
-    timeout: 20_000,
-  });
-  await isReady(page);
-  await listed(page);
-  await page.getByRole("button", { name: "More for Guide 1" }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Save as file" }).click(),
-  ]);
-  const buffer = withoutRecord(readFileSync(await download.path()));
+  const buffer = withoutName(await characterFile(page));
   const file = { name: "nameless.png", mimeType: "image/png", buffer };
-  await page.locator("#character-file").setInputFiles(file);
+  await page.locator("#file").setInputFiles(file);
   const question = page.locator("#asks").getByRole("textbox");
   await expect(question).toBeFocused({ timeout: 20_000 });
   await question.fill("Ger");
@@ -1284,4 +1278,126 @@ test("a new cut keeps the name, a corrected point and Undo", async ({
   // Its picture is not open any more: there is nothing to cut.
   await openDrawing(page, 0);
   await expect(panel.locator("#adjust")).toBeHidden();
+});
+
+/** Three pictures that each fail with a long reason: two are told in notes, the
+ *  last one, which was asked for, on the page. @param {Page} page */
+async function threeFaults(page) {
+  const b64 = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  const names = ["the first of them", "the second of them", "the third"];
+  await drop(
+    page,
+    names.map((name) => ({ name: `${name}.png`, b64 })),
+  );
+  await expect(page.locator("#status.bad")).toHaveText(/^the third.*alone/, {
+    timeout: 30_000,
+  });
+  await expect(page.locator("#notes .bad")).toHaveText([/alone/, /alone/]);
+}
+/** Those of `buttons` that a finger does not reach at their middle.
+ *  @param {import("@playwright/test").Locator} buttons */
+const covered = (buttons) =>
+  buttons.evaluateAll((all) =>
+    all
+      .filter((one) => {
+        const { left, top, width, height } = one.getBoundingClientRect();
+        if (width === 0) return false;
+        const at = [left + width / 2, top + height / 2];
+        const hit = document.elementFromPoint(...at);
+        return !one.contains(hit) && !hit?.contains(one);
+      })
+      .map((one) => one.ariaLabel ?? one.textContent.trim()),
+  );
+
+/** Why this test matters: the reasons of a fault are long, and several can
+ *  stand at once. They lay over the buttons of a sheet and over the slider. */
+test("three long faults cover no button and no slider of a phone", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await threeFaults(page);
+  expect(
+    await covered(page.locator(":is(header, #dock) button, #strength")),
+  ).toEqual([]);
+  await page.locator("#figure").click();
+  const sheet = page.locator("#who");
+  for (const name of [
+    "Close",
+    "Open a picture or a character file",
+    "Paste a picture",
+  ]) {
+    const button = sheet.getByRole("button", { name });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => covered(button)).toEqual([]);
+  }
+  // All of the sheet comes into sight.
+  const last = sheet.getByRole("button").last();
+  await last.scrollIntoViewIfNeeded();
+  expect(await covered(last)).toEqual([]);
+});
+
+/** Why this test matters: at a desk the copies stand beside the figure, and the
+ *  names of its points lay over their faces. */
+test("in a wide window no name lies over a copy, and a touched point has its own", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device:")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const names = page.locator(".name:visible");
+  await expect(names).toHaveCount(0);
+  const { x, y } = /** @type {any} */ (
+    await ask(page, (p) => p.pointAt("handL"))
+  );
+  await page.mouse.click(x, y);
+  await expect(names).toHaveText(["Left hand"]);
+  const box = /** @type {any} */ (await names.boundingBox());
+  const beside = /** @type {any} */ (
+    await ask(page, (p) => ["walking", "talking"].map((id) => p.copyAt(id)))
+  );
+  for (const copy of beside) {
+    const isApart = copy.x > box.x + box.width || copy.x < box.x;
+    expect(isApart).toBe(true);
+  }
+  // Near enough to the figure all of them have room.
+  await page.getByRole("button", { name: "Show the figure" }).click();
+  await expect(names).toHaveCount(15);
+});
+
+/** Why this test matters: a sheet that cannot be cut was the last thing asked
+ *  for, so the figure stayed that had just been deleted. */
+test("a broken picture does not keep a deleted character on the canvas", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  const b64 = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await listed(page);
+  await page.getByRole("button", { name: "More for Guide 1" }).click();
+  await page.evaluate((given) => {
+    const bytes = Uint8Array.from(atob(given), (c) => c.charCodeAt(0));
+    const files = new DataTransfer();
+    files.items.add(new File([bytes], "broken.png", { type: "image/png" }));
+    /** @type {HTMLElement} */ (document.querySelector("#one-delete")).click();
+    document.dispatchEvent(new DragEvent("drop", { dataTransfer: files }));
+  }, b64);
+  await expect(page.locator("#notes .bad")).toHaveText(/^broken\.png was not/, {
+    timeout: 20_000,
+  });
+  await expect(page.locator("#figure")).not.toHaveText("Guide 1");
 });

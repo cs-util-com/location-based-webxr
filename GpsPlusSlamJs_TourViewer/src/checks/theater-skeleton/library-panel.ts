@@ -155,6 +155,28 @@ export function createLibraryPanel(
 
   // ---- the list ----
   const list = elementIn(root, "#saved");
+  /** Nothing has the keyboard focus any more. */
+  const isFocusLost = (): boolean => root.activeElement === root.body;
+  const moreOf = (libraryId: string): HTMLElement | null =>
+    list.querySelector(`[data-id="${libraryId}"] .btn`);
+  nameIt.addEventListener("close", () => {
+    // The row that it was opened from may be made anew by now.
+    if (isFocusLost()) moreOf(named)?.focus();
+  });
+  /** The keyboard focus stays where it was in the list, and with a row that is
+   *  gone at the one in its place. */
+  function fill(rows: readonly HTMLElement[]): void {
+    const held = root.activeElement;
+    const at = [...list.children].findIndex((row) => row.contains(held));
+    const kind = held?.matches(".open") ? ".open" : ".btn";
+    const id = (list.children[at] as HTMLElement | undefined)?.dataset["id"];
+    list.replaceChildren(...rows);
+    if (at < 0) return;
+    const row =
+      rows.find(({ dataset }) => dataset["id"] === id) ??
+      rows[Math.min(at, rows.length - 1)];
+    (row?.querySelector<HTMLElement>(kind) ?? button("#new-one")).focus();
+  }
   function rowOf(entry: CharacterRecord, isMade: boolean): HTMLElement {
     const { libraryId, name, autoName, createdAtIso } = entry;
     const row = root.createElement("div");
@@ -211,20 +233,14 @@ export function createLibraryPanel(
       readonly made: readonly string[];
     }) => {
       if (why !== "") {
-        list.replaceChildren(
-          note(`The characters on this device could not be read: ${why}`),
-        );
+        fill([note(`The characters on this device could not be read: ${why}`)]);
       } else if (entries === null) {
-        list.replaceChildren(note("Looking for your characters…"));
+        fill([note("Looking for your characters…")]);
       } else if (entries.length === 0) {
-        list.replaceChildren(
-          note("No characters are saved on this device yet."),
-        );
+        fill([note("No characters are saved on this device yet.")]);
       } else {
-        list.replaceChildren(
-          ...entries.map((entry) =>
-            rowOf(entry, made.includes(entry.libraryId)),
-          ),
+        fill(
+          entries.map((entry) => rowOf(entry, made.includes(entry.libraryId))),
         );
       }
     },

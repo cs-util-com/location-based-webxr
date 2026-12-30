@@ -120,11 +120,7 @@ export function createDrawingPanel(
     if (shown === null) return;
     const { index, isOut } = shown;
     const words = isOut ? "Taking it in…" : "Leaving it out…";
-    void busy(deed, words, () => mark(index, !isOut)).then(() => {
-      drawDeed();
-      // A disabled button loses the focus.
-      if (sheet.open) deed.focus();
-    });
+    void busy(deed, words, () => mark(index, !isOut)).then(drawDeed);
   });
   function drawDeed(): void {
     if (deed.ariaBusy === "true" || shown === null) return;

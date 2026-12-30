@@ -63,10 +63,8 @@ export interface NewCut {
 }
 
 export interface PictureFigures {
-  /** Whatever a person opens as a picture. */
+  /** Whatever a person opens: a picture, or the file of a character. */
   open(file: File): FigureChoice;
-  /** A file that is meant to be a character. */
-  take(file: File): FigureChoice;
   /** Keeps a skeleton for the figure of `key`, `null` for the guess, and says
    *  whether this browser did. What is being saved goes with it. */
   keep(key: string, skeleton: Skeleton | null): boolean;
@@ -417,8 +415,6 @@ export function createPictureFigures({
             ? rec.isSkeletonLost === undefined
             : keepSkeleton(savedFigure(rec.libraryId), fitting(now), storage);
         newest.delete(key);
-        // A point that was moved while the old one was taken away.
-        if (!isOldThere) keepSkeleton(key, null, storage);
         const lost = isKept ? {} : { isSkeletonLost: true as const };
         const old = isOldThere
           ? " The one before it could not be removed, and is still there."
@@ -438,7 +434,6 @@ export function createPictureFigures({
           ? fromCharacter(file, tell)
           : fromSheet(file, tell),
       ),
-    take: (file) => choice(file, (tell) => fromCharacter(file, tell)),
     async saveAgain(key, request, skeleton, room) {
       newest.set(key, skeleton);
       await room;

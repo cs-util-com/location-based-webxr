@@ -559,23 +559,57 @@ dialog a {
   text-decoration: underline;
 }
 
-/* In the uppermost sheet, or on the page. */
+/* In the uppermost sheet, or on the page, where they cover no button. */
 #notes {
   position: fixed;
-  inset: auto 12px calc(16px + env(safe-area-inset-bottom));
+  inset: auto 12px calc(8px + var(--dock-high, 200px));
   z-index: 2;
   display: grid;
   grid-auto-rows: max-content;
   justify-items: center;
   gap: 8px;
   /* Several faults with long reasons are more than a phone is high. */
-  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  max-height: max(
+    96px,
+    calc(
+      100dvh - var(--dock-high, 200px) - var(--lines-high, 0px) - 80px -
+        env(safe-area-inset-top)
+    )
+  );
   overflow-y: auto;
   pointer-events: none;
 }
-/* Above the sheet, whose buttons are at the lower edge. */
+/* Above the sheet, which is so much less high then. */
 dialog > #notes {
-  inset: calc(12px + env(safe-area-inset-top)) 12px auto;
+  inset: calc(8px + env(safe-area-inset-top)) 12px auto;
+  max-height: 40dvh;
+}
+.from-below {
+  max-height: min(
+    88dvh,
+    calc(100dvh - var(--notes-high, 0px) - 16px - env(safe-area-inset-top))
+  );
+}
+/* Beside the card. */
+@media (orientation: landscape) and (width < 1100px) {
+  #lines {
+    top: calc(12px + env(safe-area-inset-top));
+    right: calc(300px + env(safe-area-inset-right));
+  }
+}
+
+@media (orientation: landscape) {
+  :not(dialog) > #notes {
+    right: calc(300px + env(safe-area-inset-right));
+    bottom: 16px;
+    max-height: calc(100dvh - 90px - var(--lines-high, 0px));
+  }
+}
+
+@media (orientation: landscape) and (width >= 1100px) {
+  :not(dialog) > #notes {
+    inset-inline: 360px;
+  }
 }
 #notes .toast {
   display: flex;

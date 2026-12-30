@@ -64,6 +64,7 @@ function deskWith(source = { file: FILE, cut: analysis("first") }) {
     ),
   );
   const leaveOut = vi.fn<PictureFigures["leaveOut"]>();
+  const redraw = vi.fn();
   const said: string[] = [];
   const asking = createFigureAsking<FoundFigure>({
     asked: () => {
@@ -79,12 +80,12 @@ function deskWith(source = { file: FILE, cut: analysis("first") }) {
     pictures: { recut, leaveOut },
     ...{ storage: null, ownSkeleton: () => null },
     spawnCutter: () => ({ cut, close }),
-    ...{ redraw: vi.fn(), onRecord: vi.fn() },
+    ...{ redraw, onRecord: vi.fn() },
     say: (words) => void said.push(words),
   });
   show(found("old", { source }));
   return {
-    ...{ state, desk, cut, close, recut, leaveOut, said, asking, show },
+    ...{ state, desk, cut, close, recut, leaveOut, redraw, said, asking, show },
     picture: () => store.getState().mending.picture!,
     move(choice: CutChoice): void {
       const { id } = desk.cuts()!;
@@ -104,7 +105,12 @@ const quiet = () => vi.advanceTimersByTimeAsync(1000);
 describe("sliders that are moved", () => {
   it("cut once they rest, and save nothing", async () => {
     const { move, cut, recut, picture, desk } = deskWith();
-    for (const edge of [40, 50, 60]) move(soft(edge));
+    for (const edge of [40, 50, 60]) {
+      move(soft(edge));
+      await vi.advanceTimersByTimeAsync(150);
+    }
+    // 300 ms after the first one, and a finger is still at it.
+    expect(cut).not.toHaveBeenCalled();
     await quiet();
     expect(cut).toHaveBeenCalledTimes(1);
     // The worker gets the picture once.
@@ -203,10 +209,17 @@ describe("a sheet that is closed", () => {
   });
 
   it("is saved also when another figure is asked for right after it", async () => {
-    const { move, recut, desk, said, asking, state, close } = deskWith();
+    const { move, cut, recut, desk, said, asking, state, close } = deskWith();
+    let isCut!: (done: SheetAnalysis) => void;
+    cut.mockReturnValueOnce(new Promise((done) => (isCut = done)));
     move(soft(60));
     desk.finish();
     void asking.ask({ load: () => Promise.resolve(found("king")) });
+    await quiet();
+    expect(state().figure!.libraryId).toBe("king");
+    // The first picture is still being cut.
+    expect(close).not.toHaveBeenCalled();
+    isCut(analysis("late"));
     await quiet();
     expect(recut).toHaveBeenCalledTimes(1);
     expect(said).toEqual(["done"]);
@@ -228,12 +241,13 @@ describe("a drawing that is marked", () => {
   });
 
   it("changes nothing on the canvas when another figure came", async () => {
-    const { leaveOut, desk, show, state } = deskWith();
+    const { leaveOut, desk, show, state, redraw } = deskWith();
     leaveOut.mockImplementationOnce(() => {
       show(found("king"));
       return Promise.resolve({ rec: {} as never, figure: {} as never });
     });
     await desk.mark(4, true);
     expect(state().figure!.libraryId).toBe("king");
+    expect(redraw).not.toHaveBeenCalled();
   });
 });

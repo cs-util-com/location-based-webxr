@@ -14,24 +14,31 @@ import { createLibraryPanel } from "./library-panel";
 const character = (libraryId: string, name: string, autoName: boolean) =>
   ({ libraryId, name, autoName }) as CharacterRecord;
 
-it("the sheet for a name says whose it is, and gives it to that one", async () => {
+function panelOf(entries: () => CharacterRecord[]) {
   const page = readFileSync("theater-skeleton.html", "utf8");
   document.body.innerHTML = new DOMParser().parseFromString(
     page,
     "text/html",
   ).body.innerHTML;
-  let entries = [character("a", "Guide 1", true)];
   const rename = vi.fn(() => Promise.resolve(character("a", "Rita", false)));
+  const state = () => ({
+    ...{ entries: entries(), trouble: "" },
+    ...{ leaving: [], made: [], description: "" },
+  });
   const panel = createLibraryPanel(document, {
     library: () => Promise.reject<CharacterLibrary>(new Error("not needed")),
     shelf: { rename, refresh: () => Promise.resolve() },
     sheets: { open: () => {}, closeAll: () => {}, isAnyOpen: () => true },
-    state: () => ({
-      ...{ entries, trouble: "", leaving: [], made: [], description: "" },
-    }),
+    state,
     ...{ describe: () => {}, choose: () => {}, remove: () => {} },
     say: () => {},
   });
+  return { panel, rename, draw: () => panel.draw(state()) };
+}
+
+it("the sheet for a name says whose it is, and gives it to that one", async () => {
+  let entries = [character("a", "Guide 1", true)];
+  const { panel, rename } = panelOf(() => entries);
   const title = document.querySelector("#name-title")!;
   panel.askName("a");
   expect(title.textContent).toBe("A name for Guide 1");
@@ -44,4 +51,40 @@ it("the sheet for a name says whose it is, and gives it to that one", async () =
   await vi.waitFor(() => expect(rename).toHaveBeenCalledWith("a", "Rita"));
   panel.askName("b");
   expect(title.textContent).toBe("Rename Pip");
+});
+
+/**
+ * Why this test matters: the rows are made anew after a rename or a delete.
+ * Who uses the keyboard would begin at the top of the page each time.
+ */
+it("the keyboard focus stays in the list when its rows are made anew", () => {
+  const all = ["a", "b", "c"].map((id) => character(id, `Guide ${id}`, true));
+  let entries = all;
+  const { panel, draw } = panelOf(() => entries);
+  draw();
+  const more = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] .btn`)!;
+  more("b").focus();
+  entries = [all[0]!, character("b", "Rita", false), all[2]!];
+  draw();
+  expect(document.activeElement).toBe(more("b"));
+  // One that is gone leaves it to the one in its place.
+  entries = [all[0]!, all[2]!];
+  draw();
+  expect(document.activeElement).toBe(more("c"));
+  entries = [];
+  draw();
+  expect(document.activeElement!.id).toBe("new-one");
+
+  // While the sheet for its name is open the focus is there.
+  entries = all;
+  draw();
+  panel.askName("a");
+  expect(document.activeElement!.id).toBe("name");
+  entries = [character("a", "Rita", false)];
+  draw();
+  expect(document.activeElement!.id).toBe("name");
+  (document.activeElement as HTMLElement).blur();
+  document.querySelector("#name-it")!.dispatchEvent(new Event("close"));
+  expect(document.activeElement).toBe(more("a"));
 });

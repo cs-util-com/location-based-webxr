@@ -314,8 +314,9 @@ export function startSkeletonPage(root: Document): void {
     };
     return centred(state.size, free, middle, fitIn(all));
   }
-  /** The still figure with all of its names beside it. */
-  function viewOfFigure(state: SkeletonPageState): View {
+  /** The still figure with all of its names beside it. `isAlone`: whatever of
+   *  the copies is out of sight then. */
+  function viewOfFigure(state: SkeletonPageState, isAlone: boolean): View {
     const { left, right } = overlay.widest();
     const aspect = state.figure?.aspect ?? 0.5;
     const aside = left + right + 2 * (NAMES.air + NAMES.edge);
@@ -323,7 +324,7 @@ export function startSkeletonPage(root: Document): void {
     const tallest = (free.bottom - free.top) * 0.94;
     const all = viewOfAll(state);
     // All at once, where the names have their room then.
-    if (all.px >= LEAST_PX && all.px <= widest) return all;
+    if (!isAlone && all.px >= LEAST_PX && all.px <= widest) return all;
     // Whoever opens a sheet with a strike looks for that first: where its copy
     // can be seen together with the figure, it is.
     const { strike, guard } = placesOf(state);
@@ -334,7 +335,10 @@ export function startSkeletonPage(root: Document): void {
       (free.right - free.left) / across,
     );
     const isBoth =
-      (state.figure?.own.length ?? 0) > 0 && top > 1 && both >= LEAST_BOTH_PX;
+      !isAlone &&
+      (state.figure?.own.length ?? 0) > 0 &&
+      top > 1 &&
+      both >= LEAST_BOTH_PX;
     const px = Math.min(widest, tallest, isBoth ? both : START_PX);
     const middle = {
       x: (right - left) / 2 / px,
@@ -345,8 +349,10 @@ export function startSkeletonPage(root: Document): void {
   /** The view as it was set by the page itself; a person's own stays when the
    *  screen is turned. */
   let ownView: View | null = null;
-  const seeFigure = (): void => {
-    ownView = viewOfFigure(getState());
+  let isAloneSeen = false;
+  const seeFigure = (isAlone = false): void => {
+    isAloneSeen = isAlone;
+    ownView = viewOfFigure(getState(), isAlone);
     dispatch(pageActions.viewed(ownView));
   };
   function fit(): void {
@@ -356,9 +362,22 @@ export function startSkeletonPage(root: Document): void {
     dispatch(pageActions.sized({ w, h }));
     stage.resize({ w, h });
     readFree();
-    if (isOwn) seeFigure();
+    if (isOwn) seeFigure(isAloneSeen);
   }
   new ResizeObserver(fit).observe(host);
+  // The notes stand between the lines and the dock, or over an open sheet.
+  for (const [id, element] of [
+    ["lines", elementIn(root, "#lines")],
+    ["dock", elementIn(root, "#dock")],
+    ["notes", notes],
+  ] as const) {
+    new ResizeObserver(() =>
+      root.documentElement.style.setProperty(
+        `--${id}-high`,
+        `${element.offsetHeight}px`,
+      ),
+    ).observe(element);
+  }
 
   /** Puts the pictures of a figure onto the canvas, and says what the page has
    *  to know of them. */
@@ -518,7 +537,14 @@ export function startSkeletonPage(root: Document): void {
   let opening = 0;
   function bring(choice: FigureChoice): void {
     opening++;
-    void figures.ask(choice).finally(() => opening--);
+    void figures.ask(choice).finally(() => {
+      opening--;
+      // It took the place of the next one while the figure was deleted.
+      const { figure, isBusy, trouble } = getState();
+      if (isBusy || !isDeleted(figure?.libraryId)) return;
+      if (trouble !== "") say(trouble, true);
+      void showAnother();
+    });
   }
 
   /** The question for a name is open. */
@@ -528,7 +554,7 @@ export function startSkeletonPage(root: Document): void {
     askBox: elementIn(question, ".askcard"),
     chooseAgain() {
       question.close();
-      ways.chooseCharacter();
+      ways.chooseFile();
     },
     // Its card is in the sheet that opens, and a note would lie over it.
     toast: () => {},
@@ -634,10 +660,6 @@ export function startSkeletonPage(root: Document): void {
     open(files) {
       makeWay();
       for (const file of files) bring(pictures.open(file));
-    },
-    take(file) {
-      makeWay();
-      bring(pictures.take(file));
     },
   });
 
@@ -917,6 +939,34 @@ export function startSkeletonPage(root: Document): void {
     const words = entry.autoName ? "Give it a name" : "Rename";
     rename.setAttribute("aria-label", words);
   }
+  let isAgainPressed = false;
+  /** That the figure is not saved, and the button for another try. */
+  function drawUnsaved({ figure, isBusy, unsaved }: SkeletonPageState): void {
+    const again = elementIn<HTMLButtonElement>(root, "#unsaved button");
+    const isHeld = root.activeElement === again;
+    const isUnsaved = unsaved !== null && !isBusy;
+    elementIn(root, "#unsaved").hidden = !isUnsaved;
+    if (unsaved !== null) {
+      const { reason, isSaving, isCut } = unsaved;
+      setText(
+        elementIn(root, "#unsaved p"),
+        isCut
+          ? `The new cut of ${figure!.name} is not saved: ${reason}`
+          : `${figure!.name} is not saved: ${reason}`,
+      );
+      setButton(again, {
+        label: isSaving ? "Saving…" : "Save it again",
+        ...{ isBusy: isSaving, isDisabled: isSaving },
+      });
+    }
+    // It is gone while it saves, and the keyboard focus with it.
+    isAgainPressed ||= isHeld && (!isUnsaved || again.disabled);
+    if (isAgainPressed && !isBusy && !unsaved?.isSaving) {
+      isAgainPressed = false;
+      const next = isUnsaved ? again : button("#figure");
+      if (isHeld || root.activeElement === root.body) next.focus();
+    }
+  }
   function drawPage(state: SkeletonPageState): void {
     const { figure, isBusy, trouble, isKept, skeleton, guess, selected } =
       state;
@@ -931,21 +981,7 @@ export function startSkeletonPage(root: Document): void {
       entry?.name ?? figure?.name ?? "Choose a figure",
     );
     drawRename(entry);
-    const { unsaved } = state;
-    elementIn(root, "#unsaved").hidden = unsaved === null || isBusy;
-    if (unsaved !== null) {
-      const { reason, isSaving, isCut } = unsaved;
-      setText(
-        elementIn(root, "#unsaved p"),
-        isCut
-          ? `The new cut of ${figure!.name} is not saved: ${reason}`
-          : `${figure!.name} is not saved: ${reason}`,
-      );
-      setButton(elementIn<HTMLButtonElement>(root, "#unsaved button"), {
-        label: isSaving ? "Saving…" : "Save it again",
-        ...{ isBusy: isSaving, isDisabled: isSaving },
-      });
-    }
+    drawUnsaved(state);
     const bad = trouble || (isKept || isBusy ? "" : NOT_KEPT);
     setLine(
       elementIn(root, "#status"),
@@ -986,7 +1022,7 @@ export function startSkeletonPage(root: Document): void {
   });
   button("#see").addEventListener("click", () => {
     const state = getState();
-    if (isAllSeen(state)) seeFigure();
+    if (isAllSeen(state)) seeFigure(true);
     else dispatch(pageActions.viewed(viewOfAll(state)));
   });
   elementIn(root, "#status").addEventListener("click", () =>
