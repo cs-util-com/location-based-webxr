@@ -11,6 +11,7 @@ The layer wires the modules of this folder to the page: `ar-gesture.ts` does the
 - `createArGestureLayer(host)` -> `ArGestureLayer` (both types in `../ar-gesture-host.ts`). It puts one element into `host.root`, hidden, and the styles of `ar-gesture-layer.css` into the page.
   - `follow()`: after each change of the store. Only ever takes the layer away.
   - `frame(dtS)`: once per frame of the session. Only this brings the layer up.
+  - `heightAtRing(id, ringY)`: the height for the item's pose when "Move to the ring" takes it to a ring at `ringY`, by `heightOn` (`ar-ground.ts`) over the ground the layer last found under it. Null: it is not the item at hand; it was pushed into the ground (its record keeps its depth); or the ring lies on a wall, where the item goes to the spot itself.
   - `end()`: the session ends. What a finger holds is let go, unwritten.
 
 ## Invariants & assumptions

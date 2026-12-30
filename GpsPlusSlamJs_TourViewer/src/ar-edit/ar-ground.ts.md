@@ -13,6 +13,11 @@ The height of the ground an AR gesture works on: what an item's height is counte
   - `last`: the ground this item had before, null for one just selected.
   - `maxLiftM`: `GestureParams.maxLiftM`, counted from the lower edge.
 - `groundAround({ view, spot, surfaceAt, maxLiftM })` -> the height of the mesh at a spot, searched from `spot.y` down, or from up to 1.6 m higher where the mesh is over it; null where it is not seen. For an item that stands in the ground and was moved: it goes along with the ground.
+- `heightOn(newY, { footY, edgeM, heightM, ground })` -> the height of an item's pose once it is put on level ground at `newY`.
+  - One that hangs, its lower edge more than 0.3 m over `ground`, is as far over the new ground as it was over the old one.
+  - One that stands comes to stand on its lower edge, as a newly placed item does. A drawing that begins over its pose (a sound's icon) stands on its pose.
+  - Where `ground` is only guessed, an item whose pose is its middle is held against `newY`, so on a level floor it keeps its height; any other stands. The price: without a mesh, a picture that stood on a table floats at the table's height over the floor.
+  - 0.3 m: a scanned mesh lies up to 16 to 30 cm off. At 0.15 an item that stands would be taken for a hanging one and float by the mesh's error; at 0.5 a picture hung low would drop to the floor.
 - `searchGround({ view, foot, edgeM?, surfaceAt, last, maxLiftM })` -> the same height, from a generator that asks the mesh at most once per `next`. `view` and `foot` are functions: a phone in a hand moves between the frames the search is spread over. Each question is asked from where the phone is then; the last rule holds the ground against where the item stands at the end.
 - `AR_GROUND`: the search's numbers.
 

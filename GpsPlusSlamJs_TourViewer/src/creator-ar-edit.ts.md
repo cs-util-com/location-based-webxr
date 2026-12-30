@@ -29,6 +29,8 @@ names a station, loads the late code
   - `frame(dtS)` - one frame of a creator's session. The first one with an
     item selected loads the fingers' layer (`ar-edit/ar-gesture-layer.ts`);
     from then on it drives it.
+  - `heightAtRing(id, ringY)` - the layer's word on how high the item's pose
+    goes when it is moved to the ring; null while there is no layer.
   - `endVisit()` - closes the sheet and lets the fingers go. A gesture that
     is on is not written.
   - `holdsText()` - whether a typed text that was refused is kept in its

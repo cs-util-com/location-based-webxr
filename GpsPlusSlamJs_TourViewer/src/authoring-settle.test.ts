@@ -10209,6 +10209,7 @@ describe(
       follow: () => undefined,
       frame: () => undefined,
       end: () => undefined,
+      heightAtRing: () => null,
     });
 
     /** A creator with a placed pin, its sheet open; `onClose` runs once
@@ -10597,6 +10598,7 @@ describe(
               frame: (dtS) => {
                 calls.push(`frame ${dtS}`);
               },
+              heightAtRing: (id, ringY) => (id === gate ? ringY + 1.5 : null),
               end: () => {
                 const { placement } = host.drawn(gate) ?? {};
                 calls.push(`end, placed here: ${placement !== undefined}`);
@@ -10626,6 +10628,20 @@ describe(
       a.ctx.placedPreviews
         .get(id)
         ?.root.getObjectByName(SELECTION_MARK_NAME) !== undefined;
+
+    // Why: the layer alone knows how high the item hung over the ground. A
+    // picture put at the ring's height is half under the floor.
+    it("moves the item to the ring at the height the layer says", async () => {
+      const { a, gate } = await withFingers();
+      a.setup.tickGestures(0.02);
+      a.setReticle([4, 0.5, 2]);
+      a.dom.objectList.listHandlers!.move(gate);
+      await flush();
+      const { placement } = a.setup.gestures.drawn(gate)!;
+      const [north, up, east] = placement!.local.position;
+      expect([north, east]).toEqual([4, 2]);
+      expect(up).toBeCloseTo(2, 6);
+    });
 
     it("hands it the item that is drawn, and takes its taps", async () => {
       const set = await withFingers();

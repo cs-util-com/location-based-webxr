@@ -47,6 +47,8 @@ export interface CreatorArEdit {
   /** One frame of a creator's session, `dtS` seconds after the one before.
    *  The first with an item selected loads the fingers' layer. */
   frame(dtS: number): void;
+  /** `ArGestureLayer.heightAtRing`; null while the layer is not loaded. */
+  heightAtRing(id: string, ringY: number): number | null;
   /** The visit ends: closes the sheet, and the fingers let go. */
   endVisit(): void;
   /** Whether the sheet, open or closed, keeps a typed text that the tour
@@ -127,6 +129,7 @@ export function wireCreatorArEdit(deps: {
       if (layer === null) loadLayer();
       else layer.frame(dtS);
     },
+    heightAtRing: (id, ringY) => layer?.heightAtRing(id, ringY) ?? null,
     endVisit: () => {
       close();
       layer?.end();

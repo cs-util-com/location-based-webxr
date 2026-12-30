@@ -200,6 +200,36 @@ export function* searchGround(
   return { y: Math.min(y, edge), guessed };
 }
 
+/** An item whose lower edge is farther than this over its ground hangs (m); a
+ *  scanned mesh can lie nearly as far under one that stands. */
+const HANGS_FROM_M = 0.3;
+
+/**
+ * The height of an item's pose once it is put on level ground at `newY`: as
+ * far over that as it hung over its own `ground`, or with its lower edge on
+ * it. Where nothing showed its ground, one whose pose is its middle is held
+ * against `newY`, and any other stands.
+ */
+export function heightOn(
+  newY: number,
+  item: {
+    readonly footY: number;
+    /** Its lower edge over its foot. */
+    readonly edgeM: number;
+    readonly heightM: number;
+    readonly ground: Ground;
+  },
+): number {
+  const { footY, heightM, ground } = item;
+  // A drawing that begins over its foot stands on its foot.
+  const edgeM = Math.min(0, item.edgeM);
+  const aroundPose = -edgeM > heightM / 4;
+  const guess = aroundPose ? newY : footY + edgeM;
+  const wasY = ground.guessed ? guess : ground.y;
+  const hangs = footY + edgeM - wasY > HANGS_FROM_M;
+  return newY + (hangs ? footY - wasY : -edgeM);
+}
+
 /** Steps up from a point under the ground until one is over it (m). */
 const RISES_M = [0, 0.3, 0.8, 1.6];
 
