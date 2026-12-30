@@ -14,6 +14,8 @@ The live page's state and rules.
 - `nextPiece(state)` - the number of the next piece to make, null once all are over.
 - `canSave(state)`, `isOver(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
   `canReplace(state)` (another recording may take the place of a run that came back),
+  `canStartNext(state)` (all of the run is in a file, so a scan of this phone may follow it),
+  `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
   `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
   through: whenever it can be saved and has a line).
 
@@ -27,6 +29,13 @@ Example: `store.dispatch(liveActions.paused())`.
 - **What is open:** `sortingStarted` once a file is chosen, then `sorted` with its kind or
   `turnedAway` with the reason. With `open: "saved"` no field of the run changes until
   `savedClosed`: a run that was never saved is behind it as it was.
+- A file that is turned away sets only the refusal: nothing of the run changes.
+- **`scan`** is the id of the scan of this phone the run is made from, null for a file the person
+  chose. A refusal at the start clears it, a run that comes back brings its own.
+  - Only a scan may follow a run that is over and saved whole (`sortingStarted("scan")`,
+    `opening({ scan })`); an unsaved one it replaces like any recording (`canReplace`).
+  - **`save: "unproven"` is no save:** the chosen file could not be written. A scan may take the
+    place of such a run too, also of one of this visit, but only as one that lets the splat go (`canLetGo`).
 - No graphics card is no refusal at the start: a saved splat needs none.
 - **The line of a run:** `walkOffered` says how long it is and keeps the place, `walkEntered` that its pieces have the
   picture, `walkLeft` that the run's own is back, where the line goes on, and whether it failed.
@@ -47,7 +56,7 @@ Example: `store.dispatch(liveActions.paused())`.
 - A refused graphics card does not take a run that came back away.
 - No recording can be chosen while `earlier` is `looking` or `opening`: it would replace a
   splat nobody has seen. After another recording was opened it is `left`.
-- `earlier` is what the start page tells of an earlier splat, `stopped` how often the run
+- `earlier` is what the start page tells of an earlier splat (`held`: another tab has a run), `stopped` how often the run
   stopped in a row, `unkept` that nothing of it can be stored just now, `stored`
   that the disk has confirmed a splat of this run.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the
@@ -65,4 +74,4 @@ Example: `store.dispatch(liveActions.paused())`.
 ## Tests
 
 `live-slice.test.ts`, `live-slice.property.test.ts` (any order of events, of one piece and
-of several; the ring never falls).
+of several; the ring never falls), `live-of-scan.test.ts` (the run of a scan).

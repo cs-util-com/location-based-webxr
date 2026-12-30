@@ -95,6 +95,7 @@ async function onPage(
       dispatch: store.dispatch,
     },
     viewer: () => store.getState().viewer,
+    ...{ scan: () => store.getState().scan, onScan() {}, clock: () => 0 },
     onFile: (file) => void opening.choose(file),
     onTrouble: () => opening.again(),
     onHome: () => void opening.leave(),

@@ -14,6 +14,7 @@ import {
 import { liveActions as A, liveReducer } from "../splat-live/live-slice.js";
 import { liveSwitches } from "../splat-live/live-switches.js";
 import type { FromLive, RunCarry, ToLive } from "../splat-live/live-trainer.js";
+import { scanReducer } from "../splat-live/scan-slice.js";
 import { createRunKeeper } from "../splat-live/run-keeper.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
 import { readSplatInputs } from "../splat-trainer/recording-reader.js";
@@ -37,7 +38,14 @@ const RESULT = {
 export interface Visit extends Partial<
   Pick<
     LiveRunDeps,
-    "place" | "readPhotos" | "line" | "pace" | "join" | "joinMost" | "toSpz"
+    | "scanDone"
+    | "place"
+    | "readPhotos"
+    | "line"
+    | "pace"
+    | "join"
+    | "joinMost"
+    | "toSpz"
   >
 > {
   readonly search?: string;
@@ -68,7 +76,9 @@ export function visit(
   const tab = bed.tab();
   // As the page has it, with the viewer's state beside the run's.
   const whole = configureStore({
-    reducer: combineReducers({ live: liveReducer, viewer: viewerReducer }),
+    reducer: combineReducers({
+      ...{ live: liveReducer, viewer: viewerReducer, scan: scanReducer },
+    }),
   });
   const store = {
     getState: () => whole.getState().live,
@@ -175,9 +185,9 @@ export function visit(
     types: () => sent.map((m) => m.type),
     phase: () => store.getState().phase,
     opened: () => opens()[0],
-    async open(name: string, frames = 6) {
+    async open(name: string, frames = 6, scan?: string) {
       const { file } = await buildSyntheticRecording({ frames });
-      await run.open(new File([file], name));
+      await run.open(new File([file], name), scan);
       await idle();
     },
     async splat(step: number, carry: RunCarry = CARRY) {

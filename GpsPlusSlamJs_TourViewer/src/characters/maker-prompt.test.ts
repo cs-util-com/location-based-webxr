@@ -1,6 +1,12 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { PROMPT_EMPTY, promptText } from "./maker-prompt.js";
+import {
+  PROMPT_EMPTY,
+  promptHtml,
+  promptText,
+  selectAllOf,
+} from "./maker-prompt.js";
 
 describe("maker-prompt", () => {
   // Why: the author's words go into the prompt as written; with none, the
@@ -95,5 +101,19 @@ describe("maker-prompt", () => {
     expect(p).toContain("natural partial transparency");
     expect(p).toContain("No outline around the figure");
     expect(p).not.toMatch(/dark outline|white background/);
+  });
+
+  // Why: where a browser does not copy, what is seen and selected is what goes
+  // into the image AI; words like "a <b> cat" must neither vanish nor run.
+  it("shows the same words as it copies, and selects them all", () => {
+    const shown = document.createElement("pre");
+    document.body.append(shown);
+    for (const words of ["a <b>fox</b> & hen ", ""]) {
+      shown.innerHTML = promptHtml(words);
+      expect(shown.textContent).toBe(promptText(words));
+    }
+    expect(shown.querySelector("mark.empty")).not.toBeNull();
+    selectAllOf(shown);
+    expect(String(getSelection())).toBe(promptText(""));
   });
 });

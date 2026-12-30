@@ -35,9 +35,9 @@ export type TakenJob =
       /** Resolves once the job can be taken again. */
       readonly letGo: () => Promise<void>;
     }
-  /** `held`: somebody has it. `unavailable`: nothing can be kept here, or the
-   *  browser refused to say who has it. */
-  | { readonly kind: "held" | "unavailable" };
+  /** `held`: somebody has it. `unavailable`: nothing can be kept here.
+   *  `unanswered`: the browser refused to say who has it. */
+  | { readonly kind: "held" | "unavailable" | "unanswered" };
 
 /** Take the job `name`, never waiting for another holder. Each `namespace` has
  *  a store and locks of its own. */
@@ -52,7 +52,7 @@ export async function takeJob(
     prefix: `${namespace}/`,
     withoutLocks: "refuse",
   });
-  if (hold.unanswered === true) return { kind: "unavailable" };
+  if (hold.unanswered === true) return { kind: "unanswered" };
   if (!hold.granted) return { kind: "held" };
   return {
     kind: "taken",

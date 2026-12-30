@@ -47,6 +47,7 @@ import {
   releaseWrittenRecording,
 } from './pending-export-marks';
 import type { WrittenZip } from './add-photo-positions';
+import type { HandOverScan } from './scan-handover-app';
 import type {
   PhotoPositionsJob,
   PhotoPositionsRequest,
@@ -161,6 +162,12 @@ export interface StopRecordingDeps extends ZipContributorDeps {
    * copy then goes as soon as the zip is written.
    */
   startPhotoPositions?: (request: PhotoPositionsRequest) => PhotoPositionsJob;
+  /**
+   * Gives a zip that was read back from the chosen file as large as written to
+   * the splat page. Only a scan for a splat has it. The browser copy goes
+   * without waiting for it.
+   */
+  handOverScan?: HandOverScan;
 }
 
 /**
@@ -540,7 +547,7 @@ export function startPackaging(
     start: NonNullable<StopRecordingDeps['startPhotoPositions']>,
     zip: WrittenZip,
     ref: SessionFolderRef,
-    release: (size: number) => Promise<void>
+    release: (size: number) => Promise<unknown>
   ): void {
     // The zip is in the file, so closing the page loses nothing.
     recordingDelivered();
@@ -604,7 +611,8 @@ export function startPackaging(
       store.dispatch(zipDelivered(sessionName));
       const ref = { scenarioName: scenarioNameOf(store), sessionName };
       if (deps.startPhotoPositions === undefined || writtenZip === null) {
-        recordingWrittenToFile(ref, proof);
+        const released = recordingWrittenToFile(ref, proof);
+        if (writtenZip !== null) deps.handOverScan?.(writtenZip, released);
         return;
       }
       startPositions(deps.startPhotoPositions, writtenZip, ref, (size) =>

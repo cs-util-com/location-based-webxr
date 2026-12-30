@@ -10,7 +10,7 @@ positions, the stored run and the files it hands over.
 - `startMaking(deps) -> { run, repaint(), home(), save(), exportFiles(), exportAs(kind) }`. It
   looks for a run of an earlier visit at once. `save` and the two exports are those of
   `live-page.ts`: false when the person closed the browser's dialog, a rejection when it did not
-  work.
+  work. `save` is `save-run.ts`.
 
 ## Invariants & assumptions
 
@@ -25,6 +25,8 @@ positions, the stored run and the files it hands over.
   (`JOIN_MOST`): `live-files.ts.md`.
 - The run is kept in the browser's private storage (`run-keeper.ts`); it goes once a save
   of all of it is done, not after "Save now" in the pause or an export, nor when the chosen file could not be written.
+  `scanDone(id)` hears of such a save first when the run is one of a scan of this phone and the
+  file has a splat of each piece of the walk.
 - Corrected photo positions come from the recording, from the browser's database
   `splat-photo-positions` or from the calculation, whose code is fetched only then.
   With `positions=recorded` none of the three is asked.

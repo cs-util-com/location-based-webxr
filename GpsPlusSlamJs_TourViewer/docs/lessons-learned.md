@@ -341,7 +341,20 @@ add after a surprise.
 - Rule: a guard on taps reads `detail` 1 and above. 0 is the keyboard or the
   page itself.
 
+## A dev server that finds a package late reloads the page
+
+- The page that makes a splat loads most of itself late. On a cold cache the dev server found a package
+  only then, prepared it and reloaded the page, in the middle of a run. A browser test failed the first time and
+  passed the second, which looks like a flaky test.
+- Rule: a package that only late code uses is named in `optimizeDeps.include`. `DEBUG=vite:deps` with an
+  empty `node_modules/.vite` lists them as "new dependencies found".
+
 ## A state that is right for its own page can be wrong once it is stored
 
 - The walk of a led figure (`src/theater/puppet-walk.ts`) says the last ground it stood on. In a flight that is where the jump began, and in its very first frame it is none. On its own page nobody noticed. Stored, it put the shadow of a figure over a chair onto the floor, and joined a take that goes on from another one 20 cm too low.
 - Rule: before a value of a running page goes into a file, ask what it says in the first frame, in the air and over a hole, and test the stored value there and not only the one on the screen.
+
+## A page that moves all the time hardly writes a picture
+
+- The browser encodes a PNG (`canvas.toBlob`) when it is idle. The skeleton canvas draws eleven moving copies in each frame, so each picture of a character waited for about a second: a sheet of 16 took 16 seconds to open and save, and 1.5 once the copies stood still meanwhile. The maker page, where nothing moves, never showed it.
+- Rule: hold the drawing while pictures are written, and measure code that moves to a page with an animation there again.

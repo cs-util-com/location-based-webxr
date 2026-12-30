@@ -245,6 +245,10 @@ export interface FigureLimits {
   readonly ranges: Readonly<Record<Joint, Range>>;
   /** For every moment, as `Moment` has it. */
   readonly narrow: number;
+  /** The one that goes farther, and the one that strikes. Chosen from the first
+   *  drawing for all of them: another one would be measured with one arm and
+   *  bent by the other. */
+  readonly arms: { readonly free: Side; readonly holder: Side };
   /** Of each movement, for each step from ahead to the side. */
   readonly follow: Readonly<Record<PoseId, readonly Follow[]>>;
   /** Whether a limb ever comes to lie over the rest of the figure, so that
@@ -291,18 +295,12 @@ function beyond({ count, bones, shares, joints, x, y }: FigureSkin): Side[] {
   return isMore(left, right) ? ["L"] : [];
 }
 
-/** The movements for one figure, still without what it bears as a whole. */
-function scriptOf(
+/** Which arm does what. */
+function armsOf(
   skin: FigureSkin,
   limbs: Skeleton["limbs"],
-  strength: number,
-  { ranges, narrow }: Pick<FigureLimits, "ranges" | "narrow">,
-) {
-  const drawn = byLimb((limb) => {
-    const [a, b, c] = skin.joints[limb] as readonly [Spot, Spot, Spot];
-    const side = limb.endsWith("R") ? -1 : 1;
-    return [pointsTo([a, b], side), pointsTo([b, c], side)] as const;
-  });
+  ranges: FigureLimits["ranges"],
+): FigureLimits["arms"] {
   /** The arm that is raised: one that holds nothing, and goes farther. */
   const reach = (side: Side): number => {
     const { least, most } = ranges[`arm${side}.upper`];
@@ -319,7 +317,25 @@ function scriptOf(
   const holder =
     [laden, stiff, beyond(skin)].find(({ length }) => length === 1)?.[0] ??
     free;
+  return { free, holder };
+}
 
+/** The movements for one figure, still without what it bears as a whole. */
+function scriptOf(
+  skin: FigureSkin,
+  limbs: Skeleton["limbs"],
+  strength: number,
+  {
+    ranges,
+    narrow,
+    arms: { free, holder },
+  }: Pick<FigureLimits, "ranges" | "narrow" | "arms">,
+) {
+  const drawn = byLimb((limb) => {
+    const [a, b, c] = skin.joints[limb] as readonly [Spot, Spot, Spot];
+    const side = limb.endsWith("R") ? -1 : 1;
+    return [pointsTo([a, b], side), pointsTo([b, c], side)] as const;
+  });
   function anglesOf(
     limb: LimbName,
     key: ArmKey | LegKey | undefined,
@@ -527,7 +543,8 @@ export function* measureLimits(
   const out = new Float32Array(2 * skin.count);
   const ranges = yield* rangesOf(skin, out);
   const narrow = narrowOf(skin, out);
-  const script = scriptOf(skin, limbs, strength, { ranges, narrow });
+  const arms = armsOf(skin, limbs, ranges);
+  const script = scriptOf(skin, limbs, strength, { ranges, narrow, arms });
   const seesOverlap = overlapsIn(skin);
   const overlaps = byLimb(() => false);
   const follow: Partial<Record<PoseId, readonly Follow[]>> = {};
@@ -538,7 +555,10 @@ export function* measureLimits(
       }
     });
   }
-  return { ranges, narrow, follow: follow as FigureLimits["follow"], overlaps };
+  return {
+    ...{ ranges, narrow, arms, overlaps },
+    follow: follow as FigureLimits["follow"],
+  };
 }
 
 /**

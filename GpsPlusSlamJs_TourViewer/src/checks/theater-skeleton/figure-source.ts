@@ -1,13 +1,12 @@
 /**
  * Where the figures of the skeleton page come from: the built-in characters,
- * those saved on this device, drawn ones, and a picture file.
+ * those saved on this device, and drawn ones. What comes out of a file is in
+ * `picture-figures.ts`.
  *
  * Sidecar: `figure-source.ts.md`.
  */
 
-import type { CutClient } from "../../characters/cut-client";
-import { isBrokenSheet, whyNotCut } from "../../characters/cut-words";
-import { CUT_PHASES, type SheetAnalysis } from "../../characters/sheet-analyze";
+import type { SaveRequest } from "../../characters/character-library";
 import { characterOf } from "../../theater/characters";
 import type { FoundHead } from "../../theater/head-finder";
 import {
@@ -17,14 +16,10 @@ import {
   planSheet,
 } from "../../theater/library-sheet";
 import { savedFigure } from "../../theater/kept-skeleton";
-import { makePicture, readFigure } from "../../theater/own-picture";
 import { createSavedCharacters } from "../../theater/saved-characters";
 import type { FigureSheet } from "../../theater/sheet-paint";
-import {
-  figureOfCut,
-  figureOfSaved,
-  type FigureDrawings,
-} from "./figure-drawings";
+import type { Skeleton } from "../../theater/skeleton";
+import { figureOfSaved, type FigureDrawings } from "./figure-drawings";
 import { DRAWN_FIGURES, DRAWN_SIZE, paintDrawn } from "./drawn-figures";
 
 export interface FoundFigure {
@@ -35,12 +30,33 @@ export interface FoundFigure {
   readonly sure: FoundHead["sure"];
   /** Those of its sheet; none for one that is no sheet. */
   readonly drawings?: FigureDrawings;
+  /** Its id in the library, for a character of this device. */
+  readonly libraryId?: string;
+  /** The skeleton it comes with; missing: the one that is kept under `key`. */
+  readonly skeleton?: Skeleton | null;
+  /** Said once it is there. */
+  readonly news?: string;
+  /** For one that should be in the library and could not be saved. */
+  readonly unsaved?: Unsaved;
+}
+
+/** What is needed to save it again. */
+interface Unsaved {
+  readonly request: SaveRequest;
+  readonly reason: string;
+  /** This browser keeps no characters at all: to open it again is no help. */
+  readonly isInVain: boolean;
 }
 
 export interface FigureChoice {
   readonly name: string;
   /** Rejects, with words to show, when no figure can be made of it. */
-  readonly load: (tell: (words: string) => void) => Promise<FoundFigure>;
+  readonly load: (tell: (words: string) => void) => Promise<FoundFigure | null>;
+  /** What became of it when another one was asked for meanwhile. */
+  readonly late?: {
+    readonly found: (found: FoundFigure) => void;
+    readonly failed: (words: string) => void;
+  };
 }
 
 /** The characters that this page paints itself. */
@@ -77,55 +93,23 @@ export const DRAWN: readonly FigureChoice[] = DRAWN_FIGURES.map((figure) => ({
   },
 }));
 
+/** One that is saved on this device. Rejects when it is gone. */
+export const savedCharacter = (
+  { libraryId, name }: { readonly libraryId: string; readonly name: string },
+  library = createSavedCharacters(),
+): FigureChoice => ({
+  name,
+  load: async () => ({
+    ...{ key: savedFigure(libraryId), name, libraryId },
+    ...(await figureOfSaved(library, libraryId)),
+  }),
+});
+
 /** Newest first. Rejects, with words to show, when this browser keeps none. */
 export async function savedFigures(
   library = createSavedCharacters(),
 ): Promise<FigureChoice[]> {
-  return (await library.list()).map(({ id, name }) => ({
-    name,
-    load: async () => {
-      const figure = await figureOfSaved(library, id);
-      return { key: savedFigure(id), name, ...figure };
-    },
-  }));
+  return (await library.list()).map(({ id, name }) =>
+    savedCharacter({ libraryId: id, name }, library),
+  );
 }
-
-/** The same file is known again. */
-const fileKey = ({ name, size, lastModified }: File): string =>
-  `${name}:${size}:${lastModified}`;
-const plainName = (file: File): string => file.name.replace(/\.[^.]*$/, "");
-
-/** One figure on clear ground. */
-async function singleFigure(file: File): Promise<FoundFigure> {
-  const { file: png, look, sure } = await makePicture({ picture: file });
-  const pictures = await readFigure(png, look);
-  return {
-    key: `file:${fileKey(file)}`,
-    name: plainName(file),
-    sheet: { pictures, layout: look },
-    sure,
-  };
-}
-
-/** A sheet of the character maker, or a picture of one figure: which of them it
- *  is, the maker's cut says. */
-export const pictureFigure = (file: File, cutter: CutClient): FigureChoice => ({
-  name: file.name,
-  load: async (tell) => {
-    const steps = new Map(CUT_PHASES.map(({ id, label }) => [id, label]));
-    let cut: SheetAnalysis;
-    try {
-      cut = await cutter.cut(file, {}, (phase, state) => {
-        if (state === "running") tell(`${steps.get(phase)!}…`);
-      });
-    } catch (cause) {
-      if (!isBrokenSheet(cause)) return singleFigure(file);
-      throw new Error(await whyNotCut(cause, file), { cause });
-    }
-    return {
-      key: `sheet:${fileKey(file)}`,
-      name: plainName(file),
-      ...figureOfCut(cut),
-    };
-  },
-});
