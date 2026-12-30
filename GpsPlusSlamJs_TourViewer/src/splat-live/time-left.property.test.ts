@@ -35,19 +35,22 @@ it("counts down steadily at a steady speed", () => {
       (wholeS, everyMs) => {
         let left = NO_TIME;
         let before: number | null = null;
+        // One expect at the end: one per reading took seconds.
+        const wrong: unknown[] = [];
         for (let ms = 0; ms <= wholeS * 1000; ms += everyMs) {
           left = nextTimeLeft(left, { ms, done: ms / (wholeS * 1000) });
           const { minutes } = left;
           if (minutes === null) continue;
           const exact = wholeS / 60 - ms / 60_000;
-          expect(minutes).toBeGreaterThan(exact - 1e-6);
-          expect(minutes).toBeLessThanOrEqual(Math.max(1, exact + 1 + 1e-6));
-          expect([0, 1]).toContain((before ?? minutes) - minutes);
+          const isTrue =
+            minutes > exact - 1e-6 && minutes <= Math.max(1, exact + 1 + 1e-6);
+          const down = (before ?? minutes) - minutes;
+          if (!isTrue || (down !== 0 && down !== 1))
+            wrong.push({ ms, minutes, before, exact });
           before = minutes;
         }
+        expect(wrong).toEqual([]);
       },
     ),
-    // 60 took most of the 5 s a test may take on a busy machine.
-    { numRuns: 25 },
   );
 });
