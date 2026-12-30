@@ -14,6 +14,7 @@ import {
 import { liveActions as A, liveReducer } from "../splat-live/live-slice.js";
 import { liveSwitches } from "../splat-live/live-switches.js";
 import type { FromLive, RunCarry, ToLive } from "../splat-live/live-trainer.js";
+import { scanReducer } from "../splat-live/scan-slice.js";
 import { createRunKeeper } from "../splat-live/run-keeper.js";
 import { createRunLog } from "../splat-trainer/run-log.js";
 import { readSplatInputs } from "../splat-trainer/recording-reader.js";
@@ -75,7 +76,9 @@ export function visit(
   const tab = bed.tab();
   // As the page has it, with the viewer's state beside the run's.
   const whole = configureStore({
-    reducer: combineReducers({ live: liveReducer, viewer: viewerReducer }),
+    reducer: combineReducers({
+      ...{ live: liveReducer, viewer: viewerReducer, scan: scanReducer },
+    }),
   });
   const store = {
     getState: () => whole.getState().live,

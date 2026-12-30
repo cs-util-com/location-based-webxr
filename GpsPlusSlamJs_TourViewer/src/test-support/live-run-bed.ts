@@ -11,7 +11,6 @@ import {
   type RunKeeperDeps,
 } from "../splat-live/run-keeper.js";
 import { splatCamera } from "../splat-trainer/splat-inputs.js";
-import type { Tab } from "./kept-run-bed.js";
 
 /** The live page's own namespace. */
 export const LIVE_DIR = "splat-live";
@@ -66,7 +65,10 @@ export const runSplat = (
 });
 
 /** The page's keeper in `tab`, with what it told. */
-export function keeperIn(tab: Tab, over: Partial<RunKeeperDeps> = {}) {
+export function keeperIn(
+  tab: Pick<RunKeeperDeps, "nav">,
+  over: Partial<RunKeeperDeps> = {},
+) {
   const lines: string[] = [];
   const kept: boolean[] = [];
   const clock = { ms: 0 };

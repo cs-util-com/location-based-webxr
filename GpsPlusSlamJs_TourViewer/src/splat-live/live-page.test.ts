@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type LivePageDeps, mountLivePage } from "./live-page.js";
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import { type FileSizes, liveActions as A, liveReducer } from "./live-slice.js";
+import { scanReducer } from "./scan-slice.js";
 import { initialViewerState } from "../splat-viewer/viewer-slice.js";
 import type { RunResult } from "./live-trainer.js";
 
@@ -12,6 +13,8 @@ const result: RunResult = {
   ...{ step: 8000, splats: 10, heldOutDb: 21, atCameraDb: 25, photosUsed: 20 },
   speed: { steps: 1, s: 1, restedS: 0 },
 };
+
+const noScan = scanReducer(undefined, { type: "none" });
 
 beforeEach(() => void vi.useFakeTimers());
 let mountedPage: { dispose(): void } | null = null;
@@ -61,6 +64,7 @@ function mounted() {
     ...{ onHome() {}, onCopyLog() {}, onTrouble() {} },
     ...{ onPlay() {}, onSlide() {} },
     viewer: () => initialViewerState(1),
+    ...{ scan: () => noScan, onScan: vi.fn(), clock: () => 0 },
   } satisfies Omit<LivePageDeps, "store">;
   mountedPage?.dispose();
   const page = (mountedPage = mountLivePage(root, { store, ...deps }));
