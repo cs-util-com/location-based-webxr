@@ -504,6 +504,7 @@ Modules that connect the store to the scene and the maps, kept out of `state/` b
   - `handOverScan(nav, scan)` / `findScan(nav, asked)` / `takeScan(nav, id)` (`…/storage/scan-handover`): a second copy of a recording's zip in the browser's storage, for the page that makes a splat of it. Its record is written last and makes it exist.
   - `createKeptFileHandles(store)` (`…/storage/kept-file-handles`): file handles kept across reloads.
   - `scanFileHandles()` (`…/storage/scan-file-handles`): the file a person chose for a scan, for the page that makes the splat.
+  - `hasUnfinishedScan(nav)` (`…/storage/unfinished-scans`): whether the recorder still has a scan that never became a zip. Reads only.
 
 ### `osm-bridge/`: Persistent OSM Tile Store
 

@@ -37,7 +37,14 @@ const RESULT = {
 export interface Visit extends Partial<
   Pick<
     LiveRunDeps,
-    "place" | "readPhotos" | "line" | "pace" | "join" | "joinMost" | "toSpz"
+    | "scanDone"
+    | "place"
+    | "readPhotos"
+    | "line"
+    | "pace"
+    | "join"
+    | "joinMost"
+    | "toSpz"
   >
 > {
   readonly search?: string;
@@ -175,9 +182,9 @@ export function visit(
     types: () => sent.map((m) => m.type),
     phase: () => store.getState().phase,
     opened: () => opens()[0],
-    async open(name: string, frames = 6) {
+    async open(name: string, frames = 6, scan?: string) {
       const { file } = await buildSyntheticRecording({ frames });
-      await run.open(new File([file], name));
+      await run.open(new File([file], name), scan);
       await idle();
     },
     async splat(step: number, carry: RunCarry = CARRY) {

@@ -230,9 +230,9 @@ import {
   loadRecordingOptions,
   type RecordingOptions,
 } from './state/recording-options';
+import { SPLAT_SCAN_SCENARIO } from 'gps-plus-slam-app-framework/storage/unfinished-scans';
 import {
   SPLAT_SCAN_PERMISSIONS,
-  SPLAT_SCAN_SCENARIO,
   splatScanFromSearch,
   splatScanOptions,
 } from './state/splat-scan-options';

@@ -90,6 +90,7 @@ const EARLIER: Readonly<Record<LiveState["earlier"], string>> = {
   none: "",
   looking: "",
   opening: "Getting back the splat of your earlier visit",
+  held: "Another tab is making a splat.",
   "not-shown": `There is a splat of an earlier visit here, but it could not be shown just now. Reload the page to try again. ${REPLACES}`,
   left: `The splat of your earlier visit is still here. Reload the page to see it. ${REPLACES}`,
   newer:
