@@ -170,7 +170,6 @@ export const SPECS = {
   "splat-live-return.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-live.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "splat-open-saved.spec.js": { project: "webgl", area: "viewer", lane: 4 },
-  "splat-scan-path.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-scene-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "splat-view-check.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "start-later.spec.js": { project: "dom", area: "viewer", lane: 2 },

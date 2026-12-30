@@ -44,5 +44,5 @@ Example: `createLiveScan(askedScan(location.search), deps).use("make")`.
 
 `live-scan.test.ts` (each case of a visit with the real page, run and storage in memory),
 `live-scan.property.test.ts` (any order of scans, visits, taps, crashes and failing steps: nothing goes
-that nobody let go, and nothing starts by itself twice), `playwright-tests/splat-scan-path.spec.js`
+that nobody let go, and nothing starts by itself twice), the recorder's `playwright-tests/splat-scan-path.spec.js`
 (from the recorder to the saved splat in a browser).

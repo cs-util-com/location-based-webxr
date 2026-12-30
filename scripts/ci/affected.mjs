@@ -50,6 +50,10 @@ export const CI_SERVED_BY = Object.freeze({
   GpsPlusSlamJs_AppFramework: Object.freeze([DESIGN_SYSTEM, 'GpsPlusSlamJs_Landing']),
   GpsPlusSlamJs_Osm: DESIGN_SYSTEM,
   GpsPlusSlamJs_OsmDemo: DESIGN_SYSTEM,
+  // The recorder's splat-scan-path.spec.js goes on from its page to /splat/.
+  // This way round a change to either app runs that spec for one more stage;
+  // the spec in the Tour Viewer would cost each recorder change seven lanes.
+  GpsPlusSlamJs_TourViewer: 'GpsPlusSlamJs_RecorderApp',
 });
 
 /**

@@ -34,4 +34,4 @@ Only `?beside=ar` loads the session adapter. Its support probe runs before file 
 
 ## Tests
 
-`playwright-tests/splat-scan-path.spec.js` and the other `splat-` specs.
+the recorder's `playwright-tests/splat-scan-path.spec.js` and the other `splat-` specs.
