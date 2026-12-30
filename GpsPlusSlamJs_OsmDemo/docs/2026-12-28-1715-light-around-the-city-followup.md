@@ -1,7 +1,7 @@
 # Shadows, trunks and the three trials around the city: what is open
 
 - **Frame time on a phone** with `cityShadows`, `treeform=trunk`, `cityhaze`,
-  `fartown`, `streetlight` and `nightbase`: unmeasured. The first two are on by
+  `streetlight` and `nightbase`: unmeasured. The first two are on by
   default on every device, a phone with the smaller shadow maps;
   `cityShadows=off` and `treeform=crown` switch them off. The trials are off
   everywhere without their keys.
@@ -10,11 +10,10 @@
 - **Trunks on far trees:** each far tree has 26 triangles instead of 20, in every
   loaded cell: 369,000 more in central Paris. Beyond a few hundred metres the
   crown alone would do.
-- **The far town where a city really ends at the edge**
-  ([`city-surroundings.ts`](../src/city-surroundings.ts.md)): the loaded cells
-  cannot say what lies beyond them. The satellite picture's colour could.
 - **The bounds of the town share, and the haze's density and height,** were set by
-  eye on three cities and not swept.
+  eye on three cities and not swept. For the mixes (`m1` to `m4`) the banks'
+  strength, height, cover and size and the haze's strength were each tried at three
+  values, by eye on two or fewer places. Their cost on a phone is unmeasured.
 - **The night's correction lifts the haze as well**
   ([`night-base.ts`](../src/night-base.ts.md)): the haze is mixed in before the
   tone curve, so far land in full haze takes the correction for dark colours too,

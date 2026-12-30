@@ -602,6 +602,15 @@ const KEEP_UNDER_LAYER = /* glsl */ `  float atmLayerKept = atmLayerKeep(cameraP
   atmHazeKeep *= atmLayerKept;
 `;
 
+/** A look of the app's own lies on the ground, so the air goes over it. */
+const LAYER_LOOK = /* glsl */ `  #ifdef ATM_HAZE_LAND
+    float atmLayerLand = ATM_HAZE_LAND;
+  #else
+    float atmLayerLand = 1.0;
+  #endif
+  gl_FragColor.rgb = atmLayerLook(gl_FragColor.rgb, cameraPosition, atmViewDir, atmHazeWay, atmLayerLand);
+`;
+
 const FRAGMENT_FOG = /* glsl */ `#ifdef USE_FOG
 if (atmHazeMode < 0.5) {
 #include <fog_fragment>
@@ -1067,6 +1076,9 @@ export class AtmosphereHaze {
       'atmosphere-haze',
       ...(this.alongView ? ['along-view'] : []),
       ...(this.groundLayer === undefined ? [] : ['ground-layer']),
+      ...(this.groundLayer?.look === undefined
+        ? []
+        : [this.groundLayer.look.name]),
       ...(mirrors ? ['drawn-sky'] : []),
     ].join('-');
   }
@@ -1085,9 +1097,11 @@ export class AtmosphereHaze {
     const pars = mirrors ? `${option.pars}${DRAWN_SKY}` : option.pars;
     const own = mirrors ? `${MIRROR_IN_PAINT}${option.haze}` : option.haze;
     if (this.groundLayer === undefined) return { pars, haze: own };
+    const { look } = this.groundLayer;
+    const before = look === undefined ? KEEP_UNDER_LAYER : LAYER_LOOK;
     return {
-      pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
-      haze: own.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+      pars: `${pars}${HAZE_GROUND_LAYER_GLSL}${look?.glsl ?? ''}`,
+      haze: own.replace(HAZE_MIX, `${before}${HAZE_MIX}`),
     };
   }
 
@@ -1140,7 +1154,12 @@ export class AtmosphereHaze {
         '#include <fog_fragment>',
         FRAGMENT_FOG
       );
-      Object.assign(shader.uniforms, uniforms, layer?.uniforms);
+      Object.assign(
+        shader.uniforms,
+        uniforms,
+        layer?.uniforms,
+        layer?.look?.uniforms
+      );
     };
     // On a heal, the haze's own key is still installed and describes the
     // OLD hook, so it is not a prefix: it is passed as the stale key.

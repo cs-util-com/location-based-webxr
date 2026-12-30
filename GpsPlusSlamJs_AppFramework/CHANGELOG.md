@@ -33,7 +33,8 @@
 - **`visualization/atmosphere/haze-ground-layer`** (deep import): a low haze over
   the ground beyond an edge that a map of distances gives, for a drawn city that
   ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
-  shader is unchanged.
+  shader is unchanged. A `HazeGroundLayerLook` draws the app's own look in its
+  place, under the air.
 - **`visualization/atmosphere/open-water-surface`** (deep import):
   `OpenWaterSurface`, the open water of a map in one mesh, from a pond to the sea.
   Patches of noise float with the current, so no pattern repeats from any distance.

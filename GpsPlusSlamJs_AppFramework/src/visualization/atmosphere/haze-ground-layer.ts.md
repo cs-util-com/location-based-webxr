@@ -4,12 +4,13 @@
 
 A low layer of haze over the ground beyond an edge, as an option of the
 distance haze (`atmosphere-haze.ts`, `groundLayer`). A drawn city ends
-somewhere; a haze that begins there hides the end. It has no colour of its own:
-it takes more of the haze's colour in the same direction, so it meets the sky.
+somewhere; a haze that begins there hides the end. It takes more of the haze's
+colour in the same direction, so it meets the sky, or draws a look of the app's
+own.
 
 ## Public API
 
-- `createHazeGroundLayer(map) -> HazeGroundLayer`: a layer that is off until
+- `createHazeGroundLayer(map, look?) -> HazeGroundLayer`: a layer that is off until
   `setAir`. `map`'s red channel is the metres beyond the edge, 0 inside, over a
   square of the layer's frame; first row the smallest z. The caller filters it
   linearly, clamps it and disposes it.
@@ -21,6 +22,10 @@ it takes more of the haze's colour in the same direction, so it meets the sky.
   - `uniforms`: `atmLayerFrom` is the matrix from the scene's world to the
     layer's frame (x east, y up from the ground at the origin, z south), the
     identity at first.
+  - `look`: a `HazeGroundLayerLook` (`name`, `glsl`, `uniforms`) is drawn in place
+    of the layer: its `atmLayerLook(surface, eye, dir, way, land)` returns the
+    surface with the look over it, and the air's haze goes over both. The GLSL is
+    the app's; one that is wrong fails when the material compiles.
 - `hazeGroundLayerDepth(view, air) -> number`: the optical depth before a
   point, the twin of the GLSL `atmLayerDepth`; 0 inside the edge. `RangeError`
   for an air that `setAir` refuses, and for a view that is not finite, has a way
@@ -55,6 +60,6 @@ const haze = new AtmosphereHaze({ visibilityKm: 45, groundLayer });
 
 `haze-ground-layer.test.ts`: 0 inside and no step at the edge, also straight
 down; the closed form against a sum of small steps; thinner on a hill; compiled
-in only when given, under its own program key, with and without `alongView`; the
-refusals. `haze-ground-layer.property.test.ts`: for any view, finite, 0 inside,
+in only when given, under its own program key, with and without `alongView`; a look
+before the air, under a key of its own; the refusals. `haze-ground-layer.property.test.ts`: for any view, finite, 0 inside,
 never above the ground's density times the way, and never thinner further out.

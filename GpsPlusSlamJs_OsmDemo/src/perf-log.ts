@@ -66,7 +66,6 @@ const QUERY_KNOBS = [
   "cloudshadow",
   "cityShadows",
   "cityhaze",
-  "fartown",
   "streetlight",
   "nightbase",
   "clouds",
