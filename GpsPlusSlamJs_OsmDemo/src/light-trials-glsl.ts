@@ -210,9 +210,8 @@ if ( ltA.z > 0.0 ) {
 if ( ltA.z > 0.0 ) {
   float worn = min( 1.0, ltA.z ) * ( 1.0 - smoothstep( 0.4, 1.8, ltSeen ) );
   float mended = step( 0.8, ltHash( floor( ltAt.xz / vec2( 7.0, 4.5 ) + 0.3 * ltNoise( ltAt.xz / 3.0 ) ) ) );
-  float crack = 1.0 - smoothstep( 0.0, 0.025, abs( ltCloudy( ltAt.xz / 5.0 ) - 0.5 ) );
   float stain = ltCloudy( ltAt.xz / 3.4 ) - 0.5;
-  diffuseColor.rgb *= 1.0 + worn * ( 0.2 * stain - 0.12 * mended - 0.3 * crack * ( 1.0 - smoothstep( 0.03, 0.15, ltSeen ) ) );
+  diffuseColor.rgb *= 1.0 + worn * ( 0.2 * stain - 0.12 * mended );
 }
 #endif
 
