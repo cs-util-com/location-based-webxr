@@ -10,7 +10,8 @@
  * storage, and each has only been tested against its own idea of what lies
  * there. Only this way shows that the page finds and opens what the recorder
  * wrote, starts with no tap, starts no second time after a reload, and leaves
- * nothing behind once the splat is saved.
+ * nothing behind once the splat is saved. Back from there must lead to where
+ * the scan began: in the recorder a person would stand before an ended scan.
  */
 import { fileURLToPath } from 'node:url';
 
@@ -115,7 +116,9 @@ test('a scan goes on to its splat by itself, once, and leaves nothing behind @pr
   await context.route('**/live-trainer.worker.ts*', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: fakeWorker(ply) })
   );
-  await page.goto(`${splatAt}/splat/`);
+  // Told apart from the page that Continue leads to, which has the same path.
+  const began = `${splatAt}/splat/?from=start`;
+  await page.goto(began);
   ply = await makeSplat(page);
 
   const storageOpen = page.waitForEvent('console', {
@@ -173,4 +176,7 @@ test('a scan goes on to its splat by itself, once, and leaves nothing behind @pr
   });
   expect(files).toHaveLength(2);
   expect(Math.min(...files)).toBeGreaterThan(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(began);
 });
