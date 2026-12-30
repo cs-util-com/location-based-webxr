@@ -436,14 +436,24 @@ export function buildBuildings(
     // parts happened to arrive in this tile.
     const outline = outlineByKey.get(outlineKey) ?? [];
     const group = groundUnder([...outline, ...list], options);
-    const below = [...outline.filter(isDrawnOutline), ...list];
+    const below = [...outline.filter(isDrawnOutline), ...list].map(
+      (volume) => ({
+        volume,
+        baseM:
+          bases.get(volume) ?? resolveHeights(volume.feature.tags).minHeightM,
+        rings: volume.polygons.map((p) => {
+          const ring = p[0] ?? [];
+          return { ring, bounds: ringBounds(ring) };
+        }),
+      }),
+    );
     // The outline's tags count for its parts: a deck in a bridge is a bridge.
     const airIsMeant = outline.some((o) => gapIsMeant(o.feature.tags));
     for (const part of list) {
       volumes.push(
         volumeFor(part.feature, part.polygons, outlineKey, options, group, {
           baseM: bases.get(part),
-          raised: airIsMeant || isCarried(part, below, bases),
+          raised: airIsMeant || isCarried(part, below),
         }),
       );
     }
@@ -1691,17 +1701,30 @@ function representativePoint(ring: readonly PlanarPoint[]): PlanarPoint {
 /** Whether another volume of the building lies under most of `part`. */
 function isCarried(
   part: Footprint,
-  others: readonly Footprint[],
-  bases: ReadonlyMap<Footprint, number>,
+  volumes: readonly {
+    readonly volume: Footprint;
+    readonly baseM: number;
+    readonly rings: readonly {
+      readonly ring: readonly PlanarPoint[];
+      readonly bounds: RingBounds;
+    }[];
+  }[],
 ): boolean {
-  const baseOf = (f: Footprint) =>
-    bases.get(f) ?? resolveHeights(f.feature.tags).minHeightM;
-  const base = baseOf(part);
-  if (base <= 0) return false;
-  const under = others
-    .filter((o) => o !== part && baseOf(o) < base)
-    .flatMap((o) => o.polygons.map((p) => p[0] ?? []))
-    .map((ring) => ({ ring, bounds: ringBounds(ring) }));
+  const own = volumes.find(({ volume }) => volume === part);
+  if (own === undefined || own.baseM <= 0) return false;
+  // Only what can lie under it: a building of 1500 parts asks this 1500 times.
+  const under = volumes
+    .filter((o) => o !== own && o.baseM < own.baseM)
+    .flatMap((o) => o.rings)
+    .filter(({ bounds: u }) =>
+      own.rings.some(
+        ({ bounds: b }) =>
+          u.minX <= b.maxX &&
+          u.maxX >= b.minX &&
+          u.minY <= b.maxY &&
+          u.maxY >= b.minY,
+      ),
+    );
   let inside = 0;
   let held = 0;
   for (const polygon of part.polygons) {
