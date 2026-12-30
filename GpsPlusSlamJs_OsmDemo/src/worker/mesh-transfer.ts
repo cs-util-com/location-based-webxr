@@ -58,9 +58,7 @@ export function transferablesOf(
       ? [reply.tile.words.buffer as ArrayBuffer]
       : [];
   }
-  // A REPLY WITHOUT A PART MOVES NOTHING. The slabs and the outlines are not in
-  // this list: they are small, and the win of such a reply is the build it
-  // skipped, not a transfer saved.
+  // The below-surface outlines are not in this list: they are small.
   const city = cityOf(kind, value);
   const parts = [city?.part, city?.squares].filter((p) => p !== undefined);
   // PER CHUNK. The layers are lists now, so the transfer list is a
@@ -72,6 +70,7 @@ export function transferablesOf(
   const { mesh, graves } = near ?? {};
   return [
     ...partBuffers(parts),
+    ...areaBuffers(kind, value),
     ...parts.map((part) => part.streetLights?.buffer),
     ...(water === undefined
       ? []
@@ -96,6 +95,17 @@ export function transferablesOf(
           ({ buffer }) => buffer,
         )),
   ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
+}
+
+/** The areas' tiles, built anew for every pass and kept by nothing. */
+function areaBuffers(kind: WorkerCallKind, value: unknown) {
+  if (kind !== "update") return [];
+  const reply = value as Partial<WorkerCalls["update"]["result"]> | undefined;
+  return (reply?.slabs?.regions ?? []).flatMap(({ tiles }) => [
+    tiles.positions.buffer,
+    tiles.edges.buffer,
+    tiles.indices.buffer,
+  ]);
 }
 
 const partBuffers = (parts: readonly CityPart[]) =>

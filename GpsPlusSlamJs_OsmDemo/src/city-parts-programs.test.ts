@@ -37,7 +37,7 @@ const slabs = (count: number): RegionSlabs["regions"] =>
   Array.from({ length: count }, (_, i) => ({
     id: `region-${i}`,
     medianScore: i,
-    mesh: MESH,
+    tiles: { ...MESH, edges: new Float32Array(6) },
   }));
 const chunk = (): CityPart["buildings"] => [
   { key: "0,0", colors: new Float32Array(9).fill(0.5), mesh: MESH },
@@ -159,7 +159,7 @@ function drawnCity(...layers: (keyof MeshLayers)[]) {
   return { root, city, programs, draw };
 }
 
-describe("the program of the area slabs", () => {
+describe("the program of the areas", () => {
   // WHY: this is every arriving cell and every layer switch.
   it("is linked once over many redraws", () => {
     const { programs, draw } = drawnCity("areas");
@@ -231,7 +231,7 @@ describe("the program of the area slabs", () => {
   });
 });
 
-describe("a material that several slabs share", () => {
+describe("a material that several areas share", () => {
   const drawLayers = vi.mocked(drawMeshLayers);
   const drawAsUsual = drawLayers.getMockImplementation()!;
   afterEach(() => {

@@ -48,6 +48,7 @@ import { wireRefPointViews } from '../ui/ref-point-view-wiring';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { FrameBlobCache } from '../visualization/frame-blob-cache';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
+import { wireMeasurementDisplay } from '../visualization/wire-measurement-display';
 import { wireOccupancyStack } from '../visualization/occupancy-stack';
 import {
   getOccupancyGrid,
@@ -328,6 +329,12 @@ export function wireArScene({
       stopDisplay();
     };
   });
+
+  // The points, lines and areas of the measuring mode. They stay in view when
+  // the mode is closed, so they can be checked from other sides.
+  scope.wire('Measurements', true, () =>
+    wireMeasurementDisplay(store, arContent ?? arWorldGroup)
+  );
 
   // Live CPU-depth occluder (opt-in — occupancy.liveOcclusion). The
   // full-screen depth-write path (v1): each frame we read the full depth and

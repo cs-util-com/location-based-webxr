@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`reportWorkerErrors`** (`utils/app-monitor`) reports the errors of a worker
+  that reports nothing itself, with their stack.
+- **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
+  worker calls. It loads no error service.
+
+### Changed
+
+- **`initAR` logs an error when the session cannot start** (`ar/webxr-session`),
+  before it rejects as before: a page that only shows the reason still has it in
+  its error reports.
+
 ## [1.34.0] - 2026-12-30
 
 ### ⚠️ Breaking changes
@@ -45,6 +58,9 @@
 
 ### Added
 
+- **`checkAllPermissions`, `requestAllPermissions` and `subscribePermissionChanges`**
+  (`sensors/permission-checker`) take the permissions that `allMandatoryReady`
+  insists on (`MandatoryPermission[]`). Without it they insist on all four, as before.
 - **`utils/app-monitor`** (deep import): `startMonitor` starts an app's error
   reports with a switch, a limit per page load and the full commit as version;
   nothing is sent from an automated browser or from a host that is not named.
@@ -74,6 +90,11 @@
   one draw.
 - **`utils/within`** (deep import): a time limit for a promise that may never
   settle, which a blocked thread does not use up.
+- **`utils/measured-point`** (deep import): `measurePoint`, the point where rays
+  aimed at one spot from several places meet, with its expected error and with
+  one missed ray left out.
+- **`utils/measured-shape`** (deep import): the length, level distance, height
+  difference and area of points in space.
 - **`weather`** (new entry `gps-plus-slam-app-framework/weather`):
   `createWeatherSource` gives the weather of a place and an hour as plain numbers
   from MET Norway or Bright Sky and keeps it on the device for use without a

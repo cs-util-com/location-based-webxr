@@ -43,6 +43,8 @@ export interface ArItem {
   readonly lifts: boolean;
   /** It can be pushed into the ground. */
   readonly sinks: boolean;
+  /** Its pose is the middle of what shows (`ViewPlacement.middle`). */
+  readonly middle: boolean;
   /** How high over its foot the ground stands that it was pushed into, in its
    *  own metres; null for one that was not. */
   readonly groundM: number | null;
@@ -74,6 +76,7 @@ export function arItemOf(input: DrawnItemInput): ArItem | null {
     sizes,
     lifts: row.lifts,
     sinks: row.lifts && row.onGround !== true,
+    middle: row.middle === true,
     groundM: object.groundM ?? null,
   };
 }

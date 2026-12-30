@@ -63,8 +63,10 @@ describe('affected properties', () => {
           const dependsOnSelected = packages.some((dep) => selected.has(dep.dir) && pkg.deps.includes(dep.name));
           if (dependsOnSelected) expect(selected.has(pkg.dir), pkg.dir).toBe(true);
         }
-        for (const [served, server] of Object.entries(CI_SERVED_BY)) {
-          if (selected.has(served)) expect(selected.has(server), `${served} -> ${server}`).toBe(true);
+        for (const [served, servers] of Object.entries(CI_SERVED_BY)) {
+          for (const server of [servers].flat()) {
+            if (selected.has(served)) expect(selected.has(server), `${served} -> ${server}`).toBe(true);
+          }
         }
         // A reader counts only when its root stage is in the run: a name in
         // `readers` whose stage no job runs tests nothing.

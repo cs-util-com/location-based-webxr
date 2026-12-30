@@ -8,6 +8,9 @@
  * (see `../ar/wire-revisit-correction.ts`).
  */
 
+import { forwardWorkerErrors } from 'gps-plus-slam-app-framework/utils/worker-errors';
 import { runRevisitWorker } from 'gps-plus-slam-app-framework/ar/revisit-worker';
+
+forwardWorkerErrors();
 
 runRevisitWorker(self);

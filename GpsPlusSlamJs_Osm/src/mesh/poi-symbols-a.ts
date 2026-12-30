@@ -269,7 +269,7 @@ function guestHouse(b: MeshBuilder): void {
  * a pile: A2 occupies y 0…0.4 as a disc, A1 is vertical strokes through
  * y 0…0.78. It also removes each one's ambiguity — crossed tools alone read as
  * a hardware shop, a flower bed alone reads as generic greenery, which the park
- * and the region slabs already own.
+ * and the scored areas already own.
  *
  * **It degrades in the right order**: at 300 m the flowers go first and the
  * rake's vertical stroke survives, so the far silhouette is A1's and the near

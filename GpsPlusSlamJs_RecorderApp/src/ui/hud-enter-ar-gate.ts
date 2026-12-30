@@ -8,7 +8,10 @@
  * keep one import seam; the shared flags live on hudState (hud-state.ts).
  */
 
-import type { PermissionCheckResult } from 'gps-plus-slam-app-framework/sensors/permission-checker';
+import type {
+  MandatoryPermission,
+  PermissionCheckResult,
+} from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import { listFormatter } from 'gps-plus-slam-app-framework/utils/list-formatter';
 import { hudState } from './hud-state';
 
@@ -96,12 +99,30 @@ export function validateEnterButton(): void {
   }
 }
 
+/** The location's row where it is asked for, but not needed. */
+function renderOptionalLocation(
+  location: PermissionCheckResult['geolocation']
+): void {
+  const row = document.getElementById('perm-gps-status');
+  if (!row || location.granted === true) return;
+  const open = location.supported && location.granted === null;
+  row.textContent = open ? '⏳ Optional' : 'Not needed';
+  row.classList.remove('text-red-400', 'text-yellow-400');
+  row.classList.add('text-gray-400');
+}
+
 /**
  * Update the permission status display in the setup modal.
  * Shows visual indicators for each permission and updates the
- * "Grant Permissions" button visibility.
+ * "Grant Permissions" button visibility. `needed` is what the result was
+ * asked to insist on; without it the location is needed too.
  */
-export function updatePermissionStatus(result: PermissionCheckResult): void {
+export function updatePermissionStatus(
+  result: PermissionCheckResult,
+  needed?: readonly MandatoryPermission[]
+): void {
+  const needsLocation = needed?.includes('geolocation') ?? true;
+
   // Update internal state
   hudState.permissionsReady = result.allMandatoryReady;
 
@@ -128,6 +149,7 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
     result.geolocation.granted,
     result.geolocation.error
   );
+  if (!needsLocation) renderOptionalLocation(result.geolocation);
 
   // Update Camera status
   updateSinglePermissionStatus(
@@ -150,7 +172,8 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
     'btn-request-permissions'
   );
   // Mandatory permissions mirror `allMandatoryReady` in permission-checker.ts:
-  // WebXR, Location and Camera must all be granted to enter AR. (File system
+  // WebXR, Location (unless it is not needed) and Camera must be granted to
+  // enter AR. (File system
   // is mandatory too but is requested separately via the folder picker, not
   // this button, so it is omitted here.) `requestAllPermissions` probes WebXR,
   // so a denied AR/depth probe must keep the button visible for retry.
@@ -158,7 +181,11 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
   if (result.webxr.supported && result.webxr.granted !== true) {
     missingMandatory.push('AR');
   }
-  if (result.geolocation.supported && result.geolocation.granted !== true) {
+  if (
+    needsLocation &&
+    result.geolocation.supported &&
+    result.geolocation.granted !== true
+  ) {
     missingMandatory.push('Location');
   }
   if (result.camera.supported && result.camera.granted !== true) {
@@ -171,6 +198,14 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
   const missingRecommended: string[] = [];
   if (result.orientation.supported && result.orientation.granted !== true) {
     missingRecommended.push('Compass');
+  }
+  // Offered once: a refusal is an answer where the location is not needed.
+  if (
+    !needsLocation &&
+    result.geolocation.supported &&
+    result.geolocation.granted === null
+  ) {
+    missingRecommended.push('Location');
   }
   const needsRequest =
     missingMandatory.length > 0 || missingRecommended.length > 0;
@@ -206,7 +241,7 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
     if (result.webxr.granted === false) {
       denied.push('AR');
     }
-    if (result.geolocation.granted === false) {
+    if (needsLocation && result.geolocation.granted === false) {
       denied.push('Location');
     }
     if (result.camera.granted === false) {

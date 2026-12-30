@@ -2,8 +2,8 @@
  * The light dialog's two readouts, from an RGBA frame: the brightness of the
  * lit surfaces and the frame's mean chroma, whose difference with and without
  * the heat grid is the heat-ramp loudness margin. The same measures as the
- * e2e sweep's inline `litSurfaceLuma` and `meanChroma`
- * (`playwright-tests/scene-3d.spec.js`), which stay as the independent
+ * inline `litSurfaceLuma` and `meanChroma` of
+ * `playwright-tests/scene-3d.spec.js`, which stay as the independent
  * reference; a parity e2e holds the two together.
  *
  * @see light-readouts.ts.md
@@ -14,7 +14,8 @@ const LIT_SURFACE_MAX_CHROMA = 60;
 
 /**
  * Mean Rec. 709 luma of the warm, low-saturation pixels (r ≥ b, chroma below
- * 60): the lit buildings and roads. NaN when the frame has none.
+ * 60): the lit buildings and roads, and whatever ground is as warm. NaN when
+ * the frame has none.
  *
  * @throws RangeError when the buffer is not a whole number of RGBA pixels.
  */

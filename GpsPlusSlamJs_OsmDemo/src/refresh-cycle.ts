@@ -417,7 +417,7 @@ export function createRefreshCycle(
         // so an interrupted run has done the most useful work first; this is the
         // interruption it was written for.
         //
-        // THE CITY IS NOT BUILT AGAIN PER PASS. Only the region slabs change
+        // THE CITY IS NOT BUILT AGAIN PER PASS. Only the scored areas change
         // with the radius; the city depends on the features, the terrain and
         // the frame, none of which a widening ring touches. The worker sees
         // what the page draws and builds only what differs.

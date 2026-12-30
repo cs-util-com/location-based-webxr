@@ -11,7 +11,7 @@
  * The other half is the one every builder in this package has had to get right
  * and two have got wrong first: **two builders must never draw the same
  * feature.** `natural=tree` belongs to `trees.ts` and areas belong to
- * `plates.ts` / `region-slabs.ts`, so the selection here has to exclude them
+ * `plates.ts` / `area-tiles.ts`, so the selection here has to exclude them
  * by construction rather than by hoping the tag sets do not overlap.
  */
 
@@ -91,7 +91,7 @@ describe("isPoiNode", () => {
 
   it("rejects a WAY carrying a POI tag, because that is an area", () => {
     // `amenity=parking` is overwhelmingly a way, and it is a ground plate or
-    // an area slab — not a point marker. Selecting on the tag alone would put
+    // a scored area, not a point marker. Selecting on the tag alone would put
     // a marker in the middle of every car park in the tile.
     expect(isPoiNode(way({ amenity: "parking" }))).toBe(false);
   });

@@ -33,7 +33,7 @@ mappers write. A building's colours are `building-palette.ts`'s.
 - **Semantic class is the base, `surface` is the override** (but on the ways of
   people on foot): `highway=*` is present by definition, so every road gets a
   colour everywhere on earth; `surface` is sparse.
-- **Affordance-based colour was rejected.** The cells and region slabs own the
+- **Affordance-based colour was rejected.** The cells and areas own the
   heat ramp; a palette that read as "scores" would be two colour
   languages in the same hues.
 - **The heat ramp stays the loudest thing on screen.** Enforced, not intended: every colour is asserted inside a lightness

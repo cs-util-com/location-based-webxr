@@ -5,7 +5,7 @@
  * decide whether to draw it, and one ternary per counter to zero its
  * contribution when it was off. That is two edits in two places for every new
  * layer, and it had reached complexity 21 with three layers on the board.
- * POIs, roads, area slabs and filled regions are four more, so the branchy
+ * POIs, roads, areas and filled regions are four more, so the branchy
  * form was going to be rewritten anyway - the table form keeps complexity
  * bounded as layers grow.
  *
@@ -45,6 +45,7 @@ import {
 // every layer here shares, come from the library: the globe draws the same
 // city.
 import {
+  areaObject,
   buildingObjects,
   geometryFrom,
   modelGeometry,
@@ -58,7 +59,7 @@ import {
   type TreeObjectOptions,
 } from "osm-h3/three";
 
-import { RENDER_ORDER, groundLift } from "./layer-order.js";
+import { AREA_LIFT_M, RENDER_ORDER, groundLift } from "./layer-order.js";
 import type { LayerSet } from "./layers.js";
 import { PLATE_COLOUR } from "./surface-colours.js";
 import type { TransferableMesh } from "./worker/protocol.js";
@@ -128,7 +129,7 @@ export interface BuildingStats {
   readonly plateTriangles: number;
   /** POI markers drawn (W12). */
   readonly poi: number;
-  /** Merged affordance regions drawn as slabs (W14). */
+  /** Merged affordance regions drawn. */
   readonly areas: number;
   /** Road ways drawn (W13). */
   readonly roads: number;
@@ -165,7 +166,7 @@ const NO_STATS: BuildingStats = {
 /**
  * What a layer needs beyond the mesh itself.
  *
- * Exists for exactly one reason: W14's region slabs are coloured by
+ * Exists for exactly one reason: the areas are coloured by
  * `medianScore`, and **the 2D map and the 3D view must never be able to disagree
  * about what a score looks like.** The demo owns one `fixedScale`/`heatColour`
  * pair, both views read it, and it is handed in here rather than reimplemented —
@@ -457,63 +458,21 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     scope: "pass",
     build: (mesh, context) =>
       mesh.regions
-        .filter((slab) => slab.mesh.triangleCount > 0)
-        .map((slab) => {
-          const object = new THREE.Mesh(
-            geometryFrom(slab.mesh),
-            new THREE.MeshStandardMaterial({
-              // THE SAME COLOUR THE MAP DRAWS, through the same function. A
-              // region that reads as "good" in 2D and "poor" in 3D is the exact
-              // cross-view disagreement the store was introduced to prevent.
-              color: context.colourForScore(slab.medianScore),
-              // EMISSIVE FROM THE SAME SCORE COLOUR, at the same weight the cell
-              // grid uses. A slab and the cells inside it are the same claim at
-              // two grains, so a slab lit and a grid self-lit would have made
-              // them disagree about their own value under the same sun.
-              //
-              // Cheap here where it needed a shader patch on the grid: a slab is
-              // ONE colour, so `emissive` — which is a uniform — can just carry
-              // it, while the grid's colour is per-vertex and never reaches
-              // `emissive` through `vertexColors`.
-              emissive: context.colourForScore(slab.medianScore),
-              emissiveIntensity: 0.5,
-              // 0.8 -> 0.25, matching the grid (DEC-S1). A region was the one
-              // score-coloured surface with no specular at all, which read as a
-              // duller cousin of the cells rather than as a coarser claim.
-              roughness: 0.25,
-              flatShading: true,
-              transparent: true,
-              // Translucent so the ground and the buildings inside a region stay
-              // readable through it — a region is a claim ABOUT the ground, not
-              // a replacement for it. Deliberately NOT raised to the grid's 0.8:
-              // a slab covers far more ground than a cell does, and DEC-S1's
-              // trade — hiding the surface beneath — is only bearable because
-              // the grid's coverage is a ~326 m disc.
-              opacity: 0.55,
-              // PAIRED WITH `transparent`, which it was not (DEC-R7b-7).
-              // three's default is `depthWrite: true`, so this translucent
-              // surface was writing depth and occluding transparent geometry
-              // drawn after it — which is what "the alpha breaks from some
-              // angles" was. The cell grid gets this right in `building-view.ts`
-              // and the slab simply never did.
-              depthWrite: false,
-              // `FrontSide` now the walls are gone (DEC-R7b-7a): there is no
-              // self-blending geometry left to sort against, and a two-sided
-              // translucent surface blends against its own far face.
-              side: THREE.FrontSide,
-            }),
-          );
-          object.position.y = groundLift("areas");
-          // THE ID A CLICK RESOLVES TO (DEC-R7b-3a). `building-view.ts` adds
-          // every object carrying this key to the raycast set, so the marker and
-          // the membership are one fact rather than two that can disagree.
-          object.userData["regionId"] = slab.id;
-          // AFTER the opaque world, before nothing in particular. With
-          // `depthWrite` off, a transparent surface is at the mercy of three's
-          // default sort, which orders by distance and knows nothing about which
-          // of two overlapping claims is the coarser one. An explicit order is
-          // the only way the grid and the slabs composite the same way from
-          // every camera; there was none anywhere in the demo before this.
+        .filter(({ tiles }) => tiles.triangleCount > 0)
+        .map(({ id, medianScore, tiles }) => {
+          // The library's `areaObject`: an outline and the tiles faint inside.
+          // THE HUE THE MAP DRAWS, through the same function: a region that
+          // reads as "good" in 2D and "poor" in 3D is the cross-view
+          // disagreement the store was introduced to prevent.
+          const object = areaObject(tiles, context.colourForScore(medianScore));
+          object.position.y = AREA_LIFT_M;
+          // THE ID A CLICK RESOLVES TO. `building-view.ts` adds every object
+          // carrying this key to the raycast set, so the marker and the
+          // membership are one fact rather than two that can disagree.
+          object.userData["regionId"] = id;
+          // AN EXPLICIT ORDER: with `depthWrite` off, three sorts see-through
+          // surfaces by distance, and the grid and the areas would swap as the
+          // camera moves.
           object.renderOrder = RENDER_ORDER.areas;
           return object;
         }),

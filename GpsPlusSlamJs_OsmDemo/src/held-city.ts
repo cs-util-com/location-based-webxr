@@ -1,6 +1,6 @@
 /**
  * What the page holds of the city: one part per map cell, one with the squares
- * over the cells' edges, the region slabs,
+ * over the cells' edges, the scored areas,
  * the below-surface outlines and the ground paint, and how a worker reply
  * changes them. Pure data in, pure data out; `city-parts.ts` draws it.
  *

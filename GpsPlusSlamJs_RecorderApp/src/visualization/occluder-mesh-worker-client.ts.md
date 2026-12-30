@@ -18,6 +18,9 @@ file, `../workers/occlusion-mesher.worker.ts`. The worker is created here becaus
 - The synchronous fallback, error forwarding and termination are the framework's (its
   sidecar).
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 - `occluder-mesh-worker-client.test.ts` — through this adapter; the framework's own test

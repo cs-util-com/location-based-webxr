@@ -727,6 +727,7 @@ export async function installTourViewerArFakes(page, options = {}) {
           test.reticleSurfacePick = typeof surfacePick === "function";
           return {
             isVisible: () => test.reticleVisible,
+            getWorldNormal: (out) => out.set(0, 1, 0),
             getWorldPosition: (out) => {
               const [x, y, z] = test.reticlePosition;
               out.set(x, y, z);

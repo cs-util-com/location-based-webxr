@@ -623,7 +623,7 @@ export class MapView {
      * caller hands it a list already filtered by the `cells` layer switch. So
      * switching that layer off collapsed the ramp to nothing, the legend went to
      * "1 to 1", and the 2D region fills were coloured on an empty scale while the
-     * 3D slabs used one derived from every cell. Two views, two scales, the same
+     * 3D areas used one derived from every cell. Two views, two scales, the same
      * regions: exactly the cross-view disagreement the store exists to prevent,
      * reintroduced by the layer registry.
      *
@@ -635,7 +635,7 @@ export class MapView {
     /**
      * Whether regions are FILLED as well as outlined (W15).
      *
-     * The `areas` layer, which is the same switch that draws the 3D slabs — one
+     * The `areas` layer, which is the same switch that draws the 3D areas — one
      * claim, drawn in both views or in neither. The dashed boundary is not behind
      * this flag: it answers "where does this end", which does not stop mattering
      * when the fill answers "how good is it".

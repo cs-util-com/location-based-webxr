@@ -1028,6 +1028,9 @@ export async function initAR(
   try {
     await startArSession(xr, container, sessionFeatures);
   } catch (err) {
+    // Here for every app: most only show the reason, and an error a page
+    // catches is in its error reports only when it is logged.
+    log.error('The AR session could not start:', err);
     activeSession.onSessionEnd = null;
     try {
       await endARSession();

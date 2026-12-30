@@ -29,7 +29,7 @@ objects, and the objects of the others keep their buffers.
     of draws does not grow with the cells. Each placement is moved by its
     part's shift, a marker together with the hosts it can stand on. Built anew
     when any part, shift or host layer changed.
-  - `pass` (region slabs): drawn anew every time, because their colour scale
+  - `pass` (the areas): drawn anew every time, because their colour scale
     changes with the view.
 - While a scheme change is under way the trees are two sets: the library packs
   a set's looks only when every tree has them.

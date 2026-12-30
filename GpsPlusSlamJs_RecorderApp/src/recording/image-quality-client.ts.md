@@ -33,6 +33,8 @@ import.meta.url), { type:'module' })`) and wraps it. NOT unit-tested.
   - Lifecycle is owned by `recording-session-handlers.ts`: created on
     `handleStartRecording` (only when `qualityFilter.enabled`), disposed on stop.
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
 - **Tests:** `image-quality-client.test.ts` — init posted on creation; analyze
   queued-until-ready then flushed in order; verdict resolves the matching promise;
   immediate send once ready; fail-open on worker error; dispose terminates +

@@ -21,6 +21,8 @@
   `id`; `main.ts` throws on a missing id. `data-testid` attributes mirror the
   ids for future e2e selectors. AR/guidance/placement panels start `hidden`
   and are revealed after the AR session boots.
+- **Switch:** beside the legal link, `data-report-switch` takes the checkbox
+  "Send error reports" (`src/monitor-start.ts`).
 - **Tests:** no unit test (static markup); the view-model → DOM mapping logic
   is covered by `guidance-view.test.ts` / `placement-view.test.ts`.
 - **See also:** [src/main.ts.md](src/main.ts.md).

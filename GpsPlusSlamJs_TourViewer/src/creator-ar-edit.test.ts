@@ -35,7 +35,10 @@ function setUp() {
   const ahead = vi.fn();
   const sheet = { follow: vi.fn(), holdsText: vi.fn(() => false) };
   const createArSheet = vi.fn<ArEditPart["createArSheet"]>(() => sheet);
-  const layer = { follow: vi.fn(), frame: vi.fn(), end: vi.fn() };
+  const layer = {
+    ...{ follow: vi.fn(), frame: vi.fn(), end: vi.fn() },
+    heightAtRing: vi.fn(() => 2),
+  };
   const createArGestureLayer = vi.fn<ArEditPart["createArGestureLayer"]>(
     () => layer,
   );

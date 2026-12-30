@@ -176,7 +176,7 @@ function keepsStrictBreadcrumb(breadcrumb: Sentry.Breadcrumb): boolean {
 }
 
 /**
- * Sentry options for the apps visitors use (the Tour Viewer, the map demo):
+ * Sentry options for every page visitors use except the Recorder:
  * errors only, no traces, no session and no locale, every report tagged with
  * `app`, and the scrubber's strict profile on everything that leaves, which
  * also removes quoted text and long numbers (see `sentry-scrub.ts.md`).

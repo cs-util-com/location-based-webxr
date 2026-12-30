@@ -1657,6 +1657,9 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
           <!-- The site-wide legal notice and privacy page (legal/index.html).
                `assertLandingHtml` in scripts/build-site.mjs requires it. -->
           <a href="/legal/">Legal notice and privacy</a>
+          <!-- "Send error reports", filled after the page has loaded
+               (src/monitor-start.ts). -->
+          <span data-report-switch data-testid="report-switch"></span>
         </div>
       </section>
     </main>

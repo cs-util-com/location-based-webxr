@@ -110,9 +110,7 @@ describe("buildAreaPlates", () => {
     // means the surface is lit from beneath: black under a low sun, whatever
     // its material colour is.
     //
-    // `region-slabs.ts` already reverses its triangulator output for exactly
-    // this reason and carries a comment saying so; `plates.ts` never got the
-    // same treatment, and nothing compared them. Same defect class as the POI
+    // Same defect class as the POI
     // primitives' inverted winding (see `poi-primitives.test.ts`) — three
     // emitters, one property, and only some of them were checked.
     const [plate] = buildAreaPlates([square(1, { landuse: "grass" })], {

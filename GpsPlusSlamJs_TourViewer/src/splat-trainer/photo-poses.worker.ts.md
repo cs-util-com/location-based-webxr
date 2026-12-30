@@ -12,6 +12,9 @@ bundle only.
 - Does nothing until the page's message arrives, takes one stretch, and is ended by the
   page. `photo-poses-spawn.ts` starts it.
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
+
 ## Tests
 
 None of its own: it holds no logic. `line-up.test.ts` uses a fake in its place, and

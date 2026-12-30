@@ -12,10 +12,13 @@
  * @see asset-optimizer.worker.ts.md
  */
 
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import { serveSteps } from "./optimizer-protocol.js";
 import { optimizeModel } from "./model-step.js";
 import { optimizePicture, PICTURE_DEVICE } from "./picture-step.js";
 import { optimizeSound, SOUND_DEVICE } from "./sound-step.js";
+
+forwardWorkerErrors();
 
 // `self` is typed as `Window` under the app's DOM lib (no webworker lib);
 // its `postMessage` and `addEventListener` already fit the loop's scope.

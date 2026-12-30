@@ -236,6 +236,12 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({
   stopOrientationWatch: mockStopOrientationWatch,
 }));
 
+const mockGeolocationState = vi.hoisted(() =>
+  vi.fn(() => Promise.resolve('granted'))
+);
+vi.mock('gps-plus-slam-app-framework/sensors/permission-state', () => ({
+  geolocationPermissionState: mockGeolocationState,
+}));
 vi.mock('gps-plus-slam-app-framework/sensors/absolute-orientation', () => ({
   startAbsoluteOrientationWatch: mockStartAbsoluteOrientationWatch,
   stopAbsoluteOrientationWatch: mockStopAbsoluteOrientationWatch,
@@ -392,7 +398,9 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps-error-handler', () => ({
   createGpsErrorHandler: mockCreateGpsErrorHandler,
 }));
 
-vi.mock('gps-plus-slam-app-framework/core', () => ({
+vi.mock('gps-plus-slam-app-framework/core', async (importOriginal) => ({
+  // The places of the measurements are worked out for real.
+  webxrToNUE: (await importOriginal<{ webxrToNUE: unknown }>()).webxrToNUE,
   calcGpsCoords: mockCalcGpsCoords,
   magneticHeadingFromEnuQuat: vi.fn().mockReturnValue(0),
 }));
@@ -468,6 +476,8 @@ import {
 import { pickedZipHandles } from '../storage/picked-zip-handles';
 import { selectPhotoPositions } from '../state/photo-positions-slice';
 import type { PhotoPositionsRequest } from './photo-positions-job';
+import { measurementsReducer } from '../state/measurements-slice';
+import { pointActions } from '../test-utils/measuring-rays';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -2205,6 +2215,35 @@ describe('handleStopRecording', () => {
     );
   });
 
+  // Why: the summary is where the measured lengths are read and copied.
+  it('hands what was measured to the summary', async () => {
+    const measurements = [
+      ...pointActions([0, 0, -4]),
+      ...pointActions([2, 0, -4]),
+    ].reduce(measurementsReducer, undefined);
+    const state = mockStore.getState();
+    vi.mocked(mockStore.getState).mockImplementation(() => ({
+      ...state,
+      measurements: measurements!,
+    }));
+    await handlers.handleStopRecording();
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurements: [expect.objectContaining({ value: '2.00 m' })],
+      })
+    );
+  });
+
+  // Why: a broken list of measurements must never cost the recording its
+  // Stop. This store has no measurements at all, so listing them throws.
+  it('stops as always when the measurements cannot be listed', async () => {
+    expect(mockStore.getState().measurements).toBeUndefined();
+    await expect(handlers.handleStopRecording()).resolves.toEqual([]);
+    expect(mockShowSessionSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ measurements: [] })
+    );
+  });
+
   // Why: each failed frame write is an image missing from the zip; the
   // summary line must say that, not only count "failures". Pinned per
   // tracker, so swapping the write and capture labels fails.
@@ -3270,6 +3309,45 @@ describe('loadPriorReferencePoints (via handleStartRecording) - GPS decoupling',
         'GPS unavailable | 2 ref points (5 observations) loaded'
       )
     );
+  });
+
+  it('shows nothing about GPS when the user is not asked to care for it', async () => {
+    // Why this test matters: a scan for a splat is often made indoors, where
+    // "move outdoors" is wrong advice. The GPS watch itself must still run,
+    // so that a fix that does come is recorded.
+    deps = createMockDeps({
+      quietGps: true,
+      loadAndDisplayRefPoints: vi
+        .fn()
+        .mockResolvedValue({ refPointCount: 0, observationCount: 0 }),
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    await vi.waitFor(() =>
+      expect(deps.waitForZeroReference).toHaveBeenCalled()
+    );
+    await Promise.resolve();
+
+    const show = mockCreateGpsErrorHandler.mock.calls.at(-1)![0] as (
+      message: string
+    ) => void;
+    show('GPS position unavailable. Move outdoors for better signal.');
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockUpdateStatus.mock.calls.flat().join()).not.toContain('GPS');
+    expect(mockStartGpsWatch).toHaveBeenCalled();
+  });
+
+  it('does not ask for the location during a scan that does without it', async () => {
+    // Why this test matters: the watch makes the browser ask when nobody has
+    // answered yet, and its question would lie over the camera picture.
+    mockGeolocationState.mockResolvedValueOnce('prompt');
+    handlers = createRecordingSessionHandlers(
+      createMockDeps({ quietGps: true })
+    );
+    await handlers.handleStartRecording();
+    await vi.waitFor(() => expect(mockGeolocationState).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockStartGpsWatch).not.toHaveBeenCalled();
   });
 
   it('loads + dispatches BEFORE waiting for the zeroRef (map view must not wait for GPS)', async () => {

@@ -14,9 +14,7 @@ imagePoints, intrinsics) → OpenCvPnpResult | null`. Stateless; construct once
   and reuse, or per call. Returns `null` for `<4` points, length mismatch,
   non-finite/invalid intrinsics, degenerate (collinear) correspondences, or a
   best candidate that lands behind the camera.
-- `solveLinear(A, b) → number[] | null` — dense `n×n` solve (Gaussian
-  elimination + partial pivoting). `A` is row-major length `n²`. `null` if
-  singular or size-mismatched.
+- `solveLinear` - re-exported from [`utils/solve-linear`](../../utils/solve-linear.ts.md).
 - `homographyFromCorrespondences(objectXY, imageXY) → Homography | null` — exact
   4-point DLT (8×8, `h₃₃ = 1`). `null` when degenerate.
 - `ippePoseCandidates(H) → PoseCandidate[]` — the IPPE candidate generator (see

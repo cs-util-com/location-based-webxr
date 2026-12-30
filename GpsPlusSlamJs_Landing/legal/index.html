@@ -197,9 +197,8 @@
           when its link turns survey points on, asks a state's land register for
           the points in a box of about 300 m around you. What does leave your
           device: ordinary web requests, to this website and to the services
-          named below, and, from the Recorder, the Tour Viewer with its editor,
-          character maker and theater, and the map demo, error reports, which
-          you can <a href="#privacy-reports">switch off</a>.
+          named below, and, from every app, error reports, which you can
+          <a href="#privacy-reports">switch off</a>.
         </p>
         <p>
           Responsible for this website and the data described here: the operator
@@ -268,15 +267,20 @@
         <h3 id="privacy-reports">Error reports</h3>
         <p data-report-switch data-testid="report-switch"></p>
         <p>
-          When the Recorder (/recorder/), the Tour Viewer (/tour/), its editor
-          (/tour/edit), character maker (/tour/characters), character try-out
-          page (/tour/character-try-out) or theater (/tour/theater), or the map
-          demo (/osm/) runs into an error or logs a warning, it sends a report
-          to Sentry (Functional Software, Inc.), stored in Sentry's US data
-          region, so that we can fix it. The same error is sent once per page
-          load, and one page load sends at most ten reports. The part of an app
-          that builds the map in the background counts on its own, so an error
-          there can be sent twice. No other app on this website sends reports.
+          When the start page (/), the Recorder (/recorder/), the anchor starter
+          (/starter/), the minimal example (/minimal/), the QR-tracking demo
+          (/qr-demo/), the physics demo (/physics/), the wayfinding demo
+          (/wayfinding/), the Tour Viewer (/tour/), its editor (/tour/edit),
+          character maker (/tour/characters), character try-out page
+          (/tour/character-try-out) or theater (/tour/theater), the Splat Maker
+          (/splat/) or the map demo (/osm/) runs into an error or logs a
+          warning, it sends a report to Sentry (Functional Software, Inc.),
+          stored in Sentry's US data region, so that we can fix it. The same
+          error is sent once per page load, and one page load sends at most ten
+          reports. The part of an app that builds the map in the background
+          counts on its own, so an error there can be sent twice. No other page
+          of this website sends reports, and a copy of one of these apps on
+          another website sends none to us.
         </p>
         <ul>
           <li>
@@ -288,8 +292,10 @@
           </li>
           <li>
             <b>You can switch it off</b> with "Send error reports": here, in the
-            settings of the Recorder and the map demo, and beside the privacy
-            link of the Tour Viewer, its editor and the character maker. One
+            settings of the Recorder and the map demo, in the panel with the
+            controls of the physics and the wayfinding demo, and beside the
+            privacy link of the start page, the other apps, the Tour Viewer, its
+            editor and the character maker. The theater links to this page. One
             switch holds for every app of this website in this browser. It is on
             until you switch it off; off holds at once and on your next visits.
             If your browser does not keep the choice, the switch says so.
@@ -437,7 +443,12 @@
             the last 20 recordings it keeps the result, without the photos, in
             this browser, so that opening the same recording again is quicker.
           </li>
-          <li>The Splat Maker contacts no service other than this website.</li>
+          <li>
+            Apart from <a href="#privacy-reports">error reports</a>, the Splat
+            Maker contacts no service other than this website. It sends reports
+            in the same way as the Tour Viewer (above), with the same removals.
+            The recording, its photos and the splat are never part of one.
+          </li>
           <li>
             Logs of the last few runs (the size of the file you opened but not
             its name, your device's abilities, the steps and how long they took)
@@ -503,7 +514,10 @@
           (latitude, longitude, height, and a name if you give one) into the
           page's address. Anyone you send that link to can see the position, and
           opening the link sends the whole address, position included, to this
-          website like any page request. Nothing else leaves your device.
+          website like any page request. Apart from that, only
+          <a href="#privacy-reports">error reports</a> leave your device, in the
+          same way as from the Tour Viewer (above), with the same removals: the
+          position and the name in the address are removed first.
         </p>
 
         <h3 id="privacy-demos">
@@ -512,9 +526,11 @@
         <p>
           The minimal example (/minimal/), the QR-tracking demo (/qr-demo/), the
           physics demo (/physics/) and the wayfinding demo (/wayfinding/) use
-          the camera, location and motion sensors on your device only and
-          contact no service other than this website. A recording you open in
-          the physics demo is read on your device.
+          the camera, location and motion sensors on your device only and, apart
+          from <a href="#privacy-reports">error reports</a>, contact no service
+          other than this website. They send reports in the same way as the Tour
+          Viewer (above), with the same removals. A recording you open in the
+          physics demo is read on your device.
         </p>
 
         <h3 id="privacy-map">Map demo (/osm/)</h3>
@@ -609,8 +625,10 @@
 
         <h3 id="privacy-landing">Start page (/) and blog (/blog/)</h3>
         <p>
-          The start page remembers your colour theme choices in your browser.
-          Neither it nor the blog contacts any other service.
+          The start page remembers your colour theme choices in your browser. It
+          sends <a href="#privacy-reports">error reports</a> in the same way as
+          the Tour Viewer (above), with the same removals, and contacts no other
+          service. The blog contacts none.
         </p>
 
         <h3>Stored on your device</h3>

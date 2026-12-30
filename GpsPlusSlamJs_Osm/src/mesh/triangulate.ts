@@ -354,7 +354,7 @@ const MIN_DOUBLE_AREA = 1e-9;
  * Appends a triangle unless it has collapsed to a line or a point.
  *
  * WHY THIS FILTER EXISTS. A zero-area triangle has no defined face normal. Under
- * `flatShading` — which `plates.ts`, `region-slabs.ts` and the road ribbons all
+ * `flatShading` — which `plates.ts` and the road ribbons
  * use — three derives the shading FROM that normal, so a collapsed face renders
  * as a black sliver beside its correctly-lit neighbours. That is the mechanism
  * behind the Thames going black once landuse was switched on.

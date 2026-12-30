@@ -160,6 +160,9 @@ const seams = getSeams();
 const controller = createEnableGpsArController(seams.controllerDeps);
 ```
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `seams.test.ts` — override inert under VITEST; every device function

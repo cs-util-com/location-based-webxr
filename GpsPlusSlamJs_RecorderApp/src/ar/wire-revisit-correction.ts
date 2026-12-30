@@ -45,6 +45,7 @@
  * Sidecar: `wire-revisit-correction.ts.md`.
  */
 
+import { reportWorkerErrors } from 'gps-plus-slam-app-framework/utils/app-monitor';
 import type * as THREE from 'three';
 import {
   startRevisitCorrectionFeed,
@@ -163,9 +164,11 @@ function createRevisitWorker(): RevisitWorkerLike | null {
   if (typeof Worker === 'undefined') return null;
   // The client assigns its own onerror, typed for any event; a Worker's
   // property is typed for an ErrorEvent only, which the client accepts.
-  return new Worker(
-    new URL('../workers/revisit-correction.worker.ts', import.meta.url),
-    { type: 'module' }
+  return reportWorkerErrors(
+    new Worker(
+      new URL('../workers/revisit-correction.worker.ts', import.meta.url),
+      { type: 'module' }
+    )
   ) as unknown as RevisitWorkerLike;
 }
 

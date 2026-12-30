@@ -19,6 +19,7 @@
  * device and through the faked Playwright e2e.
  */
 
+import "./monitor-start.js";
 import {
   qrFrameChanged,
   recordQrDetection,
@@ -62,6 +63,9 @@ import {
   formatDetectionLine,
   formatStatusLine,
 } from "./debug-log.js";
+import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
+
+const log = createLogger("QrTrackingDemo");
 
 /**
  * Detection cadence (ms between captures): ~8 Hz, within a 5–10 Hz target. NOT
@@ -178,7 +182,7 @@ function failStart(err: unknown): void {
   dom.capabilityMessage.hidden = false;
   dom.capabilityMessage.textContent =
     err instanceof Error ? err.message : "Failed to start the AR session.";
-  console.error("[qr-tracking-demo] AR boot failed; rolled back.", err);
+  log.error("AR boot failed; rolled back.", err);
 }
 
 async function startAr(): Promise<void> {

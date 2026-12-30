@@ -8,6 +8,11 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
+import {
+  LogLevel,
+  subscribeToLogs,
+  type LogEntry,
+} from "gps-plus-slam-app-framework/utils/logger";
 import { startArWithFeedback } from "./ar-start";
 
 function elements() {
@@ -40,7 +45,15 @@ describe("startArWithFeedback", () => {
   // Why: the defect itself, and the retry the visitor is offered must work.
   it("shows why the start failed and lets the visitor try again", async () => {
     const el = elements();
+    const errors: LogEntry[] = [];
+    const stop = subscribeToLogs((entry) => {
+      if (entry.level === LogLevel.ERROR) errors.push(entry);
+    });
     await startArWithFeedback(el, () => Promise.reject(new Error("offline")));
+    stop();
+    // Why: the page catches the error, so only this log line reports it.
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toContain("offline");
     expect(el).toEqual({
       startArButton: { disabled: false },
       capabilityMessage: {

@@ -95,6 +95,7 @@ import {
   type ArSessionCallbacks,
   type CapturedImage,
   type DepthSample,
+  getDepthSampleCount,
 } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { startRelocalizationFeed } from 'gps-plus-slam-app-framework/ar/relocalization-feed';
 import { createPerfSampleWindow } from './recording/perf-sample-window';
@@ -191,6 +192,8 @@ import { createArSessionScope } from './utils/ar-session-scope';
 import { createArSessionResources } from './ar/ar-session-resources';
 import { wireArScene } from './ar/wire-ar-scene';
 import { createArFrameTick } from './ar/create-ar-frame-tick';
+import { registerXrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
+import { wireMeasuring, type Measuring } from './measuring/wire-measuring';
 import { createNwSurveyPointSource } from './survey-points/alkis-wfs-source';
 import {
   endPositionsWithPage,
@@ -225,6 +228,16 @@ import {
   loadRecordingOptions,
   type RecordingOptions,
 } from './state/recording-options';
+import {
+  SPLAT_SCAN_PERMISSIONS,
+  SPLAT_SCAN_SCENARIO,
+  splatScanFromSearch,
+  splatScanOptions,
+} from './state/splat-scan-options';
+import {
+  mountSplatScanSurface,
+  type SplatScanSurface,
+} from './ui/splat-scan-surface';
 import { initSettingsModal } from './ui/settings-modal';
 import { guardSlidersIn } from 'gps-plus-slam-app-framework/utils/slider-scroll-guard';
 
@@ -243,10 +256,28 @@ function handleWriteFailure(error: Error): void {
   });
 }
 
+// A scan for a splat (`?for=splat`): the same recorder with fixed options and
+// another surface. Read once, like the other parameters.
+const splatScan = splatScanFromSearch(window.location.search);
+/** What Enter AR insists on; undefined for the usual, which has the location. */
+const neededPermissions = splatScan ? SPLAT_SCAN_PERMISSIONS : undefined;
+/** The Stop button's word; undefined for its usual one. */
+const stopWord = splatScan ? 'Done' : undefined;
+const debugUiWanted =
+  !splatScan && debugUiEnabledFromSearch(window.location.search);
+/** What that mode puts on the page; null in the normal recorder. */
+let splatSurface: SplatScanSurface | null = null;
+
+/** The options in force: the user's own, or those of a scan for a splat. */
+function readRecordingOptions(): RecordingOptions {
+  const own = loadRecordingOptions();
+  return splatScan ? splatScanOptions(own) : own;
+}
+
 // Recording options loaded at module init so the store can read
 // `compassDebug` for the alignment opt-ins. `main()` reloads it (harmless)
 // before the rest of init.
-let recordingOptions: RecordingOptions = loadRecordingOptions();
+let recordingOptions: RecordingOptions = readRecordingOptions();
 
 /** The store's storage; the e2e harness mutes it (a recording without AR). */
 const liveStorage = createMutableStorageBackend(
@@ -288,14 +319,61 @@ let sunCheckUi: SunCheckUi | null = null;
 // Whom to ask for official survey points: nobody, unless the page was opened
 // with `?surveyPoints=1`. Read once; everything of the feature hangs on it,
 // so without the parameter there is no request, no symbol and no note.
-const surveyPointSources = surveyPointsEnabledFromSearch(window.location.search)
-  ? [createNwSurveyPointSource()]
-  : [];
+const surveyPointSources =
+  !splatScan && surveyPointsEnabledFromSearch(window.location.search)
+    ? [createNwSurveyPointSource()]
+    : [];
 
 function mountSurveyNote(): void {
   const hud = document.getElementById('hud');
   if (surveyPointSources.length === 0 || !hud) return;
   mountSurveyPointsNote({ store, hud, sources: surveyPointSources });
+}
+
+/** The measuring mode with its button and controls, mounted once at init;
+ *  null on a page without the overlay root. */
+let measuring: Measuring | null = null;
+
+function mountMeasuring(): void {
+  const app = document.getElementById('app');
+  if (measuring || !app) return;
+  const button = document.getElementById('btn-measure');
+  try {
+    measuring = wireMeasuring({ store, app, button });
+  } catch (err) {
+    log.warn('Measuring is not available; recording goes on without it:', err);
+  }
+}
+
+/** Where nothing can be scanned: replay needs what the mode hides. */
+function dropSplatSurface(): void {
+  splatSurface?.remove();
+  splatSurface = null;
+}
+
+/** Fills the scenario picker; a scan for a splat has one fixed scenario,
+ *  chosen here because its picker is hidden. */
+function offerScenarios(scenarios: string[]): void {
+  populateScenarios(splatScan ? [] : scenarios);
+  if (splatScan) setCurrentScenarioName(SPLAT_SCAN_SCENARIO);
+}
+
+/** What a scan for a splat shows, following the store's recording; null in
+ *  the normal recorder. */
+function mountSplatSurface(): SplatScanSurface | null {
+  const app = document.getElementById('app');
+  if (!splatScan || !app) return null;
+  return mountSplatScanSurface({
+    store,
+    app,
+    depthSamples: getDepthSampleCount,
+    endScan: () => {
+      recordingSessionHandlers.handleStopRecording().catch((err) => {
+        log.error('Ending a scan without depth failed:', err);
+        showError('The scan could not be saved. Tap Done to try again.');
+      });
+    },
+  });
 }
 
 // Every AR-session-scoped resource registers its teardown here at its
@@ -372,7 +450,10 @@ let uaChPrefetch: UaChPrefetch = { read: () => null };
 const replayHandlers = createReplayHandlers();
 
 // The exact photo positions after a recording, only with `?positions=exact`.
-const startPhotoPositions = photoPositionsStarter(window.location.search);
+// Not for a scan for a splat: the splat page calculates them itself.
+const startPhotoPositions = splatScan
+  ? undefined
+  : photoPositionsStarter(window.location.search);
 
 // Recording session handlers — encapsulates start/stop recording lifecycle
 // (Finding #7 decomposition Step 3: extracted from main.ts to recording/recording-session-handlers.ts)
@@ -413,6 +494,7 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
       onSwitchApplied
     ) ?? null,
   getRecordingOptions: () => recordingOptions,
+  quietGps: splatScan,
   getMapOverlay: () => arSessionResources.mapOverlay,
   getQrSightingFeeder: () => arSessionResources.qrSightingFeeder,
   getSessionNotes,
@@ -1054,7 +1136,7 @@ async function main(): Promise<void> {
   uaChPrefetch = prefetchUaCh(globalThis.navigator);
 
   // Load recording options from localStorage (before any other init)
-  recordingOptions = loadRecordingOptions();
+  recordingOptions = readRecordingOptions();
   log.info('Recording options loaded:', recordingOptions);
 
   // Apply Chromium camera-access tab-crash workaround if opted in. Must run
@@ -1121,31 +1203,34 @@ async function main(): Promise<void> {
 
   // Initialize UI event handlers BEFORE WebXR check
   // This ensures change handlers work in E2E tests even without WebXR
-  initUI({
-    onOpenFolder: () => folderManager.handleOpenFolder(),
-    onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
-    onEnterAR: handleEnterAR,
-    onStartRecording: handleStartTap,
-    // The summary shows the errors; the HUD only needs the Stop to settle.
-    onStopRecording: async () => {
-      await recordingSessionHandlers.handleStopRecording();
+  initUI(
+    {
+      onOpenFolder: () => folderManager.handleOpenFolder(),
+      onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
+      onEnterAR: handleEnterAR,
+      onStartRecording: handleStartTap,
+      // The summary shows the errors; the HUD only needs the Stop to settle.
+      onStopRecording: async () => {
+        await recordingSessionHandlers.handleStopRecording();
+      },
+      onMarkRefPoint: () => refPointHandlers.handleMarkRefPoint(),
+      onMarkNewRefPoint: () =>
+        refPointHandlers.handleMarkRefPoint({ forceNew: true }),
+      onToggleMap: handleToggleMap,
+      onMapZoomIn: handleMapZoomIn,
+      onMapZoomOut: handleMapZoomOut,
+      onScenarioChange: (name: string) =>
+        void folderManager.handleScenarioChange(name),
+      onRequestPermissions: handleRequestPermissions,
     },
-    onMarkRefPoint: () => refPointHandlers.handleMarkRefPoint(),
-    onMarkNewRefPoint: () =>
-      refPointHandlers.handleMarkRefPoint({ forceNew: true }),
-    onToggleMap: handleToggleMap,
-    onMapZoomIn: handleMapZoomIn,
-    onMapZoomOut: handleMapZoomOut,
-    onScenarioChange: (name: string) =>
-      void folderManager.handleScenarioChange(name),
-    onRequestPermissions: handleRequestPermissions,
-  });
+    stopWord
+  );
 
   // The in-recording settings wheel (2026-09-02, `?debug=1` only): mounted
   // here at init, not on AR entry, so it exists in every HUD state and in
   // the e2e harness, which never enters a real AR session. It follows the
   // recordings itself and dispatches nothing until touched.
-  if (debugUiEnabledFromSearch(window.location.search) && !debugWheel) {
+  if (debugUiWanted && !debugWheel) {
     const overlayRoot = document.getElementById('app');
     if (overlayRoot) {
       sunCheckUi = createRecorderSunCheck({
@@ -1176,6 +1261,8 @@ async function main(): Promise<void> {
   if (!hudMenu) hudMenu = mountHudMenu();
 
   mountSurveyNote();
+  mountMeasuring();
+  splatSurface = mountSplatSurface();
 
   // Initialize session summary panel (shown after recording stops)
   initSessionSummary({
@@ -1223,7 +1310,7 @@ async function main(): Promise<void> {
   try {
     const scenarios = await initStorage();
     folderManager.setCachedOpfsScenarios(scenarios);
-    populateScenarios(scenarios);
+    offerScenarios(scenarios);
     updateStorageStatus('Ready', true);
     log.info('OPFS storage initialized, found scenarios:', scenarios);
   } catch (err) {
@@ -1234,18 +1321,18 @@ async function main(): Promise<void> {
 
   // Check all permissions early and update UI
   // This provides immediate feedback on what's available/needed
-  const initialPermissions = await checkAllPermissions();
-  updatePermissionStatus(initialPermissions);
+  const initialPermissions = await checkAllPermissions(neededPermissions);
+  updatePermissionStatus(initialPermissions, neededPermissions);
 
   // Subscribe to out-of-band permission changes so a user flipping
   // location/camera in browser settings is reflected in the setup modal
   // without requiring a page reload.
   subscribePermissionChanges((result) => {
-    updatePermissionStatus(result);
+    updatePermissionStatus(result, neededPermissions);
     if (result.allMandatoryReady) {
       updateStatus('Ready - Configure scenario');
     }
-  });
+  }, neededPermissions);
 
   // Update status based on permission state
   if (!initialPermissions.webxr.supported) {
@@ -1253,6 +1340,7 @@ async function main(): Promise<void> {
     // showing a dead-end error.
     stopGpsWatch(); // Clean up any GPS warm-up watch
     replayHandlers.setIsReplayMode(true);
+    dropSplatSurface();
     switchToReplayMode();
     // Explain *why* recording is unavailable on this platform (typically iOS,
     // which lacks immersive-ar) instead of silently landing on the replay
@@ -1307,15 +1395,15 @@ async function handleRequestPermissions(): Promise<void> {
   updateStatus('Requesting permissions...');
 
   try {
-    const result = await requestAllPermissions();
-    updatePermissionStatus(result);
+    const result = await requestAllPermissions(neededPermissions);
+    updatePermissionStatus(result, neededPermissions);
 
     if (result.allMandatoryReady) {
       updateStatus('Ready - Configure scenario');
     } else {
       // Some permissions were denied
       const deniedList: string[] = [];
-      if (result.geolocation.granted === false) {
+      if (!splatScan && result.geolocation.granted === false) {
         deniedList.push('Location');
       }
       if (result.camera.granted === false) {
@@ -1468,6 +1556,12 @@ async function enterAr(): Promise<void> {
       })
     );
 
+    // The measuring mode aims with each frame. After the relocalization feed,
+    // so that a jump is known before the frame is measured with.
+    arSessionScope.wire('Measuring', measuring !== null, () =>
+      registerXrFrameUpdate((context) => measuring?.onXrFrame(context))
+    );
+
     // F3 (2026-07-04): react to a SYSTEM-initiated session end (Android back
     // gesture ends the XRSession directly — uncancelable). Mid-recording this
     // auto-stops + saves and lands on the summary with a toast; in AR_READY it
@@ -1499,6 +1593,10 @@ async function enterAr(): Promise<void> {
         onCaptured: handleDepthSampleCaptured,
         onUnavailable: () => {
           log.warn('Depth sensing unavailable - device may not support it');
+          if (splatSurface) {
+            splatSurface.depthUnavailable();
+            return;
+          }
           showError(
             'Depth sensing unavailable. Your device may not support this feature.'
           );
@@ -1546,6 +1644,8 @@ async function enterAr(): Promise<void> {
           // Forget the last pose: the pose jump across a loss must never be
           // recorded as a relocalization.
           arSessionResources.relocalizationFeed?.forget();
+          // A scan for a splat has its own line for it.
+          if (splatSurface) return;
           showError(
             'AR tracking lost. Try moving to a well-lit area with more visual features.'
           );
@@ -1563,7 +1663,10 @@ async function enterAr(): Promise<void> {
       imageCapture: {
         onCaptured: handleImageCaptured,
         getScreenRotation,
-        onFailed: () => recordingSessionHandlers.recordCaptureFailure(),
+        onFailed: () => {
+          splatSurface?.photoLost();
+          recordingSessionHandlers.recordCaptureFailure();
+        },
         onSuspicious: (blobSize: number, frameIndex: number) => {
           // Log suspicious images so they appear in the expandable log panel
           log.error(
@@ -1578,10 +1681,14 @@ async function enterAr(): Promise<void> {
         // is active the wrapper accepts every frame — same fail-open outcome
         // as the framework's no-analyzer path; the manager only calls it when
         // qualityFilter.enabled anyway.
-        qualityAnalyzer: (frame) =>
-          activeImageQualityAnalyzer
-            ? activeImageQualityAnalyzer(frame)
-            : Promise.resolve({ accept: true }),
+        qualityAnalyzer: async (frame) => {
+          const verdict = activeImageQualityAnalyzer
+            ? await activeImageQualityAnalyzer(frame)
+            : { accept: true, reason: null };
+          // Held back for the light, not for the speed.
+          if (verdict.reason === 'black') splatSurface?.photoLost();
+          return verdict;
+        },
       },
       // Render-cadence tick (~60+ Hz) driving the stats panels, alignment
       // lerper, camera follower and map reprojection — see ar/create-ar-frame-tick.ts.
@@ -1744,6 +1851,7 @@ function handleImageCaptured(image: CapturedImage): void {
 
   // Update live frame counter in HUD so user can see captures are happening
   updateFrameCount(image.frameIndex);
+  splatSurface?.photoSaved(image.frameIndex);
 
   const filename = `frame-${String(image.frameIndex).padStart(6, '0')}.jpg`;
 

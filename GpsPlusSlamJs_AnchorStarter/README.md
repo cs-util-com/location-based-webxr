@@ -78,6 +78,8 @@ The app separates **framework wiring (don't touch)** from **your content
     banner only nudge the user to wait for good tracking. A press places
     the anchor when a reticle surface AND a GPS alignment are present, else it
     returns an actionable hint, like the MinimalExample's tap gate.
+- **Error reports:** [`monitor-start.ts`](src/monitor-start.ts.md) reports errors from
+  our own site only; a copy sends nothing and can leave it out.
 - **Glue:** [`main.ts`](src/main.ts.md) composes these with `initAR`,
   `createGpsPositionHandler`, `createGpsAnchor`, the GPS and orientation
   watches, and two shared framework modules:

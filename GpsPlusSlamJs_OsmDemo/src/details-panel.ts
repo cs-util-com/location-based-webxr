@@ -106,7 +106,7 @@ export class DetailsPanel {
    * The third mode, and the reason the panel needed one: a region is neither an
    * argument (a cell explanation, with factors and vetoes) nor a named thing (a
    * POI). It is a claim about an area, and what makes it worth a panel is the
-   * SPREAD the slab's single colour cannot show — see `region-summary.ts`.
+   * SPREAD the area's single colour cannot show — see `region-summary.ts`.
    *
    * Takes a rendered summary rather than a `Region`, so everything that can be
    * wrong about the wording or the arithmetic is testable without a DOM.

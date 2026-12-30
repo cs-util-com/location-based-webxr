@@ -23,6 +23,7 @@ import {
   checkOrientationPermission,
   requestOrientationPermission,
   checkAllPermissions,
+  subscribePermissionChanges,
   requestAllPermissions,
   requestWebXRWithDepthPermission,
   setFileSystemState,
@@ -378,6 +379,83 @@ describe('permission-checker', () => {
 
       expect(result.supported).toBe(true);
       expect(result.granted).toBe(false);
+    });
+  });
+
+  /**
+   * Why these tests matter: one app can work without the location, and must
+   * still ask for it; for every other caller a missing location has to keep
+   * blocking, also when nobody thought about this parameter.
+   */
+  describe('the permissions the caller cannot do without', () => {
+    const NO_LOCATION_NEEDED = ['webxr', 'camera', 'fileSystem'] as const;
+    const refuse = vi.fn((_: unknown, failed: PositionErrorCallback) =>
+      failed({
+        ...{ code: 1, PERMISSION_DENIED: 1, message: 'denied' },
+      } as GeolocationPositionError)
+    );
+    beforeEach(() => {
+      refuse.mockClear();
+      vi.stubGlobal('navigator', {
+        xr: {
+          isSessionSupported: vi.fn().mockResolvedValue(true),
+          requestSession: vi.fn().mockResolvedValue({ end: vi.fn() }),
+        },
+        geolocation: { getCurrentPosition: refuse },
+        mediaDevices: { getUserMedia: vi.fn() },
+        permissions: {
+          query: vi.fn(({ name }: { name: string }) =>
+            Promise.resolve({
+              state: name === 'geolocation' ? 'prompt' : 'granted',
+              addEventListener: vi.fn(),
+              removeEventListener: vi.fn(),
+            })
+          ),
+        },
+        storage: { getDirectory: vi.fn() },
+      });
+      vi.stubGlobal('DeviceOrientationEvent', {});
+      setFileSystemState({ folderSelected: true, writeVerified: true });
+    });
+
+    it('insists on the location unless the caller names others', async () => {
+      expect((await checkAllPermissions()).allMandatoryReady).toBe(false);
+      const without = await checkAllPermissions(NO_LOCATION_NEEDED);
+      expect(without.allMandatoryReady).toBe(true);
+      expect(without.geolocation.granted).toBeNull();
+    });
+
+    it('asks for the location all the same, and is ready when it is refused', async () => {
+      const result = await requestAllPermissions(NO_LOCATION_NEEDED);
+      expect(refuse).toHaveBeenCalledOnce();
+      expect(result.geolocation.granted).toBe(false);
+      expect(result.allMandatoryReady).toBe(true);
+      expect((await requestAllPermissions()).allMandatoryReady).toBe(false);
+    });
+
+    it('still insists on each one that is named', async () => {
+      setFileSystemState({ writeVerified: false });
+      const result = await checkAllPermissions(NO_LOCATION_NEEDED);
+      expect(result.allMandatoryReady).toBe(false);
+    });
+
+    it('tells of changes by the same rule', async () => {
+      const heard = vi.fn();
+      const all = vi.fn();
+      const subs = [
+        subscribePermissionChanges(heard, NO_LOCATION_NEEDED),
+        subscribePermissionChanges(all),
+      ];
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => {
+        expect(heard).toHaveBeenCalled();
+        expect(all).toHaveBeenCalled();
+      });
+      expect(heard.mock.calls[0]![0]).toMatchObject({
+        allMandatoryReady: true,
+      });
+      expect(all.mock.calls[0]![0]).toMatchObject({ allMandatoryReady: false });
+      for (const s of subs) s.unsubscribe();
     });
   });
 

@@ -1,6 +1,7 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from "vite";
 
-import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
+import { errorReportPlugins } from "../scripts/error-report-plugins.mjs";
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 // QR-tracking demo Vite config. AppFramework resolves through the pnpm
 // workspace symlink; the published gps-plus-slam-js comes from node_modules.
@@ -15,8 +16,9 @@ import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
 // `host: true` mirrors the sibling apps so 127.0.0.1 (what the Playwright e2e
 // polls) responds, not just the `localhost` alias.
 export default defineConfig({
-  // The licences of the bundled libraries, served with the page.
-  plugins: [thirdPartyLicences()],
+  // The licences of the bundled libraries, served with the page, and the
+  // version of its error reports (src/monitor-start.ts).
+  plugins: [thirdPartyLicences(), ...errorReportPlugins()],
   server: {
     port: 5185,
     host: true,

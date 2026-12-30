@@ -20,6 +20,9 @@ turned for editors (`src/splat-view/editor-frame.ts`). Answers once: `{ file }` 
   scripts would change that; saves would then hold the PLY.
 - It also keeps the page alive meanwhile: 87,000 splats took 1.5 s on a computer.
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
+
 ## Tests
 
 None of its own; the work is tested in `spz-file.property.test.ts` and

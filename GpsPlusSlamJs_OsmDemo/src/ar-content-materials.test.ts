@@ -89,7 +89,13 @@ function everyLayer(): TransferableMesh {
     plateCount: 3,
     roads: oneChunk(),
     roadCount: 2,
-    regions: [{ medianScore: 4, id: "r1", mesh: triangle() }],
+    regions: [
+      {
+        medianScore: 4,
+        id: "r1",
+        tiles: { ...triangle(), edges: new Float32Array(6) },
+      },
+    ],
     poi: [
       {
         feature: "node/4242",
