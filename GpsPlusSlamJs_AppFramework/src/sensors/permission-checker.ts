@@ -49,6 +49,18 @@ export interface PermissionCheckResult {
   allMandatoryReady: boolean;
 }
 
+/** A permission that a caller can insist on. */
+export type MandatoryPermission =
+  'webxr' | 'geolocation' | 'camera' | 'fileSystem';
+
+/** What is insisted on unless the caller names something else. */
+const DEFAULT_MANDATORY: readonly MandatoryPermission[] = [
+  'webxr',
+  'geolocation',
+  'camera',
+  'fileSystem',
+];
+
 // ============================================================================
 // File System Permission State
 // ============================================================================
@@ -435,8 +447,12 @@ export async function requestOrientationPermission(): Promise<PermissionStatus> 
 /**
  * Check all permissions without triggering any prompts.
  * Returns current known state of each permission.
+ *
+ * @param mandatory - What `allMandatoryReady` insists on.
  */
-export async function checkAllPermissions(): Promise<PermissionCheckResult> {
+export async function checkAllPermissions(
+  mandatory: readonly MandatoryPermission[] = DEFAULT_MANDATORY
+): Promise<PermissionCheckResult> {
   const [webxr, geolocation, camera, orientation] = await Promise.all([
     checkWebXRSupport(),
     checkGeolocationPermission(),
@@ -453,33 +469,26 @@ export async function checkAllPermissions(): Promise<PermissionCheckResult> {
     camera,
     orientation,
     fileSystem,
-    allMandatoryReady: computeAllMandatoryReady({
-      webxr,
-      geolocation,
-      camera,
-      fileSystem,
-    }),
+    allMandatoryReady: computeAllMandatoryReady(
+      { webxr, geolocation, camera, fileSystem },
+      mandatory
+    ),
   };
 }
 
 /**
  * The mandatory-set gate, written once (quality-review C-2 — the 8-clause
- * boolean used to be spelled out twice and could drift): WebXR, Geolocation,
- * Camera and FileSystem must all be supported AND granted. Orientation is
- * deliberately not part of the mandatory set.
+ * boolean used to be spelled out twice and could drift): each permission the
+ * caller insists on must be supported AND granted. Orientation is deliberately
+ * not one that can be named.
  */
 function computeAllMandatoryReady(
-  result: Pick<
-    PermissionCheckResult,
-    'webxr' | 'geolocation' | 'camera' | 'fileSystem'
-  >
+  result: Pick<PermissionCheckResult, MandatoryPermission>,
+  mandatory: readonly MandatoryPermission[]
 ): boolean {
-  return [
-    result.webxr,
-    result.geolocation,
-    result.camera,
-    result.fileSystem,
-  ].every((p) => p.supported && p.granted === true);
+  return mandatory.every(
+    (name) => result[name].supported && result[name].granted === true
+  );
 }
 
 /**
@@ -520,10 +529,12 @@ export interface PermissionSubscription {
  * @param callback - Invoked with the latest {@link PermissionCheckResult}
  *   each time one of the signals fires. The initial state is **not**
  *   delivered; callers are expected to have already rendered it.
+ * @param mandatory - As for {@link checkAllPermissions}.
  * @returns A handle whose `unsubscribe()` removes every wired listener.
  */
 export function subscribePermissionChanges(
-  callback: (result: PermissionCheckResult) => void
+  callback: (result: PermissionCheckResult) => void,
+  mandatory?: readonly MandatoryPermission[]
 ): PermissionSubscription {
   let disposed = false;
   // A one-shot teardown list: `runOnce` empties it BEFORE running, so a second
@@ -536,7 +547,7 @@ export function subscribePermissionChanges(
 
   const notify = (): void => {
     if (disposed) return;
-    checkAllPermissions()
+    checkAllPermissions(mandatory)
       .then((result) => {
         if (!disposed) callback(result);
       })
@@ -613,17 +624,21 @@ export function subscribePermissionChanges(
 }
 
 /**
- * Request all mandatory permissions that haven't been granted yet.
+ * Request all permissions that haven't been granted yet, also those the
+ * caller does not insist on.
  * Shows browser prompts for each permission that needs requesting.
  *
  * This now includes the WebXR+Depth probe to trigger the "3D map" permission
  * upfront, rather than surprising users with a second prompt after "Enter AR".
  *
+ * @param mandatory - What `allMandatoryReady` insists on.
  * @returns Updated permission check result after requests
  */
-export async function requestAllPermissions(): Promise<PermissionCheckResult> {
+export async function requestAllPermissions(
+  mandatory: readonly MandatoryPermission[] = DEFAULT_MANDATORY
+): Promise<PermissionCheckResult> {
   // First check current state
-  const result = await checkAllPermissions();
+  const result = await checkAllPermissions(mandatory);
 
   // Request WebXR with depth-sensing to trigger "3D map" permission prompt
   // This is done even if checkWebXRSupport returned supported=true, because
@@ -657,7 +672,7 @@ export async function requestAllPermissions(): Promise<PermissionCheckResult> {
   result.fileSystem = checkFileSystemPermission();
 
   // Recalculate allMandatoryReady (including file system)
-  result.allMandatoryReady = computeAllMandatoryReady(result);
+  result.allMandatoryReady = computeAllMandatoryReady(result, mandatory);
 
   return result;
 }

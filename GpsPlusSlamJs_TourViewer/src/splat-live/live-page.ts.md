@@ -43,9 +43,16 @@ progress and a card of words above it.
 - A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.
-- One button opens a recording and a saved splat. Under it the start page says what a recording
-  is (with a link to the Recorder), what comes out and how long it takes, and that a long walk becomes several splats in one file.
-  A refusal and a chosen recording take both sentences away.
+- **The start page has one main way,** by what the device can do (`scans`):
+  - it has AR: "Start scanning", a link to the recorder as a scan for a splat in the same tab. The
+    button for a file is the quiet way, "I have a recording or a splat".
+  - it has none: "Open a zip file", with where a scan is possible, what a recording is, and that a
+    long walk becomes several splats in one file.
+  - not known yet, or still looking for a splat of an earlier visit: only the quiet way, so that no main button changes under the finger.
+  - after a refusal: "Open a zip file".
+- One button opens a recording and a saved splat.
+- A run of an earlier visit comes first: "Scan something new" is only a quiet link in its card,
+  while `canReplace` and where the device can scan.
 - "Back to start" is quiet in the top left corner: to the first photo of a run, out of a saved
   splat to the start page or the run behind it. "Copy log" (the viewer's) in the top
   right one, in every state.
