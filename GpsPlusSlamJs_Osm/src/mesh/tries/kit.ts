@@ -128,6 +128,8 @@ export class TryKit {
   readonly ways: readonly Way[];
   readonly nodes: readonly Node[];
   readonly junctions: Map<string, number>;
+  /** The nodes people cross a street at. */
+  readonly crossings: ReadonlySet<string>;
   /** Every carriageway, for "does it stand on a street". */
   readonly streets = new Lines<Road>();
   private readonly houses = new Map<string, EnuPoint[][]>();
@@ -158,6 +160,13 @@ export class TryKit {
       ({ feature }) => !isBelowSurface(feature),
     );
     this.junctions = junctionsOf(this.roads);
+    this.crossings = new Set(
+      this.nodes
+        .filter(({ tags }) => tags["highway"] === "crossing")
+        .map(
+          ({ position: { lat, lng } }) => `${lat.toFixed(7)},${lng.toFixed(7)}`,
+        ),
+    );
     for (const road of this.roads) this.streets.add(road.points, road);
     for (const feature of features) {
       if (!isBuilding(feature) || feature.type === "node") continue;

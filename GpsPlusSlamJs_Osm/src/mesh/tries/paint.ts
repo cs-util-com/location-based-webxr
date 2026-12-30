@@ -315,6 +315,12 @@ function addArrows(
       if (len < 9) continue;
       for (const before of [9, 32, 60]) {
         if (len < before + 2) continue;
+        // No arrow on a crossing.
+        const spot = back ? from + before - 2 : to - before + 5;
+        const walked = marks.nodes.some(
+          ({ key, atM }) => Math.abs(atM - spot) < 6 && kit.crossings.has(key),
+        );
+        if (walked) continue;
         lanes.forEach((lane, i) => {
           const t = leftEdge - (i + 0.5) * w;
           for (const turn of lane.split(";")) {

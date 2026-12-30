@@ -358,6 +358,53 @@ export function addAirports(kit: TryKit): void {
       }
     }
   }
+  // AN APRON whose stands nobody mapped has a few planes, small ones on a small one.
+  for (const f of kit.features) {
+    if (f.type === "node" || f.tags["aeroway"] !== "apron") continue;
+    const id = `${f.type}${f.id}`;
+    for (const rings of enuPolygons(f, kit.options.frame)) {
+      const outer = rings[0]!;
+      const area = polygonAreaM2(rings);
+      if (area < 1500) continue;
+      const k = area < 25000 ? 0.42 : 1;
+      const xs = outer.map((p) => p.x);
+      const ys = outer.map((p) => p.y);
+      const turn = mixedUnit(id, "turn") * 6.28;
+      const d = { x: Math.sin(turn), y: Math.cos(turn) };
+      let made = 0;
+      for (
+        let t = 0;
+        t < 60 && made < Math.min(7, area / (k < 1 ? 1400 : 6000));
+        t += 1
+      ) {
+        const at = {
+          x:
+            Math.min(...xs) +
+            mixedUnit(id, `x${t}`) * (Math.max(...xs) - Math.min(...xs)),
+          y:
+            Math.min(...ys) +
+            mixedUnit(id, `y${t}`) * (Math.max(...ys) - Math.min(...ys)),
+        };
+        const parts = [
+          [0, 19],
+          [0, -19],
+          [18, -6],
+          [-18, -6],
+          [0, 0],
+        ] as const;
+        const isFree = parts.every(([x, y]) => {
+          const q = step(step(at, d, y * k), left(d), x * k);
+          return containsPoint(outer, q) && kit.house(q) === undefined;
+        });
+        if (!isFree || !kit.claim("plane", at, 40 * k)) continue;
+        kit.put("plane", FAR_M, plane, at, d, {
+          tint: pick(tails, `${id},${t}`, "tail"),
+          size: [k, k, k],
+        });
+        made += 1;
+      }
+    }
+  }
 }
 
 // ------------------------------------------------------------------ building sites
@@ -786,11 +833,23 @@ export function addTerraces(kit: TryKit): void {
           x: (long[1].x - long[0].x) / len(long),
           y: (long[1].y - long[0].y) / len(long),
         };
+        // Paved ground under it: tables and stalls do not stand on a lawn.
+        if (polygonAreaM2(rings) < 30000)
+          kit.patch(rings, isMarket ? 0xb5a893 : 0xb09a80, 420, -0.02);
         let made = 0;
         for (let i = -30; i < 60 && made < 160; i += 1)
           for (let j = -30; j <= 30; j += 1) {
             const p = step(
-              step(long[0], d, (i + 0.5) * a),
+              step(
+                long[0],
+                d,
+                (i +
+                  0.5 +
+                  (isMarket
+                    ? (mixedUnit(`${id},${i},${j}`, "east") - 0.5) * 0.22
+                    : 0)) *
+                  a,
+              ),
               left(d),
               (j + 0.5) * b,
             );
