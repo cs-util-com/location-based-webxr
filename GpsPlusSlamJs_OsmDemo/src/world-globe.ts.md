@@ -17,7 +17,9 @@ the globe is wanted or a link will want it for certain.
   satellite clouds (`liveClouds`, `clouds=live`: the globe fetches the picture
   once per page; its credit joins `credits` with the switch; with `savesData`,
   the browser's data saver, at half size), and the clouds' look before
-  (`cloudsBefore`, `clouds3d=before`, to compare).
+  (`cloudsBefore`, `clouds3d=before`, to compare). The fixed clouds start with
+  scattered ones over the place, the same through its day
+  (`fairCloudOffsetRad`), so no hour of a link has an empty sky by chance.
 - `surroundings` ([`city-surroundings.ts`](./city-surroundings.ts.md)), on a page
   that tries them: its layer goes into the globe's haze, its patch onto every
   tile after the hole's, and it gets the ground's gain and the matrix from the

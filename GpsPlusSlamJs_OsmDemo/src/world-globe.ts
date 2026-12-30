@@ -15,6 +15,7 @@ import {
   createGlobeView,
   createGroundCutFollower,
   creditsFor,
+  fairCloudOffsetRad,
   GIBS_ACKNOWLEDGEMENT,
   GLOBE_CLOUD_DRIFT_DEG_PER_S,
   GLOBE_CLOUD_DRIFT_LAW,
@@ -328,6 +329,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       stencil: true,
       grade: "neutral",
       quality: resolveGlobeQuality(null, coarsePointer),
+      cloudSeedRad: (ms) => fairCloudOffsetRad(anchor(), ms),
       ...(options.liveClouds === true
         ? { liveClouds: { saveData: options.savesData === true } }
         : {}),
