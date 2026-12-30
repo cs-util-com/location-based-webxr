@@ -31,6 +31,7 @@
     "./types/*": "./dist/types/*.js",
     "./licensing": "./dist/licensing/index.js",
     "./licensing/*": "./dist/licensing/*.js",
+    "./weather": "./dist/weather/index.js",
     "./test-utils/*": "./dist/test-utils/*.js"
   },
   "types": "./dist/index.d.ts",

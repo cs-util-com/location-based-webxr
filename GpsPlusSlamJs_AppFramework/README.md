@@ -100,7 +100,7 @@ From here:
 
 ### Import Paths
 
-- **Prefer subpath imports**: `gps-plus-slam-app-framework/ar`, `…/ar/qr`, `…/core`, `…/state`, `…/sensors`, `…/storage`, `…/osm-bridge`, `…/geo`, `…/visualization`, `…/utils`, `…/types`, `…/licensing`. The root barrel re-exports conflict-free names for convenience.
+- **Prefer subpath imports**: `gps-plus-slam-app-framework/ar`, `…/ar/qr`, `…/core`, `…/state`, `…/sensors`, `…/storage`, `…/osm-bridge`, `…/geo`, `…/visualization`, `…/utils`, `…/types`, `…/licensing`, `…/weather`. The root barrel re-exports conflict-free names for convenience.
 - **Deep imports are low-level.** The wildcard subpaths (`…/<area>/*`) also reach single built files below a barrel, for example `…/visualization/atmosphere/cloud-layer` or `…/utils/frame-run`.
   - They exist so a typed app can compose a part (the sky, a frame recorder) from its pieces. The [CHANGELOG](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/CHANGELOG.md) names each one that a consumer is meant to use.
   - They are not covered by semver and may change or move in a minor release. Pin the exact framework version when you depend on one.
@@ -585,6 +585,14 @@ AR and geo type definitions (`DepthPoint`, `DepthSample`, `LatLong`, `KnownGeoAn
 
 `COMMUNITY_LICENSE_KEY`: The core library's built-in key, the default of `createSlamAppStore`.
 
+### `weather/`: Weather Of A Place And Hour
+
+- `createWeatherSource({ fetch, store, random })`: the weather as plain numbers from MET Norway (everywhere) or Bright Sky (part of Europe), whichever answers first in an order drawn once per device. `load(place, atMs)` starts the work and returns; `at`, `range`, `credit` and `status` read from memory; `subscribe` tells of news.
+- Answers stay in the store you pass (`indexedDbKeyValueStore` of `…/storage`, or null), so weather loaded once works without a network: rain, snow, fog and visibility for 24 hours after the request, clouds, wind and temperature to the end of the forecast.
+- A service learns the place rounded to 0.1 degree and is asked again after 3 hours at the earliest. Both allow commercial use and ask for a credit: show `credit(place)` with its two links.
+- `weatherState(hour)`: `dry`, `drizzle`, `rain`, `snow`, `fog`, or `unknown` where no amount is known; clouds alone never make rain.
+- Not in the root barrel: import it from `…/weather`.
+
 ### `test-utils/`: Test Helpers
 
 Browser mocks, ZIP helpers and test-data generators for your own tests. Deep imports only (for example `…/test-utils/browser-mocks`); see [Peer Dependencies](#peer-dependencies) for what they need.
@@ -617,7 +625,8 @@ src/
 ├── test-utils/     # Test helpers (browser mocks, ZIP helpers)
 ├── types/          # Shared type definitions
 ├── utils/          # Logger, fused-path, concurrency, formatters
-└── visualization/  # Three.js markers, maps, HUD, camera helpers
+├── visualization/  # Three.js markers, maps, HUD, camera helpers
+└── weather/        # Weather of a place and hour, kept for offline use
 ```
 
 ## License

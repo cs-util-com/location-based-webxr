@@ -13,6 +13,10 @@
 
 ### Added
 
+- **`weather`** (new entry `gps-plus-slam-app-framework/weather`):
+  `createWeatherSource` gives the weather of a place and an hour as plain numbers
+  from MET Norway or Bright Sky and keeps it on the device for use without a
+  network; `weatherState` names an hour in one word.
 - **`visualization/atmosphere/cloud-soft-light`** (deep import): the light of the
   marched clouds, scattered many times and shaded by the clouds toward the sun,
   as TypeScript and as a GLSL chunk, for a page that marches its own clouds.

@@ -55,6 +55,7 @@
         "src/types/global.d.ts",
         "src/types/webxr.d.ts",
         "src/licensing/index.ts",
+        "src/weather/index.ts",
         "src/test-utils/**/*.ts",
         "src/state/replay-session.ts",
         "src/state/store-subscribers.ts",
