@@ -143,7 +143,8 @@ globe.dispose();
   own cloud shadows take that share times the hand-over's, at the sea and over
   ground 2240 m high, where the two go by different heights.
 - There too: the globe's view borrows the demo's renderer; the relief is a
-  phone's on a phone held sideways and a desktop's on a scaled laptop; a
+  phone's on a phone held sideways and a desktop's on a scaled laptop; the
+  clouds are turned to the fair sky of the page's place and instant; a
   clean-up step that throws is warned about and everything else is freed.
 - The rest needs a GPU: `playwright-tests/scene-frame.spec.js` ("one world to
   the whole Earth") draws it in a browser, to the whole Earth and back. When its

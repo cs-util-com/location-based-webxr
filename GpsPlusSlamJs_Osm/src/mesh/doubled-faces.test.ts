@@ -85,6 +85,7 @@ const UP = [0, 1, 0] as const;
 
 describe("withoutDoubledFaces", () => {
   it("draws a shared wall once, in the more special volume", () => {
+    // Why: a tower on a podium shares its wall; drawn twice, it flickers.
     const podium = drawn("a", block(0, 0, 40, 30, 10), 1200);
     const tower = drawn("b", block(10, 0, 20, 10, 50), 100);
     const [low, high] = withoutDoubledFaces([podium, tower]);
@@ -98,6 +99,7 @@ describe("withoutDoubledFaces", () => {
   });
 
   it("keeps the part and not the outline, whatever their sizes", () => {
+    // Why: the part carries the real colour and roof, the outline a guess.
     const outline = drawn("a", block(0, 0, 10, 10, 10), 100, 1);
     const part = drawn("b", block(0, 0, 20, 10, 10), 200, 2);
     const [low, high] = withoutDoubledFaces([outline, part]);
@@ -121,6 +123,8 @@ describe("withoutDoubledFaces", () => {
   });
 
   it("leaves faces that look the other way or lie apart", () => {
+    // Why: party walls and fronts a step apart are common; cutting one that
+    // is not doubled opens a hole in a house.
     const left = drawn("a", block(0, 0, 10, 10, 10), 100);
     // Back to back: neither is seen from the other's side.
     const right = drawn("b", block(10, 0, 20, 10, 12), 100);
@@ -225,6 +229,7 @@ describe("buildCity and two buildings in one wall", () => {
     ).buildings.reduce((sum, c) => sum + areaOn(c.mesh, SOUTH, 0), 0);
 
   it("draws the shared wall once", () => {
+    // Why: the rule only helps a map whose builder applies it to all houses.
     expect(southWalls([podium("#e0d0b0"), tower])).toBeCloseTo(800, 0);
     // In one colour too: the geometry of a city must not hang on its colours,
     // or a city painted in several looks would fit none of them.
