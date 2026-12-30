@@ -59,7 +59,10 @@ and the outcome in words.
 
 ## Invariants & assumptions
 
-- **No edit changes a pose.** In AR a pose is written by
+- **One edit changes a pose:** a view that lies on the ground raises an item
+  that was pushed into it (`blockViewWrite`). One placed in this visit gets its
+  placement raised by as much, in the same step, for it is drawn there and the
+  visit's end makes its geo from it. Every other pose in AR is written by
   `../ar-pose-write.ts` alone, through the visit's alignment and its code.
   `scene` refuses every edit but an item's size, and `station` refuses
   `storyPose` and a story character's `facingDeg`, which the desktop

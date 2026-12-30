@@ -2936,6 +2936,7 @@ export function createEditorSession(input: {
         tourDocumentActions.stationMoved({
           stationId,
           geo,
+          byHand: true,
           what: `the move of ${station.title === undefined ? "a station" : `"${station.title}"`}`,
         }),
       );

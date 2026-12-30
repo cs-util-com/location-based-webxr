@@ -15,6 +15,8 @@
 
 ### Added
 
+- **`TOUR_MAX_GROUND_M`** (`ar/tour-blocks`): the largest `groundM` that the tour
+  format takes, either way (500 m).
 - **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
   to a tour file, oldest first, at most 2000. Optional; a tour without it reads
   as before.
