@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+/**
+ * The recorder opened with `?for=splat`, and without it.
+ *
+ * Why these tests matter: the mode shares every line with the normal
+ * recorder, so two things can go wrong unseen: the mode leaks into a user's
+ * own settings, or it leaks into ordinary recordings. Both cases run the same
+ * steps through one harness.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import './test-utils/main-module-stubs';
+import type * as recorderStoreModule from './state/recorder-store';
+import type { RecorderStore } from './state/recorder-store';
+import { unfinishedLoaded } from './state/unfinished-sheet-slice';
+import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
+import { splatScanOptions } from './state/splat-scan-options';
+import type { ArSessionCallbacks } from 'gps-plus-slam-app-framework/ar/webxr-session';
+import type { RecordingSessionDeps } from './recording/recording-session-handlers';
+
+type RecorderStoreModule = typeof recorderStoreModule;
+
+const harness = vi.hoisted(() => ({
+  store: null as unknown,
+  initAR: vi.fn(),
+  wireArScene: vi.fn(),
+  sessionDeps: null as unknown,
+  stop: vi.fn(() => Promise.resolve([])),
+  webxr: true,
+  depthSamples: 0,
+}));
+
+vi.mock('./state/live-recorder-store', async () => {
+  const { createRecorderStore } = await vi.importActual<RecorderStoreModule>(
+    './state/recorder-store'
+  );
+  const nowhere = () => Promise.resolve();
+  return {
+    createLiveRecorderStore: () => {
+      harness.store = createRecorderStore({
+        storageBackend: {
+          createSession: () => Promise.resolve({ sessionName: 's' }),
+          listSessions: () => Promise.resolve([]),
+          writeAction: nowhere,
+          writeFrame: nowhere,
+          writeSessionMetadata: nowhere,
+        },
+      });
+      return harness.store;
+    },
+  };
+});
+vi.mock('gps-plus-slam-app-framework/ar/webxr-session', () => ({
+  initAR: harness.initAR,
+  endARSession: () => Promise.resolve(),
+  getScene: () => new THREE.Scene(),
+  getArWorldGroup: () => new THREE.Group(),
+  getCamera: () => null,
+  getRenderer: () => null,
+  getDepthSampleCount: () => harness.depthSamples,
+  getCurrentArPose: () => null,
+}));
+vi.mock('./ar/wire-ar-scene', () => ({ wireArScene: harness.wireArScene }));
+vi.mock('gps-plus-slam-app-framework/ar/relocalization-feed', () => ({
+  startRelocalizationFeed: () => ({
+    frame: () => {},
+    forget: () => {},
+    isStopped: () => false,
+    dispose: () => {},
+  }),
+}));
+vi.mock('./recording/perf-sample-sources', () => ({
+  RECORDER_PERF_SOURCES: {},
+  createBatteryReader: () => () => null,
+  wirePerfSampleFrames: () => () => {},
+}));
+vi.mock('./ui/hud');
+vi.mock('./ui/toast');
+vi.mock('./ui/confirm-dialog');
+vi.mock('./ui/unfinished-sheet');
+vi.mock('./ui/hud-tracking-quality-subscriber', () => ({
+  subscribeHudToTrackingQuality: () => () => {},
+}));
+vi.mock('./storage/scenario-storage', () => ({
+  ScenarioWrappingStorageBackend: class {},
+  initStorage: () => Promise.resolve(['Park']),
+  getCurrentScenarioHandle: () => null,
+  resetForNewSession: () => {},
+}));
+vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({
+  startGpsWatch: () => {},
+  stopGpsWatch: () => {},
+  requestOrientationPermission: () => Promise.resolve(true),
+}));
+vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
+  checkAllPermissions: () =>
+    Promise.resolve({
+      allMandatoryReady: true,
+      webxr: { supported: harness.webxr },
+    }),
+  subscribePermissionChanges: () => ({ unsubscribe: () => {} }),
+}));
+vi.mock('./replay/replay-handlers', () => ({
+  createReplayHandlers: () => ({
+    getIsReplayMode: () => false,
+    setIsReplayMode: () => {},
+  }),
+}));
+vi.mock('./ref-points/ref-point-handlers', () => ({
+  createRefPointHandlers: () => ({}),
+}));
+const scenario = vi.hoisted(() => ({ set: vi.fn() }));
+vi.mock('./storage/folder-manager', () => ({
+  createFolderManager: () => ({
+    setCachedOpfsScenarios: () => {},
+    setCurrentScenarioName: scenario.set,
+  }),
+}));
+vi.mock('./recording/recording-session-handlers', () => ({
+  createRecordingSessionHandlers: (deps: unknown) => {
+    harness.sessionDeps = deps;
+    return {
+      getPerfSampleWindow: () => null,
+      handleStopRecording: harness.stop,
+    };
+  },
+}));
+
+const STORAGE_KEY = 'gps-plus-slam-recorder-options';
+/** What the user has set, written as an older version might have: with a gap
+ *  and an unknown key, which a load and save would both change. */
+const OWN = JSON.stringify({
+  images: { enabled: false, intervalMs: 9000 },
+  arCrashIsolation: { applyChromiumProjectionLayerWorkaround: true },
+  somethingOld: 1,
+});
+
+const app = () => document.getElementById('app')!;
+const callbacks = () =>
+  harness.initAR.mock.calls.at(-1)![3] as ArSessionCallbacks;
+const wiredOptions = (): unknown =>
+  (harness.wireArScene.mock.calls.at(-1)![0] as { options: unknown }).options;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 25; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/** Opens the page with this query and enters AR. */
+async function open(search: string) {
+  window.history.replaceState(null, '', `/${search}`);
+  const main = await import('./main');
+  await settle();
+  (harness.store as RecorderStore).dispatch(
+    unfinishedLoaded({ entries: [], unlisted: [] })
+  );
+  if (harness.webxr) await main.handleEnterARForTesting();
+  return { hud: await import('./ui/hud') };
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  vi.doMock('./storage/pending-exports', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    pendingExportStore: { list: () => Promise.resolve([]) },
+  }));
+  harness.webxr = true;
+  localStorage.clear();
+  localStorage.setItem(STORAGE_KEY, OWN);
+  document.body.innerHTML = `<div id="app"><div id="hud"><div id="hud-pill">
+    <div class="hud-pill-head"><div id="status"></div></div>
+    <div id="hud-info"></div></div></div></div>`;
+});
+
+describe('?for=splat', () => {
+  it('records with its own options and leaves the stored ones byte-equal', async () => {
+    const { hud } = await open('?for=splat&positions=exact');
+    const expected = splatScanOptions({
+      ...DEFAULT_RECORDING_OPTIONS,
+      arCrashIsolation: {
+        ...DEFAULT_RECORDING_OPTIONS.arCrashIsolation,
+        applyChromiumProjectionLayerWorkaround: true,
+      },
+    });
+    const deps = harness.sessionDeps as RecordingSessionDeps;
+    expect(wiredOptions()).toEqual(expected);
+    // What the recording captures by, and writes into its first action.
+    expect(deps.getRecordingOptions()).toEqual(expected);
+    expect(deps.quietGps).toBe(true);
+    expect(deps.startPhotoPositions).toBeUndefined();
+    expect(scenario.set).toHaveBeenLastCalledWith('Splat scans');
+    expect(hud.populateScenarios).toHaveBeenLastCalledWith([]);
+    expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBe('Done');
+    expect(app().dataset.scanFor).toBe('splat');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(OWN);
+  });
+
+  // Why: these two are facts with a line of their own; the recorder's error
+  // texts would stand beside it and talk about features.
+  it('shows no error for lost tracking or missing depth', async () => {
+    const { hud } = await open('?for=splat');
+    callbacks().tracking!.onLost!();
+    callbacks().depth!.onUnavailable!();
+    expect(hud.showError).not.toHaveBeenCalled();
+  });
+
+  // Why: what the phone cannot do is said by the recorder as before, and
+  // replay needs the folder picker that the mode hides.
+  it('gives the normal page back where AR is not supported', async () => {
+    harness.webxr = false;
+    await open('?for=splat');
+    expect(app().dataset.scanFor).toBeUndefined();
+    expect(document.getElementById('splat-scan-line')).toBeNull();
+  });
+});
+
+describe('any other address', () => {
+  it.each(['', '?for=mesh', '?for='])(
+    'is the normal recorder for "%s"',
+    async (search) => {
+      const { hud } = await open(search);
+      const deps = harness.sessionDeps as RecordingSessionDeps;
+      expect(deps.getRecordingOptions().images).toMatchObject({
+        enabled: false,
+        intervalMs: 9000,
+      });
+      expect(wiredOptions()).toMatchObject({
+        visualization: { frameTiles: true },
+      });
+      expect(deps.quietGps).toBe(false);
+      expect(scenario.set).not.toHaveBeenCalled();
+      expect(hud.populateScenarios).toHaveBeenLastCalledWith(['Park']);
+      expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();
+      expect(app().dataset.scanFor).toBeUndefined();
+      callbacks().tracking!.onLost!();
+      callbacks().depth!.onUnavailable!();
+      expect(hud.showError).toHaveBeenCalledTimes(2);
+    }
+  );
+});

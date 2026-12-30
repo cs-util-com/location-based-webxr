@@ -3272,6 +3272,32 @@ describe('loadPriorReferencePoints (via handleStartRecording) - GPS decoupling',
     );
   });
 
+  it('shows nothing about GPS when the user is not asked to care for it', async () => {
+    // Why this test matters: a scan for a splat is often made indoors, where
+    // "move outdoors" is wrong advice. The GPS watch itself must still run,
+    // so that a fix that does come is recorded.
+    deps = createMockDeps({
+      quietGps: true,
+      loadAndDisplayRefPoints: vi
+        .fn()
+        .mockResolvedValue({ refPointCount: 0, observationCount: 0 }),
+    });
+    handlers = createRecordingSessionHandlers(deps);
+    await handlers.handleStartRecording();
+    await vi.waitFor(() =>
+      expect(deps.waitForZeroReference).toHaveBeenCalled()
+    );
+    await Promise.resolve();
+
+    const show = mockCreateGpsErrorHandler.mock.calls.at(-1)![0] as (
+      message: string
+    ) => void;
+    show('GPS position unavailable. Move outdoors for better signal.');
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockUpdateStatus.mock.calls.flat().join()).not.toContain('GPS');
+    expect(mockStartGpsWatch).toHaveBeenCalled();
+  });
+
   it('loads + dispatches BEFORE waiting for the zeroRef (map view must not wait for GPS)', async () => {
     // Why this test matters: with the load ordered after the wait, the live
     // map loses its data source for up to 30 s even though OPFS is local.

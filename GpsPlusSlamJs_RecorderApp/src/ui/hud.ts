@@ -11,7 +11,11 @@ import { DEFAULT_SCENARIO } from '../storage/session-zip-naming';
 // cached required elements) and the UICallbacks contract live in
 // hud-state.ts so extracted panels can share them without importing this
 // module back (simplify-loop Area 5 stage C).
-import { hudState, type UICallbacks } from './hud-state';
+import {
+  hudState,
+  STOP_BUTTON_IDLE_LABEL,
+  type UICallbacks,
+} from './hud-state';
 import {
   showNewScenarioSection,
   hideNewScenarioSection,
@@ -22,10 +26,12 @@ import {
 export type { UICallbacks } from './hud-state';
 
 /**
- * Initialize UI event listeners
+ * Initialize UI event listeners. `stopWord` replaces what the Stop button
+ * says, to the eye and to a screen reader, while a recording runs.
  */
-export function initUI(cbs: UICallbacks): void {
+export function initUI(cbs: UICallbacks, stopWord?: string): void {
   hudState.callbacks = cbs;
+  hudState.stopLabel = stopWord ?? STOP_BUTTON_IDLE_LABEL;
 
   // Critical setup modal elements - app cannot function without these
   const btnEnterAR = getRequiredElement<HTMLButtonElement>('btn-enter-ar');
@@ -35,6 +41,10 @@ export function initUI(cbs: UICallbacks): void {
   // Recording controls - core functionality
   const btnStart = getRequiredElement('btn-start');
   const btnStop = getRequiredElement('btn-stop');
+  if (stopWord !== undefined) {
+    btnStop.textContent = stopWord;
+    btnStop.setAttribute('aria-label', stopWord);
+  }
   const btnRefPoint = getRequiredElement('btn-ref-point');
 
   // Secondary ref point button — always in DOM, shown only for Part B proximity feature
@@ -470,8 +480,7 @@ export function showRecordingControls(): void {
   hudState.cachedElements.recordingIndicator.classList.remove('hidden');
 }
 
-/** Idle and in-progress labels for the recording Stop button. */
-const STOP_BUTTON_IDLE_LABEL = '⏹ Stop';
+/** The in-progress label of the recording Stop button. */
 const STOP_BUTTON_BUSY_LABEL = '⏹ Stopping…';
 
 /**
@@ -493,7 +502,7 @@ export function setStopButtonBusy(busy: boolean, busyLabel?: string): void {
   btnStop.setAttribute('aria-busy', busy ? 'true' : 'false');
   btnStop.textContent = busy
     ? (busyLabel ?? STOP_BUTTON_BUSY_LABEL)
-    : STOP_BUTTON_IDLE_LABEL;
+    : hudState.stopLabel;
 }
 
 /**

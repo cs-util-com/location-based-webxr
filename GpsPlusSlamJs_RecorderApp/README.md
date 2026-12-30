@@ -102,6 +102,7 @@ SETUP ----------------+                                         |
 
 - The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
 - `?debug=1` adds the developer panels to the HUD menu.
+- `?for=splat` turns the recorder into a scan for a splat (see [Scan for a splat](#scan-for-a-splat-forsplat)).
 - `?positions=exact` adds a line to the summary: the exact photo positions, calculated after the recording (see [Session Summary Panel](#session-summary-panel-summary-state)).
 - `?surveyPoints=1` adds a note below the status while recording: the number of official boundary marks around you, their source, a warning and the state of the loading (see [Survey points](#survey-points)).
 
@@ -117,6 +118,22 @@ SETUP ----------------+                                         |
 | Camera mode                   | hidden                        | visible ("Orbit" / "Free Fly")      |
 | Map buttons, marker legend    | hidden                        | visible                             |
 | Status text                   | "Replay Mode" with a hint     | "Replaying: {file}", then its state |
+
+### Scan for a splat (`?for=splat`)
+
+The splat page opens the recorder with `?for=splat` for a person who wants a splat and nothing else. It is the same recorder, with the same permissions, capture and saving; only the surface and the options differ. Any other value of `for` gives the normal recorder.
+
+- **Fixed options:** the defaults with the capture for Gaussian splatting (a photo every 250 ms at a third of the camera's size). The user's own settings are neither used nor changed, except the crash workaround for some phones, which is about the phone. All recordings go into the scenario "Splat scans".
+- **While scanning** there is one button, **Done**, which ends the scan at once, the number of photos, and one line at a time:
+  - "Move slowly and look at everything from several sides." for the first 12 s
+  - "Hold still a moment." while tracking is lost
+  - "A little slower." when the filters held all photos back for 2 s
+- **In the room** only the reconstructed mesh is drawn, as lines, so that one sees what was captured.
+- **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
+- **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, the map. The status line comes back for an error. A missing GPS fix is no error here: it is only logged.
+- **The summary** offers "Back to the splat page" first.
+
+The code starts in [`src/state/splat-scan-options.ts`](src/state/splat-scan-options.ts.md) and [`src/ui/splat-scan-surface.ts`](src/ui/splat-scan-surface.ts.md).
 
 ### Session Summary Panel (SUMMARY State)
 

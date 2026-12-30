@@ -1764,6 +1764,22 @@ describe('setStopButtonBusy', () => {
     expect(btnStop.textContent?.toLowerCase()).toContain('stopping');
   });
 
+  // Why this test matters: a scan for a splat ends with "Done". The word must
+  // hold after each reset of the button, not only until the first one, and a
+  // screen reader must hear it too.
+  it('says the word given to initUI while a recording runs', () => {
+    setupMinimalDOM();
+    initUI(createMockCallbacks(), 'Done');
+    const btnStop = document.getElementById('btn-stop') as HTMLButtonElement;
+
+    showRecordingControls();
+    expect(btnStop.textContent).toBe('Done');
+    expect(btnStop.getAttribute('aria-label')).toBe('Done');
+    setStopButtonBusy(true);
+    setStopButtonBusy(false);
+    expect(btnStop.textContent).toBe('Done');
+  });
+
   it('restores the idle Stop button state', () => {
     setupMinimalDOM();
     initUI(createMockCallbacks());
