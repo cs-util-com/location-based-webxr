@@ -281,6 +281,9 @@ button {
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+.page a {
+  color: var(--accent-ink);
+}
 .page .main {
   margin-top: 14px;
 }

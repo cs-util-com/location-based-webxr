@@ -34,29 +34,29 @@ describe('moveSplatPages', () => {
   it('moves the pages, leaves nothing at the old address and touches no other page', () => {
     put('tour/index.html', 'tour');
     put('tour/assets/a.js', 'code');
-    put('tour/splat/index.html', 'maker');
+    put('tour/splat/index.html', 'live');
     put('tour/splat/view/index.html', 'viewer');
-    put('tour/splat/live/index.html', 'live');
+    put('tour/splat/old/index.html', 'older maker');
     moveSplatPages({ siteDir: root });
-    expect(readFileSync(join(root, 'splat', 'index.html'), 'utf8')).toBe('maker');
+    expect(readFileSync(join(root, 'splat', 'index.html'), 'utf8')).toBe('live');
     expect(readFileSync(join(root, 'splat', 'view', 'index.html'), 'utf8')).toBe('viewer');
-    expect(readFileSync(join(root, 'splat', 'live', 'index.html'), 'utf8')).toBe('live');
+    expect(readFileSync(join(root, 'splat', 'old', 'index.html'), 'utf8')).toBe('older maker');
     expect(existsSync(join(root, 'tour', 'splat'))).toBe(false);
     expect(existsSync(join(root, 'tour', 'index.html'))).toBe(true);
     expect(existsSync(join(root, 'tour', 'assets', 'a.js'))).toBe(true);
   });
 
   it('fails when a page was not built, rather than deploying a dead address', () => {
-    put('tour/splat/index.html', 'maker');
+    put('tour/splat/index.html', 'live');
     expect(() => moveSplatPages({ siteDir: root })).toThrow(/tour\/splat\/view\/index\.html/);
   });
 
   // Why: moved along, a script or picture of the pages' own would be asked for
   // at its old address.
   it('fails when the folder holds anything but the pages', () => {
-    put('tour/splat/index.html', 'maker');
+    put('tour/splat/index.html', 'live');
     put('tour/splat/view/index.html', 'viewer');
-    put('tour/splat/live/index.html', 'live');
+    put('tour/splat/old/index.html', 'older maker');
     put('tour/splat/extra.js', '');
     expect(() => moveSplatPages({ siteDir: root })).toThrow(/extra\.js/);
   });
@@ -64,9 +64,9 @@ describe('moveSplatPages', () => {
   // Why: a further page has the same file name as the others, but the site worker
   // forwards only their addresses, so its own old address would be a dead one.
   it('fails for a further page, by its path', () => {
-    put('tour/splat/index.html', 'maker');
+    put('tour/splat/index.html', 'live');
     put('tour/splat/view/index.html', 'viewer');
-    put('tour/splat/live/index.html', 'live');
+    put('tour/splat/old/index.html', 'older maker');
     put('tour/splat/help/index.html', 'help');
     expect(() => moveSplatPages({ siteDir: root })).toThrow(/help\/index\.html/);
   });

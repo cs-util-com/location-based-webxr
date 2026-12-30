@@ -50,6 +50,14 @@
   text-underline-offset: 3px;
   pointer-events: auto;
 }
+.live-look {
+  display: inline-block;
+  padding: 12px 14px 8px;
+  color: var(--accent-ink);
+  font-size: 14px;
+  /* The card lets taps through to the picture; this is the one thing on it. */
+  pointer-events: auto;
+}
 .live-knob {
   position: relative;
   display: flex;
@@ -211,6 +219,11 @@
 }
 #viewer-root:not([data-phase="view"]) #home {
   display: none;
+}
+#open {
+  /* Held sideways the words are higher than the screen: the first line must
+     stay in reach. */
+  justify-content: safe center;
 }
 #open [data-ref="body"] {
   display: grid;

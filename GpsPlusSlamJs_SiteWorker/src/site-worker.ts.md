@@ -17,8 +17,8 @@ assets-only deployment it replaced.
   carrying the dev-origin CORS headers so the error body is readable from
   a dev server instead of an opaque CORS failure;
   `/tour/splat` and `/tour/splat/view`, with or without a last slash or
-  `index.html` → `302` to `/splat/` and `/splat/view/` on the same origin, query
-  kept (the browser carries a fragment over itself);
+  `index.html` → `302` to `/splat/` and `/splat/view/` on the same origin, and
+  `/splat/live` and `/tour/splat/live` to `/splat/`, query kept (the browser carries a fragment over itself);
   everything else → `env.ASSETS.fetch(request)` verbatim.
 - `SiteWorkerEnv` — the minimal env shape (`ASSETS` binding); declared
   locally instead of pulling `@cloudflare/workers-types` for one method.

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The site build's check that the splat trainer page ships with its content
+ * The site build's check that the older splat trainer page ships with its content
  * security policy intact: the policy the source page declares is the one
  * the built page carries, it comes before everything it governs, and every
  * script the built page and its worker ask for is one it lets through.
@@ -11,9 +11,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Where the splat trainer page lands in the deploy, and where its scripts
+/** Where the older splat trainer page, the one that runs code from another
+ *  host, lands in the deploy, and where its scripts
  *  are: it is built with the Tour Viewer (`splat-pages-deploy.mjs`). */
-export const SPLAT_PAGE = 'splat/index.html';
+export const SPLAT_PAGE = 'splat/old/index.html';
 export const SPLAT_BASE = '/tour/';
 
 /** The Splat.js addresses the trainer's code may name. */
@@ -54,7 +55,7 @@ function directive(policy, name) {
 }
 
 /**
- * Throws, naming every problem, unless the built splat page under `siteDir`
+ * Throws, naming every problem, unless the built page under `siteDir`
  * (the combined deploy folder, `dist-site`):
  * - exists and carries a policy meta equal to the one in `sourceHtml` (the
  *   source page's text);

@@ -18,7 +18,7 @@ landing page.
   colours (dark, light when the device asks), so it loads the same from
   every app and needs nothing from any app's build.
 - `#privacy` has one part per data flow: the hosting (every app), then the
-  Tour Viewer, the splat pages (the maker loads Splat.js from jsDelivr), the
+  Tour Viewer, the splat pages (only the older maker, `/splat/old/`, loads Splat.js from jsDelivr), the
   Recorder, the anchor starter, the four demos that contact
   nothing else, the map demo, the developer test pages, and the start page
   with the blog; then storage on the device, the rights, and the order of
@@ -31,8 +31,10 @@ landing page.
   11 km, and the Recorder's survey points with `surveyPoints=1`, a box of
   300 m).
 
-- The splat part says that a splat stays in the browser until it is saved:
-  "Look at it" hands it to a second tab over a channel only this site's
+- The splat part says that a splat is gone with its page unless it is saved, and
+  that the calculated photo positions of 20 recordings are kept
+  (`GpsPlusSlamJs_TourViewer/src/splat-trainer/kept-positions.ts`). The older
+  maker's "Look at it" hands it to a second tab over a channel only this site's
   pages hear (`GpsPlusSlamJs_TourViewer/src/splat-viewer/hand-over.ts`).
   The live page keeps the photos too, until the splat is saved
   (`GpsPlusSlamJs_TourViewer/src/splat-live/run-keeper.ts`).

@@ -99,6 +99,16 @@ describe("the landing page's static links", () => {
     );
   });
 
+  // Why this test matters: without WebGPU the page refuses, and nobody waits
+  // for minutes they were not told of. Both have to be known before the click.
+  it("says on the splat card what it needs, how long it takes and what comes out", () => {
+    const text = textOf(card("/splat/")?.inner ?? "", "small");
+    expect(text).toMatch(/WebGPU/);
+    expect(text).toMatch(/12\s+minutes/);
+    expect(text).toMatch(/SPZ/);
+    expect(text).toMatch(/PLY/);
+  });
+
   it("keeps one GitHub call to action, with the mark, and no separate badge", () => {
     const primary = anchors.filter(
       (a) =>

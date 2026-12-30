@@ -1,8 +1,8 @@
-# `scripts/splat-csp-deploy.mjs` - the splat page's policy as deployed
+# `scripts/splat-csp-deploy.mjs` - the older splat page's policy as deployed
 
 ## Purpose
 
-The splat trainer page (`GpsPlusSlamJs_TourViewer/splat/index.html`) runs
+The older splat trainer page (`GpsPlusSlamJs_TourViewer/splat/old/index.html`) runs
 Splat.js from one pinned commit on another host, in a worker, under a
 content security policy given as a `<meta>` tag (the site sends no policy
 header). A meta policy governs only what the parser meets after it, and
@@ -14,7 +14,7 @@ allow, fails instead of going out.
 
 ## Public API
 
-- `SPLAT_PAGE` - `'splat/index.html'`, the page's place in `dist-site`;
+- `SPLAT_PAGE` - `'splat/old/index.html'`, the page's place in `dist-site`;
   `SPLAT_BASE` - `'/tour/'`, where its scripts are: the page is built with the
   Tour Viewer.
 - `policyMeta(html) -> { policy, at } | null` - the content of the page's
@@ -33,6 +33,8 @@ allow, fails instead of going out.
 
 ## Invariants & assumptions
 
+- Only this splat page is checked: the other two load nothing from another host
+  (`tests/repo-config/build-site-wiring.test.js` holds the policy of `/splat/` to that).
 - A check of nothing must not pass: a missing page, no policy, no worker
   chunk, or a worker that names no Splat.js address are all failures.
 - Only the trainer worker's chunks are read for addresses: other pages of
@@ -60,7 +62,7 @@ allow, fails instead of going out.
 ```js
 assertSplatPolicyShipped({
   siteDir: distSite,
-  sourceHtml: readFileSync('GpsPlusSlamJs_TourViewer/splat/index.html', 'utf8'),
+  sourceHtml: readFileSync('GpsPlusSlamJs_TourViewer/splat/old/index.html', 'utf8'),
 });
 ```
 

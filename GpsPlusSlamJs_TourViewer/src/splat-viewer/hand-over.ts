@@ -74,9 +74,9 @@ export const pageName = (): string =>
   ).join("");
 
 /** The address of the viewer for a walk of the page `from`, as seen from the
- *  trainer page. */
+ *  older trainer page (`/splat/old/`). */
 export const viewerLink = ({ from, stretch, version }: HandOverAsk): string =>
-  `view/?from=${from}${stretch === null ? "" : `&stretch=${String(stretch)}`}${version === undefined ? "" : `&version=${version}`}`;
+  `../view/?from=${from}${stretch === null ? "" : `&stretch=${String(stretch)}`}${version === undefined ? "" : `&version=${version}`}`;
 
 /** The links the page `from` offers to its walk, by stretch; none where two tabs
  *  cannot hand it over. */

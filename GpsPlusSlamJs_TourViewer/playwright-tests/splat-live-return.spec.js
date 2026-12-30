@@ -11,7 +11,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-const PAGE = "/splat/live/?positions=recorded";
+const PAGE = "/splat/?positions=recorded";
 
 /** @param {import("@playwright/test").Page} page @param {string} name */
 const ref = (page, name) => page.locator(`[data-ref="${name}"]`);

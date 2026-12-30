@@ -1,8 +1,8 @@
 // @ts-check
 /**
  * The site build's step that serves the splat pages at `/splat/`,
- * `/splat/view/` and `/splat/live/`. They are part of the Tour Viewer's one build (they share its
- * code), but have nothing to do with tours, so only their HTML files move:
+ * `/splat/view/` and `/splat/old/`. They are part of the Tour Viewer's one
+ * build (they share its code), but have nothing to do with tours, so only their HTML files move:
  * their scripts keep loading from `/tour/assets/`.
  *
  * @see splat-pages-deploy.mjs.md
@@ -12,7 +12,7 @@ import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /** What the Tour Viewer build writes into its `splat/` folder. */
-const PAGES = ['index.html', 'view/index.html', 'live/index.html'];
+const PAGES = ['index.html', 'view/index.html', 'old/index.html'];
 
 /**
  * Moves `tour/splat/` of the built site to `splat/`, so that nothing is left
