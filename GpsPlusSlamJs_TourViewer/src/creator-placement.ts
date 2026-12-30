@@ -172,6 +172,9 @@ export interface CreatorPlacement {
   placeNew: ArAddHost["place"];
   /** " · N items placed" for the readout, or "" with none. */
   countLine(): string;
+  /** Whether a typed text stands in the form, or is on its way back into it,
+   *  and nowhere else. */
+  holdsText(): boolean;
   /** A tour closed: the texts typed in it go. */
   reset(): void;
 }
@@ -957,6 +960,7 @@ export function wireCreatorPlacement(deps: {
     },
     countLine: () =>
       newlyPlaced() > 0 ? ` · ${countPlaced(newlyPlaced())}` : "",
+    holdsText: () => unmade.length > 0 || typedText().join("") !== "",
     reset() {
       unmade.length = 0;
       fillLabelInput(NO_TEXT);

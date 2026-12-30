@@ -70,6 +70,8 @@ each placement.
   - `countLine()` - " · N items placed" for the readout: only objects
     the zip does not carry (an edit of a hosted object is not a placement),
     or "" with none.
+  - `holdsText()` - a typed text stands in the form, or is on its way back
+    into it, and nowhere else: leaving the tour asks first.
   - `reset()` - a tour closed: the texts typed in it go, the field's and
     those on their way back.
 

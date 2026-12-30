@@ -1357,7 +1357,7 @@ export function wireCreatorSetup(deps: {
       draftPersists: ctx.session !== null && draft.persists(),
       finishFailed: finishFailed(ctx.tourDocument.state()),
       editWaits: ctx.store.draftGate.waiting(),
-      textWaits: holdsTypedText(),
+      textWaits: holdsTypedText() || placement.holdsText(),
     };
   }
 

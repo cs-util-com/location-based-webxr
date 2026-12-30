@@ -196,7 +196,8 @@ were here. What stays is the Finish's side:
     false keeps AR unstarted and says why (read, deletion or question).
   - The leave guard's input carries `editWaits` (`draftGate.waiting()`):
     an edit waiting for the draft question makes leaving ask first. So does
-    `textWaits`: a text typed in AR that was refused and is in its field only.
+    `textWaits`: a text typed in AR that is in its field only, refused in the
+    sheet or not saved in the form of a new item.
   - `CreatorSetup.startAuthorPipeline(): boolean` - validates the printed
     size (opening step 2 when it is unusable), creates the author tracking
     controller into `ctx.qrController`; false keeps AR unstarted.
