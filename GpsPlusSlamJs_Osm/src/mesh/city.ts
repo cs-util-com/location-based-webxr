@@ -99,6 +99,7 @@ import {
   type FurniturePlacement,
 } from "./street-furniture.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
+import type { WaterPillar } from "./water-wakes.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -281,6 +282,11 @@ export interface City {
   readonly roads: readonly MeshChunk[];
   /** Road and path ways built (0 unless asked for). */
   readonly roadCount: number;
+  /**
+   * Where the bridges' pillars in `roads` stand in open water: what
+   * `buildWaterSurface` needs for their wakes. Empty without roads.
+   */
+  readonly waterPillars: readonly WaterPillar[];
   /**
    * Zebra stripes and pedestrian areas merged into `roads` (0 unless roads
    * with markings were asked for).
@@ -827,6 +833,7 @@ const tracksOnLand = (
 interface CityRoads {
   readonly roads: MeshChunk[];
   readonly roadCount: number;
+  readonly waterPillars: readonly WaterPillar[];
   readonly zebraStripeCount: number;
   readonly pedestrianAreaCount: number;
   readonly trackCount: number;
@@ -835,6 +842,7 @@ interface CityRoads {
 const NO_ROADS: CityRoads = {
   roads: [],
   roadCount: 0,
+  waterPillars: [],
   zebraStripeCount: 0,
   pedestrianAreaCount: 0,
   trackCount: 0,
@@ -945,10 +953,10 @@ function cityRoads(
             isLanding,
           ),
         );
-  const walls = kept([
-    ...buildRampWalls(all, ground),
-    ...buildBridgePillars(all, ground, context.streets),
-  ]).map(({ mesh }) => mesh);
+  const pillars = kept(buildBridgePillars(all, ground, context.streets));
+  const walls = [...kept(buildRampWalls(all, ground)), ...pillars].map(
+    ({ mesh }) => mesh,
+  );
   const mouths = kept(
     buildTunnelMouths(all, ground, context.streets).map((one) => ({
       ...one,
@@ -1039,6 +1047,7 @@ function cityRoads(
       glowIf(context.glow),
     ),
     roadCount: ribbons.length,
+    waterPillars: pillars.flatMap(({ inWater }) => inWater),
     zebraStripeCount: zebras.reduce((sum, z) => sum + z.stripeCount, 0),
     pedestrianAreaCount: areas.length,
     trackCount: tracks.filter(({ part }) => part === "rails").length,

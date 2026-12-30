@@ -11,7 +11,8 @@ of being copied. Its own module so the list is testable without a worker.
 
 - `update` and `cityPart` with a city part or border squares: every chunk's positions, normals,
   indices, the shell attributes and, for a time-of-day build, every
-  `lookColours` buffer; the four buffers of the exact water, and those
+  `lookColours` buffer; the eight buffers of the exact water
+  (`positions`, `waves`, `shoreM`, `surf`, `flow`, `wake`, `indices`, `blocks`), and those
   of the details near the camera.
 - `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own
   copy (the provider's cache keeps its buffer).

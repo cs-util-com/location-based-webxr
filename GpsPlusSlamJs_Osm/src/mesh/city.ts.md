@@ -123,7 +123,8 @@ mitreLimit? }`:
   package entry: `roads.ts.md`.
 - With roads on, the railway tracks (`rail-tracks.ts`) are merged into the same
   chunks, so they cost no draw call: the bed in the scheme's `trackBed`, the
-  rails in `trackRail`, counted in `trackCount`. `roads: { tracks: false }`
+  rails in `trackRail`, counted in `trackCount`; `waterPillars` says where the
+  pillars of its bridges stand in open water. `roads: { tracks: false }`
   leaves them out; the colour identity test and the road counts use that.
 - On a sampled ground, paint and areas take their height from the roads
   (`road-surface.ts`), not from the ground under their own vertices: the

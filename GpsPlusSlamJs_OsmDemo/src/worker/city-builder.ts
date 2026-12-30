@@ -26,6 +26,7 @@ import {
   type LatLng,
   type OsmFeature,
   type OsmTileResult,
+  type WaterPillar,
 } from "osm-h3";
 
 import {
@@ -259,6 +260,11 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
    * them: a reply the page discards leaves an older one drawn.
    */
   const earlyKeys = new Set<string>();
+  /**
+   * The pillars in the water by cell, as its part was last built: the wakes lie
+   * behind what is drawn, and are not worked out from the map a second time.
+   */
+  const pillars = new Map<string, readonly WaterPillar[]>();
   /** The water and the details that last failed, likewise. */
   const failedWhole = new Map<"water" | "near", string>();
 
@@ -356,7 +362,9 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     const nothingDrawn = Object.keys(request.drawn?.parts ?? {}).length === 0;
     order = planOrder(nothingDrawn ? [] : order, cells, position);
     for (const cell of [...features.keys()]) {
-      if (!cells.has(cell)) features.delete(cell);
+      if (cells.has(cell)) continue;
+      features.delete(cell);
+      pillars.delete(cell);
     }
     const versions = order.map(versionOf);
     const byCell = bridgesOf(order, versions);
@@ -403,13 +411,14 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     >,
   ): CityPart => {
     const { request, window, area } = planned;
-    const { geometry } = build({
+    const { geometry, waterPillars = [] } = build({
       ...job,
       ground: sources.ground(request.frameOrigin),
       clip: area.clip,
       // THE PAINT IS ONE PICTURE over all cells, so no part brings its own.
       choices: { ...choicesOf(request, window), groundTint: false },
     });
+    pillars.set(cell, waterPillars);
     return {
       cell,
       buildKey,
@@ -659,13 +668,14 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     owed: number,
   ): Pick<CityUpdate, "openWater" | "waterFailed"> => {
     const { request } = planned;
+    const standing = planned.order.flatMap((cell) => pillars.get(cell) ?? []);
     const reply = overAllCells(planned, owed, {
       step: "water",
       isWanted: request.water === true,
       waits: false,
       drawn: request.drawn?.openWater,
-      choices: null,
-      build: fillWater,
+      choices: standing.map(({ x, y }) => [Math.round(x), Math.round(y)]),
+      build: (job) => fillWater({ ...job, pillars: standing }),
     });
     if (reply === undefined) return {};
     return "failure" in reply

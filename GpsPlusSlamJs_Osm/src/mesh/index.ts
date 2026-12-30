@@ -326,7 +326,10 @@ export {
   openWaterAmong,
 } from "./level-water.js";
 export type { WaterSurfaceMesh, WaterSurfaceOptions } from "./water-surface.js";
-export { buildWaterSurface, WATER_WAVES } from "./water-surface.js";
+export { buildWaterSurface } from "./water-surface.js";
+export { SHORE_REACH_M } from "./water-banks.js";
+export { WATER_WAVES } from "./water-kinds.js";
+export type { WaterPillar } from "./water-wakes.js";
 export type { CityDetails, CityDetailsOptions } from "./city-details.js";
 export { buildCityDetails } from "./city-details.js";
 export type { NearDetailMesh } from "./near-details.js";
