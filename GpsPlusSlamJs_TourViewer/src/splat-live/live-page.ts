@@ -32,6 +32,7 @@ import {
 import {
   earlierLine,
   readingLine,
+  startWords,
   type Words,
   wordsOf,
   wordsOfSaved,
@@ -69,6 +70,9 @@ const TAP_PX = 10;
  *  not hit them, ms. */
 const OPENING_MS = 600;
 
+/** The recorder as a scan for a splat, in this tab: the way back leads here. */
+const SCAN_HREF = "/recorder/?for=splat";
+
 const HTML = `
 <div id="view" aria-hidden="true"></div>
 <div id="glide" aria-hidden="true" hidden></div>
@@ -76,11 +80,13 @@ ${COVER_HTML}
 <main id="open" class="page">
   <h1 data-ref="head"></h1>
   <div data-ref="body"></div>
-  <button class="main" data-ref="choose" type="button">Open a zip file</button>
+  <a class="main" data-ref="scan" href="${SCAN_HREF}">Start scanning</a>
+  <button data-ref="choose" type="button"></button>
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a zip file" hidden />
   <p class="quiet" data-ref="reading" role="status"></p>
-  <p class="quiet" data-ref="about">A recording is the zip file of a walk from the <a href="/recorder/" target="_blank" rel="noopener">Recorder app</a> on an Android phone. It becomes a splat, a 3D scene of the place, in about 12 minutes on a new phone. It all happens on this device. Nothing is uploaded.</p>
+  <p class="quiet" data-ref="about">A recording is the zip file of such a scan, or of a walk from the Recorder app. It becomes a splat, a 3D scene of the place, in about 12 minutes on a new device.</p>
   <p class="quiet" data-ref="long">A long walk becomes several splats, one after the other, in one file.</p>
+  <p class="quiet" data-ref="private">It all happens on this device. Nothing is uploaded.</p>
 </main>
 <div data-ref="overlay" class="ar-overlay" hidden>
  <div class="ar-card"><strong>Walk around slowly</strong><p data-ref="timer"></p></div>
@@ -90,6 +96,7 @@ ${COVER_HTML}
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
     <button class="live-other" data-ref="other" type="button" hidden>Open another zip file</button>
+    <a class="live-other" data-ref="rescan" href="${SCAN_HREF}" hidden>Scan something new</a>
     <div data-ref="results" class="ar-results" hidden></div>
   </div>
   ${WALK_LINE_HTML}
@@ -107,10 +114,6 @@ ${COVER_HTML}
 <button id="log" data-ref="log" type="button" hidden>Copy log</button>
 ${DROP_HTML}`;
 
-const START = {
-  head: "Open a recording and watch it get sharper.",
-  body: ["Or open a splat you saved: it is there at once."],
-} as const;
 const SLOW =
   "This device seems to have built-in graphics only, so it will take a while.";
 
@@ -178,7 +181,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ panel: ref("panel"), say: ref("say"), words: ref("words") },
     ...{ line: ref("line"), knob: ref("knob"), wait: ref("wait") },
     ...{ overlay: ref("overlay"), timer: ref("timer") },
-    ...{ long: ref("long"), about: ref("about") },
+    ...{ long: ref("long"), about: ref("about"), private: ref("private") },
+    ...{ scan: ref("scan"), rescan: ref("rescan") },
     results: ref("results"),
     ring: ref<SVGCircleElement>("ring"),
     choose: ref<HTMLButtonElement>("choose"),
@@ -276,7 +280,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   };
   let words: unknown = null;
   const renderStart = (s: LiveState): void => {
-    const what = s.refusal ?? START;
+    const what = s.refusal ?? startWords(s);
     if (words !== what) {
       words = what;
       els.head.textContent = what.head;
@@ -289,7 +293,18 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       );
     }
     const reads = s.phase !== "start" || s.sorting;
-    els.about.hidden = els.long.hidden = s.refusal !== null || reads;
+    const asks = s.refusal === null && !reads;
+    els.private.hidden = !asks;
+    // Whoever can scan has no file yet, as a rule.
+    els.about.hidden = els.long.hidden = !asks || s.scans !== "elsewhere";
+    els.scan.hidden = !asks || s.scans !== "here" || s.earlier === "opening";
+    // The one main way, unless the scan is it, or may still turn out to be.
+    const opensFiles = s.refusal !== null || s.scans === "elsewhere";
+    els.choose.className = opensFiles ? "main" : "way";
+    setText(
+      els.choose,
+      opensFiles ? "Open a zip file" : "I have a recording or a splat",
+    );
     els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
     els.choose.hidden = reads || s.earlier === "opening";
     setText(
@@ -422,7 +437,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     saved.render(s);
     els.panel.hidden = phaseOf(s) !== "view";
     els.log.hidden = false;
-    for (const el of [els.knob, els.now, els.other, els.results])
+    for (const el of [els.knob, els.now, els.other, els.rescan, els.results])
       el.hidden = true;
     walkLine.render(lineOf(s));
     const note = wordsOfSaved(s);
@@ -441,6 +456,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.log.hidden = !inView && s.refusal === null;
     if (!inView) return renderStart(s);
     els.other.hidden = !canReplace(s) || s.sorting;
+    els.rescan.hidden = els.other.hidden || s.scans !== "here";
     const control = controlOf(s);
     // What is finished, while the run is held: the control saves the rest.
     els.now.hidden =

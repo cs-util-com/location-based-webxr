@@ -12,6 +12,7 @@ import { readBrowserDevice } from "gps-plus-slam-app-framework/utils/perf-device
 
 import { deviceFacts } from "../checks/device-facts.js";
 import { pageStorage } from "../page-storage.js";
+import { probeImmersiveArSupport } from "gps-plus-slam-app-framework/sensors/webxr-support-probe";
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { guardRun } from "gps-plus-slam-app-framework/utils/run-guard";
 import {
@@ -116,6 +117,10 @@ if (root !== null) {
 
   const probed = probeWebGpu(nav.gpu);
   void probed.then((found) => store.dispatch(liveActions.probed(found.kind)));
+
+  void probeImmersiveArSupport().then((scans) =>
+    store.dispatch(liveActions.scanAsked(scans)),
+  );
 
   const css = (key: string): string =>
     getComputedStyle(root).getPropertyValue(key).trim() || "#888888";

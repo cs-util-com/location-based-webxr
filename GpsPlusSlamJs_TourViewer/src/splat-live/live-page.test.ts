@@ -114,40 +114,123 @@ const OVER = {
 };
 
 describe("the start page", () => {
-  // Why this test matters: a stranger has no recording and does not know what
-  // a splat is. What goes in, where to get it, what comes out and how long it
-  // takes must stand there before the first tap.
-  it("says what goes in, what comes out and how long it takes", () => {
+  /** The start page as the device's answers leave it. */
+  const asked = (scans: boolean, gpu: "ready" | "no-webgpu" = "ready") => {
     const p = mounted();
-    expect(p.el("head").textContent + p.el("body").textContent).toBe(
-      "Open a recording and watch it get sharper.Or open a splat you saved: it is there at once.",
+    p.store.dispatch(A.probed(gpu));
+    p.store.dispatch(A.scanAsked(scans));
+    return p;
+  };
+  const said = (p: ReturnType<typeof mounted>): string =>
+    `${p.el("head").textContent} / ${p.el("body").textContent}`;
+
+  // Why this test matters: whoever comes here for the first time has no file.
+  // The scan must be the one main action, lead to the recorder's mode for it in
+  // the same tab, and say what follows and how long it takes.
+  it("begins with the scan on a phone that can", () => {
+    const p = asked(true);
+    expect(said(p)).toBe(
+      "Scan something and get it in 3D / 1 Scan it with the camera.2 Your phone makes the splat, about 12 minutes.",
     );
-    expect(p.el("choose").textContent).toBe("Open a zip file");
-    const about = p.el("about");
-    expect(about.textContent).toMatch(
-      /zip file.*3D.*12 minutes.*Nothing is uploaded/,
-    );
-    expect(about.querySelector("a")?.getAttribute("href")).toBe("/recorder/");
+    expect(p.shows("scan")).toBe(true);
+    expect(p.el("scan").textContent).toBe("Start scanning");
+    expect(p.el("scan").getAttribute("href")).toBe("/recorder/?for=splat");
+    expect(p.el("scan").hasAttribute("target")).toBe(false);
+    expect(p.el("choose").textContent).toBe("I have a recording or a splat");
+    expect(p.el("choose").className).toBe("way");
+    expect(p.el("private").textContent).toMatch(/Nothing is uploaded/);
+    for (const name of ["about", "long"]) expect(p.shows(name)).toBe(false);
   });
 
-  // Why this test matters: whoever has a long walk must know before opening it
-  // that all of it is made, in one file. There is no other page to send them to.
-  it("says what becomes of a long walk", () => {
-    const p = mounted();
-    expect(p.shows("long")).toBe(true);
+  // Why this test matters: a button that leads to a recorder without AR is a
+  // dead end. A computer opens files, and says where a scan is possible.
+  it("opens a file where nothing can be scanned, and says where one can", () => {
+    const p = asked(false);
+    expect(said(p)).toBe(
+      "Scan something and get it in 3D / To scan, open gps.csutil.com/splat on an Android phone.",
+    );
+    expect(p.shows("scan")).toBe(false);
+    expect(p.el("choose").textContent).toBe("Open a zip file");
+    expect(p.el("choose").className).toBe("main");
+    expect(p.el("about").textContent).toMatch(/recording.*12 minutes/);
     expect(p.el("long").textContent).toMatch(
       /several splats, .* in one file\.$/s,
     );
-    expect(p.el("long").querySelector("a")).toBeNull();
+    for (const name of ["about", "long", "private"])
+      expect(p.shows(name)).toBe(true);
+  });
+
+  // Why this test matters: found out after the scan, this is ten lost minutes.
+  // The scan itself is still good for a computer, so it stays the main action.
+  it("says before the scan that this phone cannot make the splat", () => {
+    const p = asked(true, "no-webgpu");
+    expect(said(p)).toBe(
+      "Scan something and get it in 3D / This phone can scan, but not make the splat. Open the recording on a computer.",
+    );
+    expect(p.shows("scan")).toBe(true);
   });
 
   // Why this test matters: a browser without WebGPU shows a saved splat as well
   // as any. Refused at the start, nobody would find that out.
-  it("offers the button whatever the graphics card can do", () => {
-    const p = mounted();
-    p.store.dispatch(A.probed("no-webgpu"));
+  it("opens files on a computer whatever its graphics card can do", () => {
+    const p = asked(false, "no-webgpu");
     expect(p.shows("choose")).toBe(true);
-    expect(p.el("head").textContent).toMatch(/^Open a recording/);
+    expect(said(p)).not.toMatch(/This phone/);
+  });
+
+  // Why this test matters: the answer about AR can take seconds, and until then
+  // a main button would jump away under the finger. A file can be opened at once.
+  it("offers only the file until it is known whether this device can scan", () => {
+    const p = mounted();
+    expect(p.shows("scan")).toBe(false);
+    expect(p.el("choose").className).toBe("way");
+    expect(p.shows("choose")).toBe(true);
+  });
+
+  // Why this test matters: after a refusal the next step is another file; the
+  // words about scanning belong to the page it replaced.
+  it("makes the file the main way again after a refusal", () => {
+    const p = asked(true);
+    p.store.dispatch(A.sortingStarted());
+    p.store.dispatch(A.turnedAway({ head: "Not a zip", body: ["Another."] }));
+    expect(said(p)).toBe("Not a zip / Another.");
+    expect(p.el("choose").textContent).toBe("Open a zip file");
+    expect(p.el("choose").className).toBe("main");
+    for (const name of ["scan", "private"]) expect(p.shows(name)).toBe(false);
+  });
+
+  // Why this test matters: a splat nobody saved comes first. A scan is offered
+  // beside it, quietly, and only where the device can do one.
+  it("offers the scan quietly beside a splat of an earlier visit", () => {
+    for (const scans of [true, false]) {
+      const p = asked(scans);
+      p.store.dispatch(A.earlierRun("opening"));
+      expect(p.shows("scan")).toBe(false);
+      p.store.dispatch(
+        A.cameBack({
+          ...{ step: 900, until: 8000, over: null, result: null, stopped: 1 },
+        }),
+      );
+      expect(p.words()).toMatch(/^Your splat is still here/);
+      expect(p.shows("rescan")).toBe(scans);
+      expect(p.el("rescan").getAttribute("href")).toBe("/recorder/?for=splat");
+      p.store.dispatch(A.wentOn());
+      expect(p.shows("rescan")).toBe(false);
+    }
+  });
+
+  // Why this test matters: opening another recording clears the state of the
+  // run, but not what the device can do.
+  it("still knows that it can scan after another recording was opened", () => {
+    const p = asked(true);
+    p.store.dispatch(A.earlierRun("opening"));
+    p.store.dispatch(
+      A.cameBack({
+        ...{ step: 900, until: 8000, over: null, result: null, stopped: 1 },
+      }),
+    );
+    p.store.dispatch(A.opening());
+    expect(p.store.getState().scans).toBe("here");
   });
 
   // Why this test matters: a second file chosen now would throw away the reading
@@ -159,7 +242,7 @@ describe("the start page", () => {
     expect(p.shows("choose")).toBe(false);
     p.store.dispatch(A.sorted("recording"));
     p.store.dispatch(A.opening());
-    for (const name of ["choose", "long", "about"])
+    for (const name of ["choose", "scan", "private", "long", "about"])
       expect(p.shows(name)).toBe(false);
   });
 });

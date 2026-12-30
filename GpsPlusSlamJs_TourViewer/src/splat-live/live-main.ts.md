@@ -16,6 +16,8 @@ None.
   start where `stored-run.ts` finds a run of an earlier visit. Neither the start page nor a saved
   splat loads any of it. Where it cannot be fetched the page says so, and the next recording
   tries again.
+- Whether the device can scan is asked once (`sensors/webxr-support-probe`, without a prompt; no
+  answer within 3 s counts as no).
 - Until it is known whether a run is stored, no file can be chosen.
 - A saved splat is drawn with more pixels than a run, 1.5 per CSS pixel on a phone: it has
   the card to itself.
