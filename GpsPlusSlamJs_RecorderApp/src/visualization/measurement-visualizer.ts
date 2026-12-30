@@ -97,6 +97,11 @@ export class MeasurementVisualizer {
     string,
     { material: LineMaterial; px: number }
   >();
+  private readonly fillMaterials = new Map<string, THREE.MeshBasicMaterial>();
+  private readonly hookMaterial = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+  });
 
   constructor(private readonly options: MeasurementVisualizerOptions) {}
 
@@ -109,7 +114,9 @@ export class MeasurementVisualizer {
       // object it knows, while these places are already the corrected ones.
       this.root = new THREE.Group();
       this.root.name = 'measurements';
-      this.root.add(createFrameHook((picture) => this.fit(picture)));
+      this.root.add(
+        createFrameHook(this.hookMaterial, (picture) => this.fit(picture))
+      );
       for (const m of view.measurements) this.drawMeasurement(m, spare);
       if (view.open) this.drawOpen(view.open, view);
       this.options.parent.add(this.root);
@@ -128,6 +135,9 @@ export class MeasurementVisualizer {
     this.dotMaterials.clear();
     for (const { material } of this.lineMaterials.values()) material.dispose();
     this.lineMaterials.clear();
+    for (const material of this.fillMaterials.values()) material.dispose();
+    this.fillMaterials.clear();
+    this.hookMaterial.dispose();
   }
 
   /** Labels are kept for the next drawing; most stay as they are. */
@@ -135,8 +145,6 @@ export class MeasurementVisualizer {
     this.root?.traverse((thing) => {
       if (!(thing instanceof THREE.Mesh)) return;
       (thing.geometry as THREE.BufferGeometry).dispose();
-      if (thing instanceof LineSegments2) return;
-      (thing.material as THREE.Material).dispose();
     });
     this.root?.removeFromParent();
     this.root = null;
@@ -170,7 +178,7 @@ export class MeasurementVisualizer {
   ): void {
     const color = isUncertain ? COLOR.uncertain : COLOR.line;
     const corners = points.map((p) => p.position);
-    this.root!.add(makeFill(corners, color));
+    this.root!.add(makeFill(corners, this.fillMaterial(color)));
     if (area.crosses) return;
     const text = `${isUncertain ? '? ' : ''}${areaText(area)}`;
     this.addLabel(text, meanOf(corners), color, spare);
@@ -251,6 +259,21 @@ export class MeasurementVisualizer {
       transparent: true,
     });
     this.lineMaterials.set(key, { material, px });
+    return material;
+  }
+
+  private fillMaterial(color: string): THREE.MeshBasicMaterial {
+    const known = this.fillMaterials.get(color);
+    if (known) return known;
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.fillMaterials.set(color, material);
     return material;
   }
 
@@ -339,11 +362,11 @@ const areaText = (area: OutlineArea): string =>
  * picture with the camera that takes it. Live and in a replay alike, without
  * a loop of its own.
  */
-function createFrameHook(onPicture: (picture: Picture) => void): THREE.Mesh {
-  const hook = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
-  );
+function createFrameHook(
+  material: THREE.Material,
+  onPicture: (picture: Picture) => void
+): THREE.Mesh {
+  const hook = new THREE.Mesh(new THREE.BufferGeometry(), material);
   hook.renderOrder = -1000;
   hook.frustumCulled = false;
   const size = new THREE.Vector2();
@@ -364,7 +387,10 @@ function createFrameHook(onPicture: (picture: Picture) => void): THREE.Mesh {
   return hook;
 }
 
-function makeFill(corners: readonly Vector3[], color: string): THREE.Mesh {
+function makeFill(
+  corners: readonly Vector3[],
+  material: THREE.Material
+): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();
   const plane = fitPlane(corners);
   if (plane) {
@@ -372,14 +398,6 @@ function makeFill(corners: readonly Vector3[], color: string): THREE.Mesh {
     const outline = corners.map((p) => new THREE.Vector2(...plane.flatten(p)));
     geometry.setIndex(THREE.ShapeUtils.triangulateShape(outline, []).flat());
   }
-  const material = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.3,
-    side: THREE.DoubleSide,
-    depthTest: false,
-    depthWrite: false,
-  });
   const fill = new THREE.Mesh(geometry, material);
   fill.renderOrder = 1;
   fill.frustumCulled = false;

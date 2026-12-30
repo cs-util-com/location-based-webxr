@@ -133,7 +133,12 @@ describe('a point', () => {
     phone.press('.ms-shutter');
     phone.frame(pose);
     expect(phone.text('text')).toBe('Step to the side first');
+    expect(phone.text('detail')).toMatch(/press again/);
+    // The second half of a double tap insists on nothing.
+    phone.press('.ms-shutter');
+    phone.frame(pose);
     expect(view().open!.rays).toHaveLength(1);
+    phone.aim(A);
     phone.press('.ms-shutter');
     phone.frame(pose);
     expect(view().open!.rays).toHaveLength(2);

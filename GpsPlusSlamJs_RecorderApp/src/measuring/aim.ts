@@ -49,10 +49,10 @@ const NEED_DEG = 55;
 /** The ring closes only for a good point. */
 export const NEARLY_FULL = 0.94;
 const OFF_SPOT_DEG = 4;
-/** From this far around the spot a shot helps: the second one more, because
- *  it alone fixes how far away the spot is. */
-const SECOND_SHOT_DEG = 25;
-/** A shot from nearer to an earlier one repeats its mistake as well. */
+/** The second and the third shot have to be this far from each earlier one:
+ *  two from nearly one place would outvote a third that is right. */
+const EARLY_SHOT_DEG = 25;
+/** The same for later shots, when more of them speak against a wrong one. */
 const LATER_SHOT_DEG = 14;
 /** Once a place was good it stays so a little longer, against flickering. */
 const STAYS_GOOD = 0.8;
@@ -125,14 +125,16 @@ function isNewView(
 ): boolean {
   const ease = wasGoodPlace ? STAYS_GOOD : 1;
   const nearest = Math.min(...turns);
-  if (turns.length === 1) return nearest >= SECOND_SHOT_DEG * ease;
+  if (turns.length > 2) return nearest >= LATER_SHOT_DEG * ease;
   // The third shot can end the point, if the three reach far enough around.
-  const isWide = turns.length > 2 || spreadDeg >= NEED_DEG * ease;
-  return isWide && nearest >= LATER_SHOT_DEG * ease;
+  const isWide = turns.length === 1 || spreadDeg >= NEED_DEG * ease;
+  return isWide && nearest >= EARLY_SHOT_DEG * ease;
 }
 
+/** Nearly full exactly from the needed angle on, where a place between two
+ *  shots begins to count. */
 const ringPart = (deg: number, need: number): number =>
-  Math.min(NEARLY_FULL, deg / need);
+  NEARLY_FULL * Math.min(1, deg / need);
 
 /** Where the spot is, and by how much the crosshair misses it now. */
 function lookAtSpot(

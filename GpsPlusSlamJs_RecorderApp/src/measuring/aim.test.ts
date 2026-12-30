@@ -63,7 +63,23 @@ describe('readAim', () => {
   it('asks for a third view, also after one big step', () => {
     const isGood = (deg: number) =>
       readAim(shots(0, 60), from(deg)).isGoodPlace;
-    expect([60, 50, 30, 80].map(isGood)).toEqual([false, false, true, true]);
+    expect([60, 80, 40, 30, 86].map(isGood)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  // Why: a nearly full ring brings up "between the shots", so it has to begin
+  // exactly where a place between them counts.
+  it('is nearly full only when a place between two shots is good', () => {
+    for (const deg of [53, 56]) {
+      const two = shots(0, deg);
+      const isFull = readAim(two, from(deg)).locked >= NEARLY_FULL;
+      expect(isFull).toBe(readAim(two, from(deg / 2)).isGoodPlace);
+    }
   });
 
   // Why: with three shots a point is not always done, and in a narrow room

@@ -108,8 +108,15 @@ describe('advise', () => {
     const wrong = [0, 40, 20].map((deg, i) =>
       from(deg, i === 2 ? [0.9, 1.9, 0] : MARK)
     );
-    const conflict = adviceAt(shoot(...wrong), from(20));
-    expect(conflict).toMatchObject({
+    // From the same place again nobody can tell which shot missed.
+    const conflict = (deg: number) => adviceAt(shoot(...wrong), from(deg));
+    expect(conflict(20)).toMatchObject({
+      text: 'The shots do not match',
+      detail: 'Shoot the spot from another place, or undo.',
+      shutter: { kind: 'wait' },
+      side: 'both',
+    });
+    expect(conflict(70)).toMatchObject({
       text: 'The shots do not match',
       shutter: { kind: 'ready' },
     });

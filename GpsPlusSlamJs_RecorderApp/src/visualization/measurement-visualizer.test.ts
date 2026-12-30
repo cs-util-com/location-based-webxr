@@ -198,24 +198,23 @@ describe('MeasurementVisualizer', () => {
 
   // Why: a shader that is thrown away and built again at every shot can hold
   // up the picture in the middle of a recording.
-  it('keeps the materials of its lines from one drawing to the next', () => {
+  it('keeps its materials from one drawing to the next', () => {
     const materials = () =>
-      things().flatMap((t) => {
-        const { material } = t as THREE.Mesh<
-          THREE.BufferGeometry,
-          THREE.Material & { isLineMaterial?: boolean }
-        >;
-        return material.isLineMaterial ? [material] : [];
-      });
-    visualizer.show(viewAfter(...line(A, B)));
+      new Set(
+        things().flatMap((t) =>
+          t instanceof THREE.Mesh ? [t.material as THREE.Material] : []
+        )
+      );
+    const area = [...line(A, B, C), areaClosed()];
+    visualizer.show(viewAfter(...area));
     const before = materials();
     const gone = vi.fn();
     before.forEach((m) => m.addEventListener('dispose', gone));
-    visualizer.show(viewAfter(...line(A, B, C)));
-    expect(materials()).toEqual(before);
+    visualizer.show(viewAfter(...area));
+    expect([...materials()].every((m) => before.has(m))).toBe(true);
     expect(gone).not.toHaveBeenCalled();
     visualizer.dispose();
-    expect(gone).toHaveBeenCalledTimes(before.length);
+    expect(gone).toHaveBeenCalledTimes(before.size);
   });
 
   // Why: it draws again at every shot of a long recording.

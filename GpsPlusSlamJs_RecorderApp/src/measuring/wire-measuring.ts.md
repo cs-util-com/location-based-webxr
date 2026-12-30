@@ -14,8 +14,8 @@ The measuring mode of a running recording: ties the Measure button, the controls
 ## What it does
 
 - **A shot** waits up to 0.6 s for a still hand, then takes the averaged ray (`steady-aim.ts`), asks `point-end.ts` whether the point is done, and dispatches both in one action.
-- **A second tap** within 0.4 s of a shot is taken as part of the first. Another button takes back a shot that still waits.
-- **From a place where a shot adds nothing** the first press says so; a second one within 4 s shoots anyway.
+- **A second tap** within 0.4 s of a shot or of a warning is taken as part of the first. Another button takes back a shot that still waits.
+- **From a place where a shot adds nothing** the first press says so, and how to shoot anyway; a second one within 4 s shoots anyway.
 - **When the tracking moved** (`measuringMode.frame`) the rays of the open point are dropped with a message. This is asked at every frame, because undo can bring back a point from before the move.
 - **While the view is lost,** or the phone only guesses its position, nothing is shot.
 - **Done** drops an open point and asks nothing: everything measured is in the recording.

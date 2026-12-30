@@ -49,6 +49,7 @@ const DETAILS = { action: 'details', label: 'Details' } as const;
 
 const shoot = (label = 'Shoot') => ({ kind: 'ready', label }) as const;
 const TAKE_BACK = { kind: 'undo', label: 'Undo shot' } as const;
+const MOVE_FIRST = { kind: 'wait', label: 'Move first' } as const;
 const FIRST = shoot('First shot');
 
 /** Fewer than two points have no length to finish. */
@@ -140,11 +141,15 @@ function aiming(view: MeasurementsView, aim: Aim): Words {
       shutter: FIRST,
     };
   }
-  return trouble(open, view.canAddRay) ?? nextShot(open, aim);
+  return trouble(open, view.canAddRay, aim) ?? nextShot(open, aim);
 }
 
 /** What has to be said before any walking: shots that do not make a point. */
-function trouble({ quality }: OpenPointView, canAddRay: boolean): Words | null {
+function trouble(
+  { quality }: OpenPointView,
+  canAddRay: boolean,
+  aim: Aim
+): Words | null {
   if (!canAddRay) {
     return {
       text: 'These shots do not meet',
@@ -154,11 +159,19 @@ function trouble({ quality }: OpenPointView, canAddRay: boolean): Words | null {
   }
   switch (quality.reason) {
     case 'views-disagree':
-      return {
-        text: 'The shots do not match',
-        detail: 'Shoot exactly the same spot again, or undo.',
-        shutter: shoot(),
-      };
+      // More shots from one place cannot show which of the others missed.
+      return aim.isGoodPlace
+        ? {
+            text: 'The shots do not match',
+            detail: 'Shoot exactly the same spot again, or undo.',
+            shutter: shoot(),
+          }
+        : {
+            text: 'The shots do not match',
+            detail: 'Shoot the spot from another place, or undo.',
+            shutter: MOVE_FIRST,
+            side: 'both',
+          };
     case 'behind-camera':
     case 'too-far':
     case 'degenerate':
@@ -199,14 +212,14 @@ function nextShot({ quality, rays }: OpenPointView, aim: Aim): Words {
     return {
       text: 'Now from another place',
       detail: 'Between the shots or further on.',
-      shutter: { kind: 'wait', label: 'Move first' },
+      shutter: MOVE_FIRST,
       side: 'both',
     };
   }
   return {
     text: walkText(quality.reason, rays.length),
     detail: now || 'Keep aiming at the same spot.',
-    shutter: { kind: 'wait', label: 'Move first' },
+    shutter: MOVE_FIRST,
     side: quality.reason === 'large-error' ? null : aim.side,
   };
 }

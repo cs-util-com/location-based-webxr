@@ -9,8 +9,8 @@ import type { PointQuality } from 'gps-plus-slam-app-framework/utils/measured-po
  *  grow: a replay refuses rays past it, also those of an old recording. */
 export const MAX_RAYS = 6;
 
-/** Three rays are enough when none misses the point by more than this. One
- *  aimed 2 degrees off then goes unnoticed in 1 to 4 % of simulated tries. */
+/** Three rays are enough when none misses the point by more than this. How
+ *  often a wrong one then goes unnoticed: see the sidecar. */
 const CLOSE_DEG = 0.5;
 /** With this many rays a good point needs no such agreement. */
 const CONFIRMED_RAYS = 4;

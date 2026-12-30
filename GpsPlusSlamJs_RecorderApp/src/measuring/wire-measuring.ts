@@ -60,7 +60,7 @@ const TICK_MS = 80;
 const STEADY_WAIT_MS = 600;
 /** A second press within this time shoots although the phone did not move. */
 const INSIST_MS = 4000;
-/** A second tap this soon after a shot belongs to the first one. */
+/** A second tap this soon after a shot or a warning belongs to the first. */
 const DOUBLE_TAP_MS = 400;
 /** A finger is less exact than the crosshair. */
 const CROSSHAIR_REACH_PX = 24;
@@ -172,8 +172,10 @@ export function wireMeasuring({
 
   /** Never for a clock that was set back, or the shutter would be dead. */
   function isDoubleTap(): boolean {
-    const sinceMs = now() - shotAt;
-    return sinceMs >= 0 && sinceMs < DOUBLE_TAP_MS;
+    return [shotAt, warnedAt].some((at) => {
+      const sinceMs = now() - at;
+      return sinceMs >= 0 && sinceMs < DOUBLE_TAP_MS;
+    });
   }
 
   function askShot(): void {
@@ -190,8 +192,8 @@ export function wireMeasuring({
     hud.play('not-yet');
     say(
       side ? 'Step to the side first' : 'Go closer first',
-      'From here a shot adds nothing.',
-      1400
+      'Or press again to shoot from here.',
+      2500
     );
   }
 

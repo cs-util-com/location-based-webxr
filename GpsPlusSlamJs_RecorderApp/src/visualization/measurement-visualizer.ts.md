@@ -24,7 +24,7 @@ Draws the measurements into the AR scene: points, lines with their lengths, area
 - **Points, labels and lines keep their size on the screen.** An empty mesh that is drawn first gets the camera of each picture, live and in a replay alike, and fits them. In an AR session the renderer counts in device pixels, so line widths are scaled by them; without that they would be about a third as wide on a phone.
 - **A new root for each drawing.** The correction of a relocalization moves an object it knows, while the places of the view are already the corrected ones. A root that is placed anew is not moved again.
 - A failure while fitting is swallowed: a throw there would keep the whole scene from being drawn.
-- Line materials are kept until `dispose()`, so a shot during a recording builds no shader anew.
+- Its materials are kept until `dispose()`, so a shot during a recording builds no shader anew.
 - Labels are canvas textures and are kept from one drawing to the next as long as their words stay.
 
 ## Example
