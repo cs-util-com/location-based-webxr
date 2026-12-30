@@ -3,36 +3,43 @@
  * text that is half right must be refused whole: a skeleton without a knee
  * stops the page at every visit.
  */
+import { readFile } from "node:fs/promises";
+
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { madeSkeleton } from "../test-support/made-skeleton";
+import { memoryStorage } from "../test-support/memory-storage";
 import {
   keepSkeleton,
   keptSkeleton,
   readSkeleton,
+  savedFigure,
   skeletonText,
 } from "./kept-skeleton";
 import { LIMBS, POINTS, stickOf, withHeld } from "./skeleton";
 
 const STAFF = stickOf([0.2, 0.1], [0.2, 0.9]);
 
-const memory = () => {
-  const all = new Map<string, string>();
-  return {
-    getItem: (key: string) => all.get(key) ?? null,
-    setItem: (key: string, value: string) => void all.set(key, value),
-    removeItem: (key: string) => void all.delete(key),
-  };
-};
-
 describe("a kept skeleton", () => {
   it("comes back as it was, for its own figure only, until it is forgotten", () => {
-    const storage = memory();
+    const storage = memoryStorage();
     expect(keepSkeleton("king", madeSkeleton(), storage)).toBe(true);
     expect(keptSkeleton("king", storage)).toEqual(madeSkeleton());
     expect(keptSkeleton("jester", storage)).toBeNull();
     keepSkeleton("king", null, storage);
     expect(keptSkeleton("king", storage)).toBeNull();
+  });
+
+  // The library removes and hands on what the page of the skeletons has
+  // written. With another name there it would find nothing, and say nothing.
+  it("has the name for a saved character that the page of the skeletons uses", async () => {
+    const page = await readFile(
+      new URL("../checks/theater-skeleton/figure-source.ts", import.meta.url),
+      "utf8",
+    );
+    const own = page.includes("savedFigure(id)");
+    expect(own || page.includes("key: `saved:${id}`")).toBe(true);
+    expect(savedFigure("c1")).toBe("saved:c1");
   });
 
   // The skeletons that people have set by hand are of this kind.
@@ -98,7 +105,7 @@ describe("a kept skeleton", () => {
 
   it("says so when the browser keeps nothing", () => {
     const full = {
-      ...memory(),
+      ...memoryStorage(),
       setItem() {
         throw new Error("full");
       },

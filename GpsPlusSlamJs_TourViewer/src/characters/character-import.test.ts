@@ -9,22 +9,32 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { madeSkeleton } from "../test-support/made-skeleton.js";
+import { memoryStorage } from "../test-support/memory-storage.js";
 import {
   exchangeBytes,
   ImportRefusal,
   inspectExchange,
+  TEXT_KEY,
 } from "./character-exchange.js";
 import type { CharacterRecord } from "./character-record.js";
 import {
+  afterImport,
   createImportFlow,
   IMPORT_MAX_BYTES,
   readCharacterFile,
+  saveRequestOf,
   type AcceptedCharacter,
 } from "./character-import.js";
-import { actionSizes, type CharacterActions } from "./character-library.js";
+import {
+  actionSizes,
+  type CharacterActions,
+  createCharacterLibrary,
+} from "./character-library.js";
 import { stackRows } from "./character-rows.js";
-import { readChunks } from "./png-text.js";
+import { asciiJson, readChunks, withTextChunk } from "./png-text.js";
 import { blankImage, type RgbaImage } from "./rgba-image.js";
+import { memoryLibraryStore } from "./test-support/memory-library-store.js";
 import {
   installPixelCanvas,
   pixelsOfPng,
@@ -472,6 +482,123 @@ describe("a character file there and back", () => {
     expect(areSame((await pictureOf(taken.framesBlob)).data, upper.data)).toBe(
       true,
     );
+  });
+
+  describe("with a skeleton", () => {
+    const made = madeSkeleton();
+    const skeleton = {
+      ...made,
+      points: { ...made.points, handR: [-0.21, 0.48] as const },
+    };
+    const deviceOf = () => {
+      const skeletons = memoryStorage();
+      const clock = { now: () => 1.8e12, random: () => 0.5 };
+      const store = memoryLibraryStore();
+      return createCharacterLibrary(store, clock, skeletons);
+    };
+    const lower = {
+      sizes: [1, 1, 1, 1],
+      picture: fileOf(pngOfPixels(rowOf(50))),
+    };
+
+    // Why this test matters: it was set by hand, point by point. The other
+    // device is the only place where a loss on the way would be seen.
+    it.each([
+      ["1 row", {}],
+      ["2 rows", { bottom: lower }],
+      ["4 rows", { bottom: lower, actions }],
+    ])("a file of %s brings it to another device", async (_, more) => {
+      const [here, there] = [deviceOf(), deviceOf()];
+      const image = fileOf(upperPng);
+      const own = { name: "Pip", steady: true, describedAs: "a fox" };
+      const { libraryId } = await here.save({
+        ...{ ...own, ...more, frames: image, image, skeleton },
+      });
+      const {
+        record: rec,
+        frames,
+        bottom,
+        skeleton: kept,
+      } = await here.files(libraryId);
+      const all = "actions" in more ? more.actions : undefined;
+      const picture = bottom
+        ? await stackRows(frames, bottom.picture, all)
+        : frames;
+      const file = exchangeBytes(await bytesOf(picture), rec, kept);
+      const taken = await readCharacterFile(fileOf(file));
+      const saved = await there.save(saveRequestOf(taken));
+      const files = await there.files(saved.libraryId);
+      expect(files.skeleton).toEqual(skeleton);
+      expect(saved).toMatchObject(own);
+      expect(files.bottom?.sizes).toEqual(bottom?.sizes);
+      expect(saved.actions).toEqual(rec.actions);
+    });
+
+    // Why this test matters: a skeleton that does not read is a small loss, and
+    // a character that is refused for it a large one.
+    it("is none when it is broken or of another version, and the character comes", async () => {
+      const good = exchangeBytes(upperPng, record, skeleton);
+      const told = (value: unknown) =>
+        withTextChunk(
+          upperPng,
+          TEXT_KEY,
+          asciiJson({ format: 1, name: "Pip", steady: true, skeleton: value }),
+        );
+      expect((await readCharacterFile(fileOf(good))).skeleton).toEqual(
+        skeleton,
+      );
+      for (const bad of [
+        "broken",
+        null,
+        { version: 2 },
+        { ...skeleton, version: 1 },
+        { ...skeleton, version: 3 },
+      ]) {
+        const taken = await readCharacterFile(fileOf(told(bad)));
+        expect(taken).toMatchObject({ name: "Pip", steady: true, note: "" });
+        expect(taken).not.toHaveProperty("skeleton");
+        expect(saveRequestOf(taken)).not.toHaveProperty("skeleton");
+      }
+      // Without a record, and with one of before.
+      for (const old of [upperPng, exchangeBytes(upperPng, record)]) {
+        const taken = await readCharacterFile(fileOf(old));
+        expect(taken).not.toHaveProperty("skeleton");
+      }
+    });
+
+    // Why this test matters: a tour knows a character again by the bytes of its
+    // four poses, and copies them. With the skeleton in them each correction
+    // would make another character, and the tour would carry it along unread.
+    it("is not left in the four poses", async () => {
+      const plain = exchangeBytes(upperPng, record);
+      const frames = async (file: Uint8Array) =>
+        bytesOf((await readCharacterFile(fileOf(file))).framesBlob);
+      const file = exchangeBytes(upperPng, record, skeleton);
+      expect(areSame(await frames(file), plain)).toBe(true);
+      const broken = asciiJson({ format: 1, name: "Pip", skeleton: "broken" });
+      const without = asciiJson({ format: 1, name: "Pip" });
+      expect(
+        areSame(
+          await frames(withTextChunk(upperPng, TEXT_KEY, broken)),
+          withTextChunk(upperPng, TEXT_KEY, without),
+        ),
+      ).toBe(true);
+    });
+
+    // Why this test matters: this is all that a person hears of a skeleton that
+    // is gone.
+    it("is spoken of after the import only when this device did not keep it", () => {
+      const note = "Its lower row is missing.";
+      expect(afterImport({ note: "" }, {})).toBe("");
+      expect(afterImport({ note }, {})).toBe(`. ${note}`);
+      const lost = { isSkeletonLost: true } as const;
+      expect(afterImport({ note: "" }, lost)).toBe(
+        ". Its skeleton could not be kept on this device.",
+      );
+      expect(afterImport({ note }, lost)).toBe(
+        `. ${note} Its skeleton could not be kept on this device.`,
+      );
+    });
   });
 
   it("refuses a tall file that is cut off or does not decode", async () => {

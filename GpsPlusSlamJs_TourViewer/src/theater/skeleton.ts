@@ -9,7 +9,6 @@ import {
   isFiniteNumber,
   isJsonObject,
 } from "gps-plus-slam-app-framework/utils/json-guards";
-import { MathUtils } from "three";
 import { toLine } from "./figure-ground";
 
 /** In parts of the picture's height: x from its middle to the right, y from
@@ -96,7 +95,11 @@ export const limbOf = (name: SpotName): LimbName | null =>
         (LIMB_POINTS[limb] as readonly PointName[]).includes(name),
       ) ?? null);
 
-const { clamp, lerp } = MathUtils;
+// Not those of three.js: the maker page reads skeletons and draws nothing in
+// 3D, and would load 280 kB for these two lines.
+const clamp = (v: number, least: number, most: number): number =>
+  Math.max(least, Math.min(most, v));
+const lerp = (a: number, b: number, t: number): number => (1 - t) * a + t * b;
 const rounded = (v: number): number => Math.round(v * 1e6) / 1e6;
 
 /** Half as thick as a held thing is at its edge and all along a stick, part of

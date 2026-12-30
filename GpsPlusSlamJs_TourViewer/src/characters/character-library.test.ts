@@ -5,21 +5,37 @@ import {
   UNFINISHED_AGE_MS,
 } from "./character-library.js";
 import { newLibraryId } from "./character-record.js";
+import {
+  keepSkeleton,
+  keptSkeleton,
+  savedFigure,
+} from "../theater/kept-skeleton.js";
+import { madeSkeleton } from "../test-support/made-skeleton.js";
+import { memoryStorage } from "../test-support/memory-storage.js";
+import type { Skeleton } from "../theater/skeleton.js";
 import { memoryLibraryStore } from "./test-support/memory-library-store.js";
 
 const png = (tag: string): Blob => new Blob([tag], { type: "image/png" });
 
 function library() {
   const store = memoryLibraryStore();
+  const skeletons = memoryStorage();
   let t = Date.parse("2026-11-10T08:00:00.000Z");
   let r = 0;
-  const lib = createCharacterLibrary(store, {
-    now: () => (t += 60_000),
-    random: () => (r = (r + 0.137) % 1),
-  });
+  const lib = createCharacterLibrary(
+    store,
+    {
+      now: () => (t += 60_000),
+      random: () => (r = (r + 0.137) % 1),
+    },
+    skeletons,
+  );
   return {
     store,
     lib,
+    skeletons,
+    /** The one that the page of the skeletons would show. */
+    skeletonOf: (id: string) => keptSkeleton(savedFigure(id), skeletons),
     /** Moves the clock on, as a page left open would see it. */
     later: (ms: number) => (t += ms),
     /** The clock's reading without moving it. */
@@ -34,6 +50,17 @@ const SAVE = {
   frames: png("frames"),
   image: png("image"),
 };
+
+/** What a page does until it closes at `file`. */
+async function closedAt(
+  { store, lib }: ReturnType<typeof library>,
+  file: string,
+  request: Parameters<typeof lib.save>[0] = SAVE,
+): Promise<void> {
+  store.closeAtWriteOf(file);
+  void lib.save(request);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 describe("character-library", () => {
   // Why: the record's presence is the sign that an entry is complete, so it
@@ -114,11 +141,11 @@ describe("character-library", () => {
     const names = all.store.writes.map((name) => name.split("/")[1]!);
     expect(names).toHaveLength(11);
     for (const name of names) {
-      const { store, lib, later } = library();
+      const all = library();
+      const { store, lib, later } = all;
       const { libraryId } = await lib.save({ ...SAVE, bottom, actions });
       const before = new Map(store.files);
-      store.failNextWriteOf(name);
-      await expect(lib.save({ ...SAVE, bottom, actions })).rejects.toThrow();
+      await closedAt(all, name, { ...SAVE, bottom, actions });
       const { entries } = await lib.list();
       expect(entries.map((e) => e.libraryId)).toEqual([libraryId]);
       later(UNFINISHED_AGE_MS);
@@ -153,9 +180,9 @@ describe("character-library", () => {
   // Why: a save interrupted before its record (a closed page) leaves a
   // folder the list must skip and count, and the next save tidies it.
   it("skips and later tidies an interrupted save", async () => {
-    const { store, lib, later } = library();
-    store.failNextWriteOf("character.json");
-    await expect(lib.save(SAVE)).rejects.toThrow("the page closed");
+    const all = library();
+    const { lib, later } = all;
+    await closedAt(all, "character.json");
     later(UNFINISHED_AGE_MS);
     expect(await lib.list()).toEqual({ entries: [], interrupted: 1 });
     await lib.save({ ...SAVE, name: "Rosa" });
@@ -167,9 +194,9 @@ describe("character-library", () => {
   // Why: "Tidy up now" removes the unfinished saves at once, and keeps a
   // record that only does not read (it may be from a newer version).
   it("tidies unfinished saves on request and keeps unreadable records", async () => {
-    const { store, lib, later } = library();
-    store.failNextWriteOf("character.json");
-    await expect(lib.save(SAVE)).rejects.toThrow();
+    const all = library();
+    const { store, lib, later } = all;
+    await closedAt(all, "character.json");
     later(UNFINISHED_AGE_MS);
     await store.write("cbroken", "character.json", new Blob(["{nope"]));
     await lib.tidy();
@@ -303,5 +330,153 @@ describe("the tidy-up spares a save in flight", () => {
 
   it("the age is ten minutes", () => {
     expect(UNFINISHED_AGE_MS).toBe(10 * 60_000);
+  });
+});
+
+/** One that a person corrected, told apart by the crown. */
+const corrected = (crown: number): Skeleton => {
+  const made = madeSkeleton();
+  return { ...made, points: { ...made.points, crown: [0, crown] } };
+};
+
+describe("a character's skeleton", () => {
+  const bottom = { sizes: [1, 1, 1, 1], picture: png("lower") };
+  const actions = Array.from({ length: 8 }, (_, i) => ({
+    size: 1,
+    picture: png(`action ${i}`),
+  }));
+  const whole = { ...SAVE, bottom, actions, skeleton: corrected(0.07) };
+
+  // Why: a person set it by hand, and it is in no other place of this device.
+  it("is kept under the new id, and handed out with the files", async () => {
+    const { lib, store, skeletonOf } = library();
+    const rec = await lib.save({ ...SAVE, skeleton: corrected(0.07) });
+    expect(rec).not.toHaveProperty("isSkeletonLost");
+    expect(skeletonOf(rec.libraryId)).toEqual(corrected(0.07));
+    expect((await lib.files(rec.libraryId)).skeleton).toEqual(corrected(0.07));
+    // It is no part of the record: there would be two that can differ.
+    const text = await store.files
+      .get(`${rec.libraryId}/character.json`)!
+      .text();
+    expect(text).not.toContain("keleton");
+    const plain = await lib.save(SAVE);
+    expect(skeletonOf(plain.libraryId)).toBeNull();
+    expect(await lib.files(plain.libraryId)).not.toHaveProperty("skeleton");
+  });
+
+  // Why: a file is made of what the page of the skeletons shows now, not of
+  // what once came with the character.
+  it("is the corrected one after a change, and none after the way back", async () => {
+    const { lib, skeletons } = library();
+    const { libraryId } = await lib.save({
+      ...SAVE,
+      skeleton: corrected(0.07),
+    });
+    keepSkeleton(savedFigure(libraryId), corrected(0.09), skeletons);
+    expect((await lib.files(libraryId)).skeleton).toEqual(corrected(0.09));
+    keepSkeleton(savedFigure(libraryId), null, skeletons);
+    expect(await lib.files(libraryId)).not.toHaveProperty("skeleton");
+  });
+
+  // Why: a page that closes in between must not leave a character that lost
+  // its skeleton without a word. The other way round nobody is listed yet, and
+  // the tidying takes what is left.
+  it("is there before the record, wherever the page closes", async () => {
+    for (const file of [
+      "frames.png",
+      "action-8.png",
+      "image.png",
+      "character.json",
+    ]) {
+      const all = library();
+      const other = await all.lib.save(whole);
+      await closedAt(all, file, { ...whole, skeleton: corrected(0.09) });
+      expect((await all.lib.list()).entries).toHaveLength(1);
+      expect(all.skeletons.all.size).toBe(file === "character.json" ? 2 : 1);
+      all.later(UNFINISHED_AGE_MS);
+      await all.lib.tidy();
+      expect(all.skeletons.all.size).toBe(1);
+      expect(all.skeletonOf(other.libraryId)).toEqual(corrected(0.07));
+    }
+  });
+
+  // Why: with a full storage the pictures can still have room. The character
+  // counts more than its skeleton, and the page has to say what is missing.
+  it("does not stop the save when the browser cannot keep it, and the page hears of it", async () => {
+    const { lib, skeletons, skeletonOf } = library();
+    skeletons.isFull = true;
+    const rec = await lib.save({ ...SAVE, skeleton: corrected(0.07) });
+    expect(rec.isSkeletonLost).toBe(true);
+    expect(skeletonOf(rec.libraryId)).toBeNull();
+    expect((await lib.list()).entries.map((e) => e.name)).toEqual(["Pip"]);
+    // Nothing is lost of one that had none.
+    expect(await lib.save(SAVE)).not.toHaveProperty("isSkeletonLost");
+  });
+
+  // Why: who deletes a character does not want its rest to stay, and the
+  // skeletons of all others were set by hand.
+  it("goes with its character, and only with that one", async () => {
+    const { lib, skeletons, skeletonOf } = library();
+    const a = await lib.save({ ...SAVE, skeleton: corrected(0.07) });
+    const b = await lib.save({ ...SAVE, skeleton: corrected(0.09) });
+    keepSkeleton("builtin:king", corrected(0.11), skeletons);
+    await lib.remove(a.libraryId);
+    expect(skeletonOf(a.libraryId)).toBeNull();
+    expect(skeletonOf(b.libraryId)).toEqual(corrected(0.09));
+    expect(keptSkeleton("builtin:king", skeletons)).toEqual(corrected(0.11));
+    expect(skeletons.all.size).toBe(2);
+  });
+
+  // Why: after a removal that failed the character is still in the list.
+  it("stays when the removal fails", async () => {
+    const { lib, store, skeletonOf } = library();
+    const { libraryId } = await lib.save({
+      ...SAVE,
+      skeleton: corrected(0.07),
+    });
+    store.remove = () => Promise.reject(new Error("in use"));
+    await expect(lib.remove(libraryId)).rejects.toThrow("in use");
+    expect(skeletonOf(libraryId)).toEqual(corrected(0.07));
+    expect((await lib.files(libraryId)).skeleton).toEqual(corrected(0.07));
+  });
+
+  // Why: on a full device each failed try left its pictures behind for ten
+  // minutes, so that the next one had still less room.
+  it("leaves nothing of a save that fails at any file, and the others whole", async () => {
+    const names = [
+      ...["frames.png", "bottom.png"],
+      ...actions.map((_, i) => `action-${i + 1}.png`),
+      ...["image.png", "character.json"],
+    ];
+    const count = library();
+    await count.lib.save(whole);
+    expect(count.store.writes.map((name) => name.split("/")[1])).toEqual(names);
+    for (const name of names) {
+      const { lib, store, skeletons } = library();
+      await lib.save(whole);
+      const files = new Map(store.files);
+      const kept = new Map(skeletons.all);
+      store.failNextWriteOf(name);
+      await expect(
+        lib.save({ ...whole, skeleton: corrected(0.09) }),
+      ).rejects.toThrow("no room");
+      expect(store.files).toEqual(files);
+      expect(skeletons.all).toEqual(kept);
+    }
+  });
+
+  // Why: the first error says what is wrong ("no room"); one of the cleaning up
+  // would send the person after something else.
+  it("throws the error of the write, also when the cleaning up fails", async () => {
+    const { lib, store, later, skeletons } = library();
+    const { remove } = store;
+    store.remove = () => Promise.reject(new Error("in use"));
+    store.failNextWriteOf("character.json");
+    await expect(lib.save(whole)).rejects.toThrow("no room");
+    // What could not be removed goes with the next tidying.
+    store.remove = remove;
+    later(UNFINISHED_AGE_MS);
+    await lib.tidy();
+    expect([store.files.size, skeletons.all.size]).toEqual([0, 0]);
   });
 });
