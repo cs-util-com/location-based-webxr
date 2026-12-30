@@ -49,7 +49,7 @@ const worker = reportWorkerErrors(
 ## Tests
 
 `worker-errors.test.ts` (what is posted), `worker-errors.property.test.ts` (any
-thrown value can be posted, no content of an object is), `app-monitor.test.ts` (what the page
+thrown value can be posted, no content of an object and no `cause` is), `app-monitor.test.ts` (what the page
 sends), `tests/repo-config/visitor-pages-report.test.js` (every worker of a
 visitor page uses it). In a built page in Chromium, an error and a rejection
 arrived once each, with the worker's stack and its debug id, also when the app

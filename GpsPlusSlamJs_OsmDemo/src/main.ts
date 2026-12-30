@@ -3151,10 +3151,12 @@ async function main(): Promise<void> {
         let undulation: number;
         try {
           undulation = (await geoid()).undulationMetres(anchors.origin);
-        } catch {
-          arToast.show(
-            "Could not load the elevation reference. Leaving AR — please try again.",
-          );
+        } catch (error) {
+          reportFailure("The elevation reference", error, () => {
+            arToast.show(
+              "Could not load the elevation reference. Leaving AR — please try again.",
+            );
+          });
           arSession?.dispose();
           return;
         }

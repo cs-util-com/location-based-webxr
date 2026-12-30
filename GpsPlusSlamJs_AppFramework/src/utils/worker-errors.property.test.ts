@@ -53,6 +53,33 @@ describe('forwardWorkerErrors, for any thrown value', () => {
     );
   });
 
+  // Why: an error's cause can be anything, also something that cannot be
+  // posted or that holds data.
+  it('posts an error without its cause, whichever event brings it', () => {
+    fc.assert(
+      fc.property(fc.anything(), fc.func(fc.anything()), (value, func) => {
+        for (const cause of [value, func, { value, func }]) {
+          const error = new Error('broken', { cause });
+          const { name, message, stack } = error;
+          expect(told(error)?.error).toEqual({
+            name,
+            message,
+            stack,
+            isRejection: true,
+          });
+          posted.length = 0;
+          handlers.get('error')?.({ error, message });
+          expect(posted[0]?.error).toEqual({
+            name,
+            message,
+            stack,
+            isRejection: false,
+          });
+        }
+      })
+    );
+  });
+
   it('never posts the content of an object', () => {
     fc.assert(
       fc.property(
