@@ -32,6 +32,10 @@ The live splat page keeps its run in the browser and goes on with it after a cra
   on to the next one. A way: after the end, when no trainer runs, show those the phone can hold.
 - **Joined exports were not compared by eye.** How the seams look, and whether 35 degrees and
   cubes of 1 m (`src/splat-live/joined-splat.ts.md`) are right, needs a real walk of two pieces.
+- **The words after a stop offer a reload "to go on" also where the recording could not be
+  stored.** The finished splats are there after it, the others are not made. The keeper knows
+  whether the recording is stored, the page's state does not. Rare: the storage has to be too
+  small for the recording, and the run has to stop.
 - **Not measured on a phone:** the time a walk takes against what was said before it, the
   warmth of a phone after an hour, how long the recording takes to be written, and joining
   four full splats, for which 256 MB is a guess.

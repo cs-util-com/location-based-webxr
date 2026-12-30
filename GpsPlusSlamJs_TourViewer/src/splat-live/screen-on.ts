@@ -11,7 +11,7 @@ import type {
   RunGuardNote,
 } from "gps-plus-slam-app-framework/utils/run-guard";
 
-import type { LiveState } from "./live-slice.js";
+import { canSave, type LiveState } from "./live-slice.js";
 
 /** How long an unsaved splat keeps the screen on after the run, ms. */
 export const WAITS_MS = 10 * 60_000;
@@ -25,7 +25,10 @@ const WORDS: Readonly<Record<RunGuardNote, string>> = {
 
 export interface ScreenOnDeps {
   readonly store: {
-    getState(): Pick<LiveState, "phase" | "kept" | "save" | "export">;
+    getState(): Pick<
+      LiveState,
+      "phase" | "kept" | "finished" | "save" | "export"
+    >;
     subscribe(heard: () => void): () => void;
   };
   /** Starts the guard, which tells `note` what happens. */
@@ -41,8 +44,7 @@ function needOf(
   // Nothing calculates while it asks, but the answer may take a moment.
   if (s.phase === "asking") return "waits";
   if (s.phase !== "ended" && s.phase !== "failed") return "works";
-  const safe =
-    s.kept === null || s.save === "saved" || s.export.status === "done";
+  const safe = !canSave(s) || s.save === "saved" || s.export.status === "done";
   return safe ? "none" : "waits";
 }
 

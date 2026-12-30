@@ -168,4 +168,26 @@ describe("createLiveView", () => {
     view.home();
     expect(store.getState().free?.view.position).toEqual([30, 0, 0]);
   });
+
+  // Why this test matters: a finger that keeps moving holds back two splats of a
+  // piece, the last one behind the one before. The second has not even begun
+  // when the next piece does, and must not cover its photo.
+  it("drops a splat that still waited behind another one", async () => {
+    const { view, held, turn } = setup();
+    await view.show(ply());
+    await vi.advanceTimersByTimeAsync(1000);
+    turn(0.5);
+    await vi.advanceTimersByTimeAsync(50);
+    const late = [view.show(ply()), view.show(ply())];
+    await vi.advanceTimersByTimeAsync(10);
+    view.begin(
+      { close() {} } as ImageBitmap,
+      { ...POSE, position: [30, 0, 0] },
+      CAMERA,
+    );
+    held.length = 0;
+    await vi.advanceTimersByTimeAsync(1000);
+    await Promise.all(late);
+    expect(held).toEqual([]);
+  });
 });

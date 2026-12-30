@@ -29,7 +29,7 @@ hidden(), saved(), startAr(request), pack(), files(), pictureLost(), dispose() }
     only piece of a run, a lost picture and a failure during AR end the run instead.
   - **What would meet every piece ends the run too,** with all that is stored left for a
     reload: a trainer whose script does not load (each piece has a new worker, an hour after
-    the page came), a card that is gone, a stored recording that gives no answer. Taken as the
+    the page came), a card that is gone, a stored recording that gives no answer or is refused (it was read before it was stored). Taken as the
     piece's fault it would write off one after the other. A piece at which the run stopped
     twice before is left out all the same, so that it cannot bar the way to the others.
   - The recording stays in memory, or where it lies, until the last piece was begun.

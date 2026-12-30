@@ -629,7 +629,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       .catch((err: unknown) => {
         throw new UnreadError(errorText(err));
       });
-    if (read.kind === "refused") throw new Error(read.reason);
+    // It was read before it was stored, and the reader tells a disk that does
+    // not answer as a refused file.
+    if (read.kind === "refused") throw new UnreadError(read.reason);
     const { inputs } = read;
     const pieces = deps.plan(inputs);
     const said = (all: readonly StretchSummary[]): string =>

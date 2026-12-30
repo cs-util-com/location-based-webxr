@@ -798,6 +798,24 @@ describe("a run of several pieces", () => {
     );
   });
 
+  // Why this test matters: a splat is stored once a minute at most, so a piece
+  // that ends because its trainer failed mostly has a newer one than the disk.
+  // Told as over with the older one, it could never be made better again.
+  it("stores the splat a piece ends with, not the one before", async () => {
+    const bed = keptBed(LIVE_DIR);
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    keeper.begin(runStart("walk.zip", 1, 2), ZIP);
+    keeper.splat(runSplat(500));
+    await idle();
+    keeper.splat(runSplat(3000));
+    keeper.enough();
+    keeper.next(runStart("walk.zip", 2, 2));
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe("walk.zip 1: splat 3000 enough, the zip 1");
+  });
+
   // Why this test matters: a torn file of one piece says nothing about the
   // others, which are three quarters of an hour of work.
   it("comes back without a piece that is damaged", async () => {

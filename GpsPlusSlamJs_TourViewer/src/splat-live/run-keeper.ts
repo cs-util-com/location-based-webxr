@@ -461,8 +461,11 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     enough() {
       const piece = current;
       if (piece?.newest == null) return;
+      const isStored = piece.onDisk === piece.newest;
       piece.newest = { ...piece.newest, over: "enough" };
-      if (piece.onDisk !== null) piece.onDisk = piece.newest;
+      // The disk has an older one or none, which must not pass for the last.
+      if (!isStored) return ask();
+      piece.onDisk = piece.newest;
       void note(async (_, place) => {
         const start = await startOf(place, piece, true);
         return ({ parts }) => ({

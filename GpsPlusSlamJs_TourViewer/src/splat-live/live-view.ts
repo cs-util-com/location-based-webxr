@@ -206,8 +206,8 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
     board = null;
   };
 
-  async function swapIn(ply: Blob): Promise<void> {
-    const from = begun;
+  async function swapIn(ply: Blob, from: number): Promise<void> {
+    if (begun !== from) return;
     const bytes = await ply.arrayBuffer();
     if (moving && inPicture !== null) {
       await new Promise<void>((resolve) => rested.push(resolve));
@@ -274,7 +274,8 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
       repaint();
     },
     show(ply) {
-      const shown = queue.then(() => swapIn(ply));
+      const from = begun;
+      const shown = queue.then(() => swapIn(ply, from));
       queue = shown.catch(() => {});
       return shown;
     },

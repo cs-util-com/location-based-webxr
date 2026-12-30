@@ -18,8 +18,8 @@ write after the other, under a lock.
     goes.
   - `splat(splat, "now"?)`, `flush()` - the newest splat of the piece in progress, and "store
     every one that is not yet".
-  - `goOn()` - notes a try; `enough()` - notes that the piece that was found ends with the
-    splat it has.
+  - `goOn()` - notes a try; `enough()` - ends the piece with the newest splat it has. One
+    the disk does not have yet is stored for it, and until then the piece counts as on its way.
   - `saved()` - deletes the run for good; nothing is stored after it until the next `begin`.
 
 Example: `keeper.begin(start); keeper.splat(newest);`

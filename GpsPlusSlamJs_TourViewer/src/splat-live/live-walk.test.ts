@@ -531,6 +531,27 @@ describe("a long walk after the page died", () => {
     });
   });
 
+  // Why this test matters: the reader tells a disk that does not answer as a
+  // refused file. It could read this one before, so nothing is wrong with the
+  // pieces: given up one by one, they would be gone with the recording.
+  it("keeps the pieces that wait when the stored recording is refused", async () => {
+    const v = await all();
+    await trained(v);
+    await v.dies();
+    const back = await settled(visit(v.bed));
+    back.read.mockResolvedValue({ kind: "refused", reason: "No answer." });
+    await back.run.resume();
+    await vi.waitFor(() => expect(back.phase()).toBe("failed"));
+    expect(state(back)).toMatchObject({ finished: [1], leftOut: [] });
+    await back.dies();
+    const again = await settled(visit(v.bed));
+    expect(state(again)).toMatchObject({ between: true, leftOut: [] });
+    await again.run.resume();
+    await trained(again);
+    await trained(again);
+    expect((await saved(again)).splats).toEqual(ALL);
+  });
+
   // Why this test matters: a page that cuts walks in another way by now would
   // make pieces that overlap the finished ones, or leave a gap between them.
   it("makes no piece that would not fit the finished ones", async () => {
