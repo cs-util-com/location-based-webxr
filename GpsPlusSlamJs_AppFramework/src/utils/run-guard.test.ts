@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { guardRun, HIDDEN_DURING_RUNS } from './run-guard';
+import { ASK_AGAIN_MS, guardRun, HIDDEN_DURING_RUNS } from './run-guard';
 import { fakeGuardEnv as env } from '../test-utils/fake-guard-env';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -85,5 +85,66 @@ describe('guardRun', () => {
     g.end();
     await settle();
     expect(notes).toEqual(['held', 'released', 'hidden', 'visible', 'held']);
+  });
+
+  // Why: a phone laid down for a run of minutes goes dark, and the run with
+  // it, when the lock is lost once and never asked for again.
+  describe('a lock lost while the page is in front', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('is taken again', async () => {
+      vi.useFakeTimers();
+      const t = env();
+      const g = guardRun(t.e);
+      await vi.advanceTimersByTimeAsync(0);
+      t.takeAway();
+      expect(t.held()).toBe(0);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+      expect(t.held()).toBe(1);
+      g.end();
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS * 3);
+      expect(t.held()).toBe(0);
+      expect(t.requests()).toBe(2);
+    });
+
+    it('is asked for until the browser grants it, and refused in the log once', async () => {
+      vi.useFakeTimers();
+      const t = env({ refuse: true });
+      const g = guardRun(t.e);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS * 3);
+      expect(t.requests()).toBe(4);
+      expect(t.lines).toEqual(['screen wake lock refused: NotAllowedError']);
+      t.refuse(false);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+      expect(t.held()).toBe(1);
+      g.end();
+    });
+
+    it('is not asked for while the page is hidden', async () => {
+      vi.useFakeTimers();
+      const t = env();
+      const g = guardRun(t.e);
+      await vi.advanceTimersByTimeAsync(0);
+      t.flip('hidden');
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS * 3);
+      expect(t.requests()).toBe(1);
+      g.end();
+    });
+
+    // Choosing a file hides the page while the first request may still be
+    // on its way: that one can be lost, and must not stand in for a new one.
+    it('is asked for anew when the page comes back with a request unanswered', async () => {
+      const t = env({ slow: true });
+      const g = guardRun(t.e);
+      t.flip('hidden');
+      t.flip('visible');
+      expect(t.requests()).toBe(2);
+      t.grant();
+      await settle();
+      expect(t.held()).toBe(1);
+      g.end();
+      await settle();
+      expect(t.held()).toBe(0);
+    });
   });
 });

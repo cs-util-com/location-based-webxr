@@ -24,14 +24,17 @@ export interface SiteWorkerEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
-/** An old address of the splat pages: `/tour/splat/` and `/tour/splat/view/`,
- *  with or without the last slash or `index.html`. */
-const OLD_SPLAT_PAGE = /^\/tour(\/splat(?:\/view)?)(?:\/|\/index\.html)?$/;
+/** An old address of the splat pages, with or without the last slash or
+ *  `index.html`: `/tour/splat/` and `/tour/splat/view/`, whose page is the
+ *  first group, and `/splat/live/`, also under `/tour`, now `/splat/`. */
+const OLD_SPLAT_PAGE =
+  /^(?:\/tour(\/splat(?:\/view)?)|(?:\/tour)?(\/splat)\/live)(?:\/|\/index\.html)?$/;
 
 /** Where an old address leads now, on the same origin with its query; null for
  *  any other address. The browser keeps the fragment by itself. */
 function movedTo(url: URL): string | null {
-  const page = OLD_SPLAT_PAGE.exec(url.pathname)?.[1];
+  const found = OLD_SPLAT_PAGE.exec(url.pathname);
+  const page = found?.[1] ?? found?.[2];
   return page === undefined ? null : `${url.origin}${page}/${url.search}`;
 }
 

@@ -22,11 +22,19 @@ progress and a card of words above it.
 - The second button takes no tap in the first 600 ms after its action changed, also where
   it was there before with another one: "Good enough" comes where "Pause" was, and a
   double tap would end the run for good.
-- The main button takes no tap for as long after it became a file's (SPZ or PLY) or
-  stopped being one: a file would leave, or a save start, by the second half of a tap.
-- A tap on the picture closes the export's choice.
+- After a tap on a run that came back neither button takes another for as long: "Go on"
+  would become "Pause", and "Good enough" "Save", under the same finger.
+- "Open another recording" stands quietly in the card while `canReplace`.
+- The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on"
+  or "Good enough", or stopped being one: a file would leave, or a save start, by the second half of a tap.
+- A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.
+- The start page says what goes in (with a link to the Recorder), what comes out and how
+  long it takes, and that only the first part of a long walk is trained, with the one link
+  to the older page. A refusal takes that sentence away: the older page would refuse too.
+- The link to the viewer is on the start page until a recording is chosen, and in the card
+  once a save is done, there in another tab: leaving this one loses the splat.
 - "Back to start" is quiet in the top left corner, "Copy log" (the viewer's) in the top
   right one, in every state.
 - With `beside=ar` the results stand in the card once the test has run. An unsupported
@@ -34,5 +42,5 @@ progress and a card of words above it.
 
 ## Tests
 
-`live-page.test.ts` (the control in each state, the double tap, the card, saving, exporting);
+`live-page.test.ts` (the start page, the control in each state, the double tap, the card, saving, exporting);
 the rest in the browser run.

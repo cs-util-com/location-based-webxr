@@ -111,12 +111,12 @@ it("does nothing where the browser has no such channel", async () => {
 it("names a page so that no two share a walk, and links to it", () => {
   expect(pageName()).toMatch(/^[0-9a-f]{16}$/);
   expect(pageName()).not.toBe(pageName());
-  expect(viewerLink({ from: "ab", stretch: null })).toBe("view/?from=ab");
+  expect(viewerLink({ from: "ab", stretch: null })).toBe("../view/?from=ab");
   expect(viewerLink({ from: "ab", stretch: 3 })).toBe(
-    "view/?from=ab&stretch=3",
+    "../view/?from=ab&stretch=3",
   );
   expect(viewerLink({ from: "ab", stretch: 3, version: "sharper" })).toBe(
-    "view/?from=ab&stretch=3&version=sharper",
+    "../view/?from=ab&stretch=3&version=sharper",
   );
 });
 

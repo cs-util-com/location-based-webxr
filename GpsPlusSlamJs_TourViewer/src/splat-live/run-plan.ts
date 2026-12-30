@@ -7,7 +7,7 @@
  */
 
 /** Steps of the whole run, planned from its start, on every device. */
-export const RUN_STEPS = 8000;
+export const RUN_STEPS = 15000;
 /** Steps after "Good enough": enough for most of what a plan made for that
  *  length would give. */
 export const FINISH_STEPS = 300;

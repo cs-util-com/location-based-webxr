@@ -34,6 +34,13 @@ The live page's trainer as its worker runs it.
   the plan when that is nearer. Nothing else changes in it.
 - With `besideAr` the run has no end of its own: past the plan it goes on with the plan's
   last step sizes until `finish`, so that a fast card cannot end within the measurement.
+- **A run that came back** (`open` with `resume`: a splat, its step, the scene's size and
+  the step at which splats were added last) goes on in the same plan: step sizes, colour
+  degree, small photos and the next adding are those of a run in one go at that step. It
+  makes and shows no start splats. The running averages begin at zero and count from
+  there (`adamT0`). A file with another number of colour terms is refused.
+- Every `splat` and `ended` carries that size and that step (`carry`), so that the page
+  can store them. The size is never guessed again: every step size of a place hangs on it.
 - The page answers each `splat` with `shown`; training waits for it.
 - When the card says that memory ran out, the run ends: its steps would train nothing.
 - **A run without a real score is `failed`, never `ended`:** no
@@ -47,4 +54,5 @@ The live page's trainer as its worker runs it.
 
 ## Tests
 
-`live-trainer.test.ts` with a trainer that only counts.
+`live-trainer.test.ts` with a trainer that only counts; `going-on.test.ts` with the real
+one on a card that does nothing: every later step's values are those of the run in one go.

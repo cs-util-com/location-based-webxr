@@ -3,26 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <!--
-      The page runs Splat.js from one pinned commit on jsDelivr in a worker.
-      Scripts come only from this site, the worker's blob: start module and
-      that commit; workers only from blob: and this site (a module worker's
-      static imports are fetched as worker scripts, so the start module's
-      import of the built worker script needs 'self' here); requests only
-      to this site ('self' also covers the dev server's live-reload socket). Keep the
-      commit in step with SPLAT_JS_COMMIT (src/splat-trainer/splat-js.ts);
-      splat-js.test.ts checks it.
+      What drawing and training splats needs, and no more: 'wasm-unsafe-eval'
+      to compile the renderer's WebAssembly, blob: workers, which it starts
+      from its own script, and this site's own workers, which train. Nothing
+      this page opens leaves the device: requests go to this site only
+      ('self' also covers the dev server's live-reload socket).
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net/gh/arrival-space/splat.js@a84620c05f210a304b2d8de1d5c9f19d3657126f/; worker-src blob: 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob: 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!--
-      Load-bearing: the policy above limits where requests go, not what
-      they carry. This keeps the page's address out of the CDN's request
-      for Splat.js (see src/splat-trainer/trainer-worker-spawn.ts).
-    -->
-    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta
       name="description"
       content="Turn a recording of a walk into a Gaussian splat, a 3D scene you can walk through again. It trains on your own phone or computer; nothing is uploaded."
@@ -30,7 +24,7 @@
     <link rel="canonical" href="https://gps.csutil.com/splat/" />
     <meta property="og:type" content="website" />
     <!-- No og:url: a link preview treats it as the address it links to, and
-         a shared /splat/?trainer=... link carries its settings there. -->
+         a shared /splat/?steps=... link carries its settings there. -->
     <meta property="og:title" content="Make a splat - Location-based WebXR" />
     <meta
       property="og:description"
@@ -38,34 +32,34 @@
     />
     <meta property="og:image" content="https://gps.csutil.com/og-card.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>Make a splat</title>
     <link rel="icon" href="data:," />
     <style>
-      /* The page's own colours (trainer-page.css), for the link below it. */
-      body {
-        margin: 0;
-        background: #f2f1ed;
+      /* On the page that opens a recording; out of the way of the view. */
+      .privacy-link {
+        position: fixed;
+        bottom: 0;
+        left: 50%;
+        translate: -50% 0;
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        color: inherit;
+        font-size: 14px;
       }
-
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #232838;
+      /* Held sideways the words reach down to it: into the corner. */
+      @media (height <= 500px) {
+        .privacy-link {
+          left: calc(0px + env(safe-area-inset-left));
+          translate: none;
         }
       }
-      .privacy-link {
-        display: block;
-        padding: 14px 16px;
-        color: inherit;
-        font:
-          14px/1.4 system-ui,
-          sans-serif;
-        text-align: center;
+      #viewer-root[data-phase="view"] ~ .privacy-link {
+        display: none;
       }
     </style>
   </head>
   <body>
-    <div id="splat-root"></div>
+    <div id="viewer-root"></div>
     <a
       class="privacy-link"
       href="/legal/#privacy-splat"
@@ -73,6 +67,6 @@
       rel="noopener"
       >Privacy</a
     >
-    <script type="module" src="../src/splat-trainer/splat-main.ts"></script>
+    <script type="module" src="../src/splat-live/live-main.ts"></script>
   </body>
 </html>

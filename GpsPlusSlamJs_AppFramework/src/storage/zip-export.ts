@@ -532,11 +532,15 @@ function messageOf(err: unknown): string {
  *
  * @returns `true` when a download or save was started; `false` when the
  *   user dismissed the save picker, in which case nothing was written.
+ * @param onWriteFailed Called when the picked file could not be written and
+ *   the download is started in its place: whether that one arrives is not
+ *   known, so a caller that would now delete its own copy should not.
  */
 export async function downloadBlob(
   blob: Blob,
   filename: string,
-  fileType: DownloadFileType
+  fileType: DownloadFileType,
+  onWriteFailed?: () => void
 ): Promise<boolean> {
   // Try File System Access API first (better UX on desktop)
   if ('showSaveFilePicker' in window && window.showSaveFilePicker) {
@@ -582,6 +586,7 @@ export async function downloadBlob(
           'Writing the picked file failed, using fallback:',
           messageOf(err)
         );
+        onWriteFailed?.();
       }
     }
   }

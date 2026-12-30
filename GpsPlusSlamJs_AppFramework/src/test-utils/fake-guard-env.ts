@@ -82,6 +82,12 @@ export function fakeGuardEnv(
   return {
     e,
     flip,
+    /** The device takes the lock away from a page that is still visible. */
+    takeAway: () => locks.splice(0).forEach((l) => l.drop()),
+    /** From now on the browser refuses, or grants again. */
+    refuse: (on: boolean) => {
+      opts.refuse = on;
+    },
     lines,
     listeners,
     grant: () => pending.splice(0).forEach((f) => f()),

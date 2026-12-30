@@ -34,6 +34,7 @@ button that copies the log.
   stand nowhere then.
 - **The marks of the stretches, the dot and a tap go by one scale** (`scaleOf`):
   a mark starts where its stretch starts, however many there are.
+- The page that opens a file links to the page that makes one (`../`).
 - One main button at a time, and none while something moves. Off the walk it is
   the way back and stays.
 - `#viewer-root[data-free]` is the way somebody moves freely, empty on the walk.

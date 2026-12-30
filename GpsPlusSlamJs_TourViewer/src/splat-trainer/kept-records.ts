@@ -76,7 +76,7 @@ export interface StretchRecord extends StretchFacts {
   readonly lookBytes: number | null;
 }
 
-type Json = Readonly<Record<string, unknown>>;
+export type Json = Readonly<Record<string, unknown>>;
 
 /** How each version's record is read into today's; null when a field that
  *  version needs is missing or wrong. */
@@ -92,25 +92,26 @@ export type Judged<T> =
 
 const isObject = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const isNumber = (v: unknown): v is number => Number.isFinite(v);
+// The checks a record is read with; the live page's own record uses them too.
+export const isNumber = (v: unknown): v is number => Number.isFinite(v);
 const isVersion = (v: unknown): v is number =>
   isNumber(v) && Number.isInteger(v) && v >= 0;
-const isPositive = (v: unknown): boolean => isNumber(v) && v > 0;
-const isText = (v: unknown): v is string => typeof v === "string";
-const isFlag = (v: unknown): boolean => typeof v === "boolean";
-const oneOf =
+export const isPositive = (v: unknown): boolean => isNumber(v) && v > 0;
+export const isText = (v: unknown): v is string => typeof v === "string";
+export const isFlag = (v: unknown): boolean => typeof v === "boolean";
+export const oneOf =
   (...values: readonly unknown[]) =>
   (v: unknown): boolean =>
     values.includes(v);
-const orNull =
+export const orNull =
   (check: (v: unknown) => boolean) =>
   (v: unknown): boolean =>
     v === null || check(v);
-const listOf =
+export const listOf =
   (check: (v: unknown) => boolean) =>
   (v: unknown): boolean =>
     Array.isArray(v) && v.every(check);
-const fileOf =
+export const fileOf =
   (ending: string) =>
   (v: unknown): boolean =>
     isText(v) && v.endsWith(ending) && !v.includes("/");
@@ -118,7 +119,7 @@ const fileOf =
 type Checks<T> = { readonly [K in keyof Required<T>]: (v: unknown) => boolean };
 /** Whether an object's fields pass; naming every field of `T` is the
  *  compiler's to demand, so a new field cannot be forgotten here. */
-const shaped =
+export const shaped =
   <T>(checks: Checks<T>) =>
   (v: unknown): boolean =>
     isObject(v) &&

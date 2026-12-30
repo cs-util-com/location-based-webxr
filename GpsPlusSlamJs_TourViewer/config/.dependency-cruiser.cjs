@@ -1,5 +1,6 @@
 /** The splat renderer's package, wherever pnpm installs it. */
 const SPARK = "/node_modules/@sparkjsdev/spark/";
+const SPZ = "/node_modules/@adobe/spz/";
 /** The one test that holds a file this app writes to what Spark reads in it.
  *  No page's bundle has it. */
 const SPARK_READS_OURS = "^src/splat-view/spz-file\\.property\\.test\\.ts$";
@@ -15,8 +16,9 @@ module.exports = {
     // further down can see it. Anchored, so the other workspace packages
     // the same options now resolve (the globe's source among them) stay
     // out of the graph, as before.
-    // Spark (the splat renderer) too, as a leaf, for its rules below.
-    includeOnly: ["^src/", "^\\.\\./GpsPlusSlamJs_EditorKit/src/", SPARK],
+    // Spark (the splat renderer) and the SPZ writer too, as leaves, for
+    // their rules below: a rule sees only what is in the graph.
+    includeOnly: ["^src/", "^\\.\\./GpsPlusSlamJs_EditorKit/src/", SPARK, SPZ],
     // Without these the cruiser does not resolve a workspace package's
     // `exports` to its `.ts` source (it reported the kit's import as
     // unresolvable, and `includeOnly` hid it).
@@ -188,7 +190,7 @@ module.exports = {
       name: "spz-only-through-spz-file",
       severity: "error",
       from: { pathNot: "^src/splat-view/spz-file(\\.property\\.test)?\\.ts$" },
-      to: { path: "/node_modules/@adobe/spz/" },
+      to: { path: SPZ },
     },
     {
       name: "spz-file-only-in-its-worker",

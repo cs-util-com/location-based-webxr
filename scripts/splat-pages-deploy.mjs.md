@@ -2,9 +2,9 @@
 
 ## Purpose
 
-The page that makes a splat, the page that shows one and the live test page are entries of the
+The page that makes a splat, the page that shows one and the older maker are entries of the
 Tour Viewer's build, because they share its code, but they are served at
-`/splat/`, `/splat/view/` and `/splat/live/`. This step of `scripts/build-site.mjs` moves their
+`/splat/`, `/splat/view/` and `/splat/old/`. This step of `scripts/build-site.mjs` moves their
 HTML files there. A second build at another base would ship the shared code
 twice.
 
@@ -18,8 +18,8 @@ twice.
 
 - **Why moving the HTML is enough:** the build's base is `/tour/`, so every
   script, stylesheet, preload and worker address in it is root-absolute under
-  `/tour/assets/`. The first two pages link to each other by a relative address
-  (`view/`), and neither reads its own path.
+  `/tour/assets/`. The pages link to each other by relative addresses
+  (`view/`, `old/`, `../`), and none reads its own path.
 - **What visitors stored survives:** browser storage, and the channel that hands
   a walk from one page to the other, belong to the origin, not to the path.
 - Nothing stays at the old address: a file there would answer before the site

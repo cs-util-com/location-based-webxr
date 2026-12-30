@@ -23,6 +23,9 @@ knows the settings, and that names the library (`@adobe/spz`).
   - Spark's own writer lost 0.62 dB there, seen as flatter gloss, so it is not used.
 - **What the format rounds:** places to 0.25 mm (24 bits, 12 below the metre, hence the
   limit), sizes by 3 %, opacities by 1 of 255, turns to about a tenth of a degree.
+- **What the format cuts off:** view-dependent colour numbers over 1 either way, and sizes
+  under e^-10 (0.045 mm). A splat trained for 8,000 steps came near neither: its largest
+  colour number was 0.28, its smallest size e^-9.13.
 - It runs in a worker only (`src/splat-live/spz.worker.ts.md` says why).
 
 Example: `const spz = await plyToSpz(await ply.arrayBuffer());`

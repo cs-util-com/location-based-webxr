@@ -4,7 +4,7 @@
  * @see live-words.ts.md
  */
 
-import type { LiveState } from "./live-slice.js";
+import { canTrain, type LiveState } from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
 export interface Words {
@@ -23,6 +23,33 @@ const STAGE: Readonly<Record<LiveState["stage"], string>> = {
 const STAY = "You can put the phone down. Keep this page open and in front.";
 const LONG =
   "This is a long recording: only its first part becomes a splat here.";
+/** `line`, and of a long walk that this is not all of it. */
+const orPart = (s: LiveState, line: string, more: string): string =>
+  s.pieces > 1 ? `${line} ${more}` : line;
+const PART = "It shows the first part of your walk.";
+const inDownloads = (s: LiveState): string =>
+  orPart(s, "The file is in your downloads, or on its way.", PART);
+
+const RISK =
+  "The newest splat could not be stored in this browser, so a crash would lose it.";
+const HERE = "Your splat is still here";
+
+const REPLACES = "Another recording takes its place.";
+
+const EARLIER: Readonly<Record<LiveState["earlier"], string>> = {
+  none: "",
+  looking: "",
+  opening: "Getting back the splat of your earlier visit",
+  "not-shown": `There is a splat of an earlier visit here, but it could not be shown just now. Reload the page to try again. ${REPLACES}`,
+  left: `The splat of your earlier visit is still here. Reload the page to see it. ${REPLACES}`,
+  newer:
+    "A newer version of this page left a splat here. Reload the page to see it.",
+  unreadable:
+    "There may be a splat of an earlier visit here, but it could not be read just now. Reload the page to try again.",
+  damaged: "The splat of an earlier visit is damaged and cannot be shown.",
+};
+/** On the start page: what became of a splat of an earlier visit. */
+export const earlierLine = (s: LiveState): string => EARLIER[s.earlier];
 
 /** While the recording is read, before there is a picture. */
 export const readingLine = (s: LiveState): string =>
@@ -36,8 +63,10 @@ export function wordsOf(s: LiveState): Words {
     case "start":
     case "reading":
       return words("", "");
+    case "returned":
+      return words(HERE, afterReturn(s));
     case "preparing":
-      return words(STAGE[s.stage], s.pieces > 1 ? `${STAY} ${LONG}` : STAY);
+      return words(STAGE[s.stage], orPart(s, STAY, LONG));
     case "training":
       if (s.ar.status === "starting") return words("Starting AR", "");
       if (s.ar.status === "error")
@@ -52,7 +81,10 @@ export function wordsOf(s: LiveState): Words {
           s.ar.early ? "AR test ended early" : "AR test complete",
           "",
         );
-      return words("Getting sharper by itself", STAY);
+      return words(
+        "Getting sharper by itself",
+        orPart(s, s.unkept ? `${STAY} ${RISK}` : STAY, LONG),
+      );
     case "paused":
       return words(
         "Paused",
@@ -66,11 +98,25 @@ export function wordsOf(s: LiveState): Words {
       return (
         ofExport(s) ??
         afterSave(s) ??
+        (s.back === "over"
+          ? words(
+              HERE,
+              orPart(
+                s,
+                `It was never saved. Save it to keep it. ${REPLACES}`,
+                PART,
+              ),
+            )
+          : null) ??
         words(
           "Your splat is ready",
-          s.enough
-            ? "Save it to keep it."
-            : "This is as sharp as it gets. Save it to keep it.",
+          orPart(
+            s,
+            s.enough
+              ? "Save it to keep it."
+              : "This is as sharp as it gets. Save it to keep it.",
+            PART,
+          ),
         )
       );
     case "failed": {
@@ -82,11 +128,27 @@ export function wordsOf(s: LiveState): Words {
           "It had to stop early",
           s.kept === null
             ? `${why} Reload the page to try again.`
-            : `${why} Your splat is fine and can still be saved.`,
+            : orPart(
+                s,
+                s.unkept
+                  ? `${why} Your splat is fine and can still be saved.`
+                  : `${why} Your splat is fine: save it, or reload the page to go on from here.`,
+                PART,
+              ),
         )
       );
     }
   }
+}
+
+/** What a run that came back can do, and that going on may not help. */
+function afterReturn(s: LiveState): string {
+  if (!canTrain(s))
+    return `This browser cannot go on with it right now, but you can keep it like this. ${REPLACES}`;
+  if (s.stopped < 2)
+    return `Go on where it stopped, or keep it like this. ${REPLACES}`;
+  const often = s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
+  return `It stopped ${often} at this point. Keep it like this, or try once more. ${REPLACES}`;
 }
 
 /** What the export asks for or came to, once it was opened. */
@@ -109,8 +171,8 @@ function ofExport(s: LiveState): Words | null {
       return words(
         "Exported",
         s.save === "saved"
-          ? "The file is in your downloads, or on its way."
-          : "The file is in your downloads, or on its way. Save keeps the whole walk for the viewer.",
+          ? inDownloads(s)
+          : `${inDownloads(s)} Save keeps ${s.pieces > 1 ? "the walk's line and photo positions too" : "the whole walk"} for the viewer.`,
       );
     case "failed":
       return words("Exporting did not work", "Try again.");
@@ -125,7 +187,7 @@ function afterSave(s: LiveState): Words | null {
     case "saving":
       return words("Saving", "One moment.");
     case "saved":
-      return words("Saved", "The file is in your downloads, or on its way.");
+      return words("Saved", inDownloads(s));
     case "failed":
       return words("Saving did not work", "Try again.");
   }

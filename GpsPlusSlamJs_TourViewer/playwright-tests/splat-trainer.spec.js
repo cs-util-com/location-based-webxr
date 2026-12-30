@@ -84,7 +84,7 @@ test("a practice run gives one splat of a walk in three pieces, and saves a plac
   page,
 }) => {
   await stubSaveDialog(page);
-  await page.goto("/splat/?trainer=practice&pace=100");
+  await page.goto("/splat/old/?trainer=practice&pace=100");
   await expect(
     page.getByRole("heading", { name: "Make a splat" }),
   ).toBeVisible();
@@ -124,7 +124,7 @@ test("a failed save says so, keeps everything and saves on Try again", async ({
   page,
 }) => {
   await stubSaveDialog(page, { failWrites: 1 });
-  await page.goto("/splat/?trainer=practice&pace=400");
+  await page.goto("/splat/old/?trainer=practice&pace=400");
   await chooseRecording(page, { frames: 60, spacingM: 1.2 });
   await page.getByRole("button", { name: "Make the splat" }).click();
   await expect(bar(page)).toContainText("One file");
@@ -139,7 +139,7 @@ test("a failed save says so, keeps everything and saves on Try again", async ({
 test("stop asks first, keeps what is finished and goes on", async ({
   page,
 }) => {
-  await page.goto("/splat/?trainer=practice&pace=0.5");
+  await page.goto("/splat/old/?trainer=practice&pace=0.5");
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
   await expect(bar(page)).toHaveText("Making your splat");
@@ -158,7 +158,7 @@ test("stop asks first, keeps what is finished and goes on", async ({
 test("a piece that loses the graphics card once is tried again by itself", async ({
   page,
 }) => {
-  await page.goto("/splat/?trainer=practice&pace=20&lost=2");
+  await page.goto("/splat/old/?trainer=practice&pace=20&lost=2");
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
   await expect(ref(page, "live")).toHaveText(
@@ -175,7 +175,7 @@ test("a piece that runs out of memory twice is missing, can be saved without, an
 }) => {
   await stubSaveDialog(page);
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/splat/?trainer=practice&pace=100&memory=3");
+  await page.goto("/splat/old/?trainer=practice&pace=100&memory=3");
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
   await expect(ref(page, "missingText")).toHaveText(
@@ -206,7 +206,7 @@ test("a sharper version is made on request, compared, kept and saved", async ({
 }) => {
   await stubSaveDialog(page);
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/splat/?trainer=practice&pace=100&sharpermemory=1");
+  await page.goto("/splat/old/?trainer=practice&pace=100&sharpermemory=1");
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
   await page.getByRole("button", { name: "Make it sharper" }).click();
@@ -232,7 +232,7 @@ test("a sharper version is made on request, compared, kept and saved", async ({
 });
 
 test("built-in graphics warn before the start", async ({ page }) => {
-  await page.goto("/splat/?trainer=practice&gpu=integrated");
+  await page.goto("/splat/old/?trainer=practice&gpu=integrated");
   await chooseRecording(page, { frames: 60, spacingM: 1.2 });
   await expect(
     page.getByText("This computer seems to use its built-in graphics"),
@@ -250,7 +250,7 @@ test("built-in graphics warn before the start", async ({ page }) => {
 
 test.describe("refusals", () => {
   test("no WebGPU refuses the page", async ({ page }) => {
-    await page.goto("/splat/?trainer=practice&gpu=no-webgpu");
+    await page.goto("/splat/old/?trainer=practice&gpu=no-webgpu");
     await expect(
       page.getByRole("heading", { name: "This browser cannot make splats" }),
     ).toBeVisible();
@@ -259,7 +259,7 @@ test.describe("refusals", () => {
   test("a recording without camera positions is refused, and another can be chosen", async ({
     page,
   }) => {
-    await page.goto("/splat/?trainer=practice");
+    await page.goto("/splat/old/?trainer=practice");
     await chooseRecording(page, { era: 3 });
     await expect(
       page.getByRole("heading", { name: "This recording cannot be used" }),
@@ -284,7 +284,7 @@ test("without the practice flag the page offers the real trainer", async ({
       value: { requestAdapter: async () => ({ info: { vendor: "nvidia" } }) },
     });
   });
-  await page.goto("/splat/");
+  await page.goto("/splat/old/");
   await expect(page.getByText("Practice run")).toBeHidden();
   await chooseRecording(page, { frames: 60, spacingM: 1.2 });
   await expect(
@@ -333,7 +333,7 @@ test.describe("on a phone", () => {
     page,
   }) => {
     await pretendGpu(page, { info: { vendor: "intel" } });
-    await page.goto("/splat/?steps=500");
+    await page.goto("/splat/old/?steps=500");
     expect(await settingsLine(page)).toContain("settings: phone; steps 3000,");
     await expect(page.getByText("Graphics card ready")).toBeVisible();
     await expect(page.locator('[data-ref="gpuWarn"]')).toBeHidden();
@@ -342,7 +342,7 @@ test.describe("on a phone", () => {
   // Why: what stops a phone is said as it is, never as "a phone".
   test("no WebGPU is the reason a phone is refused", async ({ page }) => {
     await pretendGpu(page, undefined);
-    await page.goto("/splat/");
+    await page.goto("/splat/old/");
     await expect(
       page.getByRole("heading", { name: "This browser cannot make splats" }),
     ).toBeVisible();
@@ -351,7 +351,7 @@ test.describe("on a phone", () => {
   });
 
   test("no graphics adapter is told apart from no WebGPU", async ({ page }) => {
-    await page.goto("/splat/?trainer=practice&gpu=no-adapter");
+    await page.goto("/splat/old/?trainer=practice&gpu=no-adapter");
     await expect(
       page.getByRole("heading", { name: "This page gets no graphics card" }),
     ).toBeVisible();
@@ -382,7 +382,7 @@ for (const [device, hasTouch, width, profile] of /** @type {const} */ ([
         Object.defineProperty(navigator, "userAgentData", { value: undefined });
       });
       await pretendGpu(page, { info: {} });
-      await page.goto("/splat/");
+      await page.goto("/splat/old/");
       expect(await settingsLine(page)).toContain(`settings: ${profile};`);
     });
   });
@@ -436,7 +436,7 @@ test("every state fits a phone, upright and on its side", async ({ page }) => {
   };
   await page.setViewportSize(PHONES[0]);
   await stubSaveDialog(page);
-  await page.goto("/splat/?trainer=practice&pace=20&poor=1");
+  await page.goto("/splat/old/?trainer=practice&pace=20&poor=1");
   await expect(
     page.getByRole("button", { name: "Choose a recording" }),
   ).toBeVisible();
@@ -492,7 +492,7 @@ test("every state fits a phone, upright and on its side", async ({ page }) => {
   await expect(bar(page)).toHaveText("Saved");
   await fits("saved");
   for (const gpu of ["no-webgpu", "no-adapter"]) {
-    await page.goto(`/splat/?trainer=practice&gpu=${gpu}`);
+    await page.goto(`/splat/old/?trainer=practice&gpu=${gpu}`);
     const copy = page.getByRole("button", { name: "Copy this page's link" });
     await expect(copy, gpu).toBeVisible();
     await fits(`refusal ${gpu}`, () =>
@@ -511,7 +511,7 @@ test("layout on a desktop: one column in the middle, the next step and the bar i
   page,
 }) => {
   await page.setViewportSize(DESKTOPS[0]);
-  await page.goto("/splat/?trainer=practice&pace=400");
+  await page.goto("/splat/old/?trainer=practice&pace=400");
   await chooseRecording(page, WALK);
   await page.getByRole("button", { name: "Make the splat" }).click();
   await onEveryScreen(page, DESKTOPS, async ({ width }) => {
