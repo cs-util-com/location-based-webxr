@@ -45,6 +45,7 @@ export const HUD_MENU_KEEP_OUT_IDS: readonly string[] = [
   'recording-indicator',
   'btn-ref-point',
   'btn-new-ref-point',
+  'btn-measure',
   'map-pill',
   'replay-play-pill',
   'replay-progress',
