@@ -111,6 +111,8 @@ const ROAD = 4;
 const RAIL = 8;
 /** A footway of the map: no car stands on it. */
 const PATH = 16;
+/** A bridge's outline or a paved area. */
+const COVER = 64;
 /** A car stands here: nobody walks through it. */
 const CAR = 32;
 
@@ -256,17 +258,17 @@ export const drivesLeft = ({ lat, lng }: LatLng): boolean =>
 /** Cars per kilometre and direction, and how fast they go (m/s). */
 const TRAFFIC: ReadonlyMap<string, readonly [perKm: number, speed: number]> =
   new Map([
-    ["motorway", [16, 24]],
-    ["trunk", [18, 16]],
-    ["primary", [18, 12]],
-    ["secondary", [15, 11]],
-    ["tertiary", [10, 9.5]],
-    ["motorway_link", [8, 14]],
-    ["trunk_link", [8, 11]],
-    ["primary_link", [8, 9]],
-    ["secondary_link", [6, 9]],
-    ["unclassified", [4, 8.5]],
-    ["residential", [2.4, 7.5]],
+    ["motorway", [24, 24]],
+    ["trunk", [27, 16]],
+    ["primary", [27, 12]],
+    ["secondary", [22.5, 11]],
+    ["tertiary", [15, 9.5]],
+    ["motorway_link", [12, 14]],
+    ["trunk_link", [12, 11]],
+    ["primary_link", [12, 9]],
+    ["secondary_link", [9, 9]],
+    ["unclassified", [6, 8.5]],
+    ["residential", [3.6, 7.5]],
   ]);
 
 /** Streets along whose kerb cars stand where the map does not say. */
@@ -562,6 +564,14 @@ export function buildCityLife(
       rivers.push(piece(false));
       continue;
     }
+    // What a bridge or a paved square covers is no open water.
+    if (
+      tags["man_made"] === "bridge" ||
+      tags["area:highway"] !== undefined ||
+      (tags["highway"] !== undefined && tags["area"] === "yes")
+    ) {
+      raster.fill(ringsOf(way), COVER);
+    }
     const highway = tags["highway"];
     if (highway === undefined || tags["area"] === "yes") continue;
     const oneWay =
@@ -852,7 +862,7 @@ export function buildCityLife(
           heading +
           (sign > 0 || lifeRandom(seed + 5) < 0.2 ? 0 : Math.PI) +
           sign * across;
-        if (!fits(at, turned, HOUSE | WATER | RAIL | PATH)) return;
+        if (!fits(at, turned, HOUSE | WATER | RAIL | PATH | CAR)) return;
         // Not on the lane of a street beside this one.
         const outer = beside(
           p,
@@ -876,7 +886,7 @@ export function buildCityLife(
       const middle = middleOf(feature)!;
       if (area > 40 || !raster.has(middle.x, middle.y)) continue;
       const [a, b] = longest(ring);
-      if (fits(middle, headingOf(a, b), HOUSE | WATER))
+      if (fits(middle, headingOf(a, b), HOUSE | WATER | CAR))
         park(
           middle,
           groundAt(middle) + roadLiftM,
@@ -919,7 +929,8 @@ export function buildCityLife(
         if (lifeRandom(seed) > 0.64) continue;
         const turned = heading + Math.PI / 2 + (row % 2 === 0 ? Math.PI : 0);
         const corners = [-2.4, 2.4].map((by) => ahead(p, turned, by));
-        if (!corners.every(inside) || !fits(p, turned, HOUSE | WATER)) continue;
+        if (!corners.every(inside) || !fits(p, turned, HOUSE | WATER | CAR))
+          continue;
         park(p, groundAt(p) + roadLiftM, turned, 0, seed);
       }
     }
@@ -970,7 +981,7 @@ export function buildCityLife(
         speed: 1.3,
         liftM: roadLiftM + 0.05,
         sideOf: () => [0.35, 1],
-        goesOn: free,
+        goesOn: (p) => free(p) && (raster.at(p.x, p.y) & WATER) === 0,
         minM: 15,
       });
     }
@@ -985,6 +996,10 @@ export function buildCityLife(
   const flags = new Spots();
   const turbines = new Spots();
   const inWater = (p: EnuPoint): boolean => (raster.at(p.x, p.y) & WATER) !== 0;
+  /** Open sky over the water: no quay, bridge or jetty. */
+  const isOpen = (p: EnuPoint): boolean =>
+    (raster.at(p.x, p.y) & (WATER | HOUSE | ROAD | PATH | RAIL | COVER)) ===
+    WATER;
   /** A boat along a bank: its middle and its corners float. */
   const floats = (
     p: EnuPoint,
@@ -994,7 +1009,7 @@ export function buildCityLife(
   ): boolean =>
     [-half, 0, half].every((by) =>
       [-wide, wide].every((side) =>
-        inWater(beside(ahead(p, heading, by), heading, side)),
+        isOpen(beside(ahead(p, heading, by), heading, side)),
       ),
     );
   const boatPlaces: EnuPoint[] = [];
@@ -1005,7 +1020,7 @@ export function buildCityLife(
     seed: number,
   ): void => {
     const [half, wide] =
-      kind === 2 ? [6, 1.6] : kind === 1 ? [4, 1.2] : [2.6, 0.9];
+      kind === 2 ? [7.6, 2] : kind === 1 ? [4, 1.4] : [3, 1.2];
     if (!floats(p, heading, half, wide)) return;
     if (boatPlaces.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < half + 1.2))
       return;
@@ -1164,6 +1179,7 @@ export function buildCityLife(
           kind === 1 ? 40 : 24,
           Math.ceil(area / (kind === 1 ? 500 : 900)),
         );
+        const herd: EnuPoint[] = [];
         const hub = placeIn(999);
         for (let k = 0; k < count; k += 1) {
           // A HERD KEEPS TOGETHER: most of it stands around one place.
@@ -1182,6 +1198,8 @@ export function buildCityLife(
             rings.filter((ring) => near(ring, p)).length % 2 === 0
           )
             continue;
+          if (herd.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 3)) continue;
+          herd.push(p);
           grazing.add(
             p,
             groundAt(p),
@@ -1209,7 +1227,7 @@ export function buildCityLife(
             const at =
               size === 1
                 ? p
-                : { x: p.x + Math.sin(a) * 0.55, y: p.y + Math.cos(a) * 0.55 };
+                : { x: p.x + Math.sin(a) * 0.68, y: p.y + Math.cos(a) * 0.68 };
             standing.add(
               at,
               groundAt(at) + roadLiftM,
@@ -1321,7 +1339,7 @@ export function buildCityLife(
   for (const chain of chained(ferries, 1.2, 5000)) {
     route(chain, {
       kind: "ferry",
-      perKm: 0.8,
+      perKm: 0.35,
       speed: 5,
       liftM: 0,
       sideOf: () => [6, 1],

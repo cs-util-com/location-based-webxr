@@ -18,6 +18,7 @@ export const TINT = {
   skin: 3,
   hair: 4,
   flag: 5,
+  hide: 6,
 } as const;
 /** What glows at night. */
 export const GLOW = { none: 0, head: 1, tail: 2, window: 3 } as const;
@@ -1037,32 +1038,19 @@ function ferry() {
 function cow() {
   const kit = new Kit();
   const own: Paint = { rgb: 0xffffff, tint: TINT.first };
+  const coat: Paint = { rgb: 0xffffff, tint: TINT.hide };
   const patch: Paint = { rgb: 0xffffff, tint: TINT.second };
   kit.spindle(
     [
       [-0.72, 0.2, 1.12, 0.22],
       [-0.5, 0.3, 1.08, 0.33],
       [-0.12, 0.35, 1.04, 0.37],
-    ],
-    8,
-    own,
-  );
-  kit.spindle(
-    [
-      [-0.12, 0.35, 1.04, 0.37],
-      [0.3, 0.355, 1.05, 0.365],
-    ],
-    8,
-    patch,
-  );
-  kit.spindle(
-    [
       [0.3, 0.355, 1.05, 0.365],
       [0.68, 0.31, 1.12, 0.31],
       [0.84, 0.17, 1.18, 0.2],
     ],
     8,
-    own,
+    coat,
   );
   for (const [x, z] of [
     [-0.2, -0.5],
@@ -1399,7 +1387,7 @@ function flag() {
     6,
     { rgb: 0xd9b24a },
   );
-  const [w, h] = [0.3, 0.2];
+  const [w, h] = [0.21, 0.14];
   const [nu, nv] = FLAG_CELLS;
   for (let i = 0; i < nu; i += 1) {
     for (let j = 0; j < nv; j += 1) {

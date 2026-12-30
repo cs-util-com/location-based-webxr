@@ -35,6 +35,8 @@ attribute vec4 iFirst;
 attribute vec4 iSecond;
 varying vec3 vLifeRgb;
 varying vec2 vLifeGlow;
+varying vec4 vLifeHide;
+varying vec3 vLifeSecond;
 vec3 lifeSkin(float s) {
   return s < 0.45 ? vec3(0.88, 0.70, 0.57) : s < 0.7 ? vec3(0.76, 0.55, 0.41) : s < 0.86 ? vec3(0.55, 0.37, 0.26) : vec3(0.35, 0.23, 0.17);
 }
@@ -112,7 +114,9 @@ export function lifeMaterial(
       /* glsl */ `
       transformed = lifePosition(position);
       float who = fract(iSecond.a * 1.99);
-      vLifeRgb = lifeLook.x < 0.5 ? lifeRgb
+      vLifeHide = vec4(position * 2.6 + floor(who * 40.0) * 3.7, step(5.5, lifeLook.x));
+      vLifeSecond = iSecond.rgb;
+      vLifeRgb = lifeLook.x > 5.5 ? iFirst.rgb : lifeLook.x < 0.5 ? lifeRgb
         : lifeLook.x < 1.5 ? lifeRgb * iFirst.rgb
         : lifeLook.x < 2.5 ? lifeRgb * iSecond.rgb
         : lifeLook.x < 3.5 ? lifeSkin(who)
@@ -127,6 +131,8 @@ export function lifeMaterial(
       /* glsl */ `
       varying vec3 vLifeRgb;
       varying vec2 vLifeGlow;
+      varying vec4 vLifeHide;
+      varying vec3 vLifeSecond;
       uniform float uLifeNight;
       float lifeSieve() {
         vec2 p = floor(mod(gl_FragCoord.xy, 4.0));
@@ -139,7 +145,10 @@ export function lifeMaterial(
       "#include <color_fragment>",
       /* glsl */ `
       if (vLifeGlow.y <= lifeSieve()) discard;
-      diffuseColor.rgb *= vLifeRgb;`,
+      vec3 h = vLifeHide.xyz;
+      // Patches with soft outlines, other ones on each animal.
+      float patches = sin(h.x * 1.3 + 1.7 * sin(h.z)) + sin(h.z * 1.9 + h.y) + 0.6 * sin(h.y * 2.7 + h.z * 0.7);
+      diffuseColor.rgb *= mix(vLifeRgb, vLifeSecond, vLifeHide.w * smoothstep(0.15, 0.3, patches));`,
     );
     fragment = after(
       fragment,
@@ -164,6 +173,7 @@ export function lifeMaterial(
  */
 export function shadowMaterial(uniforms: LifeUniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
@@ -227,6 +237,51 @@ export function shadowMaterial(uniforms: LifeUniforms): THREE.ShaderMaterial {
         }
         float dark = max(under * 0.5, thrown * 0.42 * smoothstep(0.0, 0.12, uLifeSun.y));
         gl_FragColor = vec4(0.03, 0.04, 0.07, dark * vSeen);
+      }`,
+  });
+}
+
+/** The pool of light a car's lamps throw on the street, at night only. */
+export function beamMaterial(uniforms: LifeUniforms): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+    uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute vec4 iPlace;
+      attribute vec4 iSize;
+      varying vec2 vAt;
+      varying float vSeen;
+      void main() {
+        vAt = vec2(position.x * 2.0 - 1.0, position.y);
+        vSeen = fract(iSize.w);
+        float slope = floor(iSize.w) / 200.0;
+        vec2 p = vec2(vAt.x * 3.4, -1.9 - vAt.y * 15.0);
+        float c = cos(iPlace.w), s = sin(iPlace.w);
+        vec3 at = iPlace.xyz + vec3(c * p.x - s * p.y, 0.05 - p.y * slope, s * p.x + c * p.y);
+        vec4 mvPosition = modelViewMatrix * vec4(at, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec2 vAt;
+      varying float vSeen;
+      uniform float uLifeNight;
+      void main() {
+        #include <logdepthbuf_fragment>
+        float wide = 0.28 + 0.72 * vAt.y;
+        float side = 1.0 - smoothstep(0.35, 1.0, abs(vAt.x) / wide);
+        float along = smoothstep(0.0, 0.12, vAt.y) * pow(1.0 - vAt.y, 1.6);
+        gl_FragColor = vec4(vec3(1.0, 0.9, 0.7) * side * along * 0.55 * uLifeNight * vSeen, 1.0);
       }`,
   });
 }

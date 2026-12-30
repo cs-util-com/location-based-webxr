@@ -1,7 +1,8 @@
 # `life-shader.ts`
 
-**Purpose:** the two materials of `life-view.ts`.
+**Purpose:** the three materials of `life-view.ts`.
 
+- `beamMaterial(uniforms)`: the pool of light in front of a car, at night only.
 - `lifeMaterial(uniforms)`: three's standard material that turns, bends and
   tints each instance, dissolves it by a regular sieve, and lets lamps and
   windows glow by `uLifeNight`. One program for all models. Throws when three.js

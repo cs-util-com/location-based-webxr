@@ -1,7 +1,7 @@
 # `life-models.ts`
 
 **Purpose:** the models of `life-view.ts`, built in code from flat faces (84 to
-916 triangles each), and the cells of the flags. Nothing is downloaded.
+936 triangles each), and the cells of the flags. Nothing is downloaded.
 
 - `lifeGeometry(model)`: an instanced geometry without instances. The model
   looks along -z with its foot at the origin, in metres; `flag` and `turbine`

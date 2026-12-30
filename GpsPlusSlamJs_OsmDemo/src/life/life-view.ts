@@ -28,6 +28,7 @@ import {
   type LifeModel,
 } from "./life-models.js";
 import {
+  beamMaterial,
   lifeMaterial,
   shadowMaterial,
   type LifeUniforms,
@@ -78,7 +79,7 @@ const DRAWN: Readonly<
   yacht: [800, 120],
   sailing: [1500, 40],
   longBoat: [900, 60],
-  ferry: [1500, 12],
+  ferry: [1500, 24],
   cow: [600, 120],
   sheep: [450, 120],
   flag: [400, 90],
@@ -122,6 +123,9 @@ interface Look {
   readonly first: number;
   readonly second: number;
 }
+
+/** Whether the last thing found room in its swarm: else it has no shadow. */
+let hasRoom = true;
 
 /** The instances of one model, written anew for every frame. */
 class Swarm {
@@ -196,7 +200,8 @@ class Swarm {
       readonly seen?: number;
     } = {},
   ): void {
-    if (this.count >= this.most) return;
+    hasRoom = this.count < this.most;
+    if (!hasRoom) return;
     const at = this.count * 4;
     this.place.set([x, y, z, heading], at);
     this.shape.set(
@@ -291,7 +296,7 @@ class Shadows {
     seen: number,
     pitch = 0,
   ): void {
-    if (this.count >= Shadows.MOST || seen <= 0.02) return;
+    if (!hasRoom || this.count >= Shadows.MOST || seen <= 0.02) return;
     this.place.set([x, y, z, heading], this.count * 4);
     this.size.set(
       [halfW, halfL, height, Math.min(0.999, seen) + Math.round(pitch * 200)],
@@ -459,6 +464,9 @@ export class LifeView {
   private readonly material = lifeMaterial(this.uniforms);
   private readonly dark = shadowMaterial(this.uniforms);
   private readonly shadows = new Shadows(this.dark);
+  /** The light in front of cars at night. */
+  private readonly glow = beamMaterial(this.uniforms);
+  private readonly beams = new Shadows(this.glow);
   private readonly swarms = new Map<LifeModel, Swarm>();
   private built: CityLife | undefined;
   private tracks: readonly Track[] = [];
@@ -479,7 +487,7 @@ export class LifeView {
     private readonly kinds: ReadonlySet<LifeKind>,
   ) {
     this.object.name = "life";
-    this.object.add(this.shadows.mesh);
+    this.object.add(this.shadows.mesh, this.beams.mesh);
     parent.add(this.object);
   }
 
@@ -604,10 +612,12 @@ export class LifeView {
       this.choose();
     for (const swarm of this.swarms.values()) swarm.count = 0;
     this.shadows.count = 0;
+    this.beams.count = 0;
     this.moveRoutes();
     this.placeSpots();
     for (const swarm of this.swarms.values()) swarm.flush();
     this.shadows.flush();
+    this.beams.flush();
     this.cpuMs = performance.now() - started;
     (globalThis as { __lifeStats?: LifeStats }).__lifeStats = this.stats;
   }
@@ -704,14 +714,28 @@ export class LifeView {
       const wanted = (perKm * length * share) / 1000;
       const count =
         Math.floor(wanted) + (lifeRandom(seed) < wanted % 1 ? 1 : 0);
-      for (const way of route.bothWays ? [1, -1] : [1]) {
+      for (const lane of route.bothWays ? [1, -1] : [1]) {
         for (let i = 0; i < count; i += 1) {
-          const own = seed * 13 + i * 101 + (way > 0 ? 0 : 7);
+          const own = seed * 13 + i * 101 + (lane > 0 ? 0 : 7);
           const slot = (i + 0.5 + (lifeRandom(own) - 0.5) * 0.72) / count;
           // PEOPLE WALK AT THEIR OWN PACE; on a lane nobody overtakes.
           const pace = kind === "walk" ? 0.8 + 0.45 * lifeRandom(own + 1) : 1;
-          const gone = (slot * length + T * route.speed * pace) % length;
-          const s = way > 0 ? gone : length - gone;
+          // WHO CAN TURN ROUND does so at the end of the way; cars and bikes
+          // on a lane go on and are gone.
+          const turns = kind === "walk" || kind === "ferry";
+          const round = turns ? 2 * length : length;
+          const gone =
+            ((slot + (turns && lane < 0 ? 1 : 0)) * length +
+              T * route.speed * pace) %
+            round;
+          const way = turns ? (gone < length ? 1 : -1) : lane;
+          const s = turns
+            ? gone < length
+              ? gone
+              : round - gone
+            : way > 0
+              ? gone
+              : length - gone;
           onTrack(track, s, p);
           const [halfL, reachM] =
             kind === "car"
@@ -748,10 +772,7 @@ export class LifeView {
           const x = (front.x + back.x) / 2 + Math.cos(heading) * side;
           const z = (front.z + back.z) / 2 + Math.sin(heading) * side;
           const y = (front.y + back.y) / 2;
-          const ends = Math.min(
-            1,
-            Math.min(s, length - s) / (kind === "walk" ? 3 : 14),
-          );
+          const ends = Math.min(1, turns ? 1 : Math.min(s, length - s) / 14);
           const seen = this.fade(x, y, z, reachM) * ends;
           if (seen <= 0) continue;
           this.moves = true;
@@ -797,6 +818,9 @@ export class LifeView {
         });
         this.shadows.add(x, y, z, heading, 1.25, 5.8, 2.9, seen, pitch);
       } else this.putCar(x, y, z, heading, pitch, own, seen);
+      if (this.uniforms.uLifeNight.value > 0.02) {
+        this.beams.add(x, y, z, heading, 1, 2.1, 0, seen, pitch);
+      }
       return;
     }
     if (kind === "walk" || kind === "bike") {
@@ -1234,7 +1258,7 @@ export class LifeView {
   ): void {
     const T = this.time;
     const count =
-      kind === 0 ? 5 + Math.floor(lifeRandom(seed) * 5) : kind === 1 ? 18 : 4;
+      kind === 0 ? 9 + Math.floor(lifeRandom(seed) * 9) : kind === 1 ? 26 : 5;
     const swarm = this.swarm("bird");
     for (let i = 0; i < count; i += 1) {
       const own = seed * 3 + i * 17;
@@ -1300,6 +1324,8 @@ export class LifeView {
     this.shadows.mesh.geometry.dispose();
     this.material.dispose();
     this.dark.dispose();
+    this.glow.dispose();
+    this.beams.mesh.geometry.dispose();
     this.uniforms.uLifeFlags.value.dispose();
   }
 }
