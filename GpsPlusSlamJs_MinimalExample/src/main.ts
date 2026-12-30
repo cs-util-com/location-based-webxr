@@ -18,6 +18,7 @@
  * 2. Placed AR content is parented under `getArWorldGroup()` (AR-local space),
  *    NOT the GPS-aligned scene root. The reticle below follows this rule.
  */
+import './monitor-start';
 import {
   createEnableGpsArController,
   getArWorldGroup,

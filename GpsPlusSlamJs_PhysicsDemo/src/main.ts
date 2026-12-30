@@ -11,6 +11,7 @@
  * glue, covered by the Playwright smoke test.
  */
 
+import "./monitor-start";
 import { detectArSupport, applyModeEntry } from "./mode-detection";
 import { loadAndStartReplay, type ReplayLaunchSink } from "./replay-launch";
 import { initRapier } from "./physics-world";

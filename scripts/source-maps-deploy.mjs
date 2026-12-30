@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The site build's check that the apps which upload their source maps to the
- * error service deploy none of them.
+ * The site build's check that no app deploys a source map: each uploads its
+ * maps to the error service and deletes them.
  *
  * @see source-maps-deploy.mjs.md
  */
@@ -10,50 +10,25 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /**
- * The `dist-site` folders of the apps whose builds upload their source maps
- * and then delete them (the Recorder, the Tour Viewer and the map demo,
- * through `GpsPlusSlamJs_AppFramework/scripts/sentry-vite-plugins.mjs`).
- * `tests/repo-config/source-map-free-apps.test.js` ties it to the Vite
- * configs that use that helper.
- */
-export const SOURCE_MAP_FREE_APPS = /** @type {const} */ ([
-  'recorder',
-  'tour',
-  'osm',
-]);
-
-/**
- * Throws when a `*.map` file is left at any depth
- * under one of {@link SOURCE_MAP_FREE_APPS}, naming every such file, or when
- * one of those folders is missing (a check of nothing must not pass). With
- * the upload token the maps are deleted after the upload, without it none are
+ * Throws when a `*.map` file is left anywhere under `siteDir`, the root
+ * included, where the start page is built, naming every such file, or when
+ * there is no built page at all (a check of nothing must not pass). With the
+ * upload token the maps are deleted after the upload, without it none are
  * built, so there is never one to deploy.
  *
  * @param {{ siteDir: string }} options
  *   `siteDir` is the combined deploy folder (`dist-site`)
  */
 export function assertNoSourceMapsDeployed({ siteDir }) {
-  /** @type {string[]} */
-  const left = [];
-  for (const app of SOURCE_MAP_FREE_APPS) {
-    const dir = join(siteDir, app);
-    if (!existsSync(dir)) {
-      throw new Error(`Source-map check: ${app}/ is missing from ${siteDir}.`);
-    }
-    for (const entry of readdirSync(dir, {
-      recursive: true,
-      withFileTypes: true,
-    })) {
-      if (entry.isFile() && entry.name.endsWith('.map')) {
-        left.push(
-          relative(siteDir, join(entry.parentPath, entry.name)).replaceAll(
-            '\\',
-            '/'
-          )
-        );
-      }
-    }
+  if (!existsSync(join(siteDir, 'index.html'))) {
+    throw new Error(`Source-map check: no page is built in ${siteDir}.`);
   }
+  const left = readdirSync(siteDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.map'))
+    .map((entry) =>
+      relative(siteDir, join(entry.parentPath, entry.name)).replaceAll('\\', '/')
+    )
+    .sort();
   if (left.length > 0) {
     throw new Error(
       `Source maps would be deployed (their deletion after the upload failed): ` +

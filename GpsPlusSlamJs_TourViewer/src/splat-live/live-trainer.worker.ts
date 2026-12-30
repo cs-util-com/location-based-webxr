@@ -6,6 +6,7 @@
  * @see live-trainer.worker.ts.md
  */
 
+import { forwardWorkerErrors } from "gps-plus-slam-app-framework/utils/worker-errors";
 import type { DecodedPhoto } from "../splat-trainer/worker-train.js";
 import {
   createLiveTrainer,
@@ -15,6 +16,8 @@ import {
 } from "./live-trainer.js";
 import { createGpu } from "./splat-js/context.js";
 import { GSTrainer } from "./splat-js/trainer.js";
+
+forwardWorkerErrors();
 
 // `self` is typed as `Window` under the app's DOM lib (no webworker lib).
 const ctx = self as unknown as {

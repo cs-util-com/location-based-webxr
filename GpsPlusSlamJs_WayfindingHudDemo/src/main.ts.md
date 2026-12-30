@@ -10,5 +10,7 @@
   - Image-indicators checkbox (`#image-indicators`): its `change` event calls `refreshHud()` the same way; the checked state rides into the config as `imageIndicators` (procedural ↔ image sprite indicators, `indicator-assets.ts`).
   - Status line: per-frame text from the modes, written to the DOM only when it changed.
 - **Invariants:** exactly one mode is active; `activeMode` is the single refresh target; element lookups fail loudly (`requireEl`).
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
 - **Tests:** e2e (`smoke.spec.js`, `walk-flow.spec.js`) — the desktop path drives the REAL HUD; the AR path is device-verified.
 - **Entrance toggle:** the `entrance-animation` switch (default checked) is read into `HudDemoConfig.entrance` and re-creates the HUD on change, like the image-indicator switch; the e2e `entrance.spec.js` drives the desktop path under Playwright's fake clock.

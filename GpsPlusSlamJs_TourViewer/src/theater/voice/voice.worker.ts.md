@@ -19,6 +19,9 @@ The voice's module worker: `voice-service.ts` behind `postMessage`. The device s
 new Worker(new URL("./voice.worker.ts", import.meta.url), { type: "module" });
 ```
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
+
 ## Tests
 
 - None. `voice-service.test.ts` tests what it runs.

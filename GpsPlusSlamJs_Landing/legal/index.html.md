@@ -174,8 +174,9 @@ reads device storage or follows visitors across sites needs consent first.
     `survey-points-flag.ts` (the parameter that turns it on) and the bounds
     in `alkis-wfs-source.ts`. The bounds are a rectangle around the
     state, hence the 110 km beyond its border;
-  - the Tour Viewer's and the map demo's error reports
-    (`error-reports-tour`, `error-reports-map`): the framework's
+  - the error reports of the Tour Viewer and of every other app but the
+    Recorder (`error-reports-tour`, `error-reports-map`; the others say "in the
+    same way as the Tour Viewer"): the framework's
     `utils/sentry-options.ts.md` (`strictSentryOptions`: errors only, no
     tracing, an `app` tag, log breadcrumbs at warning and above, the same
     DSN and region as the Recorder) and the strict profile of

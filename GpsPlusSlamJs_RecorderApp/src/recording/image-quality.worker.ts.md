@@ -33,6 +33,8 @@
   - `self` is cast to a minimal worker surface because the app's TS `lib` is
     `["ES2022","DOM"]` (no `webworker` lib), under which `self` types as `Window`.
 
+- **Errors:** what nobody caught here goes to the page with its stack
+  (`forwardWorkerErrors`, the framework's `utils/worker-errors.ts.md`).
 - **Tests:** none directly (device seam) — see the two test files above.
 
 - **Related docs:** `image-quality-client.ts.md`, `image-quality-protocol.ts.md`,

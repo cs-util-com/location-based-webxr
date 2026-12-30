@@ -21,6 +21,7 @@
  * `pnpm dev` on an AR device, the same convention as the MinimalExample.
  */
 
+import "./monitor-start";
 import {
   createSlamAppStore,
   teardownArSessionState,

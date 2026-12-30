@@ -1,6 +1,7 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from "vite";
 
-import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
+import { errorReportPlugins } from "../scripts/error-report-plugins.mjs";
+import { thirdPartyLicences } from "../scripts/third-party-licences.mjs";
 
 // Wayfinding-HUD demo Vite config. AppFramework resolves through the pnpm
 // workspace symlink; the published gps-plus-slam-js comes from node_modules.
@@ -9,8 +10,9 @@ import { thirdPartyLicences } from '../scripts/third-party-licences.mjs';
 // distinct from, including "the physics demo (5182)" — which was true when it
 // was written and had since become ambiguous between three packages.
 export default defineConfig({
-  // The licences of the bundled libraries, served with the page.
-  plugins: [thirdPartyLicences()],
+  // The licences of the bundled libraries, served with the page, and the
+  // version of its error reports (src/monitor-start.ts).
+  plugins: [thirdPartyLicences(), ...errorReportPlugins()],
   server: {
     port: 5183,
     // Listen on all interfaces so 127.0.0.1 (what the Playwright e2e config

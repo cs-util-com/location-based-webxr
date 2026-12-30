@@ -121,6 +121,8 @@
     the anchor's committed reference by construction and stays correct across
     re-bootstraps. (Cache-hit uses `skipBootstrap`, so the bootstrap sampler
     never runs and the URL GPS is the decoded one.)
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
 - **Tests:** glue is verified manually via `pnpm dev` on an AR device. The
   decision logic it composes is unit-tested in the sibling modules
   ([setup-state-machine](setup-state-machine.ts.md),

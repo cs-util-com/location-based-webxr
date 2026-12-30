@@ -225,7 +225,7 @@ function browserFiles(files, read) {
  * @param {ReadonlySet<string>} input.browser - browserFiles() of the whole tree
  * @param {ReadonlySet<string>} input.known - every package dir
  * @param {ReadonlySet<string>} input.depDirs - the dirs of the package's manifest dependencies
- * @param {Readonly<Record<string, string>>} input.servedBy - CI_SERVED_BY
+ * @param {Readonly<Record<string, string | readonly string[]>>} input.servedBy - CI_SERVED_BY
  * @param {Readonly<Record<string, readonly string[]>>} input.readBy - CI_READ_BY
  * @returns {string[]} one line per unlinked read
  */
@@ -239,7 +239,7 @@ function unlinkedReads({ pkg, files, read, browser, known, depDirs, servedBy, re
       if (peer === pkg.dir || !known.has(peer)) continue;
       const linked =
         depDirs.has(peer) ||
-        servedBy[peer] === pkg.dir ||
+        [servedBy[peer]].flat().includes(pkg.dir) ||
         (!browser.has(file) && (readBy[peer] ?? []).includes(pkg.dir));
       if (!linked) found.push(`${file} reads ../${peer}`);
     }
@@ -266,7 +266,7 @@ describe('every folder the design system serves is a served edge', () => {
     expect(served.size).toBeGreaterThan(0);
     for (const dir of served) {
       if (SERVED_EXEMPT[dir]) continue;
-      expect(CI_SERVED_BY[dir], dir).toBe(DESIGN_SYSTEM);
+      expect([CI_SERVED_BY[dir]].flat(), dir).toContain(DESIGN_SYSTEM);
     }
     for (const [dir, reason] of Object.entries(SERVED_EXEMPT)) {
       expect(served.has(dir), dir).toBe(true);

@@ -11,6 +11,7 @@
  * up elements and forwards events. Covered by the Playwright smoke test.
  */
 
+import "./monitor-start";
 import { startArMode } from "./ar-mode";
 import { startDesktopSim } from "./desktop-sim";
 import {

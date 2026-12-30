@@ -40,10 +40,14 @@ const ALWAYS_SCRIPT = 'test:repo-config';
  * framework, Osm and OsmDemo out to keep the design system's browser suite
  * off every framework commit, but on CI that suite is one more stage in a
  * parallel job, and a served source it does not run is a page nobody checks.
+ * Several servers of one package stand in a list.
+ *
+ * @type {Readonly<Record<string, string | readonly string[]>>}
  */
 export const CI_SERVED_BY = Object.freeze({
   ...SERVED_BY,
-  GpsPlusSlamJs_AppFramework: DESIGN_SYSTEM,
+  // The start page serves the framework's error reports from its source.
+  GpsPlusSlamJs_AppFramework: Object.freeze([DESIGN_SYSTEM, 'GpsPlusSlamJs_Landing']),
   GpsPlusSlamJs_Osm: DESIGN_SYSTEM,
   GpsPlusSlamJs_OsmDemo: DESIGN_SYSTEM,
 });
@@ -158,10 +162,12 @@ function closure(seed, packages) {
         grew = true;
       }
     }
-    for (const [served, server] of Object.entries(CI_SERVED_BY)) {
-      if (set.has(served) && dirs.has(server) && !set.has(server)) {
-        set.add(server);
-        grew = true;
+    for (const [served, servers] of Object.entries(CI_SERVED_BY)) {
+      for (const server of [servers].flat()) {
+        if (set.has(served) && dirs.has(server) && !set.has(server)) {
+          set.add(server);
+          grew = true;
+        }
       }
     }
   }

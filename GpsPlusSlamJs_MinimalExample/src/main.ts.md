@@ -72,6 +72,9 @@ integration over `createEnableGpsArController` + `registerXrFrameUpdate`.
   synchronously** inside the callback — the example never stashes `frame` /
   `session` for later use.
 
+- **Error reports:** `./monitor-start` is the first import, so that an error in
+  any later module is reported (`monitor-start.ts.md`).
+
 ## Tests
 
 This module is WebXR glue and is verified manually via `pnpm dev` on an

@@ -24,6 +24,9 @@
 - **close():** every pending run rejects with an `AbortError`; the Worker is terminated.
 - A `spawn` that throws rejects the run with its error.
 
+- **Errors of the worker** are reported by the page with the worker's stack
+  (`reportWorkerErrors`, the framework's `utils/app-monitor.ts.md`).
+
 ## Tests
 
 `optimizer-client.test.ts` with a fake Worker (fake timers for the watchdog): lazy spawn, a silent Worker counted as crashed after `OPTIMIZER_SILENCE_MS` while progress keeps it alive and a settled run leaves no watchdog, a new run that does not restart a silent Worker's wait, a run whose `postMessage` throws rejected with no phantom run left, the wait paused while the page is hidden and restarted when shown, correlation and progress, failure words, abort, crash and respawn, close, malformed answers (extension of another kind or none allowed, a zero or fractional size, no Blob, kept or failed without words), a model report carried through, and one that does not read (or whose slider stop does not) dropped; a conversion report carried through and one that does not read dropped; `who` in the crash and silence words.

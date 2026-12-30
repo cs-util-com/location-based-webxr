@@ -463,6 +463,8 @@ const entryFiles = [
   'src/utils/report-setting.ts',
   'src/utils/report-switch.ts',
   'src/utils/sentry-options.ts',
+  // Deep-imported by the workers of the apps, which must not load the SDK.
+  'src/utils/worker-errors.ts',
   // The OSM basemap's URL, attribution and zoom ceiling — deep-imported by the
   // recorder's map views and by the OSM demo (NOT via the `/utils` barrel,
   // which feeds `src/index.ts`'s `export *` and would put three basemap
