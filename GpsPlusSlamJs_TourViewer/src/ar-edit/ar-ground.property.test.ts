@@ -638,7 +638,11 @@ describe("the height of an item that is moved to another ground", () => {
     fc.assert(
       fc.property(HEIGHT, HEIGHT, HEIGHT, EDGE, (newY, y, groundY, edgeM) => {
         const guess = { y: groundY, guessed: true };
-        expect(heightOn(newY, item(y, false), edgeM, guess)).toBe(newY);
+        // Not `toBe`: a sum with 0 turns the -0 that is drawn at times to 0.
+        expect(heightOn(newY, item(y, false), edgeM, guess)).toBeCloseTo(
+          newY,
+          12,
+        );
       }),
     );
   });
