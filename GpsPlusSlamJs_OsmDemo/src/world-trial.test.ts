@@ -211,6 +211,7 @@ function setup(
       renderer.render(drawn, camera);
       if (level === 2) renderer.render(near, camera);
     }),
+    drawnWith: () => camera,
     redrawTables: vi.fn(),
     setCoarse: vi.fn<(coarse: boolean) => void>(),
     ready: (level) =>

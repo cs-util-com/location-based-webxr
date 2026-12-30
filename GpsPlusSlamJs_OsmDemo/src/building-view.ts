@@ -1073,7 +1073,7 @@ export class BuildingView {
         ground: this.ground,
         groundMaterial: this.groundMaterial,
         aimAgain: () => {
-          if (this.lastSunAt) this.finishSunStep(this.lastSunAt);
+          this.aimSun();
         },
         castTrees: (on) => {
           this.cityShadows.setTreesCast(on);
@@ -2006,7 +2006,6 @@ export class BuildingView {
     );
   }
 
-  private lastSunAt: Vector3Like | undefined;
   /** Trials of picture effects; undefined without the link's key. */
   private fx: FxTrial | undefined;
 
@@ -2045,7 +2044,6 @@ export class BuildingView {
    * a shadow camera is ever added.
    */
   private finishSunStep(sunAt: Vector3Like): void {
-    this.lastSunAt = sunAt;
     const direction = this.fx?.sunDirection(sunAt) ?? sunAt;
     // With a city tier on, the shadow controller re-places the light along
     // this direction before the next render (its own centre and distance).
@@ -2098,16 +2096,11 @@ export class BuildingView {
       .set(direction.x, direction.y, direction.z)
       .normalize();
     // The noon brightening follows the sun.
-    this.cityLook.setSurfaceGain(
-      this.fx?.surfaceGain(this.noonGain()) ?? this.noonGain(),
-    );
-  }
-
-  private noonGain(): number {
-    return surfaceGainAt(
+    const gain = surfaceGainAt(
       this.sunAngles.elevationRad,
       gainOf(this.lightSettings),
     );
+    this.cityLook.setSurfaceGain(this.fx?.surfaceGain(gain) ?? gain);
   }
 
   /**
@@ -2313,9 +2306,9 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    const lightBack = this.fx?.light();
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
-    const lightBack = this.fx?.light();
     this.prepareFrame();
     // The shadow maps this frame renders (the rule sets `needsUpdate` only
     // for a sun step, a caster change, a re-centre or a zoom step).

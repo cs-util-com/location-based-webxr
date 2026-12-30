@@ -304,7 +304,7 @@ export function createFxTrial(text: string, parts: FxParts): FxTrial {
     const crease = of("crease");
     reliefOn.value = hill > 0 || crease > 0 ? 1 : 0;
     if (field === undefined || !field.hasData || reliefOn.value === 0) return;
-    const geometry = parts.ground.geometry as THREE.BufferGeometry;
+    const geometry = parts.ground.geometry;
     const { side, heights } = field;
     if (geometry.getAttribute("position").count !== side * side) return;
     const key = `${geometry.uuid} ${hill} ${crease} ${sunDir.x.toFixed(2)} ${sunDir.z.toFixed(2)}`;

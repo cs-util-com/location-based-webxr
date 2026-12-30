@@ -290,6 +290,7 @@ describe("perf log properties", () => {
             "forestreach",
             "forests",
             "furniture",
+            "fx",
             "graves",
             "ground",
             "groundswitch",
