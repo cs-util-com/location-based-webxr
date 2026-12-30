@@ -8,11 +8,14 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  EXIT_BLOCKED,
   PAGES,
   PATHS,
   builtFilePaths,
   checkFiles,
   checkPath,
+  checkSite,
+  isChallenge,
   pageProblems,
   readSitemap,
   siteOrigin,
@@ -267,5 +270,95 @@ describe('what is checked', () => {
     // Why: both catch what a status of 200 hides, and are easily lost in an edit.
     expect(PATHS.filter(([, status]) => status === 404)).toHaveLength(1);
     expect(PAGES.find(({ path }) => path === '/tour/edit?start=example')?.shows).toBeTruthy();
+  });
+});
+
+describe('bot protection in front of the site', () => {
+  // Answers recorded in shape from a challenge page: HTTP 403 with
+  // `cf-mitigated: challenge`, whatever was asked for.
+  const reply = (status, mitigated) => (url) => ({
+    status,
+    url,
+    headers: new Headers(mitigated ? { 'cf-mitigated': mitigated } : {}),
+    text: async () => sitemapXml(['/', '/osm/']),
+  });
+  const challenge = reply(403, 'challenge');
+  const whole = (url) => reply(url.endsWith('/no-such-page') ? 404 : 200)(url);
+  const run = async (answerTo, files = []) => {
+    const lines = [];
+    const asked = [];
+    let browsers = 0;
+    let waits = 0;
+    const code = await checkSite(ORIGIN, files, {
+      get: async (url) => (asked.push(url), answerTo(url)),
+      wait: async () => void waits++,
+      log: (line) => lines.push(line),
+      checkPages: async () => void browsers++,
+    });
+    return { code, lines, asked, browsers, waits };
+  };
+  const says = (lines) => lines.filter((line) => line.startsWith('Bot protection answers here'));
+
+  it('prints the header and tells a challenge from every other 403', async () => {
+    // Why: only this header separates a machine that is kept out from a page
+    // that is really forbidden to every visitor.
+    const [line] = await checkPath(ORIGIN, '/', 200, async (url) => challenge(url));
+    expect(line).toBe('HTTP 403, expected 200, cf-mitigated: challenge');
+    expect(isChallenge(line)).toBe(true);
+    for (const other of [reply(403), reply(403, 'block'), reply(500)]) {
+      const [problem] = await checkPath(ORIGIN, '/', 200, async (url) => other(url));
+      expect(isChallenge(problem), problem).toBe(false);
+    }
+    expect(
+      await checkPath(ORIGIN, '/', 200, async () =>
+        reply(403, 'challenge')('https://login.test/'),
+      ),
+    ).toEqual(['redirected to https://login.test/']);
+  });
+
+  it('never takes the challenge page for the expected answer', async () => {
+    // Why: a challenge says nothing about the file behind it, whatever its status.
+    expect(await checkPath(ORIGIN, '/', 403, async (url) => challenge(url))).toHaveLength(1);
+  });
+
+  it('says once that it cannot check, and stops with its own exit code', async () => {
+    // Why: a deploy that is red every time hides the one that is broken, and
+    // asking 4600 files again and again provokes the protection further.
+    const result = await run(challenge, ['/a.js']);
+    expect(result.code).toBe(EXIT_BLOCKED);
+    expect([0, 1]).not.toContain(EXIT_BLOCKED);
+    expect(says(result.lines)).toHaveLength(1);
+    expect(result).toMatchObject({ browsers: 0, waits: 0 });
+    expect(result.asked).toHaveLength(1 + PATHS.length);
+  });
+
+  it('stays red for a plain 403', async () => {
+    // Why: that is what visitors see when a rule shuts them out.
+    const result = await run(reply(403));
+    expect(result.code).toBe(1);
+    expect(says(result.lines)).toEqual([]);
+  });
+
+  it('stays red for a mix of challenges and one missing page', async () => {
+    // Why: the missing page is real; the challenges must not excuse it.
+    const result = await run((url) =>
+      url.endsWith('/tour/edit') ? reply(404)(url) : challenge(url),
+    );
+    expect(result.code).toBe(1);
+    expect(says(result.lines)).toEqual([]);
+    expect(result.lines.join('\n')).toContain('HTTP 404, expected 200');
+  });
+
+  it('keeps an earlier fault when the protection starts only at the files', async () => {
+    // Why: the protection may wake up in the middle of a run.
+    const late = (page) => (url) =>
+      url.endsWith('.js') ? challenge(url) : url.endsWith('/osm/') ? page(url) : whole(url);
+    expect((await run(late(whole), ['/a.js'])).code).toBe(EXIT_BLOCKED);
+    expect((await run(late(reply(404)), ['/a.js'])).code).toBe(1);
+  });
+
+  it('calls a site whole without a challenge, its pages opened', async () => {
+    // Why: the new way out must not be taken by a healthy site.
+    expect(await run(whole, ['/a.js'])).toMatchObject({ code: 0, browsers: 1 });
   });
 });

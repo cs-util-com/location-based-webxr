@@ -17,7 +17,9 @@ The second argument is the folder of the build the checked copy was made from.
 A copy of another build is red there, since file names carry a hash of their
 content. The workflow passes it for a build, and has none for a rollback.
 
-One line per check (`ok` or `BAD` with the reasons); exit 1 when one is bad.
+One line per check (`ok` or `BAD` with the reasons). Exit 0: whole; 1: one is
+bad; 20: bot protection kept this machine out, so nothing is known.
+
 About 30 seconds for a good site, and 1 to 7 minutes more for the about 4600
 files of a build, the longer the fewer of them Cloudflare has cached. Needs the workspace installed and
 Playwright's Chromium.
@@ -30,6 +32,11 @@ Playwright's Chromium.
   has to become visible (the stations of the example tour).
 - `siteOrigin(text)` -> the origin. Error for anything but an http(s) address
   without a path, an empty one included.
+- `EXIT_BLOCKED` - 20, the exit code when bot protection answered.
+- `isChallenge(problem)` -> whether a challenge page answered in place of the
+  site: the answer carried the header `cf-mitigated: challenge`.
+- `checkSite(origin, files, parts?)` -> the exit code. `parts` (`get`, `wait`,
+  `log`, `checkPages`) are replaced by the tests.
 - `checkPath(origin, path, expected, get = fetch)` -> the problems, `[]` when
   the status is the expected one. Follows redirects inside the site; one to
   another host is a problem, and so is no answer. Never rejects. Asks with
@@ -55,6 +62,14 @@ Playwright's Chromium.
   that way, and Cloudflare's own added scripts are refused there by a page's
   content policy), a request the page cancelled itself, other hosts, and
   Cloudflare's paths under `/cdn-cgi/`.
+- **A challenge page is no verdict on the site.** Cloudflare marks each with the
+  header `cf-mitigated: challenge`
+  ([docs](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)),
+  and its bot protection may answer so to every machine of a data centre. The
+  check then asks no address again, leaves out the files and the browser, and
+  says it once. Any other problem beside it, a plain 403 included, is still
+  exit 1, and the header is printed with any other value. The check never tries
+  to get past the challenge.
 - Each check is tried 3 times, 10 s apart: a new version reaches Cloudflare's
   locations one after the other.
 - **The pages come from the sitemap of the checked copy,** with its host
@@ -74,7 +89,8 @@ Playwright's Chromium.
 
 - `scripts/check-site.test.mjs`: statuses, redirects, no answer, the sitemap,
   the files of a build and how they are asked for, what counts as a problem of a
-  page, the retries, the refused addresses.
+  page, the retries, the refused addresses, and challenge pages: alone, beside
+  a real fault, and starting in the middle of a run.
 - `scripts/check-site.property.test.mjs`: `siteOrigin`, `withRetries`,
   `checkFiles` and `pageProblems` for any input.
 

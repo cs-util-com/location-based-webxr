@@ -10,7 +10,9 @@ name: Deploy the site
 #
 # A build is checked at its preview address before it goes live. A rollback
 # goes live first and is checked after, with nothing but the checkout and
-# wrangler before its switch. One run at a time: a rollback queues behind a
+# wrangler before its switch. Where bot protection keeps GitHub's machine from
+# the live address, the run ends green with a warning when the preview address
+# of the same version is whole and the switch to it is confirmed. One run at a time: a rollback queues behind a
 # running deploy, so cancel that one first (gh run cancel <run id>).
 #
 # Needs the repository secret CLOUDFLARE_API_TOKEN with the account permission
@@ -198,6 +200,7 @@ jobs:
       # Not before a rollback goes live: that has to be quick, and an older
       # version may lack a page of today's list.
       - name: Check the preview
+        id: preview
         if: env.CHECK_FIRST == 'true'
         timeout-minutes: 25
         env:
@@ -229,13 +232,28 @@ jobs:
         working-directory: GpsPlusSlamJs_TourViewer
         run: pnpm exec playwright install --with-deps --only-shell chromium
 
+      # Exit 20: bot protection answered every address that is not good. The
+      # step before has read that the new version is live at 100 %, so its
+      # preview address, checked in this run, stands in for the live one. A
+      # rollback has not checked it yet.
       - name: Check the live site
         id: live
         if: env.GO_LIVE == 'true'
         timeout-minutes: 25
+        env:
+          PREVIEW: ${{ steps.version.outputs.preview }}
+          PREVIEW_CHECK: ${{ steps.preview.outcome }}
+          SWITCHED: ${{ steps.switch.outcome }}
         run: |
           sleep 20 # until the new version is everywhere
-          node scripts/check-site.mjs "$SITE" ${BUILT_SITE:+"$BUILT_SITE"}
+          code=0
+          node scripts/check-site.mjs "$SITE" ${BUILT_SITE:+"$BUILT_SITE"} || code=$?
+          if [ "$code" != 20 ] || [ "$SWITCHED" != success ]; then exit "$code"; fi
+          if [ "$PREVIEW_CHECK" != success ]; then
+            node scripts/check-site.mjs "$PREVIEW" ${BUILT_SITE:+"$BUILT_SITE"}
+          fi
+          echo "blocked=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::Bot protection keeps this machine from $SITE. The new version is live at 100 % and whole at $PREVIEW; the live address itself is not checked."
 
       - name: Say how to go back
         # A run cancelled or out of time after the switch leaves the new
@@ -255,7 +273,7 @@ jobs:
           PREVIEW: ${{ steps.version.outputs.preview }}
           BEFORE: ${{ steps.before.outputs.live }}
           SWITCHED: ${{ steps.switch.outcome }}
-          LIVE_CHECK: ${{ steps.live.outcome }}
+          LIVE_CHECK: ${{ steps.live.outputs.blocked == 'true' && 'not possible, bot protection' || steps.live.outcome }}
         run: |
           {
             echo "- main commit: $GITHUB_SHA$([ -z "$ROLLBACK_TO" ] || echo " (not built: rollback)")"

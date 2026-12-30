@@ -52,6 +52,18 @@ const FILES_AT_ONCE = 8;
 /** Read by Cloudflare at the root of the build, never served. */
 const NOT_SERVED = new Set(['_headers', '_redirects', '.assetsignore']);
 
+/** Of this script: bot protection answered, so nothing is known of the site. */
+export const EXIT_BLOCKED = 20;
+/** Cloudflare's mark of a challenge page. */
+const MITIGATED = 'cf-mitigated';
+const CHALLENGE = `, ${MITIGATED}: challenge`;
+
+/**
+ * @param {string} problem
+ * @returns {boolean} whether a challenge page answered in place of the site
+ */
+export const isChallenge = (problem) => problem.endsWith(CHALLENGE);
+
 /**
  * @param {string | undefined} text
  * @returns {string} without a slash at its end
@@ -65,7 +77,11 @@ export function siteOrigin(text) {
 }
 
 /**
- * @template {Pick<Response, 'status' | 'url'>} Answer
+ * @typedef {Pick<Response, 'status' | 'url'> & { headers?: Headers }} Asked
+ */
+
+/**
+ * @template {Asked} Answer
  * @typedef {(url: string, init: RequestInit) => Promise<Answer>} Get
  */
 
@@ -73,17 +89,17 @@ export function siteOrigin(text) {
  * @param {string} origin
  * @param {string} path
  * @param {number} expected
- * @param {Get<Pick<Response, 'status' | 'url'>>} [get]
+ * @param {Get<Asked>} [get]
  * @returns {Promise<string[]>} the problems, none when all is well
  */
 export async function checkPath(origin, path, expected, get = fetch) {
   try {
     // HEAD: only the status counts, and a build has files of many megabytes.
-    const { status, url } = await get(origin + path, {
+    const answer = await get(origin + path, {
       method: 'HEAD',
       signal: AbortSignal.timeout(ANSWER_MS),
     });
-    return answerProblems(origin, status, url, expected);
+    return answerProblems(origin, answer, expected);
   } catch (error) {
     return [noAnswer(error)];
   }
@@ -91,13 +107,16 @@ export async function checkPath(origin, path, expected, get = fetch) {
 
 /**
  * @param {string} origin
- * @param {number} status
- * @param {string} url the address after redirects
+ * @param {Asked} answer its address is the one after redirects
  * @param {number} expected
  */
-function answerProblems(origin, status, url, expected) {
+function answerProblems(origin, { status, url, headers }, expected) {
   if (new URL(url).origin !== origin) return [`redirected to ${url}`];
-  return status === expected ? [] : [`HTTP ${status}, expected ${expected}`];
+  const mitigated = headers?.get(MITIGATED);
+  if (status === expected && mitigated !== 'challenge') return [];
+  return [
+    `HTTP ${status}, expected ${expected}${mitigated ? `, ${MITIGATED}: ${mitigated}` : ''}`,
+  ];
 }
 
 /** @param {unknown} error */
@@ -122,14 +141,14 @@ export function sitemapPagePaths(xml) {
  * The pages a copy of the site says it has.
  *
  * @param {string} origin
- * @param {Get<Pick<Response, 'status' | 'url' | 'text'>>} [get]
+ * @param {Get<Asked & Pick<Response, 'text'>>} [get]
  * @returns {Promise<{ paths: string[], problems: string[] }>} no paths when there is a problem
  */
 export async function readSitemap(origin, get = fetch) {
   let xml;
   try {
     const answer = await get(`${origin}/sitemap.xml`, { signal: AbortSignal.timeout(ANSWER_MS) });
-    const problems = answerProblems(origin, answer.status, answer.url, 200);
+    const problems = answerProblems(origin, answer, 200);
     if (problems.length > 0) return { paths: [], problems };
     xml = await answer.text();
   } catch (error) {
@@ -170,7 +189,7 @@ export function builtFilePaths(folder) {
  * @param {readonly string[]} paths
  * @param {number} tries
  * @param {() => Promise<unknown>} wait between two tries
- * @param {Get<Pick<Response, 'status' | 'url'>>} [get]
+ * @param {Get<Asked>} [get]
  * @returns {Promise<string[]>} a line for each file that stays bad
  */
 export async function checkFiles(origin, paths, tries, wait, get = fetch) {
@@ -208,13 +227,15 @@ export function pageProblems(entries) {
 }
 
 /**
+ * Asks a challenge page not again: it would answer the same.
+ *
  * @param {() => Promise<string[]>} check
  * @param {number} tries
  * @param {() => Promise<unknown>} wait between two tries
  */
 export async function withRetries(check, tries, wait) {
   let problems = await check();
-  for (let left = tries - 1; left > 0 && problems.length > 0; left--) {
+  for (let left = tries - 1; left > 0 && !problems.every(isChallenge); left--) {
     await wait();
     problems = await check();
   }
@@ -235,7 +256,11 @@ async function checkPage(browser, origin, { path, shows }) {
     /** @type {string[]} */
     const problems = [];
     try {
-      await page.goto(origin + path, { timeout: PAGE_MS });
+      const answer = await page.goto(origin + path, { timeout: PAGE_MS });
+      // Leaves at once: a browser that waits might solve the challenge.
+      if (answer?.headers()[MITIGATED] === 'challenge') {
+        return [`HTTP ${answer.status()}, expected 200${CHALLENGE}`];
+      }
       if (shows) await page.locator(shows).first().waitFor({ timeout: PAGE_MS });
     } catch (error) {
       problems.push(String(error).split('\n')[0] ?? '');
@@ -250,48 +275,9 @@ async function checkPage(browser, origin, { path, shows }) {
 
 /**
  * @param {string} origin
- * @param {string} [builtFolder] the build this copy was made from
+ * @param {(name: string, check: () => Promise<string[]>) => Promise<void>} report
  */
-async function checkSite(origin, builtFolder) {
-  // Before anything else: a wrong folder is a mistake in the call.
-  const files = builtFolder === undefined ? [] : builtFilePaths(builtFolder);
-  const wait = () => setTimeout(PAUSE_MS);
-  let isGood = true;
-  /** @param {() => Promise<string[]>} check */
-  const retried = (check) => withRetries(check, TRIES, wait);
-  /** @param {string} name @param {Promise<string[]>} result */
-  const report = async (name, result) => {
-    const problems = await result;
-    if (problems.length > 0) isGood = false;
-    console.log(
-      [`${problems.length > 0 ? 'BAD ' : 'ok  '} ${name}`, ...problems].join('\n       '),
-    );
-  };
-
-  /** @type {string[]} */
-  let pages = [];
-  await report(
-    'sitemap /sitemap.xml',
-    retried(async () => {
-      const { paths, problems } = await readSitemap(origin);
-      pages = paths;
-      return problems;
-    }),
-  );
-  /** @type {(readonly [string, number])[]} */
-  const paths = [...pages.map((path) => /** @type {const} */ ([path, 200])), ...PATHS];
-  await Promise.all(
-    paths.map(([path, status]) =>
-      report(
-        `${status} ${path}`,
-        retried(() => checkPath(origin, path, status)),
-      ),
-    ),
-  );
-  if (files.length > 0) {
-    // It asks again by itself, only for the files still bad.
-    await report(`200 ${files.length} built files`, checkFiles(origin, files, TRIES, wait));
-  }
+async function checkPagesInBrowser(origin, report) {
   // Only the packages have Playwright, the workspace root has not.
   const { chromium } = createRequire(
     new URL('../GpsPlusSlamJs_TourViewer/package.json', import.meta.url),
@@ -299,20 +285,96 @@ async function checkSite(origin, builtFolder) {
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
   try {
     for (const page of PAGES) {
-      await report(
-        `page ${page.path}`,
-        retried(() => checkPage(browser, origin, page)),
-      );
+      await report(`page ${page.path}`, () => checkPage(browser, origin, page));
     }
   } finally {
     await browser.close();
   }
-  return isGood;
+}
+
+/**
+ * @param {string} origin
+ * @param {readonly string[]} files of the build this copy was made from
+ * @param {object} [parts] replaced by the tests
+ * @param {Get<Asked & Pick<Response, 'text'>>} [parts.get]
+ * @param {() => Promise<unknown>} [parts.wait] between two tries
+ * @param {(line: string) => void} [parts.log]
+ * @param {typeof checkPagesInBrowser} [parts.checkPages]
+ * @returns {Promise<number>} the exit code: 0 whole, 1 not whole, `EXIT_BLOCKED`
+ */
+export async function checkSite(
+  origin,
+  files,
+  {
+    get = fetch,
+    wait = () => setTimeout(PAUSE_MS),
+    log = console.log,
+    checkPages = checkPagesInBrowser,
+  } = {},
+) {
+  let isBad = false;
+  let isBlocked = false;
+  /** @param {string} name @param {Promise<string[]>} result */
+  const report = async (name, result) => {
+    const problems = await result;
+    const real = problems.filter((problem) => !isChallenge(problem));
+    if (real.length > 0) isBad = true;
+    if (real.length < problems.length) isBlocked = true;
+    if (problems.length > 0 && real.length === 0) return; // said once, at the end
+    const challenged = problems.length - real.length;
+    log(
+      [
+        `${real.length > 0 ? 'BAD ' : 'ok  '} ${name}`,
+        ...real,
+        ...(challenged > 0 ? [`${challenged} more: ${MITIGATED}: challenge`] : []),
+      ].join('\n       '),
+    );
+  };
+  /** @param {string} name @param {() => Promise<string[]>} check */
+  const retried = (name, check) => report(name, withRetries(check, TRIES, wait));
+  const verdict = () => {
+    if (isBad) {
+      if (isBlocked) log(`Some addresses answered with a challenge page (${MITIGATED}: challenge)`);
+      log(`${origin} is NOT whole`);
+      return 1;
+    }
+    if (isBlocked) {
+      log(
+        `Bot protection answers here, the live address cannot be checked from this machine (${MITIGATED}: challenge)`,
+      );
+      return EXIT_BLOCKED;
+    }
+    log(`${origin} is whole`);
+    return 0;
+  };
+
+  /** @type {string[]} */
+  let pages = [];
+  await retried('sitemap /sitemap.xml', async () => {
+    const { paths, problems } = await readSitemap(origin, get);
+    pages = paths;
+    return problems;
+  });
+  /** @type {(readonly [string, number])[]} */
+  const paths = [...pages.map((path) => /** @type {const} */ ([path, 200])), ...PATHS];
+  await Promise.all(
+    paths.map(([path, status]) =>
+      retried(`${status} ${path}`, () => checkPath(origin, path, status, get)),
+    ),
+  );
+  if (isBlocked) return verdict();
+  if (files.length > 0) {
+    // It asks again by itself, only for the files still bad.
+    await report(`200 ${files.length} built files`, checkFiles(origin, files, TRIES, wait, get));
+    if (isBlocked) return verdict();
+  }
+  await checkPages(origin, retried);
+  return verdict();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const origin = siteOrigin(process.argv[2]);
-  const isGood = await checkSite(origin, process.argv[3]);
-  console.log(isGood ? `${origin} is whole` : `${origin} is NOT whole`);
-  process.exitCode = isGood ? 0 : 1;
+  // Before anything else: a wrong folder is a mistake in the call.
+  const folder = process.argv[3];
+  process.exitCode = await checkSite(origin, folder === undefined ? [] : builtFilePaths(folder));
 }
