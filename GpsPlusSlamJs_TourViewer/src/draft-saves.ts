@@ -58,6 +58,27 @@ export function markedIn<T extends object>(
     : { ...record, savedIn };
 }
 
+/** What a page says of a copy of the tour that `isOlderCopy`. */
+export const OLDER_COPY =
+  "This looks like an older copy of the tour. Unsaved changes made in a newer copy are kept on this device: open that copy and save it before you change anything here.";
+
+/** Whether the settings record `text` is unsaved work made over a file that a
+ *  later save led to than those the opened file names (`saves`). */
+export function isOlderCopy(
+  text: string | undefined,
+  saves: Saves = [],
+): boolean {
+  if (text === undefined || saves.length === 0) return false;
+  try {
+    const record: unknown = JSON.parse(text);
+    if (!isRecord(record) || record["savedIn"] !== undefined) return false;
+    const over = record["madeOver"];
+    return typeof over === "string" && !saves.includes(over);
+  } catch {
+    return false;
+  }
+}
+
 /** The file that states what the draft holds for `id`: a tombstone outranks a
  *  record a crash left behind it. */
 function statingKey(id: string, keys: readonly string[]): string | undefined {

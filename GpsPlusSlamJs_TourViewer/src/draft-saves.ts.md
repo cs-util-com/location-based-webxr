@@ -33,6 +33,22 @@ and the desktop editor (`editor/editor-draft.ts`).
   save has.
 - `mapCodes(codes, change)` - the codes of the one codes record, each changed or
   (null) left out.
+- `isOlderCopy(text, saves?)` - whether the stored settings record `text` is
+  unsaved work over another copy of the tour: it notes a save (`madeOver`,
+  `settingsRecordText`) that the opened file does not name. Then both pages say
+  `OLDER_COPY` before the first edit, with the draft question or, where there is
+  none, on its own: a tour's settings are one record, so a change made over the
+  older copy replaces what that copy cannot show. False for a record a save has,
+  one without the note, one that does not read, and a file without saves. The
+  phone leaves the note out of a record that says no more than its file, which
+  a change taken back leaves (the desktop keeps no such record).
+  - Nothing else reads the note: what is offered, marked or removed does not
+    depend on it.
+  - A copy saved apart from the one the record was made over lacks that save
+    too, and the same loss threatens: the line is said there as well, which is
+    why it says "looks like".
+  - Known limit: a change made while a save is on its way notes the file from
+    before that save, so that file opened again does not say it.
 - `dropSaved(store, saves?)` - the open's part, before the draft is read. Rejects
   when the folder cannot be listed.
 
@@ -67,5 +83,6 @@ await dropSaved(store, opened.saves);
 ## Tests
 
 `draft-saves.test.ts`: the module, and the rule on both pages.
+`draft-older-copy.test.ts`: when both pages name an older copy, and when not.
 `draft-while-saving.property.test.ts`: any steps around a save, then any of the
 tour's files.

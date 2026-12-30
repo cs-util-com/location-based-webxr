@@ -475,7 +475,9 @@ phone offers and restores the WHOLE record, by the desktop's rule
   record is work like any object.
   The offer counts it as the desktop does (`settingsChangeCount`) and
   names its parts after the objects' words ("Changed: the tour's details
-  (name), and the order of the stations."); an item a recorded frame moves
+  (name), and the order of the stations."); where the record is unsaved work
+  over a newer copy of the tour, `OLDER_COPY` (`draft-saves.ts`) follows, or
+  stands in the note where nothing is offered; an item a recorded frame moves
   between a story and the free items counts with that frame
   (`movedIds`), never as a thing placed, a change or a deletion of its
   own (a new item's record left behind by a broken removal included). The

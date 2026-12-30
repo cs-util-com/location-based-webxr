@@ -81,6 +81,8 @@ export interface FrameChanges {
   readonly reordered: boolean;
   /** How many stories a Restore takes from the edited stations. */
   readonly storiesGone: number;
+  /** How many items it takes from stories that stay. */
+  readonly itemsGone: number;
 }
 
 const NO_FRAME_CHANGES: FrameChanges = {
@@ -89,11 +91,15 @@ const NO_FRAME_CHANGES: FrameChanges = {
   deleted: [],
   reordered: false,
   storiesGone: 0,
+  itemsGone: 0,
 };
 
+/** `free`: the items the draft holds outside the record. One of them that
+ *  stands in a story of `against` only moved. */
 function changedFrames(
   wanted: TourSettingsRecord,
   against: TourSettingsRecord,
+  free: readonly string[] = [],
 ): FrameChanges {
   if (wanted.frames === undefined) return NO_FRAME_CHANGES;
   const theirs = new Map((against.frames ?? []).map((f) => [f.id, f]));
@@ -102,12 +108,19 @@ function changedFrames(
     return other !== undefined && !sameBeyondPose(other, f);
   });
   const edited = editedFrames.map((f) => f.id);
-  const stories = new Set(
-    wanted.frames.flatMap((f) => tourStories(f).map((s) => s.id)),
+  const told = wanted.frames.flatMap(tourStories);
+  const stories = new Set(told.map((s) => s.id));
+  const items = new Set([
+    ...free,
+    ...told.flatMap((s) => s.children.map((c) => c.id)),
+  ]);
+  const theirStories = editedFrames.flatMap((f) =>
+    tourStories(theirs.get(f.id)!),
   );
-  const storiesGone = editedFrames
-    .flatMap((f) => tourStories(theirs.get(f.id)!))
-    .filter((s) => !stories.has(s.id)).length;
+  const storiesStay = theirStories.filter((s) => stories.has(s.id));
+  const itemsGone = storiesStay
+    .flatMap((s) => s.children)
+    .filter((c) => !items.has(c.id)).length;
   const byHand = new Set(wanted.handMadeStations);
   const added = wanted.frames
     .filter(
@@ -130,7 +143,8 @@ function changedFrames(
     added,
     deleted,
     reordered: shared.some((id, i) => id !== sharedTheirs[i]),
-    storiesGone,
+    storiesGone: theirStories.length - storiesStay.length,
+    itemsGone,
   };
 }
 
@@ -199,17 +213,19 @@ export interface SettingsChanges {
   readonly characters: number;
 }
 
-/** What `settings` changes against `manifest`'s own. */
+/** What `settings` changes against `manifest`'s own, offered with the items
+ *  `free` (`changedFrames`). */
 export function settingsChanges(
   settings: TourSettingsRecord,
   manifest: TourManifest,
+  free: readonly string[] = [],
 ): SettingsChanges {
   const file = settingsOf(manifest);
   return {
     noGps: settings.needsNoGps !== file.needsNoGps,
     details: changedDetails(settings.details, file.details),
     stations: changedStations(settings.stations, file.stations),
-    frames: changedFrames(settings, file),
+    frames: changedFrames(settings, file, free),
     characters: changedCharacters(settings, file),
   };
 }
@@ -247,7 +263,8 @@ export function settingsParts(
   if (changes.stations.length > 1) {
     parts.push(`the positions of ${String(changes.stations.length)} stations`);
   }
-  const { edited, added, deleted, reordered, storiesGone } = changes.frames;
+  const { edited, added, deleted, reordered, storiesGone, itemsGone } =
+    changes.frames;
   if (edited.length > 0) {
     parts.push(
       `the details of ${edited.length === 1 ? "a station" : `${String(edited.length)} stations`}`,
@@ -258,6 +275,13 @@ export function settingsParts(
       storiesGone === 1
         ? "a story removed"
         : `${String(storiesGone)} stories removed`,
+    );
+  }
+  if (itemsGone > 0) {
+    parts.push(
+      itemsGone === 1
+        ? "an item removed from a story"
+        : `${String(itemsGone)} items removed from stories`,
     );
   }
   if (added.length > 0) parts.push(`${stationsWord(added.length)} added`);

@@ -54,9 +54,11 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   namespace, on both pages; `readDraft` skips it. Defined in
   `draft-persistence.ts` beside the meta whose rejection can name the
   record (`SETTINGS_REJECTED`), re-exported here.
-- `settingsRecordText(record)` - the text a draft stores for a settings
+- `settingsRecordText(record, file?)` - the text a draft stores for a settings
   record (both pages write through it): `JSON.stringify` of the record
-  as it is. Its `createdStations` and `frames` are already in the tour
+  as it is, with the newest save of `file` (the one it was made over) as
+  `madeOver`, absent when no save led to it; only `isOlderCopy`
+  (`draft-saves.ts`) reads that. Its `createdStations` and `frames` are already in the tour
   file's shape (a frame is a station with its story blocks, a step's
   `action` the file's own key), which `parseSettingsRecord` reads as the
   format reads a station.

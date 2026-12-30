@@ -85,6 +85,7 @@ import {
 import { objectTitle } from "../object-describe.js";
 import { scanEntryNames } from "../tour-read-set.js";
 import { askToKeepStorage, openDraftStore } from "../draft-store-root.js";
+import { OLDER_COPY } from "../draft-saves.js";
 import { DRAFT_PART_UNREAD } from "../tour-document-draft.js";
 import {
   openTourFile,
@@ -1021,8 +1022,10 @@ const draft = createEditorDraft({
     if (!ui().busy) sayNoBackup();
   },
   unreadDraft: () => {
-    unreadDraftNote = DRAFT_PART_UNREAD;
-    if (!ui().busy) sayUnreadDraft();
+    noteDraft(DRAFT_PART_UNREAD);
+  },
+  olderCopy: () => {
+    noteDraft(OLDER_COPY);
   },
   onWriting: (writing) => {
     if (document.body.dataset["draft"] === "off") return;
@@ -1039,14 +1042,18 @@ function sayNoBackup(): void {
   noBackupNote = null;
 }
 
-/** The unread-draft line not yet shown: as the no-backup line, it waits
+/** The lines about the draft not yet shown: as the no-backup line, they wait
  *  until the tour shows. */
-let unreadDraftNote: string | null = null;
+const draftNotes = new Set<string>();
 
-function sayUnreadDraft(): void {
-  if (unreadDraftNote === null) return;
-  fileToasts.push(toast(unreadDraftNote, undefined, null));
-  unreadDraftNote = null;
+function noteDraft(line: string): void {
+  draftNotes.add(line);
+  if (!ui().busy) sayDraftNotes();
+}
+
+function sayDraftNotes(): void {
+  for (const line of draftNotes) fileToasts.push(toast(line, undefined, null));
+  draftNotes.clear();
 }
 
 /** "2 codes, 3 notes" - and the stations when the story has any. */
@@ -3009,11 +3016,16 @@ function showModal(on: boolean): void {
   cancelButton.hidden = session === null;
   if (on) {
     openError.hidden = true;
+    sayInCard();
     resetStartCard();
+  }
+  // The card said the open save dialog's question; from here on a toast does.
+  else if (saveQuestion !== "") {
+    saveQuestionToast = toast(saveQuestion, undefined, null, false);
   }
   // An autosave held while the dialog showed may start now, and so may a
   // resave.
-  else {
+  if (!on) {
     autosave.poke();
     void resaveIfDue();
   }
@@ -3144,10 +3156,28 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+/** The question of the save dialog a new tour has open ("" for none). The
+ *  card says it above its own lines until the card closes, then a toast. Kept
+ *  here, not in the store: words on the screen that nothing else reads. */
+let saveQuestion = "";
+let cardLines: readonly string[] = [];
+let saveQuestionToast: HTMLElement | null = null;
+
+function askSaveQuestion(question: string): void {
+  saveQuestion = question;
+  saveQuestionToast?.remove();
+  sayInCard(...cardLines);
+}
+
+function sayInCard(...lines: readonly string[]): void {
+  cardLines = lines;
+  openStatus.textContent = [saveQuestion, ...lines].join("\n").trim();
+}
+
 function setBusy(on: boolean, text: string): void {
   store.dispatch(editorViewActions.busyChanged({ busy: on }));
   cancelButton.disabled = on;
-  openStatus.textContent = text;
+  sayInCard(text);
   // The loading line keeps its last words between two steps.
   if (text !== "") startLoading.textContent = text;
   renderStartCard();
@@ -3496,7 +3526,13 @@ async function chooseScan(
   }
   if (outcome.kind === "cancelled") return;
   if (outcome.kind === "unreadable") {
-    toast(`The chosen file could not be read: ${outcome.reason}`);
+    const line = `The chosen file could not be read: ${outcome.reason}`;
+    // The card lies over the toasts; the debug panel's button has no card.
+    if (modal.hidden) toast(line);
+    else {
+      openError.textContent = line;
+      openError.hidden = false;
+    }
     return;
   }
   scanHandles.set(outcome.file, outcome.handle);
@@ -3580,13 +3616,14 @@ async function holdTourFiles(
     openError.hidden = false;
     return false;
   }
-  for (const left of pick.ignored) {
-    toast(`Left out ${left.file.name}: ${left.reason}`);
-  }
+  const leftOut = pick.ignored.map(
+    (left) => `Left out ${left.file.name}: ${left.reason}`,
+  );
+  sayInCard(...leftOut);
   if (pick.scan !== null) holdScan(pick.scan);
   if (pick.tour === null) {
     // Only a scan came: kept for question 2 (a refusal names no file).
-    openStatus.textContent = scanKeptInsteadLine(pick.scan?.name ?? "");
+    sayInCard(...leftOut, scanKeptInsteadLine(pick.scan?.name ?? ""));
     return false;
   }
   // One tour at a time: a file chosen replaces a link typed.
@@ -3926,7 +3963,7 @@ async function openFile(
   renderSaveState();
   toast(`Opened ${outcome.fileName}: ${openedSummary(model)}`);
   sayNoBackup();
-  sayUnreadDraft();
+  sayDraftNotes();
   // Not for a link's visitor, who came to look: Firefox asks the person.
   // Their first change asks (`tourChanged`).
   if (!selectEditorStart(store.getState()).byLink) keepStorage();
@@ -4122,16 +4159,17 @@ async function openFromLink(): Promise<void> {
 /**
  * A new, empty tour (`startNewTour`, its own minted id, so its own draft),
  * then the scan beside it when one is held. The save dialog is asked IN
- * the click; a toast asks the card's question while it is open.
+ * the click; the page says its question while it is open.
  */
 function startNew(scan: File | null): void {
-  let asking: HTMLElement | null = null;
   void startNewTour<Promise<SaveFilePick> | null>({
     askSaveFile: (name) => {
       const pick = askOpenSaveFile(name);
       if (pick !== null) {
-        asking = toast(NEW_TOUR_SAVE_QUESTION, undefined, null, false);
-        void pick.finally(() => asking?.remove());
+        askSaveQuestion(NEW_TOUR_SAVE_QUESTION);
+        void pick.finally(() => {
+          askSaveQuestion("");
+        });
       }
       return pick;
     },
@@ -5177,7 +5215,7 @@ for (const answer of startAnswers) {
   answer.addEventListener("change", () => {
     if (!answer.checked) return;
     openError.hidden = true;
-    openStatus.textContent = "";
+    sayInCard();
     store.dispatch(
       editorStartActions.startChosen({ from: answer.value as StartFrom }),
     );

@@ -60,9 +60,11 @@ import {
 import {
   dropSaved,
   holdsUnsavedFile,
+  isOlderCopy,
   mapCodes,
   markDraftEntry,
   markedIn,
+  OLDER_COPY,
 } from "./draft-saves.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import {
@@ -497,6 +499,8 @@ export function wireCreatorDraft(deps: {
    *  order issued and a move holds the later ones, so the last to settle
    *  decides; one of an earlier open sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
+  /** The newest file of the open tour: the opened one, then each one saved. */
+  let newest: TourManifest | null = null;
   /** The files this page has the bytes of, by id: brought in here, or
    *  restored. The draft may lack one: its write did not land. */
   const filesHere = new Map<string, BroughtFile>();
@@ -576,6 +580,10 @@ export function wireCreatorDraft(deps: {
     record: TourSettingsRecord,
     open: DraftOpen,
   ): Promise<boolean> {
+    // One that says no more than the file (a change taken back) notes no save.
+    const own = { ...record, needsNoGps: newest?.needsNoGps === true };
+    const carried = newest && carriesSettings(own, newest, () => true);
+    const text = settingsRecordText(record, carried ? null : newest);
     return writeEntry(store, tourUrl, SETTINGS_REJECTED, async (s) => {
       if (
         open.unread.has(SETTINGS_REJECTED) &&
@@ -583,7 +591,7 @@ export function wireCreatorDraft(deps: {
       ) {
         return false;
       }
-      const wrote = await s.put(SETTINGS_KEY, settingsRecordText(record));
+      const wrote = await s.put(SETTINGS_KEY, text);
       if (wrote) open.unread.delete(SETTINGS_REJECTED);
       return wrote;
     });
@@ -1061,6 +1069,7 @@ export function wireCreatorDraft(deps: {
     // As a reader of the file sees it.
     const file = manifestAsRead(written);
     const saves = file.saves ?? [];
+    newest = file;
     const inFile = deps.codes.inFile();
     // In the queue: a write issued before is on the disk then, one issued since
     // lands after, unmarked.
@@ -1513,6 +1522,8 @@ export function wireCreatorDraft(deps: {
     // never a manifest a Finish advanced meanwhile (the continuation is
     // this open's: `stale`).
     const opened = openedTour();
+    newest = opened;
+    let older = false;
     unreadNote = null;
     // This open's own: its writes read it, whatever opens after it.
     const open = newOpen(printedSizeM());
@@ -1576,8 +1587,10 @@ export function wireCreatorDraft(deps: {
         );
         let settings: TourSettingsRecord | undefined;
         try {
+          const text = await readSettingsText(store);
+          older = isOlderCopy(text, tour.saves);
           settings = parseSettingsRecord(
-            await readSettingsText(store),
+            text,
             withFiles(opened, draft?.files ?? []) ?? undefined,
             (what) => lost.push(what),
           );
@@ -1694,7 +1707,14 @@ export function wireCreatorDraft(deps: {
       const recordChanges =
         waitingSettings === undefined
           ? undefined
-          : { ...settingsChanges(waitingSettings, tour), noGps: false };
+          : {
+              ...settingsChanges(
+                waitingSettings,
+                tour,
+                waiting.map((o) => o.id),
+              ),
+              noGps: false,
+            };
       const counts = {
         placed: newOnes,
         changed:
@@ -1728,19 +1748,20 @@ export function wireCreatorDraft(deps: {
       // The record's parts named as the desktop names them.
       const parts =
         recordChanges === undefined ? [] : settingsParts(recordChanges, "");
-      const words = restoreOfferText(counts.placed, hasLevel, {
+      const counted = restoreOfferText(counts.placed, hasLevel, {
         changed: counts.changed,
         deleted: counts.deleted,
         visits: stored.visits.length,
         files: loose,
       });
+      const words =
+        parts.length > 0
+          ? `${counted} Changed: ${joinedParts(parts)}.`
+          : counted;
       ctx.store.dispatch(
         tourDraftActions.found({
           generation: thisQuestion,
-          text:
-            parts.length > 0
-              ? `${words} Changed: ${joinedParts(parts)}.`
-              : words,
+          text: older ? `${words} ${OLDER_COPY}` : words,
         }),
       );
       showOffer();
@@ -1762,6 +1783,9 @@ export function wireCreatorDraft(deps: {
         );
         clearBeingRead();
         released();
+        if (!older) return;
+        ctx.placementNote = [unreadNote ?? [], OLDER_COPY].flat().join(" ");
+        deps.render();
       },
       () => {
         if (stale()) {
@@ -1830,6 +1854,7 @@ export function wireCreatorDraft(deps: {
       gate.release();
       ctx.store.dispatch(tourDraftActions.questionEnded());
       offered = null;
+      newest = null;
       filesHere.clear();
       draftStore = undefined;
       draftTourUrl = null;

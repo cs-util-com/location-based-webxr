@@ -152,9 +152,13 @@ AR.
   and `#start-scan-btn` (the browser's file picker where it exists, so the
   scan can be remembered by the tour's id, else `#start-scan-input`); then
   `#open-status` (the
-  async state), `#open-error`, `#start-summary` (what the button will do)
-  and `#start-open` "Open the editor", disabled until the answers name
-  something to open.
+  async state, each file left out of a pick, and a new tour's "Where should
+  your new tour be saved?" while its save dialog is open), `#open-error` (why
+  a file, a scan's included, could not be used), `#start-summary` (what the
+  button will do) and `#start-open` "Open the editor", disabled until the
+  answers name something to open. The card lies above the toasts (z-index), so
+  what it has to say stands in these lines, never in a toast; the save
+  question goes on in a toast once the card has closed.
 - `#open-fineprint` - what Save does, written per browser by
   `edit-main.ts` (`saveFinePrint`); the markup's text is the one for a
   browser without the file picker. A span inside the fine print, beside

@@ -673,6 +673,8 @@ body[data-start] #view-loading {
   min-height: 20px;
   margin: 12px 4px 0;
   color: var(--ink-dim);
+  /* Each file left out, and an open save dialog's question, on its line. */
+  white-space: pre-line;
 }
 
 #open-error {
@@ -705,8 +707,11 @@ body[data-start] #view-loading {
 /* The tour's details dialog. */
 /* Above the toasts (#toasts, 1200): a save's result toast stays until it is
    closed and sat over the dialog's buttons. The dialog is short-lived, and
-   its own outcome is said once it has closed. */
-#details-modal {
+   its own outcome is said once it has closed. The start card too: a toast
+   that says to open the file again lay over its button. What the card has to
+   say it says itself (#open-status, #open-error). */
+#details-modal,
+#open-modal {
   z-index: 1300;
 }
 

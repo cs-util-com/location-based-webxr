@@ -324,14 +324,15 @@ function readSettingsRecord(
 /** A settings record as a draft stores it: the record as it is, its
  *  frames already in the tour file's shape (the step's `action` is the
  *  file's own key), which `parseSettingsRecord` reads as the format reads
- *  a station. */
+ *  a station. `file`: the one the record was made over, whose newest save it
+ *  notes, for `isOlderCopy` alone. */
 export function settingsRecordText<
   R extends Pick<
     TourSettingsRecord,
     "needsNoGps" | "createdStations" | "frames"
   >,
->(record: R): string {
-  return JSON.stringify(record);
+>(record: R, file?: TourManifest | null): string {
+  return JSON.stringify({ ...record, madeOver: file?.saves?.at(-1) });
 }
 
 /** The codes a draft keeps (plan M3b): the code in hand, and every code

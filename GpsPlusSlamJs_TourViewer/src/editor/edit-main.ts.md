@@ -35,11 +35,13 @@ browser, offered back by the next open (`editor-draft.ts`).
   or dropped on `#drop` is classified (`classify-editor-file.ts`) and
   held (`holdTourFiles`, `sortTourPick`): at most one tour and one scan,
   a scan never held as the tour (alone it is kept as the card's scan and
-  `#open-status` says so), files left out named in a toast, several tours
+  `#open-status` says so), files left out named in `#open-status` too, several tours
   or scans refused in `#open-error`. The scan button holds a scan
   (`chooseScan`: the browser's read-only picker, `pickScanFile`, else
   `#start-scan-input`; then `holdScanFile`, `sortScanPick`; a tour there is
-  refused with where it goes). The Files themselves sit in the page's `startFiles` side table
+  refused with where it goes, one the browser cannot read is said in
+  `#open-error`, or in a toast when the debug panel asked for it). The card
+  lies above the toasts, so what it has to say stands in the card. The Files themselves sit in the page's `startFiles` side table
   (a Blob is never store state); the slice holds their names, and
   `renderStartCard` draws the card from it (`startCardView`'s steps,
   button and summary line, `#start-summary`). Every show of the dialog
@@ -58,9 +60,10 @@ browser, offered back by the next open (`editor-draft.ts`).
     opened with the held scan. A file chosen replaces a link typed, and a
     link typed lets a held file go.
   - **A new, empty tour**: `startNewTour` (`new-tour.ts`) asks where it is
-    saved in the click (`askOpenSaveFile`, `new-tour.zip` dated), with a
-    held toast saying "Where should your new tour be saved?" until the pick
-    settles (the browser's dialog takes no title); every new tour mints its
+    saved in the click (`askOpenSaveFile`, `new-tour.zip` dated), with
+    "Where should your new tour be saved?" said until the pick settles (the
+    browser's dialog takes no title): in the card, above the line about the
+    open (`askSaveQuestion`), and in a toast once the card has closed; every new tour mints its
     own tour id, so it is never offered another's draft. It opens with the
     held scan, and a held toast says how to begin: "Right-click the ground
     to place your first station."
@@ -172,7 +175,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   the selection's gizmo (`toast-spot.ts`; `toast()` places them each
   time one shows).
 - **Part of a draft that did not read** (`unreadDraft`) is said in a toast
-  that stays until closed, once the tour shows, as the no-backup line is.
+  that stays until closed, once the tour shows, as the no-backup line is; so
+  is an older copy of the tour (`olderCopy`) where no draft question says it.
 - **Details the reader dropped** (a hand-edited description, contact or
   cover) are said in a toast that stays until closed
   (`droppedDetailsLine`): which ones, and that the next save writes the
