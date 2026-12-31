@@ -26,6 +26,7 @@ function waterAt(x: number, z: number): CityWater {
       blocks: Float32Array.from([x, 0, z, 20]),
     },
     jets: [],
+    box: { minX: -9, minY: -9, maxX: 9, maxY: 9 },
   };
 }
 
