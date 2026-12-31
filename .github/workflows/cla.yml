@@ -27,9 +27,7 @@ jobs:
           path-to-signatures: "signatures/version1/cla.json"
           path-to-document: "https://github.com/cs-util-com/location-based-webxr/blob/main/CLA.md"
           branch: "cla-signatures"
-          # "claude" is the account GitHub shows for commits a coding agent makes under its
-          # own name; whoever opens the pull request answers for them.
-          allowlist: "cs-util-com,dependabot[bot],claude"
+          allowlist: "cs-util-com,dependabot[bot]"
           # Sentence the contributor must comment on the PR to record their signature.
           custom-pr-sign-comment: "I have read the CLA Document and I hereby sign the CLA"
           custom-notsigned-prcomment: "Thanks for your contribution! Before we can merge this pull request, please sign our [Contributor License Agreement](https://github.com/cs-util-com/location-based-webxr/blob/main/CLA.md) by posting the following comment on this PR:"
