@@ -68,6 +68,8 @@ const isOver = (a: Run, b: Run): boolean => a[0] < b[1] && b[0] < a[1];
 interface SeenLeg {
   readonly bottom: number;
   readonly rows: readonly Run[];
+  /** In so many of them the other leg is seen beside it. */
+  readonly parted: number;
 }
 
 /** The two legs from left to right; `null` when they are not seen apart. */
@@ -83,18 +85,25 @@ function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
     .sort((a, b) => a[0] - b[0]);
   if (own.length < 2) return null;
   const [a, b] = own as [Run, Run];
-  const down = (from: Run): Run[] => {
+  const down = (from: Run, other: Run) => {
     const rows: Run[] = [];
-    let now = from;
+    let [now, beside, parted] = [from, other, 0];
     for (let y = start + 1; y <= bottom; y++) {
-      const next = runsIn(ground, y)
-        .filter((run) => isOver(run, now))
-        .sort((p, q) => wide(q) - wide(p))[0];
+      const runs = runsIn(ground, y);
+      const widestAt = (last: Run): Run | undefined =>
+        runs
+          .filter((run) => isOver(run, last))
+          .sort((p, q) => wide(q) - wide(p))[0];
+      const next = widestAt(now);
       if (next === undefined) break;
+      const its = widestAt(beside);
+      // Feet that touch are one again.
+      if (next !== its) parted++;
       rows.push(next);
       now = next;
+      beside = its ?? beside;
     }
-    return rows;
+    return { rows, parted };
   };
   const up = (from: Run, other: Run): Run[] => {
     const rows = [from];
@@ -116,13 +125,15 @@ function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
     [a, b],
     [b, a],
   ].map(([one, other]): SeenLeg => {
-    const lower = down(one!);
+    const lower = down(one!, other!);
+    const upper = up(one!, other!);
     return {
-      bottom: start + lower.length,
-      rows: [...lower.reverse(), ...up(one!, other!)],
+      bottom: start + lower.rows.length,
+      rows: [...lower.rows.reverse(), ...upper],
+      parted: lower.parted + upper.length,
     };
   });
-  const isParted = legs.every(({ rows }) => rows.length >= LEG.parted * h);
+  const isParted = legs.every(({ parted }) => parted >= LEG.parted * h);
   return isParted ? (legs as unknown as [SeenLeg, SeenLeg]) : null;
 }
 
@@ -268,7 +279,7 @@ export function stepSkeleton(
       legL: { swings: true, front: false },
     },
     sure: guess.sure,
-    held: {},
+    held: guess.held ?? {},
   };
   const painted = ({ ankle, tip }: SeenFoot): PaintedFoot => ({ ankle, tip });
   return { skeleton, feet: { R: painted(feet.R), L: painted(feet.L) } };
