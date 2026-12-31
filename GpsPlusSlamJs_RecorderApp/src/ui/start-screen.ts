@@ -87,6 +87,21 @@ function rowElement(row: StartRow): HTMLElement {
   });
 }
 
+/** The place a row is drawn into; the first quiet one has a line above. */
+function foldFor(root: HTMLElement, row: StartRow): HTMLElement {
+  if (row.quiet && !root.querySelector('.start-rule')) {
+    const rule = document.createElement('div');
+    rule.className = 'start-rule';
+    root.append(rule);
+  }
+  const fold = document.createElement('div');
+  fold.className = 'start-fold';
+  fold.dataset.row = row.key;
+  fold.append(document.createElement('div'));
+  root.append(fold);
+  return fold;
+}
+
 /** The list: every row keeps its place, so that it can fold in and out. */
 function rowsDrawer(root: HTMLElement): (view: StartView) => void {
   const drawn = new Map<string, { fold: HTMLElement; what: string }>();
@@ -100,17 +115,7 @@ function rowsDrawer(root: HTMLElement): (view: StartView) => void {
     for (const row of view.rows) {
       let entry = drawn.get(row.key);
       if (!entry) {
-        const fold = document.createElement('div');
-        fold.className = 'start-fold';
-        fold.dataset.row = row.key;
-        fold.append(document.createElement('div'));
-        if (row.quiet && !root.querySelector('.start-rule')) {
-          const rule = document.createElement('div');
-          rule.className = 'start-rule';
-          root.append(rule);
-        }
-        root.append(fold);
-        entry = { fold, what: '' };
+        entry = { fold: foldFor(root, row), what: '' };
         drawn.set(row.key, entry);
       }
       const { gone, ...shown } = row;
@@ -196,6 +201,7 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
   const title = getRequiredElement('start-title');
   const sub = getRequiredElement('start-sub');
   const about = getRequiredElement('start-about-link');
+  const legal = getRequiredElement('start-legal');
   const scene = root.querySelector<SVGElement>('#start-scene');
   const headText = getRequiredElement('start-head');
   const rows = getRequiredElement('start-rows');
@@ -211,18 +217,20 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
   let shownPage: StartPage | null = null;
   let sceneMode = '';
 
+  function switchPage(page: StartPage | null, before: StartPage | null): void {
+    shownPage = page;
+    layer.classList.toggle('hidden', page === null);
+    main.inert = page !== null;
+    for (const [name, one] of Object.entries(pages)) {
+      one.root.classList.toggle('hidden', name !== page);
+    }
+    if (before !== null) pages[before].closed?.();
+    if (page !== null) pages[page].opened?.();
+  }
+
   function drawPage(page: StartPage | null): void {
     const before = shownPage;
-    if (page !== before) {
-      shownPage = page;
-      layer.classList.toggle('hidden', page === null);
-      main.inert = page !== null;
-      for (const [name, one] of Object.entries(pages)) {
-        one.root.classList.toggle('hidden', name !== page);
-      }
-      if (before !== null) pages[before].closed?.();
-      if (page !== null) pages[page].opened?.();
-    }
+    if (page !== before) switchPage(page, before);
     if (page !== null) pages[page].draw();
     if (page === before) return;
     if (page !== null) {
@@ -261,6 +269,7 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
     say(sub, view.sub);
     sub.hidden = view.sub === '';
     about.hidden = !view.about;
+    legal.hidden = view.about;
     say(headText, view.head);
     drawSigns(view);
     drawRows(view);

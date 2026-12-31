@@ -82,7 +82,7 @@ SETUP ----------------+                                         |
 ### Replay transitions
 
 5. **SETUP to REPLAY_SETUP**, by the row "Older recordings", on a phone with AR as on a computer. Where `isWebXRSupported()` returns `false`, opening a recordings folder is the main button, since recording is not possible there.
-6. **REPLAY_SETUP to REPLAYING**, by "Replay this recording". The zip is loaded into memory and played into a store that writes nothing (`NullStorageBackend`).
+6. **REPLAY_SETUP to REPLAYING**, by "Replay" with the chosen recording's time. The zip is loaded into memory and played into a store that writes nothing (`NullStorageBackend`).
 
 ### UI Elements per State
 

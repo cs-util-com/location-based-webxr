@@ -115,6 +115,66 @@ function mapDataRow(older: OlderRecordingsState): HTMLElement | null {
   }
 }
 
+const isClosed = ({ folder }: OlderRecordingsState): boolean =>
+  folder.status === 'none' || folder.status === 'failed';
+
+/** Why the folder could not be read, or what the page is for. */
+function introOf(state: OlderRecordingsState, records: boolean): HTMLElement[] {
+  const parts: HTMLElement[] = [];
+  if (state.folder.status === 'failed') {
+    parts.push(
+      startRow({
+        mark: 'cross',
+        tone: 'no',
+        name: 'The folder could not be read',
+        text: state.folder.reason,
+      })
+    );
+  }
+  if (!isClosed(state) || state.recordings.length > 0) return parts;
+  parts.push(
+    el(
+      'p',
+      '',
+      'Open the folder with your zips. You then see them on a map and in a list, and can replay each one.'
+    )
+  );
+  if (records) {
+    parts.push(
+      el(
+        'p',
+        '',
+        'Reference points in them are read too, so a new recording knows them again.'
+      )
+    );
+  }
+  return parts;
+}
+
+/** The opened folder, and that it is empty. */
+function folderRows(state: OlderRecordingsState): HTMLElement[] {
+  const { name, status } = state.folder;
+  const empty = state.recordings.length === 0;
+  if (name === '' || (isClosed(state) && empty)) return [];
+  const row = startRow({
+    mark: 'file',
+    name,
+    text: folderText(state),
+    act: 'folder',
+    quiet: true,
+    arrow: true,
+  });
+  if (status !== 'open' || !empty) return [row];
+  return [
+    row,
+    startRow({
+      mark: 'dash',
+      name: 'No recording in this folder',
+      text: 'It has no zip of this recorder, also not in its subfolders.',
+    }),
+  ];
+}
+
 export function createOlderPage(
   root: HTMLElement,
   deps: OlderPageDeps
@@ -183,58 +243,9 @@ export function createOlderPage(
     selectListedRecordings({ ...state, place: null });
 
   function drawIntro(state: OlderRecordingsState): void {
-    const { status, name, reason } = state.folder;
-    const closed = status === 'none' || status === 'failed';
-    intro.replaceChildren();
-    if (status === 'failed') {
-      intro.append(
-        startRow({
-          mark: 'cross',
-          tone: 'no',
-          name: 'The folder could not be read',
-          text: reason,
-        })
-      );
-    }
-    if (closed && state.recordings.length === 0) {
-      intro.append(
-        el(
-          'p',
-          '',
-          'Open the folder with your zips. You then see them on a map and in a list, and can replay each one.'
-        )
-      );
-      if (!cannotRecord(selectStartScreen(store.getState()))) {
-        intro.append(
-          el(
-            'p',
-            '',
-            'Reference points in them are read too, so a new recording knows them again.'
-          )
-        );
-      }
-    }
-    folder.replaceChildren();
-    if (name === '' || (closed && state.recordings.length === 0)) return;
-    folder.append(
-      startRow({
-        mark: 'file',
-        name,
-        text: folderText(state),
-        act: 'folder',
-        quiet: true,
-        arrow: true,
-      })
-    );
-    if (status === 'open' && state.recordings.length === 0) {
-      folder.append(
-        startRow({
-          mark: 'dash',
-          name: 'No recording in this folder',
-          text: 'It has no zip of this recorder, also not in its subfolders.',
-        })
-      );
-    }
+    const records = !cannotRecord(selectStartScreen(store.getState()));
+    intro.replaceChildren(...introOf(state, records));
+    folder.replaceChildren(...folderRows(state));
   }
 
   function drawScenarios(state: OlderRecordingsState): void {
@@ -292,7 +303,10 @@ export function createOlderPage(
     map?.show(onMap(state), state.place);
     // While the folder is read, the newest one changes with every zip.
     if (state.folder.status === 'reading' && state.chosen === null) return;
-    const wanted = chosen?.id ?? null;
+    drawWay(chosen?.id ?? null);
+  }
+
+  function drawWay(wanted: number | null): void {
     if (wanted === wayOf) return;
     wayOf = wanted;
     map?.showWay([]);

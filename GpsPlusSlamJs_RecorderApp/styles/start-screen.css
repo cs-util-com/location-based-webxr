@@ -183,6 +183,7 @@
   padding: 0 var(--side);
   color: var(--on);
   font-size: 14px;
+  line-height: 52px;
   text-decoration: underline;
   text-underline-offset: 3px;
   opacity: 0.8;

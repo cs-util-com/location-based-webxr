@@ -121,7 +121,10 @@ test('AR is offered once everything is settled', async ({ page }) => {
 
   // 2. Bring it into a state this browser cannot reach
   await setPermissions(page);
-  await startScreen(page, 'saveFileChosen', 'walk.zip');
+  await startScreen(page, 'saveFileSettled', {
+    status: 'chosen',
+    name: 'walk.zip',
+  });
 
   // 3. Assert on what the user sees
   await expect(page.locator('#start-go')).toHaveText('Open AR');

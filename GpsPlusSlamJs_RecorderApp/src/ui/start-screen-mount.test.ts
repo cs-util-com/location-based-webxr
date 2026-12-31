@@ -328,6 +328,15 @@ describe('the pages', () => {
     ).toBe('/legal/');
     get('#start-about [data-act="page:settings"]').click();
     expect(openPages()).toEqual(['settings-modal']);
+    expect(get('#start-legal').hidden).toBe(true);
+  });
+
+  // Why this test matters: a scan for a splat has no page "About", and its
+  // visitor must find the legal notice all the same.
+  it('link the legal notice from a scan for a splat itself', () => {
+    mount('splat');
+    expect(get('#start-legal').hidden).toBe(false);
+    expect(get('#start-legal').getAttribute('href')).toBe('/legal/');
   });
 });
 

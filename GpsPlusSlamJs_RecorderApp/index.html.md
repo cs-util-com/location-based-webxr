@@ -134,6 +134,7 @@ The panel aligns its card to the top (`items-start`), and the card starts under 
 | `setup-modal`       | `div`    | `hud.ts`, `start-screen.ts` | `.hidden` toggled. z-index: 50                                                |
 | `start-main`        | `main`   | `start-screen.ts`           | The list; `.is-dark`, `.is-first` toggled                                     |
 | `start-about-link`  | `button` | `start-screen.ts`           | `.hidden` toggled; opens the page "About"                                     |
+| `start-legal`       | `a`      | `start-screen.ts`           | `.hidden` toggled; the legal notice, for a scan for a splat                   |
 | `start-title`       | `h1`     | `start-screen.ts`           | `.textContent` set                                                            |
 | `start-sub`         | `p`      | `start-screen.ts`           | `.textContent` set, on a first visit only                                     |
 | `start-scene`       | `svg`    | `start-screen.ts`           | The drawing                                                                   |
@@ -275,7 +276,7 @@ Elements that get `.hidden` toggled at runtime:
 
 ## Legal link
 
-The page "About" ends with the link to the legal notice
+The page "About" ends with the link to the legal notice; a scan for a splat, which has no such page, links it itself (`#start-legal`):
 (`/legal/`, `data-testid="legal-link"`), the site-wide page that also
 describes this app's error reports (the framework's `utils/sentry-options.ts.md`). Required of
 every app by `tests/repo-config/legal-page.test.js`. The settings hold,

@@ -161,20 +161,25 @@ function permissionState(
   return need === 'place' && start.mode === 'splat' ? 'left' : 'blocked';
 }
 
+function storeState({ permissions, storage }: StartScreenState): NeedState {
+  const refused = permissions?.fileSystem;
+  if (storage === 'failed') return 'blocked';
+  if (refused && (!refused.supported || refused.granted === false)) {
+    return 'blocked';
+  }
+  return storage === 'ready' ? 'ok' : 'open';
+}
+
+const FILE_STATES = {
+  open: 'open',
+  chosen: 'ok',
+  cancelled: 'cancelled',
+  failed: 'blocked',
+} as const;
+
 function needState(start: StartScreenState, need: StartNeed): NeedState {
-  if (need === 'store') {
-    const refused = start.permissions?.fileSystem;
-    if (start.storage === 'failed') return 'blocked';
-    if (refused && (!refused.supported || refused.granted === false)) {
-      return 'blocked';
-    }
-    return start.storage === 'ready' ? 'ok' : 'open';
-  }
-  if (need === 'file') {
-    if (start.saveFile.status === 'chosen') return 'ok';
-    if (start.saveFile.status === 'failed') return 'blocked';
-    return start.saveFile.status;
-  }
+  if (need === 'store') return storeState(start);
+  if (need === 'file') return FILE_STATES[start.saveFile.status];
   return permissionState(start, need);
 }
 
@@ -220,87 +225,100 @@ function nextStep(input: StartViewInput): NextStep {
   if (start.permissions === null) return 'device';
   if (cannotRecord(start)) return 'older';
   if (start.mode === 'splat' && !start.begun) return 'steps';
+  const waiting = hold === 'checking' || start.storage === 'opening';
+  return openNeed(start) ?? (waiting ? 'checking' : 'open');
+}
+
+/** The step of the first need that is not settled. */
+function openNeed(start: StartScreenState): NextStep | null {
   if (needState(start, 'store') === 'blocked') return 'store';
   const asked = ASKED.map((need) => needState(start, need));
   if (asked.includes('blocked')) return 'blocked';
   if (asked.includes('open')) return 'ask';
-  if (!isSettled(needState(start, 'file'))) return 'file';
-  if (hold === 'checking' || start.storage === 'opening') return 'checking';
-  return 'open';
+  return isSettled(needState(start, 'file')) ? null : 'file';
 }
 
 function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+type RowBody = Omit<StartRow, 'gone' | 'key'>;
+
 function needRow(
   input: StartViewInput,
   need: StartNeed,
   next: NextStep
-): Omit<StartRow, 'gone' | 'key'> {
+): RowBody {
   const { start } = input;
   const state = needState(start, need);
   const name = NEED_NAMES[need];
   const why = MODES[start.mode].why[need] ?? '';
   if (need === 'file') return fileRow(start, state, why, next);
+  if (state === 'left') {
+    return { mark: 'dash', tone: '', name, text: 'left out, that is fine' };
+  }
+  if (need === 'store') return storeRow(start, state, name);
+  if (state === 'ok') {
+    return { mark: 'check', tone: 'ok', name, text: 'allowed' };
+  }
+  if (state === 'blocked') return blockedRow(start, need, name);
+  return {
+    mark: need,
+    tone: next === 'ask' ? 'now' : 'later',
+    name,
+    text: why,
+  };
+}
+
+function storeRow(
+  start: StartScreenState,
+  state: NeedState,
+  name: string
+): RowBody {
   switch (state) {
     case 'ok':
       return {
         mark: 'check',
         tone: 'ok',
         name,
-        text:
-          need === 'store' ? 'ready, keeps a copy while you record' : 'allowed',
-      };
-    case 'left':
-      return {
-        mark: 'dash',
-        tone: '',
-        name,
-        text: 'left out, that is fine',
+        text: 'ready, keeps a copy while you record',
       };
     case 'blocked':
-      return blockedRow(start, need, name);
-    default:
       return {
-        mark: need === 'store' ? 'disk' : need,
-        tone: next === 'ask' && ASKED.includes(need) ? 'now' : 'later',
-        name,
-        text: need === 'store' ? 'being opened' : why,
+        mark: 'cross',
+        tone: 'no',
+        name: 'Browser storage cannot be opened',
+        text:
+          start.permissions?.fileSystem.error ??
+          'The recorder keeps a copy there. Reload the page to try again.',
       };
+    default:
+      return { mark: 'disk', tone: 'later', name, text: 'being opened' };
   }
 }
 
 function blockedRow(
-  start: StartScreenState,
-  need: StartNeed,
+  { permissions }: StartScreenState,
+  need: 'ar' | 'camera' | 'place',
   name: string
-): Omit<StartRow, 'gone' | 'key'> {
+): RowBody {
   const row = { mark: 'cross', tone: 'no' } as const;
-  if (need === 'store') {
-    return {
-      ...row,
-      name: 'Browser storage cannot be opened',
-      text:
-        start.permissions?.fileSystem.error ??
-        'The recorder keeps a copy there. Reload the page to try again.',
-    };
-  }
-  const { permissions } = start;
-  const status = need === 'camera' ? permissions?.camera : undefined;
-  const place = need === 'place' ? permissions?.geolocation : undefined;
-  if ((status ?? place)?.supported === false) {
-    return {
-      ...row,
-      name: `${name} is missing`,
-      text: 'This browser does not offer it.',
-    };
-  }
-  return {
-    ...row,
-    name: `${name} is blocked`,
-    text: 'Tap the sign beside the web address and allow it there.',
-  };
+  const missing = {
+    ar: false,
+    camera: permissions?.camera.supported === false,
+    place: permissions?.geolocation.supported === false,
+  }[need];
+  return missing
+    ? {
+        ...row,
+        name: `${name} is missing`,
+        text: 'This browser does not offer it.',
+      }
+    : {
+        ...row,
+        name: `${name} is blocked`,
+        text: 'Tap the sign beside the web address and allow it there.',
+      };
 }
 
 function fileRow(
@@ -308,7 +326,7 @@ function fileRow(
   state: NeedState,
   why: string,
   next: NextStep
-): Omit<StartRow, 'gone' | 'key'> {
+): RowBody {
   if (start.saveFile.status === 'chosen') {
     return {
       mark: 'check',
@@ -364,7 +382,7 @@ function scenarioText(input: StartViewInput): string {
 function quietRow(
   input: StartViewInput,
   key: 'older' | 'scenario' | 'settings'
-): Omit<StartRow, 'gone' | 'key'> {
+): RowBody {
   const common = { tone: '', quiet: true, arrow: true } as const;
   switch (key) {
     case 'older':
@@ -521,7 +539,7 @@ function blockedWords(start: StartScreenState, splat: boolean): Words {
       ? 'Your browser is asked again.'
       : start.stillRefused
         ? 'It is still blocked. Allow it at the sign beside the web address.'
-        : `${splat ? 'The scan' : 'A recording'} cannot run without it.`,
+        : cannotRun(splat),
     go: 'Try again',
     goAct: 'ask',
     goDisabled: start.asking,
@@ -562,75 +580,74 @@ function olderWords(older: OlderRecordingsState): Words {
   };
 }
 
-function wordsOf(input: StartViewInput, next: NextStep): Words {
-  const { start, unfinished } = input;
-  const splat = start.mode === 'splat';
-  switch (next) {
-    case 'unfinished': {
-      const open = selectCardsToDecide(unfinished).length;
-      return {
-        head: 'Save these first',
-        hint: 'A new recording can start once each one has a decision.',
-        go: open <= 1 ? 'Look at it' : `Look at the ${open} recordings`,
-        goAct: 'page:unfinished',
-      };
-    }
-    case 'unread':
-      return {
-        head: 'One check is missing',
-        hint: unfinished.checking
-          ? UNFINISHED_CHECKING_HINT
-          : 'A new recording waits until the check for incomplete zips has run.',
-        go: 'Try again',
-        goAct: 'check-again',
-        goDisabled: unfinished.checking,
-      };
-    case 'device':
-      return {
-        head: splat ? 'Before you scan' : 'Before you record',
-        hint: 'Checking what this device can do.',
-        go: 'Allow access',
-        goAct: 'ask',
-        goDisabled: true,
-      };
-    case 'older':
-      return olderWords(start.older);
-    case 'steps':
-      return {
-        head: 'Two steps',
-        hint: 'Nothing is uploaded. It all happens on this phone.',
-        go: 'Start scanning',
-        goAct: 'begin',
-      };
-    case 'store':
-      return {
-        head: 'One thing is in the way',
-        hint: `${splat ? 'The scan' : 'A recording'} cannot run without it.`,
-        go: 'Reload the page',
-        goAct: 'reload',
-      };
-    case 'blocked':
-      return blockedWords(start, splat);
-    case 'ask':
-      return askWords(start, splat);
-    case 'file':
-      return {
-        head: splat ? 'Almost ready' : 'One tap missing',
-        hint: 'Your phone now shows its folders. Just tap Save.',
-        go: 'Choose where to save',
-        goAct: 'file',
-      };
-    case 'checking':
-      return {
-        ...openWords({ ...start, ar: 'closed' }, splat),
-        head: 'Almost ready',
-        hint: UNFINISHED_CHECKING_HINT,
-        goDisabled: true,
-      };
-    case 'open':
-      return openWords(start, splat);
-  }
+const cannotRun = (splat: boolean): string =>
+  `${splat ? 'The scan' : 'A recording'} cannot run without it.`;
+
+function unfinishedWords({ unfinished }: StartViewInput): Words {
+  const open = selectCardsToDecide(unfinished).length;
+  return {
+    head: 'Save these first',
+    hint: 'A new recording can start once each one has a decision.',
+    go: open <= 1 ? 'Look at it' : `Look at the ${open} recordings`,
+    goAct: 'page:unfinished',
+  };
 }
+
+function unreadWords({ unfinished }: StartViewInput): Words {
+  return {
+    head: 'One check is missing',
+    hint: unfinished.checking
+      ? UNFINISHED_CHECKING_HINT
+      : 'A new recording waits until the check for incomplete zips has run.',
+    go: 'Try again',
+    goAct: 'check-again',
+    goDisabled: unfinished.checking,
+  };
+}
+
+/** The panel's words for each step. */
+const WORDS: Record<
+  NextStep,
+  (input: StartViewInput, splat: boolean) => Words
+> = {
+  unfinished: unfinishedWords,
+  unread: unreadWords,
+  device: (_, splat) => ({
+    head: splat ? 'Before you scan' : 'Before you record',
+    hint: 'Checking what this device can do.',
+    go: 'Allow access',
+    goAct: 'ask',
+    goDisabled: true,
+  }),
+  older: ({ start }) => olderWords(start.older),
+  steps: () => ({
+    head: 'Two steps',
+    hint: 'Nothing is uploaded. It all happens on this phone.',
+    go: 'Start scanning',
+    goAct: 'begin',
+  }),
+  store: (_, splat) => ({
+    head: 'One thing is in the way',
+    hint: cannotRun(splat),
+    go: 'Reload the page',
+    goAct: 'reload',
+  }),
+  blocked: ({ start }, splat) => blockedWords(start, splat),
+  ask: ({ start }, splat) => askWords(start, splat),
+  file: (_, splat) => ({
+    head: splat ? 'Almost ready' : 'One tap missing',
+    hint: 'Your phone now shows its folders. Just tap Save.',
+    go: 'Choose where to save',
+    goAct: 'file',
+  }),
+  checking: ({ start }, splat) => ({
+    ...openWords({ ...start, ar: 'closed' }, splat),
+    head: 'Almost ready',
+    hint: UNFINISHED_CHECKING_HINT,
+    goDisabled: true,
+  }),
+  open: ({ start }, splat) => openWords(start, splat),
+};
 
 /** A need is folded away once it is settled, but the file of a recording,
  *  which says where the walk goes, and one that was settled just now. */
@@ -658,6 +675,29 @@ function titleOf(start: StartScreenState, next: NextStep): string {
   return MODES[start.mode].title;
 }
 
+function rowsOf(
+  input: StartViewInput,
+  next: NextStep,
+  isGone: (need: StartNeed) => boolean
+): StartRow[] {
+  const { start } = input;
+  const mode = MODES[start.mode];
+  return [
+    ...warningRows(input, next),
+    ...stepRows(start, next),
+    ...mode.needs.map((need) => ({
+      ...needRow(input, need, next),
+      key: need,
+      gone: isGone(need),
+    })),
+    ...mode.quiet.map((key) => ({
+      ...quietRow(input, key),
+      key,
+      gone: key === 'scenario' && cannotRecord(start),
+    })),
+  ];
+}
+
 /** Everything the start screen shows for this state. */
 export function startView(input: StartViewInput): StartView {
   const { start } = input;
@@ -670,7 +710,7 @@ export function startView(input: StartViewInput): StartView {
   );
   const foldable = listed && folded.length > 0;
   const unfolded = start.unfolded && foldable;
-  const words = wordsOf(input, next);
+  const words = WORDS[next](input, splat);
   return {
     mode: start.mode,
     title: titleOf(start, next),
@@ -684,20 +724,11 @@ export function startView(input: StartViewInput): StartView {
     goDisabled: words.goDisabled ?? false,
     unfolded,
     signs: foldable ? folded.map((need) => signOf(start, need)) : [],
-    rows: [
-      ...warningRows(input, next),
-      ...stepRows(start, next),
-      ...mode.needs.map((need) => ({
-        ...needRow(input, need, next),
-        key: need,
-        gone: !listed || (isFolded(input, need) && !unfolded),
-      })),
-      ...mode.quiet.map((key) => ({
-        ...quietRow(input, key),
-        key,
-        gone: key === 'scenario' && cannotRecord(start),
-      })),
-    ],
+    rows: rowsOf(
+      input,
+      next,
+      (need) => !listed || (isFolded(input, need) && !unfolded)
+    ),
   };
 }
 
