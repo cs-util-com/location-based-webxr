@@ -25,6 +25,7 @@ import {
   extractScenarioNamesFromZips,
 } from './recording-discovery';
 import type { RecorderStore } from '../state/recorder-store';
+import { refPointsReducer } from '../state/ref-points-slice';
 import {
   initialStartScreenState,
   permissionsRead,
@@ -139,9 +140,7 @@ function createMockStore(): RecorderStore {
     scenario: {
       currentScenarioName: '',
     },
-    refPoints: {
-      entries: [],
-    },
+    refPoints: refPointsReducer(undefined, { type: 'x' }),
     gpsData: null,
     startScreen: initialStartScreenState,
   };
@@ -151,6 +150,7 @@ function createMockStore(): RecorderStore {
       if (action.type === 'scenario/setCurrentScenarioName') {
         state.scenario.currentScenarioName = action.payload as string;
       }
+      state.refPoints = refPointsReducer(state.refPoints, action);
       state.startScreen = startScreenReducer(state.startScreen, action);
     }),
     subscribe: () => () => {},
@@ -598,6 +598,75 @@ describe('createFolderManager', () => {
   // ========================================================================
   // loadAndDisplayRefPoints
   // ========================================================================
+
+  describe('what is shown belongs to the current scenario', () => {
+    const average = (id: string) => ({ id, name: id, lat: 1, lon: 2 });
+    const shown = (store: RecorderStore) =>
+      store.getState().refPoints.entries.map((entry) => entry.id);
+    beforeEach(() => {
+      vi.mocked(getReadFolderHandle).mockReturnValue(null);
+      vi.mocked(setCurrentScenario).mockResolvedValue(mockFolderHandle);
+      vi.mocked(loadAllRefPoints).mockResolvedValue([]);
+      vi.mocked(averageGpsPerRefPoint).mockReturnValue([
+        average('old'),
+      ] as never);
+    });
+
+    // Why this test matters: the first scenario loads by itself when the page
+    // opens. A person who chose or named another one meanwhile would
+    // otherwise see its points under their own choice, and record with them.
+    it('drops the points of a scenario that is no longer the current one', async () => {
+      let read!: (defs: RefPointDefinition[]) => void;
+      vi.mocked(loadAllRefPoints).mockImplementationOnce(
+        () => new Promise((resolve) => (read = resolve))
+      );
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      const loading = manager.handleScenarioChange('Paris');
+      await vi.waitFor(() => expect(read).toBeDefined());
+      manager.setCurrentScenarioName('Pier');
+      read([]);
+      await loading;
+      expect(shown(store)).toEqual([]);
+      expect(deps.updateStatus).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a scenario that cannot be loaded must not keep
+    // the points of the one before under its name.
+    it('shows no points of the scenario before when a load fails', async () => {
+      const { manager, store } = createFolderManagerWithDefaults();
+      await manager.handleScenarioChange('Paris');
+      expect(shown(store)).toEqual(['old']);
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      await manager.handleScenarioChange('BadScenario');
+      expect(shown(store)).toEqual([]);
+    });
+
+    // Why this test matters: the default scenario has no directory before its
+    // first recording, and neither has a new name. Having nothing saved is
+    // the truth about them, not an error.
+    it('takes the default scenario and a new one without a directory as empty', async () => {
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      await manager.handleScenarioChange('Default Scenario');
+      manager.setCurrentScenarioName('Pier');
+      await manager.handleScenarioChange('Pier');
+      expect(shown(store)).toEqual([]);
+      expect(deps.showError).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a directory that was there when the page opened
+    // and cannot be opened now is a failure, also for the current scenario.
+    it('reports a current scenario whose directory was there', async () => {
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      const { manager, deps } = createFolderManagerWithDefaults();
+      manager.setCachedOpfsScenarios(['Paris']);
+      manager.setCurrentScenarioName('Paris');
+      await manager.handleScenarioChange('Paris');
+      expect(deps.showError).toHaveBeenCalledWith(
+        'Failed to load scenario: Paris'
+      );
+    });
+  });
 
   describe('loadAndDisplayRefPoints', () => {
     it('should load and flatten ref points from a scenario handle', async () => {
@@ -1235,6 +1304,26 @@ describe('createFolderManager', () => {
 
       // No duplicate refresh at the end of the pass.
       expect(setCurrentScenario).toHaveBeenCalledTimes(1);
+    });
+
+    // Why this test matters: a person who never chose a scenario records into
+    // the default one. Points that come back for it must show there, or the
+    // screen keeps saying that none are saved.
+    it('refreshes the default scenario while none was chosen', async () => {
+      vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
+        indexResult([['Default Scenario', [mkDef('cell-a')]]])
+      );
+      vi.mocked(setCurrentScenario).mockResolvedValue(mockFolderHandle);
+      vi.mocked(averageGpsPerRefPoint).mockReturnValue([
+        { id: 'cell-a', name: 'a', lat: 1, lon: 2 },
+      ] as never);
+      const { manager, store } = createFolderManagerWithDefaults();
+
+      await manager.handleOpenFolder();
+
+      expect(store.getState().refPoints.entries.map((e) => e.id)).toEqual([
+        'cell-a',
+      ]);
     });
 
     it('does not refresh when the selected scenario gained nothing', async () => {

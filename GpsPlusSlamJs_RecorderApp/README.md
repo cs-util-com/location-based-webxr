@@ -233,7 +233,7 @@ One calm list with one main button, which is always the step that is due. While 
 
 - **Place for the file** (required): the save dialog suggests `{YYYY-MM-DD}_{HH-MM-SS}utc.zip`. Each recording is one new zip file. A tap on its row changes the place.
 - **Older recordings** (optional): opens a folder with earlier recordings, only to read it. The app lists them, shows them on a map and [replays](#replay) them. It also finds the scenarios in the folder and imports the reference points of all its zips. An import never holds "Open AR".
-- **Scenario** (optional): choose an existing scenario or name a new one, and add notes for this recording. A scenario without saved reference points says so, and its page leads to the folder that brings them back.
+- **Scenario** (optional): choose an existing scenario or name a new one, and add notes for this recording. When the page opens, the first saved scenario is chosen and its reference points are loaded; without one it is the default scenario. A scenario without saved reference points says so, and its page leads to the folder that brings them back.
 - **Settings:** what is captured, how often and what is drawn, in groups, on every device. They are stored in the browser; a setting saved earlier keeps its value when the defaults change, until "Reset to defaults". All options, ranges and defaults are in [`src/state/recording-options.ts`](src/state/recording-options.ts.md).
 - **About and legal notice:** what the app is for, how reference points help, and the legal notice.
 

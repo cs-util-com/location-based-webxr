@@ -358,11 +358,20 @@ function dropSplatSurface(): void {
   splatSurface = null;
 }
 
-/** Offers the scenarios found; a scan for a splat has one fixed scenario,
+/** Offers the scenarios found and starts with the first, unless one was
+ *  chosen before the list came; a scan for a splat has one fixed scenario,
  *  chosen here because it offers none. */
 function offerScenarios(scenarios: string[]): void {
-  if (splatScan) setCurrentScenarioName(SPLAT_SCAN_SCENARIO);
-  else store.dispatch(scenariosFound(scenarios));
+  if (splatScan) {
+    setCurrentScenarioName(SPLAT_SCAN_SCENARIO);
+    return;
+  }
+  store.dispatch(scenariosFound(scenarios));
+  const [first] = scenarios;
+  if (first === undefined) return;
+  if (store.getState().scenario.currentScenarioName !== '') return;
+  // Reading its points must not hold the page up; it never rejects.
+  void folderManager.handleScenarioChange(first);
 }
 
 /** An error in the HUD's status line, and in the start screen's hint while

@@ -14,6 +14,7 @@ The page "Scenario and notes": choose the place a recording belongs to or name a
 
 - Choices count only with "Use this". Back leaves everything as it was.
 - A new name is trimmed. An empty one keeps the button off, with the reason. One that exists already is taken as that scenario, so there are never two of one name.
+- "Use this" on the scenario that is shown already loads it again, so that its row shows what is saved now.
 - The current scenario is always listed, also before it has a recording.
 
 ## Example
@@ -24,5 +25,5 @@ createScenarioPage(root, { store, useScenario, nameScenario });
 
 ## Tests
 
-- `start-screen-mount.test.ts`: an existing and a new scenario, an empty and a known name, the notes, and reference points.
+- `start-screen-mount.test.ts`: an existing, the shown and a new scenario, an empty and a known name, the notes, and reference points.
 - `playwright-tests/setup-modal.spec.js` in a browser.

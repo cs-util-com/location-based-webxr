@@ -60,6 +60,7 @@ import {
   startProblemShown,
 } from '../state/start-screen-slice';
 import type { RecorderStore } from '../state/recorder-store';
+import { DEFAULT_SCENARIO } from './session-zip-naming';
 
 const log = createLogger('FolderManager');
 
@@ -382,16 +383,21 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
    * post-indexing refresh silently no-op when a recording started mid-pass,
    * back when each recording had a fresh store with an empty scenario slice
    * ("Recovered N" toast fired but no points ever appeared); the reset now
-   * keeps the slice, so the fallback matters only when it is empty.
+   * keeps the slice, so the fallback matters only when it is empty. While
+   * nothing was chosen and nothing runs, it is the default scenario.
    */
   function resolveActiveScenarioName(): string {
     const state = deps.getStore().getState();
     return (
       state.scenario.currentScenarioName ||
       state.recording.sessionMetadata?.contextTag ||
-      ''
+      DEFAULT_SCENARIO
     );
   }
+
+  /** Whether `name` is still the scenario to show, for a load that ends late. */
+  const isActive = (name: string): boolean =>
+    resolveActiveScenarioName() === name;
 
   /**
    * After the pass, a selected scenario that gained definitions is loaded
@@ -401,14 +407,10 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     writtenByScenario: Map<string, number>
   ): Promise<void> {
     const current = resolveActiveScenarioName();
-    if (!current || !writtenByScenario.has(current)) return;
+    if (!writtenByScenario.has(current)) return;
     const handle = await setCurrentScenario(current);
     if (!handle) return;
-    const { refPointCount, observationCount } =
-      await loadAndDisplayRefPoints(handle);
-    deps.updateStatus(
-      `Scenario: ${current} | ${refPointCount} ref points (${observationCount} observations)`
-    );
+    await showScenario(current, handle);
   }
 
   async function handleChooseSaveLocation(): Promise<void> {
@@ -443,34 +445,40 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     dispatch(saveFileSettled({ status: 'chosen', name: result.fileName }));
   }
 
+  /**
+   * OPFS recovery: the scenario's directory may be gone after the browser
+   * data was cleared. With a read folder open it is created, so that recovery
+   * can fill it with ref points.
+   */
+  async function openScenario(
+    scenarioName: string
+  ): Promise<FileSystemDirectoryHandle | null> {
+    const handle = await setCurrentScenario(scenarioName);
+    if (handle || !getReadFolderHandle()) return handle;
+    log.info('Scenario not in OPFS, creating its directory:', scenarioName);
+    return ensureScenarioDirectory(scenarioName);
+  }
+
   async function handleScenarioChange(scenarioName: string): Promise<void> {
     log.info('Scenario changed to:', scenarioName);
-    deps.getStore().dispatch(setCurrentScenarioName(scenarioName));
+    const { dispatch } = deps.getStore();
+    const again = isActive(scenarioName);
+    // The default scenario and a name just given have no directory before
+    // their first recording: nothing saved is the truth about them.
+    const mayBeUnsaved =
+      (again || scenarioName === DEFAULT_SCENARIO) &&
+      !cachedOpfsScenarios.includes(scenarioName);
+    dispatch(setCurrentScenarioName(scenarioName));
+    // The points of the one before are not this scenario's.
+    if (!again) dispatch(setImportedRefPointEntries([]));
 
     try {
-      let handle = await setCurrentScenario(scenarioName);
-
-      // OPFS recovery: scenario directory may be gone after browser data clear.
-      // If the user has a read folder with prior ZIPs, create the directory
-      // so recovery can populate it with ref points.
-      if (!handle) {
-        const readFolder = getReadFolderHandle();
-        if (readFolder) {
-          log.info(
-            'Scenario not in OPFS — creating directory for recovery:',
-            scenarioName
-          );
-          handle = await ensureScenarioDirectory(scenarioName);
-        }
-      }
-
+      const handle = await openScenario(scenarioName);
       if (handle) {
-        const { refPointCount, observationCount } =
-          await loadAndDisplayRefPoints(handle);
-        deps.updateStatus(
-          `Scenario: ${scenarioName} | ${refPointCount} ref points (${observationCount} observations)`
-        );
-        deps.getStore().dispatch(startProblemShown(null));
+        await showScenario(scenarioName, handle);
+        if (isActive(scenarioName)) dispatch(startProblemShown(null));
+      } else if (mayBeUnsaved && !getReadFolderHandle()) {
+        dispatch(startProblemShown(null));
       } else {
         deps.showError(`Failed to load scenario: ${scenarioName}`);
       }
@@ -479,6 +487,21 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
       log.error('Error changing scenario:', errMsg);
       deps.showError(`Error loading scenario: ${scenarioName}`);
     }
+  }
+
+  /** Load a scenario's points into the store and say how many there are. */
+  async function showScenario(
+    scenarioName: string,
+    handle: FileSystemDirectoryHandle
+  ): Promise<void> {
+    const { refPointCount, observationCount } = await loadRefPoints(
+      handle,
+      () => isActive(scenarioName)
+    );
+    if (!isActive(scenarioName)) return;
+    deps.updateStatus(
+      `Scenario: ${scenarioName} | ${refPointCount} ref points (${observationCount} observations)`
+    );
   }
 
   /**
@@ -522,8 +545,11 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     return [];
   }
 
-  async function loadAndDisplayRefPoints(
-    handle: FileSystemDirectoryHandle
+  /** `isWanted` is asked after the reading, which takes a while: what nobody
+   *  waits for any more is not shown. */
+  async function loadRefPoints(
+    handle: FileSystemDirectoryHandle,
+    isWanted: () => boolean
   ): Promise<{ refPointCount: number; observationCount: number }> {
     let refPointDefs = await loadAllRefPoints(handle);
 
@@ -540,6 +566,11 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     refPointDefs = mergeSiblingRefPoints(refPointDefs);
 
     const allObservations = flattenRefPointsToMarks(refPointDefs);
+    const counts = {
+      refPointCount: refPointDefs.length,
+      observationCount: allObservations.length,
+    };
+    if (!isWanted()) return counts;
 
     // Compute averaged GPS per ref point ID for H3 + 2D map
     const averaged = averageGpsPerRefPoint(refPointDefs);
@@ -573,10 +604,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     // deps.mapOverlay.addPriorMarkers call was dead code: it ran at
     // scenario-selection time, before the lazily created overlay ever existed.
 
-    return {
-      refPointCount: refPointDefs.length,
-      observationCount: allObservations.length,
-    };
+    return counts;
   }
 
   function abortActiveIndexing(): void {
@@ -594,7 +622,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     handleOpenFolder,
     handleChooseSaveLocation,
     handleScenarioChange,
-    loadAndDisplayRefPoints,
+    loadAndDisplayRefPoints: (handle) => loadRefPoints(handle, () => true),
     abortActiveIndexing,
     getCurrentScenarioName: () =>
       deps.getStore().getState().scenario.currentScenarioName,

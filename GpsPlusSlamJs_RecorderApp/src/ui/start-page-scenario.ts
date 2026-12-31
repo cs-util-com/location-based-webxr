@@ -143,12 +143,12 @@ export function createScenarioPage(
     const wanted = chosen === NEW ? name.value.trim() : chosen;
     if (wanted === '') return;
     store.dispatch(notesWritten(notes.value));
-    const known = offered().includes(wanted);
-    if (!known) {
+    if (offered().includes(wanted)) {
+      // Also the one that is shown: its points may not have been read.
+      void deps.useScenario(wanted);
+    } else {
       store.dispatch(scenarioAdded(wanted));
       deps.nameScenario(wanted);
-    } else if (wanted !== scenarioOf(store.getState())) {
-      void deps.useScenario(wanted);
     }
     store.dispatch(startPageClosed());
   }

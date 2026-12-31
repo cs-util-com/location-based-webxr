@@ -374,6 +374,14 @@ describe('the page "Scenario and notes"', () => {
     expect(openPages()).toEqual([]);
   });
 
+  // Why this test matters: "Use this" on the scenario that is shown already
+  // is a choice too, and its points may never have been read.
+  it('loads the shown scenario again with "Use this"', () => {
+    const { useScenario } = open();
+    use().click();
+    expect(useScenario).toHaveBeenCalledExactlyOnceWith('Default Scenario');
+  });
+
   // Why this test matters: a new name must reach the store, or the recording
   // is filed under another scenario. An empty one cannot be filed at all.
   it('names a new scenario, never an empty one', () => {

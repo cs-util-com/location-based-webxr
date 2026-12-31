@@ -13,6 +13,7 @@ import './test-utils/main-module-stubs';
 import type * as recorderStoreModule from './state/recorder-store';
 import type { ArSessionResources } from './ar/ar-session-resources';
 import type { RecorderStore } from './state/recorder-store';
+import { setCurrentScenarioName } from './state/scenario-slice';
 import { selectStartScreen } from './state/start-screen-slice';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
 import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
@@ -35,6 +36,7 @@ const harness = vi.hoisted(() => {
     wireArScene: vi.fn(),
     stop: vi.fn(() => Promise.resolve([])),
     webxr: true,
+    initStorage: vi.fn(),
     checkAll: vi.fn(),
     requestAll: vi.fn(),
     subscribe: vi.fn(),
@@ -105,7 +107,7 @@ vi.mock('./ui/hud-tracking-quality-subscriber', () => ({
 }));
 vi.mock('./storage/scenario-storage', () => ({
   ScenarioWrappingStorageBackend: class {},
-  initStorage: () => Promise.resolve(['Park']),
+  initStorage: harness.initStorage,
   getCurrentScenarioHandle: () => null,
   resetForNewSession: () => {},
 }));
@@ -128,11 +130,15 @@ vi.mock('./replay/replay-handlers', () => ({
 vi.mock('./ref-points/ref-point-handlers', () => ({
   createRefPointHandlers: () => ({}),
 }));
-const scenario = vi.hoisted(() => ({ set: vi.fn() }));
+const scenario = vi.hoisted(() => ({
+  set: vi.fn(),
+  load: vi.fn(() => Promise.resolve()),
+}));
 vi.mock('./storage/folder-manager', () => ({
   createFolderManager: () => ({
     setCachedOpfsScenarios: () => {},
     setCurrentScenarioName: scenario.set,
+    handleScenarioChange: scenario.load,
   }),
 }));
 vi.mock('./recording/recording-session-handlers', () => ({
@@ -193,6 +199,7 @@ beforeEach(() => {
     pendingExportStore: { list: () => Promise.resolve([]) },
   }));
   harness.webxr = true;
+  harness.initStorage.mockResolvedValue(['Park', 'Pier']);
   const permissions = () =>
     Promise.resolve({
       allMandatoryReady: true,
@@ -284,6 +291,7 @@ describe('?for=splat', () => {
     expect(deps.handOverScan).toBeTypeOf('function');
     expect(clearBroken).toHaveBeenCalledOnce();
     expect(scenario.set).toHaveBeenLastCalledWith('Splat scans');
+    expect(scenario.load).not.toHaveBeenCalled();
     expect(offered()).toEqual([]);
     expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBe('Done');
     expect(app().dataset.scanFor).toBe('splat');
@@ -397,7 +405,7 @@ describe('any other address', () => {
       expect(clearBroken).not.toHaveBeenCalled();
       expect(wiredCoverage()).toBe(false);
       expect(scenario.set).not.toHaveBeenCalled();
-      expect(offered()).toEqual(['Park']);
+      expect(offered()).toEqual(['Park', 'Pier']);
       expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();
       expect(app().dataset.scanFor).toBeUndefined();
       callbacks().tracking!.onLost!();
@@ -405,4 +413,27 @@ describe('any other address', () => {
       expect(hud.showError).toHaveBeenCalledTimes(2);
     }
   );
+
+  // Why: most people record at the place of last time. Its points must be
+  // there without a visit to the scenario page.
+  it('starts with the first saved scenario and its reference points', async () => {
+    await open('');
+    expect(scenario.load.mock.calls).toEqual([['Park']]);
+  });
+
+  it('starts with the default scenario while none is saved', async () => {
+    harness.initStorage.mockResolvedValue([]);
+    await open('');
+    expect(scenario.load).not.toHaveBeenCalled();
+  });
+
+  // Why: the screen can be used before the storage has answered.
+  it('leaves a scenario alone that was chosen before the list came', async () => {
+    harness.initStorage.mockImplementation(() => {
+      (harness.store as RecorderStore).dispatch(setCurrentScenarioName('Mill'));
+      return Promise.resolve(['Park']);
+    });
+    await open('');
+    expect(scenario.load).not.toHaveBeenCalled();
+  });
 });
