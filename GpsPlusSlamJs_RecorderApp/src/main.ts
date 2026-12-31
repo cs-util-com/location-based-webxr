@@ -1322,6 +1322,8 @@ async function main(): Promise<void> {
     stopGpsWatch(); // Clean up any GPS warm-up watch
     replayHandlers.setIsReplayMode(true);
     dropSplatSurface();
+    // The page is the normal recorder's now, with the user's own settings.
+    recordingOptions = loadRecordingOptions();
     store.dispatch(scanGivenUp());
     updateStatus('Replay mode: open a recordings folder');
     log.info('WebXR not supported — entered replay mode');

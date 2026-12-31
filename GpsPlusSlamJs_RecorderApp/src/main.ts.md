@@ -22,7 +22,7 @@ This module is the entry point that runs on page load. It also exports the follo
 
 ## Internal Flow
 
-1. **Mount the start screen** - `mountStart` with the taps of `startScreenActions`; everything it shows comes from the store. Where WebXR is missing, it offers the older recordings only
+1. **Mount the start screen** - `mountStart` with the taps of `startScreenActions`; everything it shows comes from the store. Where WebXR is missing, it offers the older recordings only, and also a page opened for a scan reads the user's own settings again
 2. **Initialize UI** - Wires up button callbacks to handler functions
 3. **Initialize Session Summary** - Wires up summary panel callbacks
 4. **Handle folder selection** - Calls `initStorage()`, dispatches the scenarios found and loads the first one with its reference points, unless one was chosen or named before the list came (a scan for a splat has its own fixed scenario); `createOlderRecordings` holds the file handles of the opened folder, and `replayRecording(id)` starts a replay from it. From the tap until the replay stands or failed, no other replay, no AR and no recording starts. A replay that does not start is said on the page and leaves the recorder as it was

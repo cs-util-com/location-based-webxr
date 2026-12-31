@@ -16,7 +16,12 @@ import type { RecorderStore } from './state/recorder-store';
 import { setCurrentScenarioName } from './state/scenario-slice';
 import { selectStartScreen } from './state/start-screen-slice';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
-import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
+import {
+  DEFAULT_RECORDING_OPTIONS,
+  loadRecordingOptions,
+} from './state/recording-options';
+import { loadFullIndexHtml } from './test-utils/html-fixtures';
+import { photosSummary } from './ui/settings-summaries';
 import { splatScanOptions } from './state/splat-scan-options';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
@@ -25,6 +30,10 @@ import type { ArSessionCallbacks } from 'gps-plus-slam-app-framework/ar/webxr-se
 import type { RecordingSessionDeps } from './recording/recording-session-handlers';
 
 type RecorderStoreModule = typeof recorderStoreModule;
+
+// Each test imports main.ts afresh, with three.js and the framework; under
+// load the first import alone takes longer than the default of 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 const harness = vi.hoisted(() => {
   const seen: { store: unknown; sessionDeps: unknown } = {
@@ -377,6 +386,20 @@ describe('?for=splat', () => {
     await open('?for=splat');
     expect(app().dataset.scanFor).toBeUndefined();
     expect(document.getElementById('splat-scan-line')).toBeNull();
+  });
+
+  // Why: the page is the normal recorder's then, and its settings page edits
+  // the user's own settings. The row must not say what a scan would use.
+  it("shows the user's own settings where AR is not supported", async () => {
+    harness.webxr = false;
+    const page = new DOMParser().parseFromString(
+      loadFullIndexHtml(),
+      'text/html'
+    );
+    document.body.append(page.getElementById('setup-modal')!);
+    await open('?for=splat');
+    const row = document.querySelector('[data-row="settings"]');
+    expect(row?.textContent).toContain(photosSummary(loadRecordingOptions()));
   });
 });
 
