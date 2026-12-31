@@ -1720,7 +1720,7 @@ test("a rearranged layout is the place kept free and comes back when the editor 
   // at. Opened in a wider window it is fitted as after a window resize -
   // the side groups at that window's widths, the 3D view taking the rest -
   // not scaled in proportion, which would widen the list and the column by
-  // half again from a 1280 px window to a 1920 px one.
+  // a third from a 1440 px window to a 1920 px one.
   await test.step("opened in a wider window it takes that window's side widths", async () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await openSampleIn3d(page);

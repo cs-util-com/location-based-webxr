@@ -226,7 +226,7 @@ refused non-tour, the example, the debug data and its panel, saving in
 place, as a copy and as a download, autosave, undo across a save, the
 details dialog, the fine print, Share and publish and the walk's move),
 `playwright-tests/editor3d.spec.js` (a tour opening in the 3D view, the
-cannot-open page, seventeen opens without a WebGL context leak),
+cannot-open page, each open giving the last WebGL context back),
 `playwright-tests/editor3d-globe-default.spec.js` (the globe by default,
 an empty tour, `#view3d-failed` and its File actions, `#details-no-gps`),
 `playwright-tests/editor3d-shell.spec.js` (the studio shell's layout at
