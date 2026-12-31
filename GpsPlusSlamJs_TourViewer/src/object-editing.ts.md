@@ -223,7 +223,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   unsaved work: it says its outcome when it lands, over whatever the note
   says, because the answer was the creator's newest act. An action that starts takes the note over, so of two under way
   the newer one's outcome is the last word; a tap that only selects says
-  nothing newer. A backup that failed is always said. The Undo that comes
+  nothing newer. A backup that failed is always said. Once its tour closed
+  (`generation`) nothing of an action is said: the list is the next tour's. The Undo that comes
   with a delete's outcome is offered beside the newer note, whose hold
   starts again with it, and stays beside an older action's failed backup said
   after it: on the page it is the only way back. An action
@@ -248,6 +249,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A turn of an item the visit did not move goes through `tour.move` too**:
   it gets a placement of its heading alone (`ar-pose-write.ts`), a settle
   moment and one Undo for all of it. Its log says `keptPlace`.
+  In a code's frame it is a change of the geo, logged as `objectEdited`; a
+  placement of its heading from before goes with it, and Undo brings that
+  back.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, `edit` for a turn or a lift,
   where the item stands in odometry, the basis, the visit and used alignments, the sighting, a refused correction,
@@ -265,7 +269,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   uncorrected for good.
 - **Delete has an Undo, not a confirm**. A confirm would
   cost every delete a second tap over the camera; an Undo costs nothing
-  unless used. It is offered beside the delete's outcome for
+  unless used. It names its item, as the note beside it can be another
+  delete's failed backup. It is offered beside the delete's outcome for
   `OUTCOME_HOLD_MS`, on the page and in AR, and withdrawn when the hold
   ends, when any later note replaces the outcome (single-level undo: it
   undoes what the note says), when the document changed after the delete
@@ -345,6 +350,8 @@ editing.render(); // from the panel's render
   through an Undo is worded then, and says nothing once nothing is missing;
   a delete's Undo stays beside an older action's failed backup, not after a
   later change;
+  its button names the item it restores; nothing of a closed tour's action is
+  said in the next tour's list, dropped or refused ones neither;
   it waits for the outcome of a delete, an edit and an Undo being written,
   and is said after a write without one; an older one is never said after a
   newer one; a reset drops it.

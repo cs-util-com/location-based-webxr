@@ -27,9 +27,10 @@ the book, not only the one in hand.
     visit), with the station it started, through that record (`placed`:
     the pose it was placed or moved to), as one step
     of its own, which is not a change of the creator's
-    (`creator-document.ts` `settleLate`); `unsettle(visit)` forgets the running visit's settle
-    (a Finish that wrote nothing, so the session end settles it again)
-    and withdraws that settle's offer (`withdrawUndo`).
+    (`creator-document.ts` `settleLate`); `unsettle(visit, zipWritten?)` forgets the running
+    visit's settle (a Finish that failed, so the session end settles it
+    again) and withdraws that settle's offer (`withdrawUndo`). With
+    `zipWritten` the visit settles on through that settle's own view.
   - `refusalLead()`, `judgeRefusal()`, `judgeOnNewFix()`,
     `placeEarlierObjects()` - the refused correction's line (naming its
     code by `codes.numbering()` when the tour has several), its re-judge,
@@ -129,7 +130,20 @@ the book, not only the one in hand.
     Finish that wrote no zip, or that failed before it ended the session,
     forgets the record while its visit still runs, so the session end
     settles everything of the visit again, including what was placed after
-    the failure. A Finish tapped on the page settles
+    the failure. When no zip was written, a better alignment since counts.
+    When one was, its items keep the positions they have in it, so all the
+    visit still settles goes through the same view (`zipView`: the
+    store's state, its quality and the picks of then, `picksHeldAt`): a code measured in the visit stays where the zip's
+    items were settled beside it, and items and codes added since join
+    them. A better alignment after such a Finish is given up for that
+    visit. A stored code is not improved any more (`keep` / `zip-written`):
+    it would take the zip's items along from where they are right. A poster
+    that was really moved still moves, as that leaves items where they are.
+    "The same view" ends in that settle's own end alignment, corrected onto
+    the code it saw, not in the raw GPS one. When the odometry's origin moved since the zip
+    (`odometryFrame.moves`), the zip's alignment says nothing of what came
+    after: that settles as in any visit, and only what the zip has keeps
+    its picks. A Finish tapped on the page settles
     nothing and records nothing: `arSessionGeneration` is bumped at the
     session END, so between visits it already names the NEXT visit, and
     marking that number is what once kept the next visit from settling.
@@ -302,7 +316,7 @@ the book, not only the one in hand.
       visit started, and goes with an earlier station the improved code
       moves, as everything in it does. The placement says which it is
       (`pointsStay`, `visit-settle.ts.md`). The recording's settle log
-      carries each item's `geo` only.
+      carries each item's corrected point beside its `geo`.
     - **One settle is one change of the document**: every station and
       object move of the settle, the code move's included, is collected in
       the document's `settleBatch()` (each reading the document as the
@@ -454,6 +468,9 @@ is applied as follows:
 
 A settle that waits for the draft question is logged with `waits: true` and
 every `applied` false, and once more, as applied, when it lands.
+What moved with an improved code is drawn again once the document has it: at
+the settle, or as one that waited lands. An error of that drawing is logged,
+and the settle stands.
 Each decision is logged on `tourAuthoring/settled` as `codeSpots`, once
 (`spotsToLog`): what a Finish's settle that threw had decided goes into the log
 of the visit's next one, and what the one at the visit's end had decided

@@ -138,7 +138,7 @@ describe("every item of the document has a list row", () => {
       busy: new Map(),
       locked: false,
       note: "",
-      undo: false,
+      undo: null,
       opening: false,
     });
     const seen = counts(model.rows.map((row) => row.id));

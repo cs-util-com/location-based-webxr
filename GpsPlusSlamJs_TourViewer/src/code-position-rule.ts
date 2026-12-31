@@ -46,6 +46,9 @@ export type CodePositionDecision =
    *  fit's error of its saved spot (`code-position-settle.ts`); the
    *  stored quality is then not reliable. */
   | { kind: "keep"; reason: "stored-good" | "far" }
+  /** An improvement held back, as a failed Finish's zip already has the
+   *  visit's items. Never decided here: the settle sets it. */
+  | { kind: "keep"; reason: "zip-written" }
   /** Seen far from its saved spot in a visit that could not judge whether
    *  the poster moved (too short a walk, no gated fit, or a tracking
    *  restart; M6 milestone review #3). Never decided here: the settle
