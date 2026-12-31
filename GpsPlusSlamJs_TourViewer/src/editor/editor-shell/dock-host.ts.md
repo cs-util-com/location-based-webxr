@@ -309,13 +309,13 @@ dock.dispose();
   docked below them, a phone's group folded by hand, the long text's writer, the width after a resize, and the list's width when
   a kept layout opens in a wider window. Everything else is DOM and
   library glue, covered by the
-  layout e2e (`playwright-tests/editor3d-docking.spec.js`) at four window
-  sizes; its data is `dock-layout.ts`'s, unit and property tested.
+  layout e2e (`playwright-tests/editor3d-docking.spec.js`) at 1280 x 800
+  and 1024 x 600 (no rule of the layout changes above 1200 px); its data is `dock-layout.ts`'s, unit and property tested.
 - The same spec covers a tab's Delete and Backspace (nothing closed, nothing
   deleted), the focus kept over a fold and over a phone's turn, the panels rearranged by their tabs (Files below Details,
-  Problems into the Details group, a tab on the 3D view refused) at three
-  sizes, each side folded to its rail and back with the 3D view taking
-  the room at two, a drag and a fold by touch, and the canvas held during a splitter drag, and a panel
+  Problems into the Details group, a tab on the 3D view refused) and
+  each side folded to its rail and back with the 3D view taking the room,
+  both at 1024 x 600, a drag and a fold by touch, and the canvas held during a splitter drag, and a panel
   behind another tab (Details behind Files, the list dragged beside
   Files) keeping its scroll, its folds and a half-typed field; the shelf
   spec covers a file added while Files is hidden.
