@@ -7347,6 +7347,84 @@ describe(
       },
     );
 
+    // Why: a Finish while the question is open settles once, and the visit's
+    // end settles again: two settles wait. A pin placed between them never
+    // had the first one's turn, and a pin that waits is in no file, so a
+    // Finish that wrote one must not take away what corrects the pin.
+    it.each(
+      ["fails", "writes the tour"].flatMap((finish) =>
+        [
+          [1, 8],
+          [3, 20],
+          [10, 30],
+        ].map(([northM, yawDeg]) => ({ finish, northM, yawDeg })),
+      ),
+    )(
+      "puts pins that waited where they go without the question when a Finish between $finish: code moved $northM m and $yawDeg degrees",
+      async ({ finish, northM, yawDeg }) => {
+        const settled = async (waits: boolean) => {
+          const a = authoring();
+          await openFinishableTour(a);
+          await a.mint();
+          // The station that the improved code takes along.
+          await a.placePin("near", [2, 0, -1]);
+          a.endVisit();
+          tourManifestIs(a.ctx, "settled");
+          const stored = a.codes.savedText(a.codes.inHand()!.id);
+          a.beginVisit();
+          if (waits) a.ctx.store.draftGate.hold(() => undefined);
+          a.setAccuracy(5);
+          a.setAlignment(yawAlignment(yawDeg!, [northM!, 400, 0]));
+          a.setWalk(walkOf(30, 30));
+          a.seeTheCode();
+          await flush();
+          const code = a.codes.inHand()!.id;
+          await a.placePin("first", [3, 0, -2]);
+          await a.mint(
+            new Matrix4().makeTranslation(20, 0, 0),
+            "https://gps.csutil.com/tour/?qr=second",
+            10_000,
+          );
+          const session = a.ctx.session as unknown as {
+            readWholeArchive: () => Promise<Blob>;
+          };
+          if (finish === "fails") {
+            session.readWholeArchive = () =>
+              Promise.reject(new Error("offline"));
+          }
+          a.dom.finishButton.click();
+          await finished(a.ctx);
+          expect(finishErrorLine(a.ctx.tourDocument.state()) === null).toBe(
+            finish !== "fails",
+          );
+          if (finish === "fails") await a.placePin("second", [2, 0, 1]);
+          a.endVisit();
+          expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+          a.ctx.store.draftGate.release();
+          await flush();
+          expect(a.codes.savedText(code)).not.toBe(stored);
+          return ["first", ...(finish === "fails" ? ["second"] : [])].map(
+            (caption) =>
+              a.ctx.tourDocument
+                .objects()
+                .find(
+                  ({ object: o }) =>
+                    o.kind === "shortText" && o.caption === caption,
+                )!.object.geo,
+          );
+        };
+        const direct = await settled(false);
+        const waited = await settled(true);
+        waited.forEach((geo, i) => {
+          const wanted = direct[i]!;
+          expect(worldOf(geo).distanceTo(worldOf(wanted))).toBeLessThan(1e-3);
+          expect(
+            Math.abs(angleDiffDeg(headingOfGeo(geo), headingOfGeo(wanted))),
+          ).toBeLessThan(1e-2);
+        });
+      },
+    );
+
     // Why: an item placed far from every look at the code was settled by the
     // visit's own GPS. The code's move says nothing about it, so taking the
     // code back must not touch it.

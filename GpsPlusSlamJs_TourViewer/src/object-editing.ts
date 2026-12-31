@@ -95,7 +95,7 @@ export interface ObjectEditingDeps {
   /** A Move made in `visit` waited for the draft question and landed:
    *  settle the item when that visit settled without it
    *  (`CreatorSettle.settleLate`). Absent: no visit settles. */
-  readonly settleLate?: (visit: number, id: string) => void;
+  readonly settleLate?: (visit: number, id: string, placed: QrGeoPose) => void;
   /** The settle's inputs as they stand (the level in hand, this visit's
    *  measurement and sighting, the GPS accuracy): what a move goes
    *  through, so it takes the same code correction (D10b). */
@@ -978,7 +978,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
           took();
         } finally {
           // Whatever `took` met: unsettled, the item keeps the tap's place.
-          if (placed !== null) deps.settleLate?.(visit, id);
+          if (placed !== null) deps.settleLate?.(visit, id, after.geo);
         }
       },
       (ok) => {

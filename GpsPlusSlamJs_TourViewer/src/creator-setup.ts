@@ -22,6 +22,7 @@
  * their `endVisit` / `reset`.
  */
 
+import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import {
   finishErrorLine,
   finishFailed,
@@ -550,8 +551,8 @@ export function wireCreatorSetup(deps: {
     sessionLive,
     placementAllowed: () => placement.allowed(),
     noteMoved: (id) => alignmentPicks.noteMoved(id),
-    settleLate: (visit, id) => {
-      settleLate(visit, id);
+    settleLate: (visit, id, placed) => {
+      settleLate(visit, id, placed);
     },
     settleInputs,
     drawnThrough: (geo) => previews.drawnThrough(geo),
@@ -1336,8 +1337,8 @@ export function wireCreatorSetup(deps: {
   });
 
   /** An item landed: settled when its visit is over, a failure shown. */
-  function settleLate(visit: number, id: string): void {
-    settle.settleLate(visit, id);
+  function settleLate(visit: number, id: string, placed: QrGeoPose): void {
+    settle.settleLate(visit, id, placed);
     renderAuthorReadout();
   }
 

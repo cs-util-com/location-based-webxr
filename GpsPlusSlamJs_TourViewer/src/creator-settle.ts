@@ -74,7 +74,6 @@ import type { CreatorAlignmentPicks } from "./creator-alignment-picks.js";
 import type { CreatorDraft } from "./creator-draft.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import type { CreatorPreviews } from "./creator-previews.js";
-import { rigidlyMoved } from "./station-geometry.js";
 import { moveStationsWithCode } from "./station-code-move.js";
 import type {
   CreatorObject,
@@ -146,9 +145,6 @@ interface VisitSettleRecord {
   readonly refused: CorrectionRefusal | null;
   /** The placements settled through it: what `settleLate` leaves alone. */
   readonly settled: Set<VisitPlacement>;
-  /** By id, the stations this settle moves once it lands, when it waited:
-   *  the items that waited before it are turned with them. */
-  moved?: ReadonlyMap<string, { from: QrGeoPose; to: QrGeoPose }>;
 }
 
 /** One code's automatic code-spot result in a visit (M6 v5.1). */
@@ -312,8 +308,10 @@ export interface CreatorSettle {
    *  settle's record puts them, and logged as its late arrival. When its
    *  visit's settle threw, it may have left no record to settle through,
    *  and while an item of that visit stands uncorrected, that is said
-   *  again. Never throws. */
-  settleLate(visit: number, id: string): void;
+   *  again. `placed` is the pose it was placed or moved to: an item with
+   *  the document's own heading gets that one, whatever turned its station
+   *  since. Never throws. */
+  settleLate(visit: number, id: string, placed: QrGeoPose): void;
   /** Forget the running visit's settle (a Finish that wrote nothing). */
   unsettle(visit: number | null): void;
   /** The refused correction's line as the live line's lead, or "". */
@@ -1336,18 +1334,6 @@ export function wireCreatorSettle(deps: {
     if (taken?.held === true) {
       // Waits for the draft question: it counts, and is logged, once it
       // lands; dropped, it changed nothing.
-      // After a visit's end every item of it waited before the settle.
-      if (trigger === "visit-end") {
-        const to = new Map(batch.state().stations.map((x) => [x.id, x.geo]));
-        record.moved = new Map(
-          ctx.tourDocument
-            .state()
-            .stations.map(({ id, geo: from }) => [
-              id,
-              { from, to: to.get(id) ?? from },
-            ]),
-        );
-      }
       void taken.landed?.then((landed) => {
         if (!landed) return;
         decided();
@@ -1514,16 +1500,16 @@ export function wireCreatorSettle(deps: {
     );
   }
 
-  function settleLate(visit: number, id: string): void {
+  function settleLate(visit: number, id: string, geo: QrGeoPose): void {
     // A step of the settle's, not of the creator's.
     ctx.tourDocument.settleLate(() => {
-      settleItem(visit, id);
+      settleItem(visit, id, geo);
     });
   }
 
-  function settleItem(visit: number, id: string): void {
+  function settleItem(visit: number, id: string, geo: QrGeoPose): void {
     try {
-      settleLanded(visit, id);
+      settleLanded(visit, id, geo);
       if (uncorrectedVisits.has(visit) && standsUncorrected(visit)) {
         sayOnce(VISIT_UNCORRECTED);
       }
@@ -1547,7 +1533,7 @@ export function wireCreatorSettle(deps: {
       );
   }
 
-  function settleLanded(visit: number, id: string): void {
+  function settleLanded(visit: number, id: string, geo: QrGeoPose): void {
     const record = visitSettles.get(visit);
     // Not settled yet: the visit's own settle takes it, unless it threw.
     if (record === undefined) return;
@@ -1559,15 +1545,13 @@ export function wireCreatorSettle(deps: {
           placement !== undefined &&
           !record.settled.has(placement),
       )
-      .map((entry) => {
-        // An item with the document's own heading keeps it, though the
-        // settle that waited turned its station with it.
-        const { object, placement } = entry;
-        const turned = record.moved?.get(object.station ?? "");
-        if (placement?.facing !== "geo" || turned === undefined) return entry;
-        const geo = rigidlyMoved(object.geo, turned.to, turned.from);
-        return { ...entry, object: { ...object, geo } };
-      });
+      // An item with the document's own heading has the one it was placed
+      // with, though a settle that waited turned its station since.
+      .map((entry) =>
+        entry.placement?.facing === "geo"
+          ? { ...entry, object: { ...entry.object, geo } }
+          : entry,
+      );
     if (placed.length === 0) return;
     // Through what the visit settled through at its end, as a late photo:
     // the picks went with the visit.

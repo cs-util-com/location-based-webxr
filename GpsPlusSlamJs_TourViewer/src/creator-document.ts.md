@@ -128,7 +128,9 @@ copy of the tour.
 - `open(manifest | null)`, `close()` - see the invariants.
 - `saveLanded(written)` - a save of the open tour landed `written` (the
   save handle dispatched `saved`, `tour-document-save.ts`): the AR
-  placements of the entries it took out go, and the station anchors of
+  placements of the entries it took out go (what still waits for the
+  draft question keeps its own: no file has it, and its late settle needs
+  it), and the station anchors of
   the stations it carried. The save's begin and end are the handle's.
 - The Finish's status in the save status (`finish-status.ts` reads it):
   `finishClaimed()` (the page's save slot as `"explicit"`; clears the last

@@ -336,7 +336,8 @@ export interface CreatorDocument {
   revision(): number;
   /** A save of the open tour landed `written` in the document
    *  (`saved`, dispatched by the save, `tour-document-save.ts`): the AR
-   *  placements of the entries it took out go with them, and the station
+   *  placements of the entries it took out go with them (not those of what
+   *  still waits for the draft question: no file has it), and the station
    *  anchors of the stations it carried. */
   saveLanded(written: TourManifest): void;
   /** The Finish takes the page's save slot: it runs, and the last
@@ -965,10 +966,13 @@ export function createCreatorDocument(
       !takenBack.has(taken),
     revision: () => state().revision,
     saveLanded(written) {
-      const kept = new Set(state().placed.map((p) => p.object.id));
-      for (const id of [...placements.keys()]) {
-        if (!kept.has(id)) placements.delete(id);
+      const hosted = new Set(documentObjects(state()).map((o) => o.object.id));
+      for (const { object } of state().placed) hosted.delete(object.id);
+      // The file has the pose a waiting move would come back to.
+      for (const [id, waits] of waitingMoves) {
+        if (hosted.delete(id)) waits.landed = undefined;
       }
+      for (const id of hosted) placements.delete(id);
       // A station the write carried is the file's from now on, as its
       // written items are: a later settle re-poses it no more.
       for (const station of written.stations) {

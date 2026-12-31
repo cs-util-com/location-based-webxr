@@ -21,10 +21,11 @@ the book, not only the one in hand.
     THE STORE, so it runs before the session's teardown.
   - `record(visit)` - what a settled visit settled through (a late photo
     is minted through it); `lateArrival(visit, object)` logs such a photo
-    as that settle's; `settleLate(visit, id)` settles an item whose
+    as that settle's; `settleLate(visit, id, placed)` settles an item whose
     placement or Move reached the document after its visit's settle (it
     waited for the draft question, which in AR is answered after the
-    visit), with the station it started, through that record, as one step
+    visit), with the station it started, through that record (`placed`:
+    the pose it was placed or moved to), as one step
     of its own, which is not a change of the creator's
     (`creator-document.ts` `settleLate`); `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
@@ -157,12 +158,12 @@ the book, not only the one in hand.
     that waited: both are settled as they land. The waiting Move of an item that was an entry already is not: its
     new placement stands from the tap, so the visit's settle took it, and
     that settle lands after the Move.
-  - **An item that waited before the visit's end keeps its heading.** The
-    settle waits behind it, and turns the station of an improved code with
-    the item in it. An item with the document's own heading (a new pin, a
-    Move) is turned back by that station's move (`moved` in the record)
-    before `settleLate` gives it its place; one that faces something in
-    the room gets its heading from the placement anyway.
+  - **An item that waited keeps its heading.** A settle that waits too may
+    turn the station of an improved code with the item in it, and after a
+    failed Finish two of them wait. An item with the document's own heading
+    (a new pin, a Move) therefore gets the heading it was placed with
+    (`placed`); one that faces something in the room gets its heading from
+    the placement anyway.
   - The mint records its measurement (its raw inputs and visit) with the
     level in the code module (`codes.setInHand`), which clears it whenever
     the level is cleared (a new tap, an adopted print size, a tour close
@@ -381,7 +382,8 @@ the book, not only the one in hand.
   (`visitLogger`), so a settle that threw marks no change it did not make;
   the walk is logged then too. The draft gets the code before the log: a
   page that dies between the two restores a moved code whose log does not
-  say so, never a move the code did not make.
+  say so. Only a code write that fails while the log's lands leaves a
+  marked move that the draft does not have.
 - The id is `newVisitId(pageId, arSessionGeneration)` with a random page
   id, so it stays unique across reloads; a visit settled again (a failed
   Finish) replaces its entry.
@@ -441,8 +443,9 @@ is applied as follows:
   - U3 does not run for the code.
 
 Each decision is logged on `tourAuthoring/settled` as `codeSpots`, once
-(`spotsToLog`): what a settle that threw had decided goes into the log of
-the visit's next one. A visit whose only change is an undo is logged too.
+(`spotsToLog`): what a Finish's settle that threw had decided goes into the log
+of the visit's next one, and what the one at the visit's end had decided
+is lost with the visit. A visit whose only change is an undo is logged too.
 
 **A settle redone after a failed Finish** re-applies the decision it made
 (`spotDecisions`), never judging again against the level it already
