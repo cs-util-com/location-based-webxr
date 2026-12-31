@@ -19,6 +19,7 @@ import {
   type CharacterLibrary,
   createCharacterLibrary,
 } from "../characters/character-library.js";
+import { offerEndOfWork } from "../characters/maker-frame.js";
 import type { CharacterRecord } from "../characters/character-record.js";
 import { ImportRefusal } from "../characters/character-exchange.js";
 import { memoryLibraryStore } from "../characters/test-support/memory-library-store.js";
@@ -147,6 +148,8 @@ function memoryLibrary(initial: CharacterRecord[] = []) {
       });
     }),
     action: vi.fn(),
+    leaveOut: vi.fn(),
+    leftOut: vi.fn(),
     tidy: vi.fn(),
   };
   return {
@@ -262,7 +265,7 @@ function setup(
     signal: ended.signal,
     tour: () => t.tour,
     library: () => reach.library(),
-    makerUrl: "./characters.html",
+    makerUrl: "./theater-skeleton.html",
     say: (text) => said.push(text),
     seen,
     now: () => new Date("2026-11-10T12:34:00Z"),
@@ -739,7 +742,7 @@ describe("the maker", () => {
     s.d.make.click();
     expect(s.d.maker.open).toBe(true);
     expect(s.d.makerFrame.getAttribute("src")).toBe(
-      "./characters.html?in=editor&start=new",
+      "./theater-skeleton.html?in=editor&start=new",
     );
     expect(s.d.makerTour.textContent).toBe("Old Town Walk");
     s.library.entries.unshift(record("c2", "Max"));
@@ -752,13 +755,58 @@ describe("the maker", () => {
     expect(s.d.pickup.textContent).toContain("New on this device: Max.");
   });
 
+  // Why: the frame is emptied when the dialog closes, which stops a page in
+  // the middle of a save, and the character would be gone without a word.
+  it("Back waits for the maker's work, and stays when that failed", async () => {
+    const s = setup();
+    s.panel.open();
+    s.d.make.click();
+    const ends: ((isDone: boolean) => void)[] = [];
+    offerEndOfWork(
+      s.d.makerFrame.contentWindow!,
+      () => new Promise((done) => ends.push(done)),
+    );
+    s.d.makerBack.click();
+    s.d.makerBack.click();
+    expect(ends).toHaveLength(1);
+    expect([s.d.makerBack.textContent, s.d.makerBack.disabled]).toEqual([
+      "Saving...",
+      true,
+    ]);
+    ends[0]!(false);
+    await settled();
+    expect([s.d.maker.open, s.d.makerBack.disabled]).toEqual([true, false]);
+    s.d.makerBack.click();
+    ends[1]!(true);
+    await settled();
+    expect(s.d.maker.open).toBe(false);
+  });
+
+  // Why: a phone's own Back is such a "cancel". Who does it twice wants to go,
+  // and the button has to work the next time the maker is opened.
+  it("a second cancel leaves at once, and nothing of it is left over", async () => {
+    const s = setup();
+    s.panel.open();
+    s.d.make.click();
+    const end = vi.fn(() => new Promise<boolean>(() => {}));
+    offerEndOfWork(s.d.makerFrame.contentWindow!, end);
+    const cancel = (): boolean =>
+      s.d.maker.dispatchEvent(new Event("cancel", { cancelable: true }));
+    expect(cancel()).toBe(false);
+    expect(end).toHaveBeenCalledOnce();
+    expect(cancel()).toBe(true);
+    s.d.maker.close();
+    await settled();
+    expect(s.d.makerBack.disabled).toBe(false);
+  });
+
   it("a close with nothing new says so", async () => {
     const s = setup({ lib: [record("c1", "Rita")] });
     s.panel.open();
     await settled();
     s.d.manage.click();
     expect(s.d.makerFrame.getAttribute("src")).toBe(
-      "./characters.html?in=editor",
+      "./theater-skeleton.html?in=editor",
     );
     s.d.maker.close();
     await settled();

@@ -101,7 +101,7 @@ SETUP ----------------+                                         |
 
 \* The setup status changes with the progress, up to the scenario name with its number of reference points. While recording it shows "Waiting for GPS signal..." until the first fix, and after 30 s without one an error advises to move outdoors.
 
-- While [measuring](#measuring), the shutter takes the place of Stop, Mark Point and the map buttons; "Exit" brings them back.
+- While [measuring](#measuring), the shutter takes the place of Stop, Mark Point and the map buttons; "Exit measuring" brings them back.
 - The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
 - `?debug=1` adds the developer panels to the HUD menu.
 - `?for=splat` turns the recorder into a scan for a splat (see [Scan for a splat](#scan-for-a-splat-forsplat)).
@@ -320,13 +320,14 @@ The code is in [`src/survey-points/`](src/survey-points/); start with [`survey-p
 
 While a recording runs, the **Measure** button (a ruler, beside Mark Point or above it) opens a mode that measures real things like with a tape: a distance, a line with corners, or an area.
 
-- **A point is where your shots meet.** Aim the crosshair at a spot, press the shutter, walk to the side and shoot the same spot again. The ring around the crosshair fills with the angle you have come around, an arrow says where to walk, and "Good place" comes as soon as a shot from there helps.
-- **The point sets itself:** after three shots when they agree within 0.5 degrees, otherwise after four, and as a weak point after five. Two are never enough, because a shot at a wrong spot would go unnoticed. One missed shot is left out and named; shots that do not agree are asked for again, up to six.
+- **A point is where your shots meet.** Aim the crosshair at a spot, press the shutter, walk to the side and shoot the same spot again. Every shot counts, from any angle. The ring around the crosshair fills with the angle you have come around, an arrow says which way helps most, and after each shot you see how exact the point is so far.
+- **The point sets itself:** after three shots when they agree within 0.5 degrees, otherwise after four, and as a weak point after five. Two are never enough, because a shot at a wrong spot would go unnoticed, and shots that all come from nearly one place (less than 10 degrees) make no point. One missed shot is left out and named; shots that do not agree are asked for again, up to six.
 - **Lines and areas:** every point joins the line. "Finish line" ends it. Back at the first point, from three points on, the shutter offers "Close area". An area always says which of its two sizes it is: the level one (floors, plots) or that of the surface (walls, roofs).
 - **Corrections:** Undo takes back the last shot or step. "Edit point" measures a point again, which keeps its place in the line, or deletes it. A tap on a length shows its height difference and level distance.
 - **When the tracking is lost or jumps,** the open point starts again. Finished points stay, moved by the correction of a relocalization where there is one, and lengths across the jump are marked as not certain.
-- **Exit** (in the right corner) closes the mode and brings the recording controls back; until then Stop is hidden. **Measure** opens it again while the recording runs. It asks nothing, because everything measured is in the recording. The marks stay in the room.
-- **How exact it is:** centimeters, not millimeters. With three shots over 60 degrees and an aiming error of 0.3 degrees, a point 5 m away is expected within 8 cm. That aiming error is assumed, not measured, and the drift of the tracking over a long way comes on top.
+- **Exit measuring** (in the right corner) closes the mode and brings the recording controls back; the recording goes on, and until then Stop is hidden. It asks nothing, because everything measured is in the recording. The marks stay in the room. **Measure** opens the mode again while the recording runs.
+- **Every length shows its own error,** in the room, on its card, and in the summary: "1.87 m ± 3 cm". It is the error along that very length. Shots see the side of a thing sharply and its depth badly, so measure a width from the front.
+- **How exact it is:** centimeters, not millimeters. With three shots over 60 degrees and an aiming error of 0.3 degrees, a point 5 m away is expected within 8 cm; with five shots in small steps over 30 degrees within about 15 cm. That aiming error is assumed, not measured, and the drift of the tracking over a long way comes on top.
 - **In the recording:** the shots and steps as `measurements/*` actions, so a replay shows the same marks and a better calculation also improves old recordings. There is no separate file; the summary lists everything and copies it as text.
 
 The code is in [`src/measuring/`](src/measuring/); start with [`wire-measuring.ts`](src/measuring/wire-measuring.ts.md). The stored form is in [`src/state/measurements-slice.ts`](src/state/measurements-slice.ts.md).

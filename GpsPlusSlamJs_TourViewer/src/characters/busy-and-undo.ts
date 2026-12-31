@@ -1,6 +1,8 @@
 /**
- * Two small UI pieces of the character maker: a button's in-progress state
- * for the time an async action takes, and an "Undo" offer that lapses.
+ * Two small UI pieces of the pages with characters: a button's in-progress
+ * state for the time an async action takes, and an "Undo" offer that lapses.
+ *
+ * @see busy-and-undo.ts.md
  */
 
 const busyCount = new WeakMap<HTMLButtonElement, number>();
@@ -9,13 +11,16 @@ const idleLabel = new WeakMap<HTMLButtonElement, string>();
 /**
  * Runs `work` while `button` shows `label`, is disabled and `aria-busy`.
  * Runs can overlap on one button: the idle label is taken from the first
- * and the button comes back when the last has settled, success or failure.
+ * and the button comes back when the last has settled, success or failure. It
+ * has the keyboard focus then as before, unless that went elsewhere: a
+ * disabled button loses it.
  */
 export async function busy<T>(
   button: HTMLButtonElement | null,
   label: string,
   work: () => Promise<T>,
 ): Promise<T> {
+  const hadFocus = button !== null && document.activeElement === button;
   if (button) {
     const n = busyCount.get(button) ?? 0;
     if (n === 0) idleLabel.set(button, button.textContent ?? "");
@@ -34,6 +39,8 @@ export async function busy<T>(
         button.disabled = false;
         button.textContent = idleLabel.get(button) ?? "";
         button.removeAttribute("aria-busy");
+        const isLost = document.activeElement === document.body;
+        if (hadFocus && isLost) button.focus({ preventScroll: true });
       }
     }
   }
@@ -44,6 +51,11 @@ const UNDO_LINGER_MS = 6000;
 /** What to do with the offer that is in a box when another one takes its
  *  place. */
 const lapse = new WeakMap<HTMLElement, () => void>();
+
+/** Takes the offer in `box` away, as if its time was over. */
+export function endOffer(box: HTMLElement): void {
+  lapse.get(box)?.();
+}
 
 /**
  * Shows "`message` Undo" in `box` for a few seconds; pressing Undo runs `undo`
@@ -56,7 +68,7 @@ export function offerUndo(
   undo: () => void,
   gone: () => void = () => {},
 ): void {
-  lapse.get(box)?.();
+  endOffer(box);
   box.replaceChildren();
   const offer = document.createElement("div");
   offer.className = "toast";

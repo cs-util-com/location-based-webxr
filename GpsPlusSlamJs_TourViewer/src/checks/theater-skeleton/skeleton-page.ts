@@ -17,6 +17,7 @@ import {
   type AcceptedCharacter,
 } from "../../characters/character-import";
 import type { SaveRequest } from "../../characters/character-library";
+import { makerAsked, offerEndOfWork } from "../../characters/maker-frame";
 import type { CharacterRecord } from "../../characters/character-record";
 import {
   compassDeg,
@@ -27,6 +28,7 @@ import { createCutClient } from "../../characters/cut-client";
 import { createDeviceLibrary } from "../../characters/device-library";
 import { spawnCutWorker } from "../../characters/spawn-cut-worker";
 import { pageStorage } from "../../page-storage";
+import { restIn, type Rest } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
@@ -91,8 +93,10 @@ import {
   shownCharacters,
   type CharactersState,
 } from "./characters-slice";
+import { drawingChecks } from "./drawing-checks";
+import { createDrawingPanel } from "./drawing-panel";
 import { createFigureAsking } from "./figure-asking";
-import { NO_DRAWINGS } from "./figure-drawings";
+import { NO_DRAWINGS, type ShownDrawing } from "./figure-drawings";
 import { createFigureBuilder, type FigureBuilder } from "./figure-builder";
 import {
   BUILT_IN,
@@ -103,22 +107,30 @@ import {
   type FoundFigure,
 } from "./figure-source";
 import { createLibraryPanel } from "./library-panel";
+import { createMendingDesk } from "./mending-desk";
+import {
+  mendingActions,
+  mendingReducer,
+  type MendingState,
+} from "./mending-slice";
 import { NAMES } from "./name-places";
 import { createPageSheets } from "./page-sheets";
 import { createPictureFigures } from "./picture-figures";
 import { listenForPictures } from "./picture-ways";
 import {
+  mayUndoReplace,
   pageActions,
   pageReducer,
   pageStart,
   type Effects,
   type Selected,
+  type ShownFigure,
   type SkeletonPageState,
 } from "./skeleton-slice";
 import { skeletonHit } from "./point-hit";
 import { createSkeletonOverlay } from "./skeleton-overlay";
 import { createSkeletonStage } from "./skeleton-stage";
-import { panelOf, type Panel } from "./skeleton-words";
+import { beingSaved, panelOf, type Panel } from "./skeleton-words";
 
 /** How near a finger or a mouse has to land on the knob of the ring, pixels. */
 const KNOB_REACH = 44;
@@ -148,6 +160,8 @@ type Hit =
   | { readonly is: "name" | "point"; readonly name: SpotName }
   | { readonly is: "limb"; readonly name: LimbName }
   | { readonly is: "copy" | "knob"; readonly id: PoseId };
+/** A drawing of the sheet opens its own sheet. */
+type CanvasHit = Hit | { readonly is: "drawing"; readonly index: number };
 
 function selectedBy(hit: Hit): Selected {
   switch (hit.is) {
@@ -169,6 +183,8 @@ export interface SkeletonProbe {
   /** The middle of a copy's body, and the knob of the ring. */
   readonly copyAt: (id: PoseId) => Place;
   readonly knobAt: () => Place | null;
+  /** The middle of a drawing of the sheet, by its number. */
+  readonly drawingAt: (index: number) => Place;
   /** The copies of the last frame, and how long they took. */
   readonly cost: () => { readonly bent: number; readonly ms: number };
   /** Where the limbs of a copy are at a second of its movement. */
@@ -200,12 +216,14 @@ export function startSkeletonPage(root: Document): void {
     reducer: combineReducers({
       page: pageReducer,
       characters: charactersReducer,
+      mending: mendingReducer,
     }),
     preloadedState: { page: pageStart(keptPage(storage)) },
   });
   const { dispatch } = store;
   const getState = (): SkeletonPageState => store.getState().page;
   const characters = (): CharactersState => store.getState().characters;
+  const mending = (): MendingState => store.getState().mending;
   const host = elementIn(root, "#canvas");
   const freeArea = elementIn(root, "#free");
   const slider = elementIn<HTMLInputElement>(root, "#strength");
@@ -220,7 +238,10 @@ export function startSkeletonPage(root: Document): void {
   ];
   const notes = elementIn(root, "#notes");
   const sheets = createPageSheets(
-    [who, menu, question, dialog("#one"), dialog("#name-it"), dialog("#new")],
+    [
+      ...[who, menu, question, dialog("#one"), dialog("#name-it")],
+      ...[dialog("#new"), dialog("#drawing"), dialog("#talk")],
+    ],
     notes,
   );
   const toast = createToast(notes);
@@ -241,9 +262,13 @@ export function startSkeletonPage(root: Document): void {
   const stage = createSkeletonStage(
     elementIn<HTMLCanvasElement>(host, "#scene"),
   );
-  const overlay = createSkeletonOverlay(host, (name) =>
-    dispatch(pageActions.selected({ is: "point", name })),
+  const overlay = createSkeletonOverlay(
+    host,
+    (name) => dispatch(pageActions.selected({ is: "point", name })),
+    (index) => openDrawing(index),
   );
+  /** Those on the canvas, with their pictures. */
+  let drawn: readonly ShownDrawing[] = [];
   let builder: FigureBuilder | null = null;
   let look: ReturnType<typeof createFigureLook> | null = null;
   /** What the picture shows of what is held is looked for on this. */
@@ -292,8 +317,9 @@ export function startSkeletonPage(root: Document): void {
     };
     return centred(state.size, free, middle, fitIn(all));
   }
-  /** The still figure with all of its names beside it. */
-  function viewOfFigure(state: SkeletonPageState): View {
+  /** The still figure with all of its names beside it. `isAlone`: whatever of
+   *  the copies is out of sight then. */
+  function viewOfFigure(state: SkeletonPageState, isAlone: boolean): View {
     const { left, right } = overlay.widest();
     const aspect = state.figure?.aspect ?? 0.5;
     const aside = left + right + 2 * (NAMES.air + NAMES.edge);
@@ -301,7 +327,7 @@ export function startSkeletonPage(root: Document): void {
     const tallest = (free.bottom - free.top) * 0.94;
     const all = viewOfAll(state);
     // All at once, where the names have their room then.
-    if (all.px >= LEAST_PX && all.px <= widest) return all;
+    if (!isAlone && all.px >= LEAST_PX && all.px <= widest) return all;
     // Whoever opens a sheet with a strike looks for that first: where its copy
     // can be seen together with the figure, it is.
     const { strike, guard } = placesOf(state);
@@ -312,7 +338,10 @@ export function startSkeletonPage(root: Document): void {
       (free.right - free.left) / across,
     );
     const isBoth =
-      (state.figure?.own.length ?? 0) > 0 && top > 1 && both >= LEAST_BOTH_PX;
+      !isAlone &&
+      (state.figure?.own.length ?? 0) > 0 &&
+      top > 1 &&
+      both >= LEAST_BOTH_PX;
     const px = Math.min(widest, tallest, isBoth ? both : START_PX);
     const middle = {
       x: (right - left) / 2 / px,
@@ -323,8 +352,10 @@ export function startSkeletonPage(root: Document): void {
   /** The view as it was set by the page itself; a person's own stays when the
    *  screen is turned. */
   let ownView: View | null = null;
-  const seeFigure = (): void => {
-    ownView = viewOfFigure(getState());
+  let isAloneSeen = false;
+  const seeFigure = (isAlone = false): void => {
+    isAloneSeen = isAlone;
+    ownView = viewOfFigure(getState(), isAlone);
     dispatch(pageActions.viewed(ownView));
   };
   function fit(): void {
@@ -334,9 +365,115 @@ export function startSkeletonPage(root: Document): void {
     dispatch(pageActions.sized({ w, h }));
     stage.resize({ w, h });
     readFree();
-    if (isOwn) seeFigure();
+    if (isOwn) seeFigure(isAloneSeen);
   }
   new ResizeObserver(fit).observe(host);
+  // The notes stand between the lines and the dock, or over an open sheet.
+  for (const [id, element] of [
+    ["lines", elementIn(root, "#lines")],
+    ["dock", elementIn(root, "#dock")],
+    ["notes", notes],
+  ] as const) {
+    new ResizeObserver(() =>
+      root.documentElement.style.setProperty(
+        `--${id}-high`,
+        `${element.offsetHeight}px`,
+      ),
+    ).observe(element);
+  }
+
+  /** Puts the pictures of a figure onto the canvas, and says what the page has
+   *  to know of them. */
+  function put({
+    sheet,
+    sure,
+    drawings = NO_DRAWINGS,
+  }: Pick<FoundFigure, "sheet" | "sure" | "drawings">) {
+    const pixels = pixelsOf(sheet.pictures.idle);
+    const guess = guessSkeleton(pixels, sheet.layout, sure);
+    look = createFigureLook(sheet);
+    const own = drawings.own.map((one) => ({
+      ...one,
+      look: createFigureLook({
+        pictures: { idle: one.picture },
+        layout: sheet.layout,
+      }),
+    }));
+    stage.show(look, own);
+    overlay.show(drawings.shown);
+    drawn = drawings.shown;
+    body = groundOf(pixels, BODY.rows);
+    ground = groundOf(pixels);
+    isMeasured = false;
+    builder = createFigureBuilder(
+      pixels,
+      look,
+      (limits) => {
+        isMeasured = true;
+        const effects = Object.fromEntries(
+          LIMBS.map((limb) => [
+            limb,
+            { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
+          ]),
+        ) as Effects;
+        dispatch(pageActions.effectsFound(effects));
+      },
+      own
+        .filter(({ isBent }) => isBent)
+        .map((one) => ({
+          ...one,
+          pixels: pixelsOf(one.picture),
+        })),
+    );
+    return {
+      ...{ guess, aspect: look.aspect, rest: restIn(pixels) },
+      isBackTheWrongWay: drawings.isBackTheWrongWay === true,
+      drawings: drawings.shown.map(
+        ({ index, name: called, wide, high, isOut = false }) => ({
+          ...{ index, name: called, wide, high, isOut },
+        }),
+      ),
+      own: drawings.own.map(({ id, share, isBent }) => ({
+        ...{ id, share, isBent },
+      })),
+    };
+  }
+  /** The figure on the canvas gets other pictures, and stays where it is.
+   *  `as`: what it is called from now on. `oldRest`: where the one of before
+   *  stands in them, if not at their edge. */
+  function changeFigure(
+    found: Pick<FoundFigure, "sheet" | "sure" | "drawings">,
+    as: {
+      readonly key: string;
+      readonly name: string;
+      readonly libraryId: string;
+    },
+    oldRest?: Rest,
+  ): void {
+    fingers.letGo();
+    const { guess, ...shape } = put(found);
+    dispatch(
+      pageActions.figureChanged({
+        ...{ figure: { ...as, ...shape }, guess, oldRest },
+      }),
+    );
+    const isKept = pictures.keep(as.key, ownSkeleton());
+    dispatch(pageActions.keepingTried(isKept || ownSkeleton() === null));
+  }
+
+  /** Puts a new cut in the place of the character that it replaced, if that is
+   *  on the canvas: what is corrected from now on belongs to the new one. */
+  function takeCut({ replaces, ...found }: FoundFigure): boolean {
+    if (replaces === undefined || replaces.key !== getState().figure?.key) {
+      return false;
+    }
+    const { key, name, libraryId } = found;
+    changeFigure(found, { key, name, libraryId: libraryId! }, replaces.rest);
+    // What a finger left just now may still be under the old one.
+    if (!replaces.isStillThere) pictures.keep(replaces.key, null);
+    dispatch(pageActions.cutTaken());
+    return true;
+  }
 
   // ---- who is shown ----
   const figures = createFigureAsking<FoundFigure>({
@@ -357,58 +494,24 @@ export function startSkeletonPage(root: Document): void {
         else dispatch(pageActions.figureFailed(""));
         return;
       }
-      const { key, name, sheet, sure, drawings = NO_DRAWINGS } = found;
-      const { libraryId, skeleton, news, unsaved } = found;
+      const { key, name, libraryId, isAlone, skeleton } = found;
+      const { news, unsaved } = found;
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
+      if (takeCut(found)) {
+        dispatch(pageActions.figureFailed(""));
+        if (news !== undefined) say(news);
+        return;
+      }
       const before =
         skeleton === undefined ? keptSkeleton(key) : lastOf(key, skeleton);
-      const pixels = pixelsOf(sheet.pictures.idle);
-      const guess = guessSkeleton(pixels, sheet.layout, sure);
-      look = createFigureLook(sheet);
-      const own = drawings.own.map((one) => ({
-        ...one,
-        look: createFigureLook({
-          pictures: { idle: one.picture },
-          layout: sheet.layout,
-        }),
-      }));
-      stage.show(look, own);
-      overlay.show(drawings.shown);
-      body = groundOf(pixels, BODY.rows);
-      ground = groundOf(pixels);
-      isMeasured = false;
-      builder = createFigureBuilder(
-        pixels,
-        look,
-        (limits) => {
-          isMeasured = true;
-          const effects = Object.fromEntries(
-            LIMBS.map((limb) => [
-              limb,
-              { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
-            ]),
-          ) as Effects;
-          dispatch(pageActions.effectsFound(effects));
-        },
-        own
-          .filter(({ isBent }) => isBent)
-          .map((one) => ({
-            ...one,
-            pixels: pixelsOf(one.picture),
-          })),
-      );
+      const { guess, ...shape } = put(found);
       const figure = {
-        ...{ key, name, aspect: look.aspect },
+        ...{ key, name, ...shape },
         ...(libraryId !== undefined && { libraryId }),
-        drawings: drawings.shown.map(({ index, name: called, wide, high }) => ({
-          ...{ index, name: called, wide, high },
-        })),
-        own: drawings.own.map(({ id, share, isBent }) => ({
-          ...{ id, share, isBent },
-        })),
+        ...(isAlone && { isAlone }),
       };
-      const kept = before && withGuessedHeld(ground, before);
+      const kept = before && withGuessedHeld(ground!, before);
       toSave = unsaved ? { key, request: unsaved.request } : null;
       dispatch(
         pageActions.figureShown({
@@ -416,18 +519,30 @@ export function startSkeletonPage(root: Document): void {
         }),
       );
       seeFigure();
+      desk.opened(found);
       if (news !== undefined) say(news);
     },
     failed: (words) => dispatch(pageActions.figureFailed(words)),
   });
 
   // ---- the characters of this device ----
+  /** A figure keeps the name that it came with, and a person can give its
+   *  character another one. */
+  const nameOf = ({
+    libraryId,
+    name,
+  }: Pick<ShownFigure, "libraryId" | "name">): string =>
+    characters().entries?.find((one) => one.libraryId === libraryId)?.name ??
+    name;
   const isDeleted = (libraryId: string | undefined): boolean =>
     libraryId !== undefined && characters().leaving.includes(libraryId);
   /** The newest character that is left, or else a built-in one. */
   function showAnother(): Promise<void> {
     const others = shownCharacters(characters()) ?? [];
-    const all = others.map((one) => savedCharacter(one));
+    const all = others
+      // That one is about to be replaced.
+      .filter(({ libraryId }) => !desk.isSaving(libraryId))
+      .map((one) => savedCharacter(one));
     return figures.askFirst([...all, BUILT_IN[0]!]);
   }
   const library = createDeviceLibrary();
@@ -449,11 +564,16 @@ export function startSkeletonPage(root: Document): void {
   const lastOf = (key: string, given: Skeleton | null): Skeleton | null =>
     getState().figure?.key === key ? ownSkeleton() : given;
 
-  /** So many pictures are on their way. */
-  let opening = 0;
   function bring(choice: FigureChoice): void {
-    opening++;
-    void figures.ask(choice).finally(() => opening--);
+    dispatch(pageActions.pictureAsked());
+    void figures.ask(choice).finally(() => {
+      dispatch(pageActions.pictureSettled());
+      // It took the place of the next one while the figure was deleted.
+      const { figure, isBusy, trouble } = getState();
+      if (isBusy || !isDeleted(figure?.libraryId)) return;
+      if (trouble !== "") say(trouble, true);
+      void showAnother();
+    });
   }
 
   /** The question for a name is open. */
@@ -463,7 +583,7 @@ export function startSkeletonPage(root: Document): void {
     askBox: elementIn(question, ".askcard"),
     chooseAgain() {
       question.close();
-      ways.chooseCharacter();
+      ways.chooseFile();
     },
     // Its card is in the sheet that opens, and a note would lie over it.
     toast: () => {},
@@ -488,9 +608,24 @@ export function startSkeletonPage(root: Document): void {
   elementIn(question, ".errcard").addEventListener("click", ({ target }) => {
     if ((target as Element).closest("[data-dismiss]")) question.close();
   });
+  let refused = "";
   async function accept(file: File): Promise<AcceptedCharacter | null> {
+    const card = elementIn(question, ".errcard");
+    if (question.open && !card.hidden) {
+      // Of several files each that is refused is told. The next one takes the
+      // card away.
+      const why = [...card.querySelectorAll("h3, p:not(.dim)")]
+        .map(({ textContent }) => textContent.replace(/\.$/, ""))
+        .join(". ");
+      say(`${refused} was not imported: ${why}.`, true);
+    }
     const accepted = await importFlow(file);
-    if (!elementIn(question, ".errcard").hidden) sheets.open(question);
+    if (card.hidden) {
+      question.close();
+    } else {
+      refused = file.name;
+      sheets.open(question);
+    }
     return accepted;
   }
 
@@ -508,29 +643,81 @@ export function startSkeletonPage(root: Document): void {
       void shelf.refresh();
     },
   });
-  /** Only a question that is open stays over a new picture. */
-  const makeWay = (): void => sheets.closeAll(isAsking ? question : undefined);
+  const desk = createMendingDesk({
+    ...{ state: getState, mending, dispatch, asking: figures, pictures },
+    ...{ storage, ownSkeleton, nameOf, say },
+    taken: (found) => void takeCut(found),
+    spawnCutter: () => createCutClient(spawnCutWorker),
+    redraw(found) {
+      const { key, name, libraryId } = getState().figure!;
+      changeFigure(found, { key, name, libraryId: libraryId! });
+    },
+    onRecord({ libraryId }, isNew) {
+      if (isNew) dispatch(charactersActions.saved(libraryId));
+      void shelf.refresh();
+    },
+  });
+  const drawingPanel = createDrawingPanel(root, {
+    sheets,
+    opened: (index) => dispatch(mendingActions.drawingOpened(index)),
+    pictureOf: (index) => drawn.find((one) => one.index === index)?.picture,
+    cutOf: () => desk.good()?.cut ?? null,
+    mark: (index, isOut) => desk.mark(index, isOut),
+    cutMoved(cut) {
+      const cuts = desk.cuts();
+      if (cuts === null) return;
+      dispatch(mendingActions.cutMoved({ id: cuts.id, cut }));
+      cuts.change(cut);
+    },
+    talkChosen(talk) {
+      const id = desk.cuts()?.id;
+      if (id !== undefined) dispatch(mendingActions.talkChosen({ id, talk }));
+    },
+    groundChosen: (one) => dispatch(mendingActions.groundChosen(one)),
+    left: () => desk.finish(),
+    isFree: isCutFree,
+  });
+  /** Only one new cut can be saved at a time. Until it is, nothing that belongs
+   *  to a cut is changed, whichever figure is on the canvas. */
+  function isCutFree(): boolean {
+    const { saving } = mending();
+    if (saving !== null) say(beingSaved(saving.name), true);
+    return saving === null;
+  }
+  function openDrawing(index: number): void {
+    // Another figure is on its way.
+    if (isCutFree() && !getState().isBusy) drawingPanel.open(index);
+  }
+  /** Only a question that is open stays over a new picture. A new cut is saved
+   *  before that one. */
+  const makeWay = (): void => {
+    desk.finish();
+    sheets.closeAll(isAsking ? question : undefined);
+  };
   const ways = listenForPictures(root, {
     say,
     open(files) {
       makeWay();
       for (const file of files) bring(pictures.open(file));
     },
-    take(file) {
-      makeWay();
-      bring(pictures.take(file));
-    },
   });
 
+  /** Waits for `shelf.room()`: a character that was deleted to make room is
+   *  there as long as Undo. */
   async function saveAgain(): Promise<void> {
-    if (toSave === null || getState().unsaved?.isSaving !== false) return;
+    const { unsaved } = getState();
+    if (unsaved?.isSaving !== false) return;
+    if (unsaved.isCut) {
+      desk.finish(shelf.room());
+      return;
+    }
+    if (toSave === null) return;
     const { key, request } = toSave;
     const { figure } = getState();
     dispatch(pageActions.savedAgain());
     try {
       const { name } = await pictures.saveAgain(
         ...([key, request, ownSkeleton()] as const),
-        // A character that was deleted to make room is there as long as Undo.
         shelf.room(),
       );
       say(`Saved on this device: ${name}`);
@@ -540,6 +727,37 @@ export function startSkeletonPage(root: Document): void {
       say(`${figure!.name} was not saved: ${reason}`, true);
     }
   }
+  /** Nothing is on its way that the page has to be there for. */
+  function isQuiet(): boolean {
+    const { opening, unsaved } = getState();
+    const { saving, isMarking } = mending();
+    const isAtWork = opening > 0 || saving !== null || isMarking;
+    return !isAtWork && unsaved?.isSaving !== true;
+  }
+  /** For the page around this one, which is about to take it away. */
+  async function endWork(): Promise<boolean> {
+    const { trouble, unsaved } = getState();
+    makeWay();
+    await shelf.settled();
+    for (;;) {
+      await pictures.idle();
+      if (isQuiet()) break;
+      await new Promise<void>((done) => {
+        const stop = store.subscribe(() => {
+          if (!isQuiet()) return;
+          stop();
+          done();
+        });
+      });
+    }
+    const now = getState();
+    // Who was told before and leaves all the same is not held up again.
+    return (
+      (now.trouble === "" || now.trouble === trouble) &&
+      (now.unsaved === null || unsaved !== null)
+    );
+  }
+
   elementIn(root, "#unsaved button").addEventListener(
     "click",
     () => void saveAgain(),
@@ -549,12 +767,13 @@ export function startSkeletonPage(root: Document): void {
     ...{ library, shelf, sheets, say },
     ...{ state: characters, describe: dispatch },
     choose: (entry) => void figures.ask(savedCharacter(entry)),
+    isSaving: (libraryId) => desk.isSaving(libraryId),
     remove(entry) {
       const isShown = getState().figure?.libraryId === entry.libraryId;
       shelf.remove(entry, () => {
-        // A picture that is not saved, or not yet, may be nowhere else.
-        const isFree = opening === 0 && getState().unsaved === null;
-        if (isShown && isFree) void figures.ask(savedCharacter(entry));
+        if (isShown && mayUndoReplace(getState())) {
+          void figures.ask(savedCharacter(entry));
+        }
       });
       // Who corrects a point of one that goes away would lose it.
       if (isShown) void showAnother();
@@ -602,7 +821,7 @@ export function startSkeletonPage(root: Document): void {
     }
     return false;
   }
-  function hitAt(at: Place, isTouch: boolean): Hit | null {
+  function hitAt(at: Place, isTouch: boolean): CanvasHit | null {
     const { selected } = getState();
     const chosen = selected?.is === "copy" ? selected.id : null;
     if (chosen !== null) {
@@ -621,13 +840,15 @@ export function startSkeletonPage(root: Document): void {
     const onCopy = POSES.map(({ id }) => id)
       .sort((a, b) => places[a].y - places[b].y)
       .find((id) => isOnBody(id, at));
-    return onCopy === undefined ? null : { is: "copy", id: onCopy };
+    if (onCopy !== undefined) return { is: "copy", id: onCopy };
+    const index = overlay.drawingAt(at);
+    return index === null ? null : { is: "drawing", index };
   }
 
   /** Where what a finger drags was when it took hold. */
   let start: { readonly spot?: Spot; readonly place?: CopyPlace } | null = null;
-  let held: Hit | null = null;
-  const fingers = createCanvasFingers<Hit>({
+  let held: CanvasHit | null = null;
+  const fingers = createCanvasFingers<CanvasHit>({
     hitAt,
     canDrag: ({ is }) => is === "point" || is === "copy" || is === "knob",
     drag(hit, by, at) {
@@ -679,6 +900,10 @@ export function startSkeletonPage(root: Document): void {
       dispatch(pageActions.viewed(pinched(view, size, from, to)));
     },
     tap(hit) {
+      if (hit?.is === "drawing") {
+        openDrawing(hit.index);
+        return;
+      }
       dispatch(pageActions.selected(hit === null ? null : selectedBy(hit)));
     },
   });
@@ -702,6 +927,11 @@ export function startSkeletonPage(root: Document): void {
   for (const over of ["pointerup", "pointercancel"] as const) {
     host.addEventListener(over, ({ pointerId }) => fingers.up(pointerId));
   }
+  // A browser sends a click after a tap. By then a sheet can be open under that
+  // finger, which would close by it or take it for one of its buttons.
+  host.addEventListener("touchend", (event) => {
+    if (event.cancelable) event.preventDefault();
+  });
   host.addEventListener(
     "wheel",
     (event) => {
@@ -782,6 +1012,39 @@ export function startSkeletonPage(root: Document): void {
     const words = entry.autoName ? "Give it a name" : "Rename";
     rename.setAttribute("aria-label", words);
   }
+  let isAgainPressed = false;
+  /** That the figure is not saved, and the button for another try. */
+  function drawUnsaved({ figure, isBusy, unsaved }: SkeletonPageState): void {
+    const again = elementIn<HTMLButtonElement>(root, "#unsaved button");
+    const isHeld = root.activeElement === again;
+    const isUnsaved = unsaved !== null && !isBusy;
+    elementIn(root, "#unsaved").hidden = !isUnsaved;
+    // It may be tried again behind another figure of which nothing came.
+    const isSaving =
+      unsaved?.isSaving === true ||
+      (unsaved?.isCut === true && mending().saving !== null);
+    if (unsaved !== null) {
+      const { reason, isCut } = unsaved;
+      const name = nameOf(figure!);
+      setText(
+        elementIn(root, "#unsaved p"),
+        isCut
+          ? `The new cut of ${name} is not saved: ${reason}`
+          : `${name} is not saved: ${reason}`,
+      );
+      setButton(again, {
+        label: isSaving ? "Saving…" : "Save it again",
+        ...{ isBusy: isSaving, isDisabled: isSaving },
+      });
+    }
+    // It is gone while it saves, and the keyboard focus with it.
+    isAgainPressed ||= isHeld && (!isUnsaved || again.disabled);
+    if (isAgainPressed && !isBusy && !isSaving) {
+      isAgainPressed = false;
+      const next = isUnsaved ? again : button("#figure");
+      if (isHeld || root.activeElement === root.body) next.focus();
+    }
+  }
   function drawPage(state: SkeletonPageState): void {
     const { figure, isBusy, trouble, isKept, skeleton, guess, selected } =
       state;
@@ -793,31 +1056,26 @@ export function startSkeletonPage(root: Document): void {
     panel.draw(all);
     setText(
       button("#figure"),
-      entry?.name ?? figure?.name ?? "Choose a figure",
+      figure === null ? "Choose a figure" : nameOf(figure),
     );
     drawRename(entry);
-    const { unsaved } = state;
-    elementIn(root, "#unsaved").hidden = unsaved === null || isBusy;
-    if (unsaved !== null) {
-      const { reason, isSaving } = unsaved;
-      setText(
-        elementIn(root, "#unsaved p"),
-        `${figure!.name} is not saved: ${reason}`,
-      );
-      setButton(elementIn<HTMLButtonElement>(root, "#unsaved button"), {
-        label: isSaving ? "Saving…" : "Save it again",
-        ...{ isBusy: isSaving, isDisabled: isSaving },
-      });
-    }
-    const bad = trouble || (isKept || isBusy ? "" : NOT_KEPT);
+    drawUnsaved(state);
+    const { saving } = mending();
+    // A new cut that is saved behind another figure. What went wrong is still
+    // there after it.
+    const cutLine =
+      saving === null || isBusy ? "" : `Saving the new cut of ${saving.name}…`;
+    const bad = cutLine ? "" : trouble || (isKept || isBusy ? "" : NOT_KEPT);
     setLine(
       elementIn(root, "#status"),
-      bad || (isBusy ? state.doing || "Getting the figure ready…" : ""),
+      bad ||
+        cutLine ||
+        (isBusy ? state.doing || "Getting the figure ready…" : ""),
     );
     const { classList } = elementIn(root, "#status");
     classList.toggle("bad", bad !== "");
     // That nothing is kept stays true: only what went wrong once can go away.
-    classList.toggle("dismissable", trouble !== "");
+    classList.toggle("dismissable", bad !== "" && trouble !== "");
     button("#undo").disabled = state.past.length === 0;
     button("#redo").disabled = state.future.length === 0;
     button("#to-guess").disabled = skeleton === guess;
@@ -828,6 +1086,7 @@ export function startSkeletonPage(root: Document): void {
     );
     slider.value = String(state.strength);
     drawPanel(panelOf(selected, skeleton, state.effects));
+    drawingPanel.draw(figure, mending(), isBusy);
   }
 
   /** A finger that still drags lets go first: its next move would drag the
@@ -839,6 +1098,16 @@ export function startSkeletonPage(root: Document): void {
   button("#undo").addEventListener("click", () => goBack(false));
   button("#redo").addEventListener("click", () => goBack(true));
   root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const isPanel = getState().selected !== null;
+    if (!sheets.closeTop()) {
+      if (!isPanel) return;
+      dispatch(pageActions.selected(null));
+    }
+    // Neither the browser nor a page around this one closes one more.
+    event.preventDefault();
+  });
+  root.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || sheets.isAnyOpen()) return;
     const key = event.key.toLowerCase();
     const isRedo = key === "y" || (key === "z" && event.shiftKey);
@@ -848,12 +1117,14 @@ export function startSkeletonPage(root: Document): void {
   });
   button("#see").addEventListener("click", () => {
     const state = getState();
-    if (isAllSeen(state)) seeFigure();
+    if (isAllSeen(state)) seeFigure(true);
     else dispatch(pageActions.viewed(viewOfAll(state)));
   });
-  elementIn(root, "#status").addEventListener("click", () =>
-    dispatch(pageActions.troubleRead()),
-  );
+  elementIn(root, "#status").addEventListener("click", ({ currentTarget }) => {
+    // Other words can stand there first.
+    const { classList } = currentTarget as Element;
+    if (classList.contains("dismissable")) dispatch(pageActions.troubleRead());
+  });
   button("#done").addEventListener("click", () =>
     dispatch(pageActions.selected(null)),
   );
@@ -917,8 +1188,13 @@ export function startSkeletonPage(root: Document): void {
   // ---- what follows from a change ----
   let last: SkeletonPageState | null = null;
   let lastCharacters: CharactersState | null = null;
+  let lastMending: MendingState | null = null;
   let isDrawn = false;
   function follow(): void {
+    if (mending() !== lastMending) {
+      lastMending = mending();
+      isDrawn = false;
+    }
     if (characters() !== lastCharacters) {
       lastCharacters = characters();
       isDrawn = false;
@@ -945,7 +1221,10 @@ export function startSkeletonPage(root: Document): void {
   store.subscribe(follow);
 
   /** What the last picture of the stage was drawn for. */
-  let seen: Pick<SkeletonPageState, "view" | "size" | "moved"> | null = null;
+  let seen: Pick<
+    SkeletonPageState,
+    "view" | "size" | "moved" | "selected"
+  > | null = null;
   function frame(): void {
     requestAnimationFrame(frame);
     const { skeleton, strength, before } = getState();
@@ -959,6 +1238,7 @@ export function startSkeletonPage(root: Document): void {
         ({ below } = built.geometry.skin);
         buildMs = performance.now() - began;
         isDrawn = false;
+        seen = null;
       }
     }
     const state = getState();
@@ -969,15 +1249,23 @@ export function startSkeletonPage(root: Document): void {
       drawPage(state);
       const isHeld = held?.is === "point";
       const aside = asideOf(state);
-      overlay.draw({ state, free, places, aside, below, isHeld });
+      const { figure } = state;
+      const checks = figure
+        ? drawingChecks(figure, mending().picture)
+        : new Map<number, never>();
+      overlay.draw({ state, free, places, aside, below, isHeld, checks });
     }
     // The copies stand still while a figure is made ready: a browser writes the
     // pictures of a save only when it is idle, which it hardly is while they
     // move, and each of a dozen would wait for a second.
     const isSeen =
-      view === seen?.view && size === seen.size && moved === seen.moved;
-    if (state.isBusy && isSeen) return;
-    seen = { view, size, moved };
+      view === seen?.view &&
+      size === seen.size &&
+      moved === seen.moved &&
+      selected === seen.selected;
+    const { isMarking, saving } = mending();
+    if ((state.isBusy || isMarking || saving !== null) && isSeen) return;
+    seen = { view, size, moved, selected };
     cost = stage.frame({
       ...{ view, size, places },
       chosen: selected?.is === "copy" ? selected.id : null,
@@ -1001,6 +1289,13 @@ export function startSkeletonPage(root: Document): void {
       const { selected } = getState();
       const at = selected?.is === "copy" ? knobAt(selected.id) : null;
       return at && onPage(at);
+    },
+    drawingAt(index) {
+      const state = getState();
+      const { view, size, figure } = state;
+      const i = figure!.drawings.findIndex((one) => one.index === index);
+      const { x, y } = asideOf(state)[i]!;
+      return onPage(toScreen(view, size, { x, y: y + 0.15 }));
     },
     cost: () => cost,
     momentOf: (id, second) => player?.(id, second, 0).moment ?? null,
@@ -1026,6 +1321,15 @@ export function startSkeletonPage(root: Document): void {
   fit();
   frame();
   void shelf.refresh();
+  const page = root.defaultView!;
+  const { isInEditor, isNew } = makerAsked(page.location.search);
+  elementIn(root, "#to-editor").hidden = isInEditor;
+  elementIn(root, "#in-editor").hidden = !isInEditor;
+  offerEndOfWork(page, endWork);
   /** The newest character of this device, or else a built-in one. */
-  void figures.begin(savedFigures(), BUILT_IN[0]!);
+  const newest = isNew ? Promise.resolve([]) : savedFigures();
+  void figures.begin(newest, BUILT_IN[0]!);
+  if (isNew) panel.openNew();
+  // The editor asks without `start=new` for "Rename or delete characters".
+  else if (isInEditor) panel.openList();
 }

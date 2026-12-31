@@ -1,6 +1,6 @@
 # character-file.ts
 
-**Purpose:** a character of the library as one file, given away by the maker and by the page of the skeletons with the same words.
+**Purpose:** a character of the library as one file, given away with words for what became of it.
 
 ## Public API
 
@@ -9,9 +9,10 @@
 
 ## Invariants & assumptions
 
+- **Nothing of a drawing that was left out goes into the file,** neither its picture nor its size, though the library keeps both.
 - The record inside the file tells only of the drawings that are in it.
 - A share that fails for another reason than being closed falls back to the download.
 
 ## Tests
 
-`character-file.test.ts` (the content of the file, download, closed share sheet, lost row, a character that is gone); `character-maker.spec.js` and `theater-skeleton.spec.js` take a real download.
+`character-file.test.ts` (the content of the file, nothing of a drawing that was left out, download, closed share sheet, lost row, a character that is gone); `character-maker.spec.js` and `theater-skeleton.spec.js` take a real download.

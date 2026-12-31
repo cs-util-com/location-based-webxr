@@ -102,7 +102,7 @@ describe('MeasurementVisualizer', () => {
       .forEach((wanted, i) =>
         wanted.forEach((v, k) => expect(places[i]![k]).toBeCloseTo(v, 6))
       );
-    expect(words()).toEqual(['2.00 m']);
+    expect(words()).toEqual([expect.stringMatching(/^2\.00 m ± \d cm$/)]);
     const middle = webxrToNUE([1, 0, -4]);
     expect(labels()[0]!.position.x).toBeCloseTo(middle[0], 6);
     expect(labels()[0]!.position.z).toBeCloseTo(middle[2], 6);
@@ -117,7 +117,7 @@ describe('MeasurementVisualizer', () => {
   });
 
   // Why: a length across a move of the tracking must not look like one that
-  // can be trusted.
+  // can be trusted, and an error of its two points alone would look so.
   it('marks a length that is not certain', () => {
     const later = pointActions(B, { frame: 1 });
     visualizer.show(viewAfter(...line(A), ...later));
@@ -136,7 +136,7 @@ describe('MeasurementVisualizer', () => {
       viewAfter(...line(A, B), retakeStarted({ pointId: 'p3' }), r1!)
     );
     expect(dots()).toHaveLength(2);
-    expect(words()).toEqual(['2.00 m']);
+    expect(words()).toHaveLength(1);
   });
 
   // Why: seen from the side the labels of short lines lie on each other.

@@ -1,17 +1,17 @@
 # draft-storage.ts
 
-**Purpose:** where the unfinished character is kept in this browser (`characters:maker-draft`), and its description alone, for a page that knows no more of it.
+**Purpose:** where this browser keeps the description of the next character (`characters:maker-draft`).
 
 ## Public API
 
-- `storedDraft()`: what is there, unchecked, for `draftOf`; `null` for nothing, a broken text or a browser that keeps nothing.
-- `keepDraft(draft)`: writes all of it. A write that fails is ignored.
-- `storedDescription()`, `keepDescription(text)`: only its description. All else of the draft stays; the mark that its prompt was copied goes with a change of the words.
+- `storedDescription()`: the words, at most 2000 characters; empty when there is none, for a broken text, and in a browser that keeps nothing.
+- `keepDescription(text)`: gives whether the words are in the storage: a page that reads them back after a failed write would lose them.
 
 ## Invariants & assumptions
 
-- A draft that was saved as a character counts as none: its words describe that one, and a new description starts a new draft.
-- A page of the maker that is open in another tab holds its own copy and writes that at its next change.
+- What is read is not trusted: anything but an object with a text in `desc` counts as none.
+- A browser may have an older entry with the steps of an unfinished character. Its description counts, unless `savedId` says that a character was saved with it; the rest goes with the next change of the words.
+- A page that is open in another tab holds its own copy and writes that at its next change.
 
 ## Tests
 

@@ -42,7 +42,7 @@ import {
 import type { CombinedRootState, RecorderStore } from '../state/recorder-store';
 import { isRecordingActive } from '../state/recording-active';
 import { advise, type Advice, type Target } from './advise';
-import { readAim, type Aim } from './aim';
+import { readAim } from './aim';
 import { cardContent, type CardAction } from './describe';
 import { hudModel } from './hud-model';
 import { aboutError, capital } from './measure-format';
@@ -58,8 +58,6 @@ const log = createLogger('Measuring');
 const TICK_MS = 80;
 /** A shot waits this long for a hand that still moves. */
 const STEADY_WAIT_MS = 600;
-/** A second press within this time shoots although the phone did not move. */
-const INSIST_MS = 4000;
 /** A second tap this soon after the shutter did something belongs to the first. */
 const DOUBLE_TAP_MS = 400;
 /** A finger is less exact than the crosshair. */
@@ -106,12 +104,11 @@ export function wireMeasuring({
   let isGuessed = false;
   /** When the shutter was pressed; null once the shot is taken. */
   let askedAt: number | null = null;
-  let warnedAt = -Infinity;
   /** When the shutter last shot or took a shot back. */
   let shutterAt = -Infinity;
   let lastTickAt = -Infinity;
   /** What the person sees, so that a press does what its button says. */
-  let shown: { advice: Advice; aim: Aim; target: Target | null } | null = null;
+  let shown: { advice: Advice; target: Target | null } | null = null;
 
   const mode = (): MeasuringModeState => selectMeasuringMode(store.getState());
   const view = (): MeasurementsView => selectMeasurementsView(store.getState());
@@ -148,7 +145,6 @@ export function wireMeasuring({
     sight = null;
     isGuessed = false;
     askedAt = null;
-    warnedAt = -Infinity;
     shown = null;
   }
 
@@ -163,8 +159,6 @@ export function wireMeasuring({
     if (!shown || isDoubleTap()) return;
     const { advice, target } = shown;
     switch (advice.shutter.kind) {
-      case 'wait':
-        return warnOrShoot(advice);
       case 'undo':
         shutterAt = now();
         return undo();
@@ -179,10 +173,8 @@ export function wireMeasuring({
 
   /** Never for a clock that was set back, or the shutter would be dead. */
   function isDoubleTap(): boolean {
-    return [shutterAt, warnedAt].some((at) => {
-      const sinceMs = now() - at;
-      return sinceMs >= 0 && sinceMs < DOUBLE_TAP_MS;
-    });
+    const sinceMs = now() - shutterAt;
+    return sinceMs >= 0 && sinceMs < DOUBLE_TAP_MS;
   }
 
   function askShot(): void {
@@ -191,24 +183,10 @@ export function wireMeasuring({
     render();
   }
 
-  /** From here a shot adds nothing. Who insists knows better. */
-  function warnOrShoot({ side }: Advice): void {
-    if (now() - warnedAt < INSIST_MS) return askShot();
-    warnedAt = now();
-    vibrate([15, 60, 15]);
-    hud.play('not-yet');
-    say(
-      side ? 'Step to the side first' : 'Go closer first',
-      'Or press again to shoot from here.',
-      2500
-    );
-  }
-
   function shootWhenSteady(): void {
     if (askedAt === null) return;
     if (!steady.isStill() && now() - askedAt <= STEADY_WAIT_MS) return;
     askedAt = null;
-    warnedAt = -Infinity;
     shoot();
   }
 
@@ -221,8 +199,7 @@ export function wireMeasuring({
     const ray = { origin, direction, capturedAt, frame: mode().frame };
     const rays = [...(open?.rays ?? []), ray];
     const quality = measurePoint(rays);
-    const { isGoodPlace } = readAim(open, shot, shown?.aim.isGoodPlace);
-    const completesPoint = doesPointEnd(quality, rays.length, isGoodPlace);
+    const completesPoint = doesPointEnd(quality, rays.length);
     store.dispatch(rayFired({ ray, completesPoint }));
     if (completesPoint) return sayPointSet(quality, open?.isRetake === true);
     vibrate([14]);
@@ -230,7 +207,7 @@ export function wireMeasuring({
     if (quality.badRay !== null) {
       say(
         'One shot missed the spot',
-        'It does not count. Aim once more.',
+        `It does not count. ${capital(aboutError(quality.errorM))} so far.`,
         2500
       );
     }
@@ -394,12 +371,12 @@ export function wireMeasuring({
     lastTickAt = now();
     const seen = view();
     const content = cardContent(card, seen);
-    const aim = readAim(seen.open, steady.now(), shown?.aim.isGoodPlace);
+    const aim = readAim(seen.open, steady.now());
     const isFree = !seen.open && !content;
     const target =
       sight && isFree ? findTarget(sight, middle(), CROSSHAIR_REACH_PX) : null;
     const advice = advise({ view: seen, aim, target, isLost });
-    shown = { advice, aim, target };
+    shown = { advice, target };
     hud.render(
       hudModel({
         view: seen,

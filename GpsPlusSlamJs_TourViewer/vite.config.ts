@@ -67,8 +67,8 @@ export default defineConfig({
         // Forwards old links to the site-wide legal page at /legal/
         // (`legal.html.md`).
         legal: fileURLToPath(new URL("legal.html", import.meta.url)),
-        // The character maker and the on-device library of characters
-        // (`characters.html.md`); the editor opens it in a dialog.
+        // Forwards old links to the character maker, `theater-skeleton.html`
+        // (`characters.html.md`).
         characters: fileURLToPath(new URL("characters.html", import.meta.url)),
         // How a character looks and moves in the theater, before it plays
         // (`character-try-out.html.md`), linked from nothing.
@@ -109,8 +109,9 @@ export default defineConfig({
         theaterPuppet: fileURLToPath(
           new URL("theater-puppet.html", import.meta.url),
         ),
-        // A figure with its skeleton and its moving copies on an endless
-        // canvas (`theater-skeleton.html.md`), linked from nothing.
+        // The character maker: a figure with its skeleton and its moving
+        // copies on an endless canvas (`theater-skeleton.html.md`); the editor
+        // opens it in a dialog.
         theaterSkeleton: fileURLToPath(
           new URL("theater-skeleton.html", import.meta.url),
         ),

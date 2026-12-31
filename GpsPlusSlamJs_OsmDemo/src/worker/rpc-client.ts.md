@@ -20,6 +20,11 @@ cancellation that reaches the worker, and cleanup.
     `stack` is the worker's when the reply carries one as a string), rejects
     with `RpcAbortError` if the
     signal fires. Typed by `WorkerCalls[kind]`.
+  - `call`'s `onStep(step)` receives what the worker has ready before the reply
+    (`WorkerStep`), in order, and settles nothing. Steps go to the call with
+    their id only; after an abort or a reply that call is forgotten and a late
+    step is dropped. When `onStep` throws, the call ends like an aborted one
+    but rejects with that error, so the caller reports it like any other.
   - `fail(message)` — records a fatal worker failure. Rejects every pending call
     **and every later one** with `message`, without terminating the transport.
     This is the method the app's failure path depends on: `main.ts` wires it to
@@ -78,8 +83,9 @@ const { snapshot, mesh } = await client.call("update", { position, category });
 
 ## Tests
 
-`rpc-client.test.ts` — 11 examples: resolution, out-of-order correlation,
-failure-to-rejection, foreign messages, abort reaching the worker, no-post for a
+`rpc-client.test.ts` — examples: resolution, out-of-order correlation,
+failure-to-rejection, foreign messages, steps before a reply and none after an
+abort, a call ended by a step that could not be taken, abort reaching the worker, no-post for a
 pre-aborted signal, listener cleanup, dispose, and three for `fail` (pending
 calls rejected, transport not terminated, and a call arriving _after_ the fatal
 rejected rather than posted), plus the worker's stack on the rejection (and

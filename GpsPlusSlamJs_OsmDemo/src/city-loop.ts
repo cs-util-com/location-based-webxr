@@ -54,8 +54,8 @@ export function createCityLoop(options: {
         setTimeout(wanted, BUSY_RETRY_MS);
         return;
       }
-      // NOT OR-ED WITH WHAT WAS WANTED MEANWHILE: the worker answers in
-      // order, so the plan behind this reply knew whatever it had posted.
+      // NOT OR-ED WITH WHAT WAS WANTED MEANWHILE: a reply counts whatever came
+      // to the worker while it was built as owed (`city-builder.ts`).
       due = reply.city.owed > 0;
       options.onBuilt(reply);
       next();

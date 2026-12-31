@@ -1,52 +1,50 @@
 /**
- * Why these tests matter: two pages write the same unfinished character. The
- * one that knows only its description must not take the rest of it away.
+ * Why these tests matter: a description is a paragraph that somebody thought
+ * about, and a browser may still have one from a page that kept more with it.
  */
 import { describe, expect, it } from "vitest";
 
 import { memoryStorage } from "../test-support/memory-storage.js";
-import {
-  keepDescription,
-  keepDraft,
-  storedDescription,
-  storedDraft,
-} from "./draft-storage.js";
-import { freshDraft } from "./maker-draft.js";
+import { keepDescription, storedDescription } from "./draft-storage.js";
 
 const KEY = "characters:maker-draft";
+/** As a browser may have it: an unfinished character with all its steps. */
+const OLD = {
+  ...{ step: 2, maxStep: 2, desc: "a fox", copiedAt: 5, leftAt: 7 },
+  ...{ choice: "drawn", name: "Pip", savedId: "", savedName: "", failure: "" },
+  ...{ cut: { whiteTol: 28 }, ground: "meadow", leftOut: [] },
+};
 
-describe("the description of the unfinished character", () => {
-  it("is the one that was written on the other page, and goes back there", () => {
+describe("the description of the next character", () => {
+  it("is the one that was kept with an unfinished character", () => {
     const storage = memoryStorage();
-    const draft = { ...freshDraft(), desc: "a fox", copiedAt: 5, name: "Pip" };
-    keepDraft({ ...draft, step: 2, maxStep: 2 }, storage);
+    storage.setItem(KEY, JSON.stringify(OLD));
     expect(storedDescription(storage)).toBe("a fox");
-    keepDescription("a fox", storage);
-    expect(storedDraft(storage)).toMatchObject({ copiedAt: 5 });
-    keepDescription("a red fox", storage);
-    expect(storedDraft(storage)).toMatchObject({
-      ...{ desc: "a red fox", name: "Pip", step: 2, maxStep: 2 },
-      // The prompt that was copied had other words.
-      copiedAt: 0,
-    });
+    expect(keepDescription("a red fox", storage)).toBe(true);
+    expect(storedDescription(storage)).toBe("a red fox");
   });
 
-  // Why: the words of a finished character would describe the next one, and
-  // its id would mark the next one as saved.
+  // Why: the words of a finished character would describe the next one.
   it("is empty once that character was saved", () => {
     const storage = memoryStorage();
-    keepDraft({ ...freshDraft(), desc: "a fox", savedId: "x" }, storage);
+    storage.setItem(KEY, JSON.stringify({ ...OLD, savedId: "x" }));
     expect(storedDescription(storage)).toBe("");
     keepDescription("a bear", storage);
-    expect(storedDraft(storage)).toMatchObject({ desc: "a bear", savedId: "" });
+    expect(storedDescription(storage)).toBe("a bear");
   });
 
   it("is empty for a broken text, and nothing throws without a storage", () => {
     const storage = memoryStorage();
-    storage.setItem(KEY, "{");
-    expect(storedDescription(storage)).toBe("");
+    for (const broken of ["{", "null", "[]", '{"desc":5}']) {
+      storage.setItem(KEY, broken);
+      expect(storedDescription(storage)).toBe("");
+    }
     expect(storedDescription(null)).toBe("");
+    // Whoever writes has to know, to go on with the words that it has.
+    expect(keepDescription("a", storage)).toBe(true);
     storage.isFull = true;
-    expect(() => keepDescription("a", storage)).not.toThrow();
+    expect(keepDescription("a", storage)).toBe(true);
+    expect(keepDescription("b", storage)).toBe(false);
+    expect(keepDescription("a", null)).toBe(false);
   });
 });

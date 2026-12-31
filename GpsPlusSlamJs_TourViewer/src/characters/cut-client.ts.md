@@ -9,6 +9,7 @@
 - `createCutClient(spawn): CutClient`.
   - `cut(picture | null, settings, onPhase?)`: cuts a new picture, or with null the last one again; resolves with the `SheetAnalysis`.
   - `close()`: rejects every held cut as aborted and ends the Worker.
+- `isAbort(error)`: a cut was only dropped, by a newer one or by `close`.
 - The real Worker is constructed by the page that uses the client (`new Worker(new URL("./character-cut.worker.ts", import.meta.url), { type: "module" })`), added with that page so no export sits unused.
 
 ## Invariants

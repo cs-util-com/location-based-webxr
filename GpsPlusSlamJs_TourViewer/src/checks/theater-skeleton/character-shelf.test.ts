@@ -79,6 +79,17 @@ describe("a character that is deleted", () => {
     expect(skeletonOf(pip.libraryId)).not.toBeNull();
   });
 
+  // Why: the editor around the page lists what is on the device as soon as the
+  // page is gone, and would offer one that was deleted a moment ago.
+  it("goes at once when the page is left", async () => {
+    const { save, shelf, files, offers } = page();
+    const [rita, pip] = [await save("Rita"), await save("Pip")];
+    shelf.remove(pip, () => {});
+    await shelf.settled();
+    expect(await files.ids()).toEqual([rita.libraryId]);
+    expect(offers.childElementCount).toBe(0);
+  });
+
   it("comes back whole with Undo, and stays", async () => {
     const { save, shelf, names, undo, library, files, skeletonOf } = page();
     const rita = await save("Rita");
@@ -151,6 +162,23 @@ describe("the room of a deleted character", () => {
   it("is there once its folder is gone", async () => {
     const { over } = await waiting();
     await undoIsGone();
+    expect(over).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  // Why: a removal takes time. A save that begins with it still finds no room.
+  it("is waited for until the removal is over, not only begun", async () => {
+    const { over, files } = await waiting();
+    const remove = files.remove.bind(files);
+    let go!: () => void;
+    const held = new Promise<void>((done) => (go = done));
+    vi.spyOn(files, "remove").mockImplementation(async (id) => {
+      await held;
+      return remove(id);
+    });
+    await undoIsGone();
+    expect(over).not.toHaveBeenCalled();
+    go();
+    await vi.advanceTimersByTimeAsync(0);
     expect(over).toHaveBeenCalledExactlyOnceWith(false);
   });
 

@@ -250,6 +250,7 @@ unsaved mark, its tree clicks). The specs reach the menus through
   - the list's own toasts and Undo.
 - `#characters-maker` (`dialog.charmaker`) is the maker over the editor: a
   dark bar ("‹ Back to the tour" and the tour's name) above a same-origin
-  frame of `characters.html`.
+  frame of `theater-skeleton.html`. "Back" waits, and says so, until the
+  maker has saved what is under way.
 - Styles are in `src/editor/characters-panel.css`; behaviour is in
   `src/editor/characters-panel.ts`.

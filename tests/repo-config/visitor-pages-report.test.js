@@ -25,6 +25,7 @@ const TEST_PAGE = 'a test page no app links to: whoever opens it sees the error'
 const SILENT_PAGES = {
   'GpsPlusSlamJs_Landing/legal/index.html': 'text and the switch itself',
   'GpsPlusSlamJs_TourViewer/legal.html': 'only leads to the page above',
+  'GpsPlusSlamJs_TourViewer/characters.html': 'only leads to theater-skeleton.html, which reports',
   'GpsPlusSlamJs_TourViewer/character-try-out.html': 'a test page; its module starts reports',
   ...Object.fromEntries(
     [
@@ -40,7 +41,6 @@ const SILENT_PAGES = {
       'TourViewer/splat-scene-check',
       'TourViewer/splat-view-check',
       'TourViewer/theater-puppet',
-      'TourViewer/theater-skeleton',
       'TourViewer/soft-cut',
       'TourViewer/two-phones-check',
       'TourViewer/voice-in-place',

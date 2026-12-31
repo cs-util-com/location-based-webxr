@@ -144,8 +144,8 @@ describe("a figure with something in its hands", () => {
 // at the hand, a sleeve that is wider. It is bent by what the first one does,
 // and must not fold where that one does not.
 // In the other row the first drawing has a blade in its right hand, and the
-// second one more at its left: as long as each mesh chose the arm that strikes,
-// the second one was measured with the left arm and torn by the right one.
+// second one more at its left. If each mesh chose the arm that strikes, the
+// second one would be measured with the left arm and torn by the right one.
 it.each([
   { name: "with nothing in its hands", blade: null, more: null },
   { name: "with a blade that only the first shows", blade: "R", more: "L" },
@@ -261,7 +261,7 @@ it.each(["R", "L"] as const)("strikes with the blade in hand %s", (side) => {
 });
 
 // A nod is at its deepest for a moment only. With the neck point near the
-// chin the mesh between them was pressed flat there, and only there.
+// chin the mesh between them can be pressed flat there, and only there.
 it("stays whole at the deepest of a nod, looked at from the side", () => {
   const { pixels, layout, sure } = FIGURES.find(
     ({ id }) => id === "arms-apart",
@@ -278,8 +278,8 @@ it("stays whole at the deepest of a nod, looked at from the side", () => {
   expect(faultsOf(skeleton, pixels, STRENGTH.most, turned)).toEqual([]);
 }, 30_000);
 
-// A shield beside a head is pressed against it when the body turns. As long as
-// the turn alone was too much, arms and legs stood still in every movement.
+// A shield beside a head is pressed against it when the body turns. A turn that
+// is too much must not take the movement of the arms and legs with it.
 it("still walks with a shield beside its head", () => {
   const whole = drawn(480, 400, [
     oval(200, 42, 32, 38),

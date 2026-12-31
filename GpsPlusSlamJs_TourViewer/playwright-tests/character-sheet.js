@@ -1,8 +1,7 @@
 // @ts-check
-// The character maker walk the specs share (character-maker.spec.js on the
-// maker's own page, the editor's specs with the maker over the editor): a
-// synthetic four-pose sheet drawn here, not by the code under test, and the
-// maker's six steps from the description to the saved character.
+// The sheets that the specs bring to the character maker, drawn here and not by
+// the code under test, and the short ways to a saved character: through the
+// maker, and straight into the library.
 import { expect } from "@playwright/test";
 
 /** Four outlined figures on near-white, the fourth pointing to the right,
@@ -177,43 +176,68 @@ export function drawSixteen() {
 }
 
 /**
- * The maker's steps from the first one to the saved character: describe,
- * skip the prompt and the image AI, bring the sheet in, keep the cut, name
- * and save. `maker` is the maker's page, or its frame over the editor;
- * `page` draws the sheet.
+ * Makes a character of the test's own four-pose sheet on the character maker,
+ * which is a page of its own or shows in a frame over the editor, and gives it
+ * its name.
  * @param {import("@playwright/test").Page | import("@playwright/test").FrameLocator} maker
  * @param {import("@playwright/test").Page} page
  * @param {string} name
  */
 export async function makeCharacter(maker, page, name) {
-  await maker.locator("#desc").fill("a friendly fox ranger with a green hat");
-  for (let i = 0; i < 3; i++) await maker.locator("#nextBtn").click();
-  await expect(maker.locator('[data-panel="3"]')).toBeVisible();
+  // A file that is there before the page listens is heard by nobody.
+  await expect(maker.locator("#figure")).toHaveText(/\S/, { timeout: 60_000 });
   const b64 = await page.evaluate(drawSheet);
-  await maker.locator("#picFile").setInputFiles({
+  await maker.locator("#file").setInputFiles({
     name: "sheet.png",
     mimeType: "image/png",
     buffer: Buffer.from(b64, "base64"),
   });
-  // The cut runs in a worker. Over the editor the 3D view stops drawing
-  // while the maker shows; measured on a desktop at 1440 x 900, the cut
-  // took 1.0-1.4 s that way against 12-23 s beside a software-drawn view,
-  // so 20 s leaves a slower runner room. A cut that failed says so in the
-  // maker, and that text is what the failure shows.
+  // The cut runs in a worker beside a software-drawn view. A cut that failed
+  // says so in the status line, and that text is what the failure shows.
+  const status = maker.locator("#status.bad:not([hidden])");
   await expect(
-    maker.locator('[data-panel="4"]:not([hidden]), #cutErr:not([hidden])'),
-  ).toBeVisible({ timeout: 20_000 });
-  await expect(maker.locator("#cutErr")).toBeHidden();
-  await expect(maker.locator('[data-panel="4"]')).toBeVisible();
-  await maker.locator("#nextBtn").click();
-  await maker.locator("#charName").fill(name);
-  await maker.locator("#nextBtn").click();
-  // Writing the pictures: measured 0.1 s with the 3D view paused, 19 s
-  // beside it drawing.
-  await expect(maker.locator("#savedBox")).toContainText(
-    `${name} is on this device now`,
-    { timeout: 20_000 },
-  );
+    maker.locator('#rename[aria-label="Give it a name"]:visible').or(status),
+  ).toBeVisible({ timeout: 40_000 });
+  await expect(status).toBeHidden();
+  await maker.locator("#rename").click();
+  await maker.locator("#name").fill(name);
+  await maker.locator("#name").press("Enter");
+  await expect(maker.locator("#figure")).toHaveText(name);
+}
+
+/**
+ * Saves a made-up character straight into the library of this device, for
+ * tests in which no maker can run. `page` is any page of the dev server.
+ * @param {import("@playwright/test").Page} page @param {string} name
+ */
+export function keepCharacter(page, name) {
+  return page.evaluate(async (called) => {
+    const [{ createCharacterLibrary }, { opfsLibraryStore }] =
+      await Promise.all([
+        import(/* @vite-ignore */ "/src/characters/character-library.ts"),
+        import(/* @vite-ignore */ "/src/characters/opfs-library-store.ts"),
+      ]);
+    /** @param {number} many */
+    const drawn = (many) => {
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [512 * many, 1024];
+      const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+      for (let k = 0; k < many; k++) {
+        x.fillStyle = "#3f8f86";
+        x.fillRect(k * 512 + 146, 470, 220, 513);
+        x.fillStyle = "#f0c090";
+        x.fillRect(k * 512 + 166, 200, 180, 290);
+        x.fillStyle = "#661111";
+        x.fillRect(k * 512 + 216, 400, 80, [6, 24, 48, 6][k] ?? 6);
+      }
+      return new Promise((done) => c.toBlob(done));
+    };
+    const library = createCharacterLibrary(await opfsLibraryStore());
+    await library.save({
+      ...{ name: called, steady: false, describedAs: "" },
+      ...{ frames: await drawn(4), image: await drawn(1) },
+    });
+  }, name);
 }
 
 /** A square sheet of 16 of a guard with arms and a sword. Strike, cast and
@@ -221,9 +245,11 @@ export async function makeCharacter(maker, page, name) {
  *  the sword; `free` and `sword` turn an arm of theirs outwards, degrees. With
  *  `lunge` the strike is a lunge, the cast has both arms up and the guard the
  *  sword before the body. `isOut`: the sword of the cast reaches out of its
- *  cell. Transparent. Runs in the page; the PNG as base64.
+ *  cell. Transparent, or with `isPale` on white, and the light grey blade has
+ *  no ink line: the first cut takes it for a shadow. Runs in the page; the PNG
+ *  as base64.
  *  @param {{free?: number, sword?: number, lunge?: boolean, isOut?: boolean,
- *  size?: number}} how */
+ *  isPale?: boolean, size?: number}} how */
 export function drawGuardSheet(how = {}) {
   const cell = 512;
   const c = document.createElement("canvas");
@@ -231,6 +257,10 @@ export function drawGuardSheet(how = {}) {
   c.height = 4 * cell;
   const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
   x.lineCap = x.lineJoin = "round";
+  if (how.isPale) {
+    x.fillStyle = "#ffffff";
+    x.fillRect(0, 0, c.width, c.height);
+  }
   /** @param {string} fill @param {number} line @param {() => void} trace */
   const inked = (fill, line, trace) => {
     x.beginPath();
@@ -264,7 +294,7 @@ export function drawGuardSheet(how = {}) {
    *  @param {boolean} hasSword @param {number} long */
   const arm = (hasSword, long = 130) => {
     if (hasSword) {
-      inked("#c9d2dc", 4, () => {
+      inked("#c9d2dc", how.isPale ? 0 : 4, () => {
         x.moveTo(44, 108);
         x.lineTo(58, 100);
         x.lineTo(58 + long * 0.62, 100 + long * 0.78);

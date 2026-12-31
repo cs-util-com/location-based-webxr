@@ -15,11 +15,19 @@ export const formatLength = (metres: number): string =>
 
 export const formatArea = (m2: number): string => `${m2.toFixed(2)} m²`;
 
-/** "about ± 4 cm", rounded up so that it never promises too much. */
-export const aboutError = (metres: number): string =>
+/** "± 4 cm", rounded up so that it never promises too much. */
+const plusMinus = (metres: number): string =>
   metres < 1
-    ? `about ± ${Math.ceil(metres * 100 - 1e-6)} cm`
-    : 'more than 1 m off';
+    ? `± ${Math.ceil(metres * 100 - 1e-6)} cm`
+    : `± ${(Math.ceil(metres * 10 - 1e-6) / 10).toFixed(1)} m`;
+
+/** "1.87 m ± 3 cm" */
+export const lengthWithError = (metres: number, errorM: number): string =>
+  `${formatLength(metres)} ${plusMinus(errorM)}`;
+
+/** "about ± 4 cm" */
+export const aboutError = (metres: number): string =>
+  metres < 1 ? `about ${plusMinus(metres)}` : 'more than 1 m off';
 
 export const capital = (text: string): string =>
   text.charAt(0).toUpperCase() + text.slice(1);

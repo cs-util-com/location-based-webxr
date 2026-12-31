@@ -1,66 +1,48 @@
 /**
- * Where the unfinished character is kept in this browser, and its description
- * alone, for a page that knows no more of it.
+ * Where this browser keeps the description of the next character.
  *
  * @see draft-storage.ts.md
  */
 
+import { isJsonObject } from "gps-plus-slam-app-framework/utils/json-guards";
 import { pageStorage } from "../page-storage.js";
-import {
-  DESC_MAX,
-  draftOf,
-  freshDraft,
-  type MakerDraft,
-} from "./maker-draft.js";
 
+/** What a browser may have from before holds more than the description. */
 const DRAFT_KEY = "characters:maker-draft";
+/** The longest one, as in the box for it. */
+const DESC_MAX = 2000;
 
 type DraftStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** What is there, unchecked; `null` for nothing, a broken text or a browser
- *  that keeps nothing. */
-export function storedDraft(
+/** Empty for none, a broken text, and the words of a character that was saved
+ *  with them. */
+export function storedDescription(
   storage: DraftStorage | null = pageStorage(),
-): unknown {
+): string {
   try {
-    const text = storage?.getItem(DRAFT_KEY);
-    return text ? JSON.parse(text) : null;
+    const draft: unknown = JSON.parse(storage?.getItem(DRAFT_KEY) ?? "null");
+    if (!isJsonObject(draft) || draft["savedId"]) return "";
+    const { desc } = draft;
+    return typeof desc === "string" ? desc.slice(0, DESC_MAX) : "";
   } catch {
-    return null;
+    return "";
   }
 }
 
-/** Where the browser keeps nothing, the page works without memory. */
-export function keepDraft(
-  draft: MakerDraft,
-  storage: DraftStorage | null = pageStorage(),
-): void {
-  try {
-    storage?.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // Private mode, or no room.
-  }
-}
-
-/** The draft in it; a fresh one where that was saved as a character. */
-function openDraft(storage: DraftStorage | null): MakerDraft {
-  const draft = draftOf(storedDraft(storage));
-  return draft.savedId ? freshDraft() : draft;
-}
-
-/** The description of the character that is not saved yet. */
-export const storedDescription = (
-  storage: DraftStorage | null = pageStorage(),
-): string => openDraft(storage).desc;
-
-/** Writes only the description: all else of the draft stays as it was. */
+/** Whether it is there now. Where the browser keeps nothing, the page works
+ *  without memory. */
 export function keepDescription(
   text: string,
   storage: DraftStorage | null = pageStorage(),
-): void {
-  const draft = openDraft(storage);
+): boolean {
+  if (storage === null) return false;
   const desc = text.slice(0, DESC_MAX);
-  if (desc === draft.desc) return;
-  // The prompt that was copied had other words.
-  keepDraft({ ...draft, desc, copiedAt: 0 }, storage);
+  if (desc === storedDescription(storage)) return true;
+  try {
+    storage.setItem(DRAFT_KEY, JSON.stringify({ desc }));
+    return true;
+  } catch {
+    // Private mode, or no room.
+    return false;
+  }
 }

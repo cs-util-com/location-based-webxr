@@ -1,6 +1,7 @@
 /**
  * The controls of the measuring mode: crosshair and ring, one instruction,
- * the shutter with Undo and one quiet action, a card, and Exit.
+ * the shutter with Undo and one quiet action, a card, and
+ * "Exit measuring".
  *
  * Draws what it is given and reports presses; it knows no store.
  *
@@ -44,7 +45,7 @@ export interface MeasuringHud {
   /** Null closes the mode's controls. */
   render(model: HudModel | null): void;
   /** What a press led to, as a short movement. */
-  play(effect: 'shot' | 'point-set' | 'not-yet'): void;
+  play(effect: 'shot' | 'point-set'): void;
   dispose(): void;
 }
 
@@ -105,9 +106,7 @@ const MARKUP = `
   </div>
   <div class="ms-leave">
     <span class="ms-recording" role="img" aria-label="Recording"></span>
-    <button type="button" class="ms-quiet ms-exit" aria-label="Exit measuring">
-      Exit
-    </button>
+    <button type="button" class="ms-quiet ms-exit">Exit measuring</button>
   </div>
   <section class="ms-card" hidden></section>`;
 
@@ -208,7 +207,7 @@ export function createMeasuringHud(
 
 type Effect = readonly [string, Keyframe[], KeyframeAnimationOptions];
 
-const EFFECTS: Readonly<Record<'shot' | 'point-set' | 'not-yet', Effect>> = {
+const EFFECTS: Readonly<Record<'shot' | 'point-set', Effect>> = {
   shot: [
     'ring',
     [{ transform: 'scale(0.9)' }, { transform: 'none' }],
@@ -222,11 +221,6 @@ const EFFECTS: Readonly<Record<'shot' | 'point-set' | 'not-yet', Effect>> = {
       { opacity: 0, transform: 'scale(1.15)', strokeWidth: 1 },
     ],
     { duration: 700, easing: 'ease-in-out' },
-  ],
-  'not-yet': [
-    'sight',
-    [0, -10, 10, 0].map((x) => ({ transform: `translateX(${x}px)` })),
-    { duration: 260 },
   ],
 };
 

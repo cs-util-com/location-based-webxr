@@ -32,11 +32,13 @@ import {
   isMeshBuildChoices,
   isWorkerNotice,
   isWorkerReply,
+  isWorkerStep,
   MeshBuildError,
   type WorkerCallKind,
   type WorkerCalls,
   type WorkerEnvelope,
   type WorkerNotice,
+  type WorkerStepOf,
 } from "./protocol.js";
 
 /** The minimum a message channel has to offer. `Worker` satisfies it. */
@@ -46,15 +48,21 @@ export interface Transport {
   terminate(): void;
 }
 
-interface RpcCallOptions {
+interface RpcCallOptions<K extends WorkerCallKind> {
   readonly signal?: AbortSignal;
+  /**
+   * Receives what the worker has ready before the reply, in its order and
+   * always before the call settles; never after an abort. When it throws, the
+   * call rejects with that error and the worker is told to stop.
+   */
+  readonly onStep?: (step: WorkerStepOf<K>) => void;
 }
 
 export interface RpcClient {
   call<K extends WorkerCallKind>(
     kind: K,
     payload: WorkerCalls[K]["request"],
-    options?: RpcCallOptions,
+    options?: RpcCallOptions<K>,
   ): Promise<WorkerCalls[K]["result"]>;
   /**
    * Records a fatal worker failure: rejects every pending call, and every later
@@ -98,6 +106,7 @@ export function createRpcClient(
   interface Pending {
     resolve(value: unknown): void;
     reject(error: Error): void;
+    step(step: unknown): void;
     /** Removes the abort listener; held so it cannot outlive the call. */
     cleanup(): void;
   }
@@ -117,6 +126,18 @@ export function createRpcClient(
       } catch {
         // A broken subscriber must not break the listener every reply
         // arrives through.
+      }
+      return;
+    }
+    if (isWorkerStep(data)) {
+      const taker = pending.get(data.id);
+      if (taker === undefined) return;
+      try {
+        taker.step(data.step);
+      } catch (error) {
+        // THE CALL FAILS, NOT THE LISTENER: an error that left it would reach
+        // nobody who waits, and the call would go on as if the step were taken.
+        end(data.id, error instanceof Error ? error : new Error(String(error)));
       }
       return;
     }
@@ -141,10 +162,23 @@ export function createRpcClient(
     }
   });
 
+  /** Ends a call from this side, and the worker's work on it. */
+  function end(id: number, reason: Error): void {
+    const entry = pending.get(id);
+    if (entry === undefined) return;
+    pending.delete(id);
+    entry.cleanup();
+    // Tell the worker, THEN reject. The order does not matter to the
+    // caller, but posting first means a slow rejection handler cannot delay
+    // the cancellation reaching the work being cancelled.
+    transport.post({ id: nextId++, kind: "abort", target: id });
+    entry.reject(reason);
+  }
+
   function call<K extends WorkerCallKind>(
     kind: K,
     payload: WorkerCalls[K]["request"],
-    options?: RpcCallOptions,
+    options?: RpcCallOptions<K>,
   ): Promise<WorkerCalls[K]["result"]> {
     if (disposed) {
       return Promise.reject(new Error("The worker client has been disposed"));
@@ -167,20 +201,13 @@ export function createRpcClient(
 
     return new Promise<WorkerCalls[K]["result"]>((resolve, reject) => {
       const onAbort = (): void => {
-        const entry = pending.get(id);
-        if (entry === undefined) return;
-        pending.delete(id);
-        entry.cleanup();
-        // Tell the worker, THEN reject. The order does not matter to the
-        // caller, but posting first means a slow rejection handler cannot delay
-        // the cancellation reaching the work being cancelled.
-        transport.post({ id: nextId++, kind: "abort", target: id });
-        reject(new RpcAbortError());
+        end(id, new RpcAbortError());
       };
 
       pending.set(id, {
         resolve,
         reject,
+        step: (step) => options?.onStep?.(step as WorkerStepOf<K>),
         cleanup: () => {
           signal?.removeEventListener("abort", onAbort);
         },

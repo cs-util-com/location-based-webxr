@@ -583,7 +583,7 @@ A curated surface over `gps-plus-slam-js`, so apps need only **one** direct npm 
 - `validateOptionFields(options, defaults, specs)`: Validation for persisted option groups; a missing or bad value falls back to its default.
 - `runAllThenThrow(steps)` (deep import `…/utils/run-all-then-throw`): Run every teardown step, then rethrow the first error.
 - `undoAll(undo, what)` (deep import `…/utils/undo-all`): Run a list of clean-up steps last first; one that throws is warned about and the rest still run.
-- `measurePoint(rays)` (deep import `…/utils/measured-point`): Where rays aimed at one spot from several places meet, its expected error, and whether a ray missed.
+- `measurePoint(rays)` (deep import `…/utils/measured-point`): Where rays aimed at one spot from several places meet, its expected error, and whether a ray missed. `errorAlongM(point, direction)` gives that error in one direction.
 - `outlineArea(points)`, `pathLengthM(points)`, `levelDistanceM(a, b)`, `heightDifferenceM(a, b)` (deep import `…/utils/measured-shape`): Lengths and areas of points in space.
 - `driveProxyBaseUrl(hostname)` (deep import `…/utils/drive-proxy-url`): The Drive CORS proxy a page calls, its own `/api/drive-proxy` on every deployment and production's on a dev host.
 

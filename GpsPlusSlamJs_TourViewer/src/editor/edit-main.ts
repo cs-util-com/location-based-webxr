@@ -776,7 +776,7 @@ const characters = createCharactersPanel({
   },
   tour: charactersTour,
   library: characterLibraryNow,
-  makerUrl: "./characters.html",
+  makerUrl: "./theater-skeleton.html",
   makerShown: (shown) => {
     shown3d?.setPaused(shown);
   },
