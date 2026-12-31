@@ -38,7 +38,7 @@ What the live page says, from its state alone.
   and that the first one is shown for that reason. A longer run without a result gets no such word.
 - After one of two splats was saved the card says that the other one is still here and not saved,
   also after a reload. Of a longer run that can go on it says which of the two are saved already.
-- Of a splat of the two that is in no file and could not be stored either the card says so, and that it must be
+- Of a splat of the two that is in no file and not stored either the card says so, and that it must be
   saved before the page is closed; never that it is "still here".
 - Where the first splat is neither stored nor saved the card says that it can be made sharper once it is
   saved. Not of a run that came back, whose photos can go with that save.

@@ -137,14 +137,14 @@ describe("each state of a splat that is made sharper", () => {
       [...both, sharpenOffered(3), A.keptChanged(false)],
       "save, sharper | Export splat | switch",
       "This is your sharper splat",
-      /Save keeps the sharper one\. This splat could not be stored in this browser\. Save it before you close this page\. It can be made sharper once your first splat is saved\.$/,
+      /Save keeps the sharper one\. This splat is not stored in this browser\. Save it before you close this page\. It can be made sharper once your first splat is saved\.$/,
     ],
     [
       "both, in no storage, turned to the first one",
       [...both, A.keptChanged(false), switched()],
       "save, first | Export splat | switch",
       "This is your first splat",
-      /Your sharper splat could not be stored in this browser\. Save it before you close this page\.$/,
+      /Your sharper splat is not stored in this browser\. Save it before you close this page\.$/,
     ],
     [
       "both, in no storage, the first one saved",
@@ -154,7 +154,7 @@ describe("each state of a splat that is made sharper", () => {
       ],
       "save, first | Export splat | sharpen, switch",
       "Saved the first splat",
-      /on its way\. Your sharper splat could not be stored in this browser\. Save it before you close this page\.$/,
+      /on its way\. Your sharper splat is not stored in this browser\. Save it before you close this page\.$/,
     ],
     [
       "both, only the first one stored, the sharper one saved",
@@ -173,14 +173,25 @@ describe("each state of a splat that is made sharper", () => {
       ],
       "save, first | Export splat | switch",
       "This is your first splat",
-      /Neither splat could be stored in this browser\. Save both before you close this page\.$/,
+      /Neither splat is stored in this browser\. Save both before you close this page\.$/,
+    ],
+    // Both were saved, so the storage let go of them: nothing is "still here".
+    [
+      "both saved, the second save of the sharper one closed",
+      [
+        ...[...both, ...saveIt, switched(), ...saveIt, switched()],
+        ...[A.saveChanged("saving"), A.saveChanged("idle"), switched()],
+      ],
+      "save, first | Export splat | switch",
+      "Saved the first splat",
+      /on its way\. Your sharper splat is not stored in this browser\. Save it before you close this page\.$/,
     ],
     [
       "picture lost, both over, in no storage",
       [...both, A.keptChanged(false), failed("Lost.")],
       "save, sharper | Export splat | switch",
       "It had to stop early",
-      /^Lost\. .* This splat could not be stored in this browser\. Save it before you close this page\.$/,
+      /^Lost\. .* This splat is not stored in this browser\. Save it before you close this page\.$/,
     ],
     [
       "failed, in no storage",
@@ -243,7 +254,11 @@ describe("each state of a splat that is made sharper", () => {
     ],
     [
       "the longer one not better, the first one saved before",
-      [...over, ...saveIt, ...LATER, A.ended(result(LONG, 20))],
+      // The save let go of the storage; the longer run stores both anew.
+      [
+        ...[...over, ...saveIt, ...LATER, A.keptChanged(true)],
+        A.ended(result(LONG, 20)),
+      ],
       "save, first | Export splat | switch",
       "Saved the first splat",
       /The longer run did not score better, so your first splat is shown\. Your sharper splat is still here and not saved\.$/,

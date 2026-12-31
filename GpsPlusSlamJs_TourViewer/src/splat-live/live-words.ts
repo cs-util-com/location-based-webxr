@@ -330,14 +330,14 @@ function otherLeft(s: LiveState): string {
 /** Which of two splats would be gone with the page: in no file, and not stored.
  *  The first one is stored before the longer run's. */
 function saveFirst(s: LiveState): string {
-  if (s.sharper === null || !s.unkept) return "";
+  if (s.sharper === null || (s.stored && !s.unkept)) return "";
   const gone = unsaved(s).filter((it) => it === "sharper" || !s.stored);
   const [one] = gone;
   if (one === undefined) return "";
   if (gone.length > 1)
-    return "Neither splat could be stored in this browser. Save both before you close this page.";
+    return "Neither splat is stored in this browser. Save both before you close this page.";
   const its = one === s.sharper.shows ? "This" : `Your ${one}`;
-  return `${its} splat could not be stored in this browser. Save it before you close this page.`;
+  return `${its} splat is not stored in this browser. Save it before you close this page.`;
 }
 
 /** That the storage has a sharper splat which it did not give, and what would
