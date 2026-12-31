@@ -22,7 +22,14 @@
 ## Invariants
 
 - The first four frames share one scale, so they keep their relative sizes (a smaller pose stays smaller and is warned about by the check).
+- The framework's `cutImage` joins the cut colours and alpha before alignment.
 - Uses `drawScaled` from `rgba-image.ts`; pure.
+
+## Example
+
+```ts
+const { frames } = alignFrames(cut, width, height, runs, settings, owner);
+```
 
 ## Tests
 
