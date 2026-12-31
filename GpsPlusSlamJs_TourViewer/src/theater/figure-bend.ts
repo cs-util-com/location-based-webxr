@@ -42,8 +42,16 @@ export interface Moment {
   /** How much taller the head and the whole of it are, as when it speaks. */
   readonly stretch: number;
   readonly rise: number;
-  /** All of a walk; then of the others only `turn` and `headTurn` count. */
+  /** How much higher the head is carried. */
+  readonly headUp: number;
+  /** All of a walk; then of the others only `turn` and `headTurn` count, unless
+   *  it `isActed`. */
   readonly walk?: WalkPose;
+  /** Somebody's own head moves it: it counts during a walk as well, in place of
+   *  what a walk does to a head. */
+  readonly isActed?: true;
+  /** Whether it shows its back, for one who remembers what was seen before. */
+  readonly isAway?: boolean;
 }
 
 const HANGS: LimbTurn = Object.freeze({ upper: 0, lower: 0 });
@@ -52,7 +60,7 @@ export const AT_REST: Moment = Object.freeze({
   ...{ turn: 0, headTurn: 0, narrow: 1, nod: 0, tilt: 0, lean: 0 },
   limbs: Object.freeze({ armR: HANGS, armL: HANGS, legR: HANGS, legL: HANGS }),
   lift: Object.freeze({ legR: 0, legL: 0 }),
-  ...{ hop: 0, stretch: 0, rise: 0 },
+  ...{ hop: 0, stretch: 0, rise: 0, headUp: 0 },
 });
 
 /** The body as `figure-warp.ts` has it; a test holds it to that. The head is
@@ -72,8 +80,22 @@ const NOD = { down: 0.25, squash: 0.12 } as const;
 /** Further round than this it shows its back. */
 const AWAY = Math.cos(MathUtils.degToRad(100));
 
-export const isAwayAt = ({ headTurn }: Pick<Moment, "headTurn">): boolean =>
-  Math.cos(headTurn) < AWAY;
+export const isAwayAt = ({
+  headTurn,
+  isAway = Math.cos(headTurn) < AWAY,
+}: Pick<Moment, "headTurn" | "isAway">): boolean => isAway;
+
+/** How much higher a head of `headH` is with its nod, and how much taller. */
+function noddedHead(
+  { nod, headTurn, stretch, headUp }: Moment,
+  headH: number,
+): { readonly up: number; readonly tall: number } {
+  const nods = nod * Math.cos(headTurn);
+  return {
+    up: NOD.down * nods * headH + headUp,
+    tall: (1 - NOD.squash * Math.abs(nods)) * (1 + stretch) - 1,
+  };
+}
 
 /** Six numbers for each bone: a turn and a way. */
 const bonesNow = new Float32Array(BONES * 6);
@@ -143,7 +165,12 @@ export function bendFigure(
 ): number {
   if (m.walk !== undefined) {
     // Its feet are where the ground is, some nearer and some farther.
-    bendWalk(skin, m.walk, out);
+    bendWalk(
+      skin,
+      m.walk,
+      out,
+      m.isActed && { ...m, ...noddedHead(m, skin.headH) },
+    );
     tie(skin, out);
     return 0;
   }
@@ -152,13 +179,11 @@ export function bendFigure(
   const { nod } = m;
   // Seen from behind the picture is the other way round.
   const mirror = isAwayAt(m) ? -1 : 1;
-  const [headSide, headFace] = [Math.sin(m.headTurn), Math.cos(m.headTurn)];
+  const headSide = Math.sin(m.headTurn);
   const bodySide = Math.sin(m.turn);
   const slide = LOOK.slide.body * m.narrow;
   const squash = LOOK.squash.body * m.narrow;
-  const nods = nod * headFace;
-  const drop = NOD.down * nods * headH;
-  const headTall = (1 - NOD.squash * Math.abs(nods)) * (1 + m.stretch) - 1;
+  const { up, tall: headTall } = noddedHead(m, headH);
 
   bonesNow.set([1, 0, 0, 1, 0, 0]);
   setBone(BONE.chest, BONE.hips, hips, mirror * m.lean);
@@ -184,7 +209,7 @@ export function bendFigure(
       x[i]! +
       mirror * (slide + (LOOK.slide.head - slide) * h) * side * room[i]!;
     let py = y[i]! + legR[i]! * m.lift.legR + legL[i]! * m.lift.legL;
-    py += h * (drop + headTall * Math.max(0, py - neck[1]));
+    py += h * (up + headTall * Math.max(0, py - neck[1]));
     let bx = 0;
     let by = 0;
     for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
