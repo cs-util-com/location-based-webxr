@@ -98,6 +98,9 @@ export interface SplatRecord {
   readonly carry: RunCarry;
   readonly over: RunOver;
   readonly result: RunResult | null;
+  /** This splat is in a file of the person's; only told of one of two, as
+   *  nothing stays stored once both are. */
+  readonly saved?: boolean;
 }
 
 /** What is stored of one piece; the splat is its first run's. */
@@ -171,6 +174,7 @@ const SPLAT = {
       }),
     }),
   ),
+  saved: isOptional(isFlag),
 };
 const isPart = shaped<PartRecord>({
   ...SPLAT,

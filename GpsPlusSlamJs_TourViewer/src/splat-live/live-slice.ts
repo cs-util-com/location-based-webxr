@@ -190,7 +190,9 @@ export interface LiveState {
     readonly other: Side;
   } | null;
 }
-/** What is known of one of the two splats. */
+/** One of the two splats, as the page calls it. */
+export type Which = NonNullable<LiveState["sharper"]>["shows"];
+/** What is known of one of them. */
 interface Side {
   readonly kept: NonNullable<LiveState["kept"]>;
   readonly save: LiveState["save"];
@@ -340,6 +342,8 @@ const liveSlice = createSlice({
         until: number;
         over: RunOver;
         result: RunResult | null;
+        /** It is in a file; only of one that has a sharper one beside it. */
+        saved?: boolean;
         stopped: number;
         scan?: string | undefined;
         pieces?: number | undefined;
@@ -355,6 +359,9 @@ const liveSlice = createSlice({
           until: number;
           over: RunOver;
           result: RunResult | null;
+          saved?: boolean;
+          /** Which of the two is in the picture. */
+          shows: Which;
         };
       }>,
     ) {
@@ -376,7 +383,8 @@ const liveSlice = createSlice({
       s.enough = over === "enough";
       if (sharper !== undefined) {
         const first: Side = {
-          ...{ kept: { step, result }, save: "idle", enough: s.enough },
+          ...{ kept: { step, result }, enough: s.enough },
+          save: a.payload.saved === true ? "saved" : "idle",
         };
         s.sharper = { from: step, shows: "sharper", other: first };
         s.kept = { step: sharper.step, result: sharper.result };
@@ -384,6 +392,8 @@ const liveSlice = createSlice({
         s.until = sharper.until;
         s.enough = sharper.over === "enough";
         if (sharper.over === null) s.finished = [];
+        else if (sharper.saved === true) s.save = "saved";
+        if (sharper.shows === "first") turnOver(s);
       }
       const waits =
         (sharper ?? { over }).over === null || nextPiece(s) !== null;
@@ -518,7 +528,8 @@ const liveSlice = createSlice({
         if (s.sharper !== null) turnOver(s);
         if (nextPiece(s) !== null && canTrain(s)) return turnToNext(s);
         s.phase = "ended";
-        s.save = "idle";
+        // The first splat can be in a file already.
+        if (s.sharper === null) s.save = "idle";
       }
       if (s.phase !== "paused") return;
       s.enoughAt = ofPiece(s);
@@ -742,36 +753,70 @@ export const canSwitch = (s: LiveState): boolean =>
 const isIdle = (s: LiveState): boolean =>
   !s.sorting && s.save !== "saving" && !busyExport(s);
 
+/** Which of two splats of an earlier visit comes into the picture: the longer
+ *  run's while it can go on, else the one that is in no file yet. */
+export function showsAtReturn(
+  first: { readonly saved?: boolean },
+  sharper: { readonly over: RunOver; readonly saved?: boolean },
+): Which {
+  if (sharper.over === null) return "sharper";
+  return sharper.saved === true && first.saved !== true ? "first" : "sharper";
+}
+
+/** The one the picture does not show. */
+const otherOf = (which: Which): Which =>
+  which === "first" ? "sharper" : "first";
+/** The splats of the run that are in no file for sure, the shown one first.
+ *  One that nothing was made sharper of counts as the first. */
+export function unsaved(
+  s: Pick<LiveState, "save" | "sharper">,
+): readonly Which[] {
+  const shows = s.sharper?.shows ?? "first";
+  return [
+    ...(s.save === "saved" ? [] : [shows]),
+    ...(s.sharper === null || s.sharper.other.save === "saved"
+      ? []
+      : [otherOf(shows)]),
+  ];
+}
+
 /** Whether another recording may take the place of a run that came back: not
- *  once it went on, nor while it is saved or exported. */
+ *  once it went on, nor while it is saved or exported, nor once all of it is. */
 export const canReplace = (
-  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
+  s: Pick<LiveState, "phase" | "back" | "save" | "export" | "sharper">,
 ): boolean =>
   (s.phase === "returned" && s.save !== "saving") ||
   (s.phase === "ended" &&
     s.back === "over" &&
     s.save !== "saving" &&
-    s.save !== "saved" &&
+    unsaved(s).length > 0 &&
     !busyExport(s));
 
 /** Whether a scan of this phone may take the place of the run at a tap that
- *  says so, though the splat may be in no file: also of one of this visit once
- *  its save came to nothing certain. */
+ *  says so, though a splat may be in no file: also of one of this visit once a
+ *  save came to nothing certain, or saved one of two splats alone. */
 export const canLetGo = (
-  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
+  s: Pick<LiveState, "phase" | "back" | "save" | "export" | "sharper">,
 ): boolean =>
-  canReplace(s) || (isOver(s) && s.save === "unproven" && !busyExport(s));
+  canReplace(s) ||
+  (isOver(s) &&
+    s.save !== "saving" &&
+    [s.save, s.sharper?.other.save].some(
+      (save) => save === "unproven" || save === "saved",
+    ) &&
+    unsaved(s).length > 0 &&
+    !busyExport(s));
 
 /** Whether a scan of this phone may follow the run: once all of it is in a
  *  file. */
 export const canStartNext = (
   s: Pick<
     LiveState,
-    "phase" | "save" | "export" | "goal" | "finished" | "leftOut"
+    "phase" | "save" | "export" | "goal" | "finished" | "leftOut" | "sharper"
   >,
 ): boolean =>
   isOver(s) &&
-  s.save === "saved" &&
+  unsaved(s).length === 0 &&
   !busyExport(s) &&
   // The pieces that a failure kept from being made can still be.
   (s.phase === "ended" || s.goal === 1 || nextPiece(s) === null);

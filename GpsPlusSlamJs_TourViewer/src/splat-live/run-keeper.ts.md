@@ -16,6 +16,8 @@ write after the other, under a lock.
   - `next(start)` - the run goes on with this piece, a new one or one that was found.
   - `sharpen(start, first)` - the finished run of one piece goes on in a longer one: the splats
     that come now are stored beside `first`. A run that was saved is stored anew.
+  - `savedOne("first" | "sharper")` - one of the two splats is in a file, the other is not: that is
+    noted, and all stays stored.
   - `leaveOut({ number, why })` - the run goes on without this piece; what is stored of it
     goes.
   - `splat(splat, "now"?)`, `flush()` - the newest splat of the piece in progress, and "store
@@ -35,8 +37,8 @@ Example: `keeper.begin(start); keeper.splat(newest);`
   A minute is not measured: it weighs 60 MB of writing against the work lost.
 - **Pieces are stored each by itself.** One that does not fit is tried again with every later
   write, the others are stored all the same, and `onKept(false)` stands until all are there.
-- **The first splat is never written over by a longer run.** Both are kept until one of them
-  is saved. The longer one is stored only once the first is on the disk; where there is no room
+- **The first splat is never written over by a longer run.** Both are kept until both
+  are saved, with the photos; a newer splat of the longer run is unsaved again. The longer one is stored only once the first is on the disk; where there is no room
   for both, `onKept(false)` is called and the first one stays.
 - **The photos of a piece of several go once it is over,** and the recording once every piece has a splat
   or was left out: nothing needs them then. A run of one piece keeps its photos until it is

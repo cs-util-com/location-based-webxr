@@ -31,10 +31,16 @@ const RECORD = "record";
 /** A splat with what is known of it. */
 export interface KeptSplat extends Pick<
   SplatRecord,
-  "step" | "carry" | "over" | "result"
+  "step" | "carry" | "over" | "result" | "saved"
 > {
   readonly ply: Blob;
 }
+
+/** What is known of a splat, without its file. */
+const knownOf = (its: Omit<KeptSplat, "ply">): Omit<KeptSplat, "ply"> => ({
+  ...{ step: its.step, carry: its.carry, over: its.over, result: its.result },
+  ...(its.saved === true ? { saved: true } : {}),
+});
 
 /** A piece's start once it is on the disk. */
 export type StoredStart = Pick<
@@ -131,13 +137,13 @@ async function readSharper(
   { step: first, sharper }: PartRecord,
 ): Promise<KeptSplat | null> {
   if (sharper === null) return null;
-  const { splat, splatBytes, step, carry, over, result } = sharper;
+  const { splat, splatBytes, step, carry } = sharper;
   const file = await store.read(splat);
   if (typeof file !== "object" || file.size !== splatBytes) return null;
   if (step < first || carry.lastRefine > step) return null;
   try {
     const ply = new Blob([await file.arrayBuffer()]);
-    return { ply, step, carry, over, result };
+    return { ply, ...knownOf(sharper) };
   } catch {
     return null;
   }
@@ -161,12 +167,12 @@ async function readPart(
     return null;
   try {
     const begun = await readStart(start, part.textBytes);
-    const { number, step, carry, over, result } = part;
+    const { number, step, carry } = part;
     if (begun === null || numberOf(begun) !== number || carry.lastRefine > step)
       return null;
     const ply = new Blob([await splat.arrayBuffer()]);
     return {
-      ...{ number, start: begun, splat: { ply, step, carry, over, result } },
+      ...{ number, start: begun, splat: { ply, ...knownOf(part) } },
       ...{ sharper: await readSharper(store, part), stored: part },
     };
   } catch {
@@ -277,11 +283,11 @@ export async function writeSplat(
   if (refusal !== null) return refusal;
   const own =
     found.kind === "ok" && found.record.run === w.id ? found.record : null;
-  const { ply, step, carry, over, result } = w.splat;
+  const { ply } = w.splat;
   const { start, startBytes, textBytes } = w.start;
   const written: SplatRecord = {
     ...{ splat: `${crypto.randomUUID()}.ply`, splatBytes: ply.size },
-    ...{ step, carry, over, result },
+    ...knownOf(w.splat),
   };
   const was = own?.parts.find((p) => p.number === w.number);
   // Without a first one beside it nobody could tell it from one.

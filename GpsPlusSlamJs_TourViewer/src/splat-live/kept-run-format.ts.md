@@ -17,6 +17,7 @@ What the live page stores of its run, and the check of what comes back.
 - `RunRecord` - the one record. For each piece that has a splat (`PartRecord`) it names the
   start's file and the newest splat's, both with their sizes, and holds the step, `carry`
   (the scene's size, the step of the last adding) and how it ended (`over`, `result`).
+  `saved` says of one of two splats that it is in a file; missing, it is not.
   `sharper` says the same (`SplatRecord`) of the longer run that makes a finished splat
   sharper, whose file lies beside the first one. For
   the run: its own name, the pieces left out and why, the recording's file while pieces

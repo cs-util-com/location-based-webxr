@@ -17,6 +17,7 @@ import {
   isOver,
   type LiveState,
   nextPiece,
+  unsaved,
 } from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
@@ -293,16 +294,30 @@ export function wordsOf(s: LiveState): Words {
   }
 }
 
+/** After one of two splats was saved: that the other one was not. */
+function otherLeft(s: LiveState): string {
+  const [left] = unsaved(s);
+  return s.sharper === null || left === undefined
+    ? ""
+    : `Your ${left} splat is still here and not saved.`;
+}
+
 /** The end of a longer run: which splat the picture shows. */
 function ofTwo(s: LiveState): Words {
   const isFirst = s.sharper?.shows === "first";
+  const never =
+    s.sharper?.other.save === "saved"
+      ? `Your ${isFirst ? "sharper" : "first"} splat is saved, this one is not.`
+      : canReplace(s)
+        ? "Never saved so far."
+        : "";
   return words(
     isFirst ? "This is your first splat" : "This is your sharper splat",
     orPart(
       s,
       joined(
         `Compare the two. Save keeps the ${isFirst ? "first" : "sharper"} one.`,
-        canReplace(s) ? `Never saved so far. ${REPLACES}` : "",
+        ...[never, canReplace(s) ? REPLACES : ""],
       ),
       PART,
     ),
@@ -359,7 +374,10 @@ function afterReturn(s: LiveState): string {
       : s.stopped < 2
         ? "Go on making it sharper, or take your first splat."
         : `It stopped ${often(s)} at this point. Take your first splat, or try once more.`;
-    return `${how} ${REPLACES}`;
+    const isSaved = s.sharper.other.save === "saved";
+    return joined(
+      ...[how, isSaved ? "Your first splat is saved already." : "", REPLACES],
+    );
   }
   if (!canTrain(s))
     return `This browser cannot go on with it right now, but you can keep it like this. ${REPLACES}`;
@@ -416,7 +434,7 @@ function afterSave(s: LiveState): Words | null {
         chosen("Saved", s),
         isOver(s)
           ? joined(
-              inDownloads(s),
+              ...[inDownloads(s), otherLeft(s), canReplace(s) ? REPLACES : ""],
               s.goal > 1 && nextPiece(s) !== null && canTrain(s) && canGoOn(s)
                 ? "Reload the page to go on with the rest."
                 : "",

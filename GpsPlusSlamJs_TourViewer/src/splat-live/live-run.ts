@@ -48,6 +48,8 @@ import {
   type LiveState,
   nextPiece,
   preparedOf,
+  showsAtReturn,
+  type Which,
 } from "./live-slice.js";
 import type { LiveSwitches } from "./live-switches.js";
 import type { FromLive, LiveSetup, RunCarry, ToLive } from "./live-trainer.js";
@@ -151,7 +153,8 @@ export interface LiveRun {
   switchSplat(): void;
   /** The page is out of sight, and may be dropped there. */
   hidden(): void;
-  /** What `pack` gave last is in the person's hands. */
+  /** What `pack` gave last is in the person's hands. Of two splats it is the
+   *  shown one, and what is stored goes only once both are. */
   saved(): void;
   startAr(request: RequestAr): Promise<void>;
   /** The package of all that can be saved, or null without it. It holds the
@@ -668,6 +671,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const { start, splat } = part;
     // The first splat is there also where the longer run's cannot be shown.
     let longer = part.sharper;
+    let which: Which = longer === null ? "first" : showsAtReturn(splat, longer);
     const shows = (one: FoundPart["splat"]): Promise<boolean> =>
       showReturned(start, one).then(
         () => true,
@@ -680,42 +684,49 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
           return false;
         },
       );
-    if (longer !== null && !(await shows(longer))) longer = null;
-    if (longer === null && !(await shows(splat))) {
+    if (longer !== null && which === "sharper" && !(await shows(longer)))
+      ({ longer, which } = { longer: null, which: "first" });
+    if (which === "first" && !(await shows(splat))) {
       store.dispatch(A.earlierRun("not-shown"));
       return false;
     }
     if (!atStart()) return false;
     takeBack(found.run);
     ({ source, name: recording } = start);
-    kept = (longer ?? splat).ply;
+    const shown = which === "sharper" && longer !== null ? longer : splat;
+    kept = shown.ply;
     if (plan.length === 1) {
       ({ onePiece, photosStored } = { onePiece: start, photosStored: true });
       longerSplat = longer;
       if (splat.over !== null) firstSplat = splat;
       if (longer !== null) {
-        const { ply, result, over } = longer;
-        if (over === null) finished.delete(part.number);
+        const { ply, result } = shown;
+        if (longer.over === null) finished.delete(part.number);
         else finished.set(part.number, { source: start.source, ply, result });
       }
     }
     standsAt = part.number;
     log.resume(found.run.log);
-    const { step, over, result } = splat;
     const waits = stopped > 0;
+    const half = splat.saved === true || longer?.saved === true;
     log.line(
-      `came back at step ${String(longer?.step ?? step)}, ${new Date().toISOString()}, ${waits ? `stopped ${String(stopped)} in a row` : "over and not saved"}; the times count from here`,
+      `came back at step ${String(shown.step)}, ${new Date().toISOString()}, ${waits ? `stopped ${String(stopped)} in a row` : half ? "over, and one of two splats saved" : "over and not saved"}; the times count from here`,
     );
     const until = start.job.maxIters;
     store.dispatch(
       A.cameBack({
-        ...{ step, until, over, result, stopped, pieces: start.pieces },
+        ...{ ...toldOf(splat), until, stopped, pieces: start.pieces },
         scan: start.scan,
         ...{ goal: plan.length, piece: part.number },
         ...{ finished: [...finished.keys()], leftOut: [...missing.keys()] },
         ...(longer === null
           ? {}
-          : { sharper: { ...toldOf(longer), until: longerPlan(until) } }),
+          : {
+              sharper: {
+                ...{ ...toldOf(longer), until: longerPlan(until) },
+                shows: which,
+              },
+            }),
       }),
     );
     if (firstSplat !== null) offerSharper();
@@ -784,8 +795,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     };
   }
 
-  const toldOf = ({ step, over, result }: KeptSplat) => ({
-    ...{ step, over, result },
+  const toldOf = ({ step, over, result, saved = false }: KeptSplat) => ({
+    ...{ step, over, result, saved },
   });
 
   async function showReturned(
@@ -866,6 +877,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     store.dispatch(A.sharpened({ until }));
     // The next moving of splats counts from where the longer run begins.
     const { step, carry } = firstSplat;
+    // What it makes of a saved one is in no file.
+    if (longerSplat !== null) longerSplat = { ...longerSplat, saved: false };
     const begin = longerSplat ?? {
       ...firstSplat,
       carry: { ...carry, lastRefine: step },
@@ -1262,7 +1275,14 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     saved() {
       // What is stored is still needed for the pieces that are to come.
       if (packedPart) return;
-      const { scan } = store.getState();
+      const { scan, sharper: its } = store.getState();
+      if (its?.shows === "sharper") {
+        if (longerSplat !== null) longerSplat = { ...longerSplat, saved: true };
+      } else if (firstSplat !== null)
+        firstSplat = { ...firstSplat, saved: true };
+      // A file of one of the two is none of the other.
+      if (its !== null && !(firstSplat?.saved && longerSplat?.saved))
+        return keeper?.savedOne(its.shows);
       // The photos go with what is stored.
       if (photosStored && onePiece !== null)
         onePiece = { ...onePiece, photos: onePiece.photos.slice(0, 1) };

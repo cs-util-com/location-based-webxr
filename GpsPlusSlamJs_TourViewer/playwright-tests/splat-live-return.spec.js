@@ -138,7 +138,7 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
 // Why this test matters: a finished splat is worked on again for minutes. Only
 // a browser shows that both splats and the photos are whole in its storage in
 // the middle of that, and that the card has room for its buttons.
-test("a finished splat is made sharper, over a reload, and either one is saved", async ({
+test("a finished splat is made sharper, over a reload, and both are saved", async ({
   page,
   context,
 }) => {
@@ -168,5 +168,12 @@ test("a finished splat is made sharper, over a reload, and either one is saved",
   await expect(words).toHaveText("This is your first splat");
   await tap(page, "Save, the first one");
   await expect(words).toHaveText("Saved the first splat", { timeout: 30_000 });
+  // The other one is in no file yet.
+  expect(await stored(page)).toEqual(["ply", "ply", "record", "start"]);
+  await ref(page, "switch").click();
+  await tap(page, "Save, the sharper one");
+  await expect(words).toHaveText("Saved the sharper splat", {
+    timeout: 30_000,
+  });
   await expect.poll(() => stored(page)).toEqual([]);
 });

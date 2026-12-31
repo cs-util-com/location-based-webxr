@@ -4,7 +4,7 @@
  * Here the page's whole way is walked, on a storage that works as the real one
  * does and with a worker the test speaks for.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import { keptBed } from "../test-support/kept-run-bed.js";
@@ -18,6 +18,7 @@ import {
   type Visit,
 } from "../test-support/live-visit-bed.js";
 import { controlOf } from "./live-control.js";
+import { liveActions as A } from "./live-slice.js";
 import { wordsOf } from "./live-words.js";
 import type { FromLive } from "./live-trainer.js";
 
@@ -359,6 +360,69 @@ describe("a longer run after the page died", () => {
     expect(back.phase()).toBe("ended");
     expect(await inPicture(back)).toBe("splat 8000");
     expect(await toSave(back)).toBe("splat 8000");
+  });
+});
+
+describe("saving one of the two splats", () => {
+  /** As the page does it: what is shown is packed, and is in a file. */
+  const save = async (v: LiveVisit): Promise<string | undefined> => {
+    v.store.dispatch(A.saveChanged("saving"));
+    const what = await toSave(v);
+    v.run.saved();
+    v.store.dispatch(A.saveChanged("saved"));
+    await idle();
+    return what;
+  };
+
+  // Why this test matters: this is the way a splat was lost: the file held one
+  // of them, and the browser let go of both.
+  it("keeps the other one through a reload, and offers it", async () => {
+    for (const first of [false, true]) {
+      const scanDone = vi.fn(() => Promise.resolve());
+      const bed = keptBed(LIVE_DIR);
+      const v = await settled(visit(bed, { scanDone }));
+      await v.open("walk.zip", 6, "one");
+      await end(v, STEPS, 21);
+      await sharpen(v);
+      await end(v, LONG, 22);
+      if (first) v.run.switchSplat();
+      const [mine, other] = first
+        ? ["splat 8000", "splat 16000"]
+        : ["splat 16000", "splat 8000"];
+      expect(await save(v)).toBe(mine);
+      expect(scanDone).not.toHaveBeenCalled();
+      await v.dies();
+
+      const back = await settled(visit(bed, { scanDone }));
+      expect(await inPicture(back)).toBe(other);
+      expect(wordsOf(state(back)).line).toMatch(
+        first
+          ? /first splat is saved, this one/
+          : /sharper splat is saved, this/,
+      );
+      expect(await save(back)).toBe(other);
+      // Only now nothing is needed any more.
+      expect(await bed.keys()).toEqual([]);
+      expect(scanDone.mock.calls).toEqual([["one"]]);
+    }
+  });
+
+  // Why this test matters: the photos are what makes the other one sharper, so
+  // they must not go with the first file either.
+  it("does not let the photos go", async () => {
+    const { bed, v } = await over();
+    await sharpen(v);
+    await v.splat(9000);
+    v.run.pause();
+    v.run.goodEnough();
+    await end(v, 9300, 22);
+    await v.dies();
+    const back = await settled(visit(bed));
+    await save(back);
+    expect(state(back).offer).toBeGreaterThan(0);
+    back.run.switchSplat();
+    await save(back);
+    expect(state(back).offer).toBeNull();
   });
 });
 

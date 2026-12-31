@@ -90,11 +90,14 @@ export const idle = async (): Promise<void> => {
 /** The recording's name, each piece's splat with how it ended, and how often it
  *  stopped; or why there is nothing. A run of several pieces says their
  *  numbers, those left out, and whether the recording is there. The splat of
- *  one that is made sharper follows its first with "then". */
+ *  one that is made sharper follows its first with "then"; one that is in a
+ *  file is called "saved". */
 export async function told(look: Look) {
   if (look.kind !== "found") return look.kind;
   const { parts, leftOut, stopped, recording } = look.run;
   const said: string[] = [];
+  const say = async ({ ply, over, saved }: KeptSplat) =>
+    `${await ply.text()} ${String(over)}${saved === true ? " saved" : ""}`;
   for (const { number, start, splat, sharper } of parts) {
     const texts = await Promise.all(start.photos.map((p) => p.text()));
     // One that is over needs the first only, and lets go of the others when it
@@ -104,9 +107,8 @@ export async function told(look: Look) {
     if (texts.some((t) => !t.endsWith(` of ${start.name}`)))
       throw new Error("the photos are not the run's own");
     const at = start.plan?.length === 1 ? "" : `${String(number)}: `;
-    said.push(`${at}${await splat.ply.text()} ${String(splat.over)}`);
-    if (sharper !== null)
-      said.push(`then ${await sharper.ply.text()} ${String(sharper.over)}`);
+    said.push(`${at}${await say(splat)}`);
+    if (sharper !== null) said.push(`then ${await say(sharper)}`);
   }
   for (const { number } of leftOut) said.push(`without ${String(number)}`);
   if (recording !== null) said.push(await recording.text());

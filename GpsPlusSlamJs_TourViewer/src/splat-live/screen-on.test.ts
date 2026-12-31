@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LiveState } from "./live-slice.js";
 import { keepScreenOn, WAITS_MS } from "./screen-on.js";
 
-type Seen = Pick<LiveState, "phase" | "kept" | "finished" | "save" | "export">;
+type Seen = Parameters<typeof keepScreenOn>[0]["store"] extends {
+  getState(): infer S;
+}
+  ? S
+  : never;
 
 function setup() {
   let state: Seen = {
@@ -12,6 +15,7 @@ function setup() {
     finished: [],
     save: "idle",
     export: { status: "closed" },
+    sharper: null,
   };
   const heard = new Set<() => void>();
   const lines: string[] = [];
@@ -101,6 +105,23 @@ describe("keepScreenOn", () => {
       expect(t.on()).toBe(0);
     },
   );
+
+  // Why this test matters: a file of one of two splats is none of the other,
+  // which a page dropped in the dark would lose.
+  it("keeps it on until both of two splats are files", () => {
+    const t = setup();
+    const other = (save: "idle" | "saved") => ({
+      ...{ from: 1, shows: "sharper" as const },
+      other: { kept: KEPT, save, enough: false },
+    });
+    t.set({ phase: "training", kept: KEPT, sharper: other("idle") });
+    t.set({ phase: "ended", save: "saved" });
+    expect(t.on()).toBe(1);
+    t.set({ sharper: other("saved") });
+    expect(t.on()).toBe(0);
+    t.set({ save: "idle" });
+    expect(t.on()).toBe(0);
+  });
 
   // Why this test matters: the last piece of a long walk can fail before it has
   // a splat. The hour of the others is not saved yet all the same.

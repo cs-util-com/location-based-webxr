@@ -94,9 +94,12 @@ export interface RunKeeper {
   /** The piece's newest splat; stored at once when it is the first or `now` is asked,
    *  else when the last one is a minute old. */
   splat(splat: KeptSplat, now?: "now"): void;
+  /** One of the first splat and the sharper one is in a file, the other is not:
+   *  both stay stored, with the photos. */
+  savedOne(which: "first" | "sharper"): void;
   /** Stores every splat that is not yet. */
   flush(): void;
-  /** The run was saved as a file: it goes from here for good, after `first`,
+  /** All of the run is in files: it goes from here for good, after `first`,
    *  whatever came of that. */
   saved(first?: () => Promise<void>): Promise<void>;
 }
@@ -537,6 +540,26 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
       if (current === null) return;
       trains(current).newest = splat;
       if (at === "now" || now() - askedAt >= APART_MS) ask();
+    },
+    savedOne(which) {
+      const piece = current;
+      const its = which === "first" ? piece : piece?.longer;
+      if (!piece || !its?.newest) return;
+      const was = isStored(its);
+      its.newest = { ...its.newest, saved: true };
+      if (!was) return ask();
+      its.onDisk = its.newest;
+      void note(() =>
+        Promise.resolve(({ parts }) => ({
+          log: deps.logText(),
+          parts: parts.map((p) => {
+            if (p.number !== piece.number) return p;
+            if (which === "first") return { ...p, saved: true };
+            const { sharper } = p;
+            return { ...p, sharper: sharper && { ...sharper, saved: true } };
+          }),
+        })),
+      );
     },
     flush() {
       if (run !== null && unstored(run).length > 0) ask();

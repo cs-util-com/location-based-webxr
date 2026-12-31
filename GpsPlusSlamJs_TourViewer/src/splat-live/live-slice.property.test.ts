@@ -183,7 +183,10 @@ it("always has the first splat while it is made sharper", () => {
       A.cameBack({
         ...{ step: 4000, until: 8000, over: "itself", result: first },
         ...{ stopped: 1 },
-        sharper: { step: 5000, until: 16_000, over: null, result: null },
+        sharper: {
+          ...{ step: 5000, until: 16_000, over: null, result: null },
+          shows: "sharper",
+        },
       }),
     ],
   );

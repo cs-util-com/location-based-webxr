@@ -145,11 +145,38 @@ describe.each(["dieAt", "failAt"] as const)("a step that fails (%s)", (f) => {
 
   // Why this test matters: a deletion cut short may leave the run, never a part
   // of it.
-  it("leaves the run or nothing when one of them is saved", async () => {
+  it("leaves the run or nothing when both are saved", async () => {
     const seen = await eachStep(f, onItsWay, (k) => k.saved());
     for (const found of seen)
       expect(["none", `${ONE}, then splat 15500 null 1`]).toContain(found);
   });
+
+  // Why this test matters: a file of one splat is no file of the other. The
+  // other one, and the photos it may still be made sharper with, must stay.
+  it.each(["first", "sharper"] as const)(
+    "leaves both when only the %s one is saved",
+    async (which) => {
+      const seen = await eachStep(
+        f,
+        () =>
+          left((k) => {
+            k.sharpen(runStart(), FIRST);
+            k.splat(runSplat(30_000, { over: "itself" }), "now");
+          }),
+        (k) => k.savedOne(which),
+      );
+      expect([...seen].sort()).toEqual(
+        [
+          which === "first"
+            ? `${ONE} saved, then splat 30000 itself 0`
+            : `${ONE}, then splat 30000 itself 0`,
+          which === "first"
+            ? `${ONE}, then splat 30000 itself 0`
+            : `${ONE}, then splat 30000 itself saved 0`,
+        ].sort(),
+      );
+    },
+  );
 
   // Why this test matters: once it is saved nothing is stored any more, and the
   // run can still be made sharper: then both must be stored anew.
@@ -169,6 +196,40 @@ describe.each(["dieAt", "failAt"] as const)("a step that fails (%s)", (f) => {
         `${ONE}, then splat 15500 null 1`,
       ]).toContain(found);
     expect(seen).toContain(`${ONE}, then splat 15500 null 1`);
+  });
+});
+
+describe("a splat that is in a file", () => {
+  // Why this test matters: the longer run's newer splat is in no file, whatever
+  // the one before it was.
+  it("counts as saved until a newer one takes its place", async () => {
+    const bed = await onItsWay();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    keeper.savedOne("sharper");
+    keeper.savedOne("first");
+    keeper.splat(runSplat(17_000), "now");
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe(`${ONE} saved, then splat 17000 null 1`);
+  });
+
+  // Why this test matters: a save can come before the splat is on the disk.
+  it("is noted with the splat where that was not stored yet", async () => {
+    const bed = await left();
+    const tab = bed.tab();
+    const keeper = keeperIn(tab);
+    await keeper.look();
+    tab.failOf = /^write .*ply$/;
+    keeper.sharpen(runStart(), FIRST);
+    keeper.splat(runSplat(30_000, { over: "itself" }), "now");
+    await idle();
+    tab.failOf = null;
+    keeper.savedOne("sharper");
+    await idle();
+    tab.die();
+    expect(await foundIn(bed)).toBe(`${ONE}, then splat 30000 itself saved 0`);
   });
 });
 

@@ -2,7 +2,7 @@
  * Why this property matters: single tests hold one order of events each. While
  * a finished splat is made sharper a phone dies, refuses and reloads in any
  * order, and the person ends, goes on and starts anew. After all of it the
- * first splat must be there, whole, until something was saved.
+ * first splat must be there, whole, until both were saved.
  */
 import fc from "fast-check";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ import {
 const event = fc.record({
   does: fc.constantFrom(
     ...["splat", "splat", "ends", "enough", "sharpen"],
-    ...["go on", "flush", "reload", "second tab"],
+    ...["go on", "flush", "reload", "second tab", "one saved"],
   ),
   how: fc.constantFrom(
     ...["fine", "fine", "dies", "refuses", "unread", "torn", "full"],
@@ -91,6 +91,8 @@ it("never loses the first splat, nor a longer one that was confirmed", async () 
           if (does === "enough" && sharpens) keeper.enough();
           if (does === "go on") await keeper.goOn();
           if (does === "flush") keeper.flush();
+          if (does === "one saved")
+            keeper.savedOne(at % 2 === 0 ? "first" : "sharper");
           if (does === "second tab") {
             const second = bed.tab();
             const its = keeperIn(second);

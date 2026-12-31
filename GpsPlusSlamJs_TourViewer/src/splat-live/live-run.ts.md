@@ -59,7 +59,9 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
   failure and at the end of each piece. `saved()` ends that, but it does nothing while
   pieces are still to be made: after a save from the pause, or after a stop. For a run of a scan it calls `scanDone(scan)` first:
-  a crash in between leaves the run, which can be saved again. It does not call it where the file has
+  a crash in between leaves the run, which can be saved again. **Of two splats a save takes the shown one:** while
+  the other is in no file, `saved()` only notes which one is (`savedOne`), and the stored run, the photos and
+  the scan stay. It does not call it where the file has
   fewer splats than the walk has pieces ("Only the first", or a piece that was left out). Without a `keeper` nothing is stored.
 - **`sharpen()` goes on with a finished splat** in a plan twice as long (`run-plan.ts`), with the
   same photos and positions, in a new worker. It is offered with its minutes at the first run's own
@@ -72,12 +74,13 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
     splat. A picture of it that arrives after its end changes nothing.
   - At its end both are there; `switchSplat()` turns the picture, and with it what `pack()` and
     `files()` give. The log has both scores.
+  - A run that comes back with both over shows the one that is in no file yet, else the longer one.
   - Ended early or failed, it can go on from its newest splat. Its steps do not count for the
     device's pace.
   - A longer run that came back shows its newest splat, or the first one where that cannot be shown.
   - **Not offered:** for several pieces (the photos of those that are over are let go, and the
     recording leaves the storage once all were begun), with `beside=ar`, without a card, and where the photos are gone: after the
-    save of a run that came back, and for a finished run stored by an older version of the page.
+    whole save of a run that came back, and for a finished run stored by an older version of the page.
 - What can be saved are the finished pieces, while the run is held; and once it is over also
   the newest splat the picture showed of the piece in progress. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.

@@ -9,17 +9,21 @@ import { describe, expect, it } from "vitest";
 
 import { controlOf } from "./live-control.js";
 import {
+  canLetGo,
+  canReplace,
   canSharpen,
+  canStartNext,
   canSwitch,
   liveActions as A,
   liveReducer,
   progressOf,
+  showsAtReturn,
 } from "./live-slice.js";
 import type { RunResult } from "./live-trainer.js";
 import { wordsOf } from "./live-words.js";
 
-const result = (step: number): RunResult => ({
-  ...{ step, splats: 9, heldOutDb: 21, atCameraDb: 25, photosUsed: 5 },
+const result = (step: number, heldOutDb: number | null = 21): RunResult => ({
+  ...{ step, splats: 9, heldOutDb, atCameraDb: 25, photosUsed: 5 },
   speed: { steps: step, s: 60, restedS: 0 },
 });
 type Action = Parameters<typeof liveReducer>[1];
@@ -32,15 +36,29 @@ const LONG = 16_000;
 const step = (n: number) => A.stepped({ step: n, from: 0, until: LONG });
 const going = [...over, A.sharpened({ until: LONG })];
 const on = [...going, step(9000), A.splatShown(9000)];
-const both = [...on, A.ended(result(LONG))];
-const back = (stopped: number, how: "enough" | "itself" | null) => [
-  A.earlierRun("opening"),
-  A.cameBack({
-    ...{ step: 8000, until: 8000, over: "itself", result: result(8000) },
-    stopped,
-    sharper: { step: 9000, until: LONG, over: how, result: null },
-  }),
-];
+const both = [...on, A.ended(result(LONG, 22))];
+const back = (
+  stopped: number,
+  how: "enough" | "itself" | null,
+  isSaved: { first?: boolean; sharper?: boolean } = {},
+) => {
+  const first = {
+    ...{ step: 8000, over: "itself", result: result(8000) },
+    saved: isSaved.first === true,
+  } as const;
+  const sharper = {
+    ...{ step: 9000, over: how, saved: isSaved.sharper === true },
+    result: how === "itself" ? result(9000, 22) : null,
+  };
+  const shows = showsAtReturn(first, sharper);
+  return [
+    A.earlierRun("opening"),
+    A.cameBack({
+      ...{ ...first, until: 8000, stopped },
+      sharper: { ...sharper, until: LONG, shows },
+    }),
+  ];
+};
 const saveIt = [A.saveChanged("saving"), A.saveChanged("saved")];
 const exported = [
   ...[A.exportOpened(), A.exportOffered({ spz: 1, ply: 2 })],
@@ -129,7 +147,21 @@ describe("each state of a splat that is made sharper", () => {
     [
       ...(["the sharper one saved", [...both, ...saveIt]] as const),
       "save, sharper | Export splat | switch",
-      ...(["Saved the sharper splat", /downloads/] as const),
+      ...(["Saved the sharper splat"] as const),
+      /downloads.*Your first splat is still here and not saved\.$/,
+    ],
+    [
+      "the other one, once one is saved",
+      [...both, ...saveIt, switched()],
+      "save, first | Export splat | switch",
+      "This is your first splat",
+      /Your sharper splat is saved, this one is not\.$/,
+    ],
+    [
+      "both saved",
+      [...both, ...saveIt, switched(), ...saveIt],
+      "save, first | Export splat | switch",
+      ...(["Saved the first splat", /on its way\.$/] as const),
     ],
     [
       "the first one exported",
@@ -182,11 +214,70 @@ describe("each state of a splat that is made sharper", () => {
       "save, sharper | Export splat | switch",
       ...(["This is your sharper splat", /Never saved so far/] as const),
     ],
+    [
+      "back with the first one saved",
+      back(0, "itself", { first: true }),
+      "save, sharper | Export splat | switch",
+      "This is your sharper splat",
+      /Your first splat is saved, this one is not\. Another recording/,
+    ],
+    [
+      "back with the sharper one saved",
+      back(0, "itself", { sharper: true }),
+      "save, first | Export splat | switch",
+      "This is your first splat",
+      /Your sharper splat is saved, this one is not\. Another recording/,
+    ],
+    [
+      "back in the middle, the first one saved",
+      back(1, null, { first: true }),
+      "go-on | First splat | -",
+      "Your splat is still here",
+      /first splat\. Your first splat is saved already\. Another recording/,
+    ],
+    [
+      "back, the first one taken that is saved",
+      [...back(1, null, { first: true }), A.goodEnough()],
+      "save, first | Export splat | switch",
+      "Saved the first splat",
+      /Your sharper splat is still here and not saved\.$/,
+    ],
   ])("%s", (_, actions, all, head, line) => {
     expect(offers(actions)).toBe(all);
     const words = wordsOf(after(actions));
     expect(words.head).toBe(head);
     expect(words.line).toMatch(line);
+  });
+
+  // Why this test matters: another recording or scan takes the place of all that
+  // is here. A file of one splat must never let the other one go unasked.
+  it("gives way only once both are saved, else only when asked", () => {
+    const { switched, saveChanged } = A;
+    const unproven = [saveChanged("saving"), saveChanged("unproven")];
+    const ways = (actions: readonly Action[]) => {
+      const s = after(actions);
+      return [canStartNext(s), canLetGo(s), canReplace(s)];
+    };
+    expect(ways(both)).toEqual([false, false, false]);
+    expect(ways([...both, ...saveIt])).toEqual([false, true, false]);
+    expect(ways([...both, ...saveIt, switched()])).toEqual([
+      ...[false, true, false],
+    ]);
+    expect(ways([...both, ...unproven, switched()])).toEqual([
+      ...[false, true, false],
+    ]);
+    expect(ways([...both, ...saveIt, switched(), ...unproven])).toEqual([
+      ...[false, true, false],
+    ]);
+    expect(ways([...both, ...saveIt, switched(), ...saveIt])).toEqual([
+      ...[true, false, false],
+    ]);
+    // One of an earlier visit: the words over the button say what goes.
+    const it = back(0, "itself");
+    expect(ways([...it, ...saveIt])).toEqual([false, true, true]);
+    expect(ways([...it, ...saveIt, switched(), ...saveIt])).toEqual([
+      ...[true, false, false],
+    ]);
   });
 
   // Why this test matters: the ring that was full begins again, and it must

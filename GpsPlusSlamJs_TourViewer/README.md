@@ -331,7 +331,9 @@ still saves the newest one it showed; that file says that it has no score.
 - **"Make it sharper"** is a quiet button in the card once a splat is finished, also after "Good
   enough", with its minutes at this device's own speed. It goes on to step 30,000 with the same
   photos; in one room that gave 1.5 dB more on photos it never saw.
-  - **The first splat stays,** in memory and in the browser's storage, until one of the two is saved.
+  - **The first splat stays,** in memory and in the browser's storage, until both splats are saved.
+    Saving one of them lets go of nothing: the page says that the other one is still here, and shows
+    that one after a reload.
     A crash, a failed card, a full storage or a reload never leave less than that one.
   - It can be paused and ended early like the first run. After a reload the page offers to go on,
     or the first splat. If it fails, the page says so and shows the first splat again.

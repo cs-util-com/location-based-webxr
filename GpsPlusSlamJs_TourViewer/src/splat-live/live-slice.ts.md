@@ -15,6 +15,9 @@ The live page's state and rules.
 - `canSave(state)`, `isOver(state)`, `busyAr(state)`, `canTrain(state)` (no graphics card was refused),
   `canReplace(state)` (another recording may take the place of a run that came back),
   `canStartNext(state)` (all of the run is in a file, so a scan of this phone may follow it),
+  `unsaved(state)` (the splats that are in no file for sure, the shown one first),
+  `showsAtReturn(first, sharper)` (which of two splats of an earlier visit comes into the picture: the longer run's
+  while it can go on, else the unsaved one),
   `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
   `canSharpen(state)` (the finished splat can be made sharper), `canSwitch(state)` (the picture can
   turn to the other one of two splats), `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
@@ -36,7 +39,7 @@ Example: `store.dispatch(liveActions.paused())`.
   - Only a scan may follow a run that is over and saved whole (`sortingStarted("scan")`,
     `opening({ scan })`); an unsaved one it replaces like any recording (`canReplace`).
   - **`save: "unproven"` is no save:** the chosen file could not be written. A scan may take the
-    place of such a run too, also of one of this visit, but only as one that lets the splat go (`canLetGo`).
+    place of such a run too, and of one with two splats of which only one is saved, also of one of this visit, but only as one that lets the splat go (`canLetGo`).
 - No graphics card is no refusal at the start: a saved splat needs none.
 - **The line of a run:** `walkOffered` says how long it is and keeps the place, `walkEntered` that its pieces have the
   picture, `walkLeft` that the run's own is back, where the line goes on, and whether it failed.
@@ -73,6 +76,7 @@ Example: `store.dispatch(liveActions.paused())`.
   - The ring of that run counts from the first splat's step (`from`).
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.
+  - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`.
   - `switched` turns the picture's side, only while nothing is saved or exported.
   - A longer run that came back is `returned` with both; Good enough takes the first splat there.
 - `export` is apart from `save`: exporting never counts as saved. While it prepares,

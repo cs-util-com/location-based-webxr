@@ -35,6 +35,8 @@ What the live page says, from its state alone.
 - A time that rests on a guess is called one.
 - While a splat is made sharper the card says that the first one stays. With two splats it says
   which one is in the picture, saved or exported, and never which one is better.
+- After one of two splats was saved the card says that the other one is still here and not saved,
+  also after a reload.
 - A longer run that failed is told in one sentence without its reason, which is in the log.
 - "As sharp as it gets" is said only where nothing more is offered.
 
