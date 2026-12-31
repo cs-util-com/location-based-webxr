@@ -10,7 +10,7 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 
 - `cityPartSteps(job): Steps<BuiltCityPart>`: the same as `buildCityPart` in
   steps, which is what the worker runs.
-- `buildCityPart({ features, ground, clip, choices, skip?, skipSquares?,
+- `buildCityPart({ features, ground, clip, choices, skip?, settles?, skipSquares?,
 bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
@@ -21,6 +21,9 @@ bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
     the parts and draws each once.
   - `skip(key)`: true for a feature another part draws. It is left out of the
     geometry and still read as a neighbour and as a marker's host.
+  - `settles(key)`: true for a skipped node whose surroundings this part's data
+    hold better ([`edge-markers.ts`](edge-markers.ts.md)). Its marker is given in
+    `settledPoi`, apart from those the part draws.
   - `skipSquares(key)`: true for a pedestrian square whose surface is built
     apart ([`open-squares.ts`](open-squares.ts.md)). Only its surface is left
     out.

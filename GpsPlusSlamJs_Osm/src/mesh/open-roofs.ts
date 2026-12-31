@@ -27,6 +27,10 @@ const POST_WIDTH_M = 0.25;
 /** The posts stand this far inside the roof's edge. */
 const POST_INSET_M = 0.4;
 
+/** Whether the tags name a roof on posts, whatever its height. */
+export const isOpenRoof = (tags: OsmTags): boolean =>
+  tags["building"] === "roof" || tags["building"] === "carport";
+
 /**
  * The heights of an open roof: the walls are the slab's edge alone. `undefined`
  * for any other building, one that says where it starts, and one too low.
@@ -35,8 +39,7 @@ export function openRoofHeights(
   tags: OsmTags,
   heights: BuildingHeights,
 ): BuildingHeights | undefined {
-  const kind = tags["building"];
-  if (kind !== "roof" && kind !== "carport") return undefined;
+  if (!isOpenRoof(tags)) return undefined;
   if (heights.minHeightM > 0) return undefined;
   const { totalHeightM } = heights;
   // An unmapped slope may be taller than the whole roof; it leaves headroom.

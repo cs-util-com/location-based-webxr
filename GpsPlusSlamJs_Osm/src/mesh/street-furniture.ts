@@ -28,9 +28,10 @@ import {
 import type { Bbox } from "../spatial/clip.js";
 import { parseLengthMetres } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
-import { facingYaws } from "./facing.js";
-import { stableRotationY } from "./stable-jitter.js";
+import { BENCH_KIND, BIN_KIND } from "./facing.js";
+import { layoutFurniture, type Placed } from "./furniture-layout.js";
 import { groundFor, type GroundHeights } from "./ground-for.js";
+import { stableRotationY } from "./stable-jitter.js";
 
 /** The kinds a consumer can ask for (`CityOptions.furniture`). */
 export type FurnitureKind = "lamp" | "bollard" | "bench" | "bin";
@@ -64,14 +65,19 @@ export const FURNITURE_DEFAULT_HEIGHT_M = {
 export const MAX_FURNITURE_HEIGHT_M = 30;
 
 /** What the map did not say about an item. */
-export type FurnitureGuess = "height" | "yaw";
+export type FurnitureGuess = "height" | "yaw" | "position";
+const FURNITURE_GUESSES: readonly FurnitureGuess[] = [
+  "height",
+  "yaw",
+  "position",
+];
 
 /** One item of street furniture. */
 export interface FurniturePlacement {
   readonly key: OsmFeatureKey;
   readonly kind: FurnitureKind;
   readonly model: FurnitureModel;
-  /** Metres east/north of the frame origin. */
+  /** Metres east/north of the frame origin; a bin's can be a guess. */
   readonly position: EnuPoint;
   /** Ground height at the item, metres. */
   readonly groundHeightM: number;
@@ -83,7 +89,7 @@ export interface FurniturePlacement {
    * own size.
    */
   readonly heightM?: number;
-  /** What was guessed, in the order height, yaw; empty when all was mapped. */
+  /** What was guessed, in the order height, yaw, position; empty when all was mapped. */
   readonly guessed: readonly FurnitureGuess[];
 }
 
@@ -148,30 +154,46 @@ export function buildStreetFurniture(
 ): FurniturePlacement[] {
   const kinds = checkedKinds(options);
   if (kinds.size === 0) return [];
-  // MATERIALISED: the items face the paths and walls among the same features.
+  // MATERIALISED: the items stand among the same features.
   const all = [...features];
-  const items = all.flatMap((feature) => {
+  const nodes = all.flatMap((feature) => {
     if (feature.type !== "node" || isBelowSurface(feature)) return [];
     const model = furnitureModelOf(feature.tags);
-    if (model === undefined) return [];
+    return model === undefined ? [] : [{ feature, model }];
+  });
+  // A lamp or a bollard is the same from every side: only seats and bins ask.
+  // ALL OF THEM, also those not built here: they decide about each other.
+  const seats =
+    kinds.has("bench") || kinds.has("bin")
+      ? nodes.flatMap(({ feature, model }) =>
+          model === "bench" || model === "bin"
+            ? [
+                {
+                  feature,
+                  kind: model === "bench" ? BENCH_KIND : BIN_KIND,
+                  position: options.frame.toEnu(feature.position),
+                  mappedYaw: compassYawRad(feature.tags["direction"]),
+                },
+              ]
+            : [],
+        )
+      : [];
+  const layout = layoutFurniture(seats, all, options.frame);
+  const placedOf = new Map(seats.map(({ feature }, i) => [feature, layout[i]]));
+  return nodes.flatMap((node) => {
+    const { feature, model } = node;
     const kind = KIND_OF_MODEL[model];
     if (!kinds.has(kind) || !inWindow(options.window, feature.position)) {
       return [];
     }
-    return [{ feature, model, kind }];
-  });
-  // A lamp or a bollard is the same from every side: only seats and bins ask.
-  const turned = items.filter((i) => i.kind === "bench" || i.kind === "bin");
-  const yaws = facingYaws(
-    turned.map(({ feature, kind }) => ({
-      kind,
+    const placed = placedOf.get(feature) ?? {
       position: options.frame.toEnu(feature.position),
-    })),
-    all,
-    options.frame,
-  );
-  const yawOf = new Map(turned.map((item, i) => [item, yaws[i]]));
-  return items.map((item) => placementOf(item, yawOf.get(item), options));
+      at: feature.position,
+      isMoved: false,
+      yaw: stableRotationY(featureKey(feature)),
+    };
+    return [placementOf({ ...node, kind }, placed, options)];
+  });
 }
 
 function placementOf(
@@ -180,30 +202,30 @@ function placementOf(
     readonly model: FurnitureModel;
     readonly kind: FurnitureKind;
   },
-  facing: number | undefined,
+  placed: Placed,
   options: BuildStreetFurnitureOptions,
 ): FurniturePlacement {
   const { feature, model, kind } = item;
   const key = featureKey(feature);
   const tags = feature.tags as Record<string, string>;
-  const guessed: FurnitureGuess[] = [];
   const height = heightOf(model, tags["height"]);
-  if (height?.guessed === true) guessed.push("height");
   const mappedYaw = compassYawRad(tags["direction"]);
-  if (mappedYaw === undefined) guessed.push("yaw");
+  const isGuessed: Record<FurnitureGuess, boolean> = {
+    height: height?.guessed === true,
+    yaw: mappedYaw === undefined,
+    position: placed.isMoved,
+  };
   return {
     key,
     kind,
     model,
-    position: options.frame.toEnu(feature.position),
-    groundHeightM: finiteOrZero(
-      groundFor(feature, options)?.(feature.position),
-    ),
-    // The same order the POI markers use, so a bench drawn as a marker and as
+    position: placed.position,
+    groundHeightM: finiteOrZero(groundFor(feature, options)?.(placed.at)),
+    // The layout the POI markers use, so a bench drawn as a marker and as
     // furniture faces the same way.
-    yawRad: mappedYaw ?? facing ?? stableRotationY(key),
+    yawRad: mappedYaw ?? placed.yaw,
     ...(height === undefined ? {} : { heightM: height.metres }),
-    guessed,
+    guessed: FURNITURE_GUESSES.filter((guess) => isGuessed[guess]),
   };
 }
 

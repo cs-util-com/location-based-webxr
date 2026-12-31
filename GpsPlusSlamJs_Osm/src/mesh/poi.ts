@@ -31,10 +31,10 @@ import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { featureKey, type OsmFeatureKey } from "../model/osm-feature.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
-import { facingYaws, normalYaw } from "./facing.js";
+import { layoutFurniture } from "./furniture-layout.js";
 import type { PoiHostAnchor } from "./poi-hosts.js";
 import { GROUND_ALIGNED_KINDS } from "./poi-models.js";
-import { stablePoiScale, stableRotationY } from "./stable-jitter.js";
+import { stablePoiScale } from "./stable-jitter.js";
 import { compassYawRad } from "./street-furniture.js";
 import { groundFor, type GroundHeights } from "./ground-for.js";
 
@@ -79,7 +79,10 @@ export interface PoiMarker {
    * field the consumer casts to reach.
    */
   readonly hosts?: readonly PoiHostAnchor[];
-  /** Metres east/north of the frame origin. */
+  /**
+   * Metres east/north of the frame origin: where the node is mapped, but for a
+   * bin that stands at the side of its bench (`furniture-layout.ts`).
+   */
   readonly position: EnuPoint;
   /** Ground height at the marker, metres. */
   readonly groundHeightM: number;
@@ -90,8 +93,8 @@ export interface PoiMarker {
   /**
    * Yaw about the vertical axis, radians in `[0, 2π)`.
    *
-   * The mapped `direction`, else towards the nearest path or away from the
-   * nearest wall (`facing.ts`), else seeded from the feature key: always a
+   * The mapped `direction`, else what stands around it (`facing.ts`: the
+   * nearest path, for a bench a fountain or a wall too), else seeded from the feature key: always a
    * pure function of the data, so a republish never turns a bench. Placed by
    * translation alone, every bench in the city would face one direction.
    *
@@ -159,11 +162,14 @@ export function buildPoiMarkers(
     if (!isPoiNode(feature) || feature.type !== "node") return [];
     const kind = poiKind(feature.tags);
     if (kind === undefined) return [];
-    return [{ feature, kind, position: options.frame.toEnu(feature.position) }];
+    const position = options.frame.toEnu(feature.position);
+    const mappedYaw = compassYawRad(feature.tags["direction"]);
+    return [{ feature, kind, position, mappedYaw }];
   });
-  const facing = facingYaws(places, all, options.frame);
+  const placed = layoutFurniture(places, all, options.frame);
 
-  return places.map(({ feature, kind, position }, i) => {
+  return places.map(({ feature, kind }, i) => {
+    const { position, at, yaw } = placed[i]!;
     const tags = feature.tags as Record<string, string>;
     const key = featureKey(feature);
     return {
@@ -171,24 +177,15 @@ export function buildPoiMarkers(
       position,
       // Not NaN when unsampled: NaN propagates into the instance transform and
       // removes the object from the scene with nothing reported.
-      groundHeightM: groundFor(feature, options)?.(feature.position) ?? 0,
+      groundHeightM: groundFor(feature, options)?.(at) ?? 0,
       kind,
       // The VALUE rather than the whole `key=value` — a marker labelled
       // "amenity=cafe" reads as debug output rather than as a place.
       label: tags["name"] ?? kind.slice(kind.indexOf("=") + 1),
       // Ground markings keep their zero. See `GROUND_ALIGNED_KINDS` for why
       // this is a per-KIND opt-out and not a per-instance one.
-      rotationY: GROUND_ALIGNED_KINDS.has(kind)
-        ? 0
-        : (mappedYaw(tags["direction"]) ?? facing[i] ?? stableRotationY(key)),
+      rotationY: GROUND_ALIGNED_KINDS.has(kind) ? 0 : yaw,
       scale: stablePoiScale(key),
     };
   });
-}
-
-/** The tagged compass direction as a yaw in `[0, 2π)`. */
-function mappedYaw(direction: string | undefined): number | undefined {
-  const yaw = compassYawRad(direction);
-  if (yaw === undefined) return undefined;
-  return normalYaw(yaw);
 }
