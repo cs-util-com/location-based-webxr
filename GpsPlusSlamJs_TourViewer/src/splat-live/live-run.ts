@@ -57,6 +57,7 @@ import { longerPlan, sharpenMs } from "./run-plan.js";
 import { within } from "../splat-viewer/time-limit.js";
 import { nextTimeLeft, NO_TIME, type TimeLeft } from "./time-left.js";
 import {
+  FEWEST_STEPS,
   GUESS,
   leftMs,
   measured,
@@ -177,9 +178,6 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 /** Longer than a slow phone takes to show a splat, ms of seen time. One that
  *  never comes must not keep the start page for good. */
 const SHOW_MS = 30_000;
-
-/** Fewer steps than this say nothing of a device's speed. */
-const FEWEST_STEPS = 500;
 
 /** Where the times of a piece count from. */
 const countFrom = (at: number, work: number) => ({
@@ -489,6 +487,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   ): Promise<void> {
     const shownFrom = now();
     const { shows } = store.getState();
+    const longer = isLonger();
     const its = numbers;
     await view?.show(ply);
     if (stop.signal.aborted) return;
@@ -496,11 +495,11 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     // The next piece has its turn by now.
     if (store.getState().piece !== piece) return;
     // Which of the two splats is there is settled once the longer run is over.
-    if (isLonger() && isOver(store.getState())) return;
+    if (longer && isOver(store.getState())) return;
     if (step > (store.getState().kept?.step ?? 0)) {
       kept = ply;
       const splat = { ply, step, carry, over: null, result: null };
-      if (isLonger()) longerSplat = splat;
+      if (longer) longerSplat = splat;
       keeper?.splat(splat);
     }
     if (shows !== "splat")

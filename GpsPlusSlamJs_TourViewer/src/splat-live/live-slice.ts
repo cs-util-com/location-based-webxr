@@ -466,7 +466,9 @@ const liveSlice = createSlice({
     /** The splat of `step` is in the picture; the start splats have step 0. */
     splatShown(s, a: PayloadAction<number>) {
       s.shows = "splat";
-      if (a.payload <= (s.kept?.step ?? 0)) return;
+      // What a run ended with stays: a late one of it is none to save.
+      if (s.finished.includes(s.piece) || a.payload <= (s.kept?.step ?? 0))
+        return;
       s.kept = { step: a.payload, result: null };
       if (s.save !== "saving") s.save = "idle";
       // What it offered is the older one; one on its way still arrives.

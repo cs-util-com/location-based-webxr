@@ -128,6 +128,26 @@ describe("making a finished splat sharper", () => {
     expect(state(v).offer).toBe(Math.ceil((6700 * 1.9) / 40 / 60));
   });
 
+  // Why this test matters: going on is from the newest splat, so the picture
+  // must turn to it, whichever of the two was being looked at.
+  it("goes on from the sharper splat while the first one is shown", async () => {
+    const { v } = await over();
+    await sharpen(v);
+    await v.splat(9000);
+    v.run.pause();
+    v.run.goodEnough();
+    await end(v, 9300, 22);
+    v.run.switchSplat();
+    await idle();
+    expect(await inPicture(v)).toBe("splat 8000");
+    await sharpen(v);
+    expect(v.opens().at(-1)).toMatchObject({ resume: { step: 9300 } });
+    expect(await inPicture(v)).toBe("splat 9300");
+    await end(v, LONG, 23);
+    v.run.switchSplat();
+    expect(await toSave(v)).toBe("splat 8000");
+  });
+
   // Why this test matters: nothing judges for the person. Both are there, the
   // picture shows the one that is saved, and the log has both scores.
   it("ends with both splats, and saves the one that is shown", async () => {
@@ -219,6 +239,29 @@ describe("a longer run that goes wrong", () => {
       // What the longer run had to show can still be looked at.
       expect(state(v).sharper === null).toBe(!later);
     }
+  });
+
+  // Why this test matters: the longer run can fail while its first picture is
+  // still on its way. That picture must not become what is saved.
+  it("is not overtaken by a late picture of the run that failed", async () => {
+    const { bed, v } = await over();
+    await sharpen(v);
+    v.say({
+      ...{ type: "splat", step: 9000, ply: new Blob(["splat 9000"]) },
+      carry: { radius: 3, lastRefine: 0 },
+    });
+    v.say({ type: "failed", say: "It broke.", card: true });
+    await idle();
+    expect(state(v)).toMatchObject({
+      ...{ phase: "ended", sharper: null },
+      kept: { step: STEPS, result: { heldOutDb: 21 } },
+    });
+    expect(await inPicture(v)).toBe("splat 8000");
+    expect(await toSave(v)).toBe("splat 8000");
+    await v.dies();
+    const back = await settled(visit(bed));
+    back.run.switchSplat();
+    expect(await toSave(back)).toBe("splat 8000");
   });
 
   // Why this test matters: the card can be gone before anything trains.

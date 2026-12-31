@@ -154,6 +154,69 @@ it("makes each piece once, and never forgets one that is finished", () => {
   );
 });
 
+// Why this test matters: taps, late words of a worker and failures cross on
+// their way while a splat is made sharper. Whatever comes, the first splat must
+// be there to be saved once the run is over, and the ring must not run back.
+it("always has the first splat while it is made sharper", () => {
+  const first = result(4000);
+  const word = fc.oneof(
+    action,
+    fc.constantFrom(
+      ...[A.sharpened({ until: 16_000 }), A.sharpenOffered(5)],
+      ...[A.sharperFailed("why"), A.switched(), A.sharpenOffered(null)],
+    ),
+    fc
+      .integer({ min: 4001, max: 16_000 })
+      .chain((n) =>
+        fc.constantFrom(
+          A.stepped({ step: n, from: 0, until: 16_000 }),
+          A.splatShown(n),
+          A.ended(result(n)),
+        ),
+      ),
+  );
+  /** Over in this visit, or in one before and back in the middle. */
+  const starts = fc.constantFrom(
+    [A.opening(), A.opened({ pieces: 1 }), A.ended(first), A.sharpenOffered(5)],
+    [
+      A.earlierRun("opening"),
+      A.cameBack({
+        ...{ step: 4000, until: 8000, over: "itself", result: first },
+        ...{ stopped: 1 },
+        sharper: { step: 5000, until: 16_000, over: null, result: null },
+      }),
+    ],
+  );
+  fc.assert(
+    fc.property(fc.array(word, { maxLength: 50 }), starts, (words, how) => {
+      const store = configureStore({ reducer: liveReducer });
+      for (const a of how) store.dispatch(a);
+      for (const a of words) {
+        const was = store.getState();
+        store.dispatch(a);
+        const s = store.getState();
+        const { sharper } = s;
+        if (sharper === null) {
+          expect(s.kept).toEqual({ step: 4000, result: first });
+          continue;
+        }
+        // One of the two is the first one, as it was, and it is said which.
+        const [its, other] =
+          sharper.shows === "first"
+            ? [s.kept, sharper.other.kept]
+            : [sharper.other.kept, s.kept];
+        expect(its).toEqual({ step: 4000, result: first });
+        expect(other).not.toBeNull();
+        if (!isOver(s)) expect(sharper.shows).toBe("sharper");
+        if (isOver(s)) expect(canSave(s)).toBe(true);
+        if (s.phase === "training" && was.phase === "preparing")
+          expect(progressOf(s)).toBeGreaterThanOrEqual(progressOf(was));
+      }
+    }),
+    { numRuns: 300 },
+  );
+});
+
 /** One piece from its photos to its end, in the order in which it happens. */
 const course = fc.record({
   linesUp: fc.boolean(),

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { phoneValuesFrom } from "../splat-trainer/trainer-choice.js";
-import { longerPlan, plannedSteps, RUN_STEPS } from "./run-plan.js";
+import { longerPlan, plannedSteps, RUN_STEPS, sharpenMs } from "./run-plan.js";
 
 // Why this test matters: the default of a phone's values is a much shorter run. If
 // it came through, the page would end early with every step size falling too fast.
@@ -23,4 +23,16 @@ it("plans the whole run unless the address asks for a number it takes", () => {
 it("leaves every plan steps to go on with", () => {
   expect(longerPlan(RUN_STEPS)).toBe(30_000);
   expect(longerPlan(1000)).toBe(2000);
+});
+
+// Why this test matters: the person decides by these minutes. At 53.9 steps a
+// second, as one phone had it, the longer half takes about nine; a run that was
+// ended early has more to go, and one at its end nothing.
+it("says how long the longer run takes from where the splat is", () => {
+  const minutes = (at: number) =>
+    sharpenMs(RUN_STEPS, at, 1000 / 53.9) / 60_000;
+  expect(minutes(15_000)).toBeCloseTo(8.8, 1);
+  expect(minutes(5000)).toBeCloseTo(14.7, 1);
+  expect(minutes(30_000)).toBe(0);
+  expect(minutes(30_500)).toBe(0);
 });
