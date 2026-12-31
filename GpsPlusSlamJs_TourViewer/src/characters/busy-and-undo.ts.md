@@ -1,6 +1,6 @@
-# maker-ui.ts
+# busy-and-undo.ts
 
-**Purpose:** two small UI pieces of the maker: a button's in-progress state while an async action runs, and an Undo offer that lapses.
+**Purpose:** two small UI pieces of the pages with characters (the character maker and the Tour Editor's panel): a button's in-progress state while an async action runs, and an Undo offer that lapses.
 
 ## Public API
 
@@ -9,4 +9,4 @@
 
 ## Tests
 
-`maker-ui.test.ts` (jsdom: the transitional and final states on success and failure, overlapping runs, the lapse, Undo running once).
+`busy-and-undo.test.ts` (jsdom: the transitional and final states on success and failure, overlapping runs, the lapse, Undo running once).

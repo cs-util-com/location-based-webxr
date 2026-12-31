@@ -17,6 +17,7 @@ import {
   type AcceptedCharacter,
 } from "../../characters/character-import";
 import type { SaveRequest } from "../../characters/character-library";
+import { makerAsked, offerEndOfWork } from "../../characters/maker-frame";
 import type { CharacterRecord } from "../../characters/character-record";
 import {
   compassDeg,
@@ -672,6 +673,7 @@ export function startSkeletonPage(root: Document): void {
       const id = desk.cuts()?.id;
       if (id !== undefined) dispatch(mendingActions.talkChosen({ id, talk }));
     },
+    groundChosen: (ground) => dispatch(mendingActions.groundChosen(ground)),
     left: () => desk.finish(),
     isFree: isCutFree,
   });
@@ -725,6 +727,37 @@ export function startSkeletonPage(root: Document): void {
       say(`${figure!.name} was not saved: ${reason}`, true);
     }
   }
+  /** Nothing is on its way that the page has to be there for. */
+  function isQuiet(): boolean {
+    const { opening, unsaved } = getState();
+    const { saving, isMarking } = mending();
+    const isAtWork = opening > 0 || saving !== null || isMarking;
+    return !isAtWork && unsaved?.isSaving !== true;
+  }
+  /** For the page around this one, which is about to take it away. */
+  async function endWork(): Promise<boolean> {
+    const { trouble, unsaved } = getState();
+    makeWay();
+    await shelf.settled();
+    for (;;) {
+      await pictures.idle();
+      if (isQuiet()) break;
+      await new Promise<void>((done) => {
+        const stop = store.subscribe(() => {
+          if (!isQuiet()) return;
+          stop();
+          done();
+        });
+      });
+    }
+    const now = getState();
+    // Who was told before and leaves all the same is not held up again.
+    return (
+      (now.trouble === "" || now.trouble === trouble) &&
+      (now.unsaved === null || unsaved !== null)
+    );
+  }
+
   elementIn(root, "#unsaved button").addEventListener(
     "click",
     () => void saveAgain(),
@@ -1065,6 +1098,16 @@ export function startSkeletonPage(root: Document): void {
   button("#undo").addEventListener("click", () => goBack(false));
   button("#redo").addEventListener("click", () => goBack(true));
   root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const isPanel = getState().selected !== null;
+    if (!sheets.closeTop()) {
+      if (!isPanel) return;
+      dispatch(pageActions.selected(null));
+    }
+    // Neither the browser nor a page around this one closes one more.
+    event.preventDefault();
+  });
+  root.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || sheets.isAnyOpen()) return;
     const key = event.key.toLowerCase();
     const isRedo = key === "y" || (key === "z" && event.shiftKey);
@@ -1278,6 +1321,13 @@ export function startSkeletonPage(root: Document): void {
   fit();
   frame();
   void shelf.refresh();
+  const page = root.defaultView!;
+  const { isInEditor, isNew } = makerAsked(page.location.search);
+  elementIn(root, "#to-editor").hidden = isInEditor;
+  elementIn(root, "#in-editor").hidden = !isInEditor;
+  offerEndOfWork(page, endWork);
   /** The newest character of this device, or else a built-in one. */
-  void figures.begin(savedFigures(), BUILT_IN[0]!);
+  const newest = isNew ? Promise.resolve([]) : savedFigures();
+  void figures.begin(newest, BUILT_IN[0]!);
+  if (isNew) panel.openNew();
 }

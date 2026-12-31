@@ -110,7 +110,7 @@ it("shows the King and the way to the maker when none is saved", async () => {
   await start("", { saved: () => Promise.resolve([]) });
   expect(last[0]!.id).toBe("builtin:king");
   expect($("#none").hidden).toBe(false);
-  expect($("#none a").getAttribute("href")).toBe("./characters.html");
+  expect($("#none a").getAttribute("href")).toBe("./theater-skeleton.html");
 });
 
 it("says why when the browser keeps no characters, and shows the King", async () => {

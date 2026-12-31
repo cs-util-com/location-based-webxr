@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { busy, offerUndo } from "./maker-ui.js";
+import { busy, offerUndo } from "./busy-and-undo.js";
 
 function button(label: string): HTMLButtonElement {
   const b = document.createElement("button");
@@ -10,7 +10,7 @@ function button(label: string): HTMLButtonElement {
   return b;
 }
 
-describe("maker-ui", () => {
+describe("busy-and-undo", () => {
   // Why: the async rule: every import and save shows its in-progress state
   // for the time it takes and comes back when it settles, also on failure.
   it("shows the busy state while the work runs and restores it", async () => {
@@ -88,19 +88,19 @@ describe("maker-ui", () => {
     expect([b.textContent, b.disabled]).toEqual(["Import", false]);
   });
 
-  // Why: "Start over" and "Discard" can be undone for a few seconds; the
+  // Why: a delete can be undone for a few seconds; the
   // offer runs its undo once and then goes away, or lapses on its own.
   it("offers an undo that runs once or lapses", () => {
     vi.useFakeTimers();
     const box = document.createElement("div");
     const run = vi.fn();
-    offerUndo(box, "Started over", run);
+    offerUndo(box, "Pip deleted", run);
     const undo = box.querySelector("button")!;
-    expect(box.textContent).toContain("Started over");
+    expect(box.textContent).toContain("Pip deleted");
     undo.click();
     expect(run).toHaveBeenCalledOnce();
     expect(box.children).toHaveLength(0);
-    offerUndo(box, "Discarded", run);
+    offerUndo(box, "Rita deleted", run);
     vi.advanceTimersByTime(6000);
     expect(box.children).toHaveLength(0);
     vi.useRealTimers();

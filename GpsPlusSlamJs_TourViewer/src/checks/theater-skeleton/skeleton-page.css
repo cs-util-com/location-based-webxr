@@ -302,6 +302,22 @@ fieldset .btn[aria-pressed="true"] {
   background: var(--accent);
   color: var(--ink-on-accent);
 }
+.grounds {
+  margin-top: 8px;
+}
+.grounds button {
+  flex: 1 1 0;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 2px solid var(--theater-line);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+.grounds button[aria-pressed="true"] {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+}
 #status.bad {
   background: var(--state-warn);
 }
@@ -473,6 +489,19 @@ header .btn:disabled {
 }
 #description::placeholder {
   color: var(--theater-dim);
+}
+#ideas .dim {
+  padding-top: 0;
+}
+#new ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+#new li + li {
+  margin-top: 4px;
+}
+#new [data-report-switch] label {
+  min-height: var(--tap);
 }
 #copy-prompt {
   width: 100%;

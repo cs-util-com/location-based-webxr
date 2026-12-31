@@ -53,7 +53,7 @@ function panelOf(isFree = () => true) {
     pictureOf: () => undefined,
     cutOf: () => ({ frames: [], steadyFrames: [] }) as unknown as SheetAnalysis,
     mark: () => Promise.resolve(),
-    ...{ cutMoved: () => {}, talkChosen: () => {} },
+    ...{ cutMoved: () => {}, talkChosen: () => {}, groundChosen: () => {} },
   });
   return { panel, drawing, talk, left, told };
 }

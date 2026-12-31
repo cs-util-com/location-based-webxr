@@ -24,7 +24,7 @@ import {
 } from "../../characters/character-record";
 import { picturesToSave } from "../../characters/cut-pictures";
 import { isBrokenSheet, whyNotCut } from "../../characters/cut-words";
-import type { TalkChoice } from "../../characters/maker-draft";
+import type { TalkChoice } from "../../characters/talk-choice";
 import { canvasOf } from "../../characters/maker-preview";
 import { CUT_PHASES, type SheetAnalysis } from "../../characters/sheet-analyze";
 import {
@@ -97,6 +97,8 @@ export interface PictureFigures {
   recut(
     which: Mended & NewCut & { readonly before: SheetBox },
   ): Promise<FoundFigure>;
+  /** Resolves when nothing is being cut or saved. Never rejects. */
+  idle(): Promise<void>;
 }
 
 const WAITING = "The picture before this one comes first…";
@@ -429,6 +431,9 @@ export function createPictureFigures({
           news: `Saved with the new cut: ${name}${afterImport({ note: "" }, lost)}${old}`,
         };
       });
+    },
+    async idle() {
+      while (atWork > 0) await last;
     },
     keep,
     open: (file) =>
