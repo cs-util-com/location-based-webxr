@@ -226,7 +226,11 @@ const isHouse = (feature: OsmFeature) =>
 const isCanopy = (f: OsmFeature) => isHouse(f) && isOpenRoof(f.tags);
 const isClosedHouse = (f: OsmFeature) => isHouse(f) && !isOpenRoof(f.tags);
 
-/** As tall as it is drawn. The rim of a fountain is no wall to a bench. */
+/**
+ * By the height that navigation uses. An untagged retaining wall can be drawn
+ * taller, where the ground rises behind it. The rim of a fountain is no wall to a
+ * bench.
+ */
 const isBarrierWhere =
   (isIt: (heightM: number) => boolean) => (f: OsmFeature) =>
     isSolidBarrier(f) &&

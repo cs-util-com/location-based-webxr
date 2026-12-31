@@ -29,6 +29,7 @@ import {
   BESIDE_REACH_M,
   BIN_KIND,
   facingYaws,
+  FACING_REACH_M,
   FOUNTAIN_REACH_M,
   isHidden,
   isPath,
@@ -64,7 +65,7 @@ export const LAYOUT_REACH_M = Math.ceil(
     BESIDE_REACH_M + // back to where the rival is mapped
     BESIDE_REACH_M + // to the rival's nearer place
     Math.hypot(BESIDE_REACH_M, BESIDE_M) + // to the bench it is before
-    FOUNTAIN_REACH_M,
+    Math.max(FACING_REACH_M, FOUNTAIN_REACH_M), // to what that one looks at
 );
 
 export interface LayoutItem {

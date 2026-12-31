@@ -44,8 +44,10 @@ when that one has a statue within 5 m behind it.
 exceptions:
 
 - Water and a fountain are seen over a barrier of at most 1.2 m, the eye height of
-  who sits there. The height is the one it is drawn with (`resolveBarrier`): an
+  who sits there. The height is the one navigation uses (`resolveBarrier`): an
   untagged fence and retaining wall are that low, an untagged wall and hedge are not.
+  An untagged retaining wall can be drawn taller, where the ground rises behind it
+  (`barrier-volumes.ts`); that does not count here.
 - One sees through under an open roof (`building=roof`, `building=carport`). A bench
   within 1.5 m of its edge still has it at its back.
 
@@ -64,7 +66,12 @@ along one edge turn alike.
 
 Measured on 8,120 benches with a numeric `direction` in the stored map cells of 81
 cities. Right means within 45 degrees; chance is 25 %. Berlin and Copenhagen hold
-a third of them; without those two every comparison below comes out the same way.
+a third of them; without those two every comparison on them comes out the same way.
+
+The counts for barriers and open roofs come from a second sample: 8,032 benches with a
+numeric `direction` in 82 cities. What the rules do with them changes too few benches
+to move the total there: it stays at about 73 % right (middle map cells of those
+cities, 2,641 benches).
 
 - **All together:** the path alone is right for 67.6 % (opposite 16.2 %), these
   rules for 73.8 % (opposite 13.4 %).
@@ -85,20 +92,20 @@ a third of them; without those two every comparison below comes out the same way
   hedge, fence or house. All limits from 1 to 2.5 m give 72.7 to 73.1 % overall.
 - **Out of sight:** with a wall between bench and path 2 to 5 m away, 5 to 10 %
   face the path and 80 to 94 % have the wall at their back.
-- **A barrier at hand and water behind it:** of 25 benches with a barrier within 1.5 m
+- **A barrier at hand and water behind it** (second sample): of 25 benches with a barrier within 1.5 m
   and water beyond it 20 look away from both and 5 at the water. **So the back stays
   to the railing.** Fence: 13 away, 5 at the water (18); retaining wall 5 and 0 (5);
   wall 2 and 0 (2). Water within 3 m: 14 and 0; 5 to 9 m: 6 and 5. They stand in few
   places (13 by one river, 5 by one pond), so this is thin. No fountain case. Turning
   every bench at a low barrier to the water in reach changes 40 mapped benches: 18
   right instead of 35.
-- **A barrier further off, water behind it:** fence 11 of 15 face the water, retaining
+- **A barrier further off, water behind it** (second sample): fence 11 of 15 face the water, retaining
   wall 5 of 5, wall 3 of 6; fountains behind a wall 12 of 18, in one place. Looking
   over what is 1.2 m or lower changes 19 mapped benches: 14 right instead of 7. A
-  limit of 1.5 m gives the same; at 2 m and more, where an untagged wall
+  limit of 1.5 m gives the same, one of 1.1 m loses 8 of the 19; at 2 m and more, where an untagged wall
   hides nothing either, 15 further benches change, 8 right instead of 5, two cities
   for it and two not.
-- **Open roofs:** 33 benches stand within 1.5 m of the edge of one, 27 with their back
+- **Open roofs** (second sample): 33 benches stand within 1.5 m of the edge of one, 27 with their back
   to it, many of them in shelters. Not counting the edge as a wall changes 27 mapped
   benches: 5 right instead of 20. **So it stays a wall to lean on.** None of the
   mapped benches has a path or water hidden behind one; that it hides nothing is a
