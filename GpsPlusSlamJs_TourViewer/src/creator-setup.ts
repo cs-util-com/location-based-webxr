@@ -1020,7 +1020,8 @@ export function wireCreatorSetup(deps: {
       dom.status.textContent = parts
         .filter((part) => part !== null && part !== "")
         .join(" · ");
-      dom.finishButton.disabled = false;
+      // A Finish waits for a measurement in flight: a tap would do nothing.
+      dom.finishButton.disabled = measuring.inFlight();
       // The error holds the line, not the measuring.
       if (sessionLive()) measureInView(codeReadout());
       return;

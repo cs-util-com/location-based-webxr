@@ -27,8 +27,9 @@ action, **Edit**. A pure model half and a DOM half.
     `object-question-no` ("Keep its station"); hidden when absent. Drawn
     in an `aria-live` line that persists across redraws.
   - `state.undo` - the last delete can still be undone: the model's `undo`
-    puts an **Undo** button on the note's line and keeps the list shown
-    though the delete emptied it.
+    puts an **Undo delete** button on the note's line and keeps the list shown
+    though the delete emptied it. It names its target, because the note beside it
+    can be the failed backup of an older change.
   - `state.opening` - in AR: "Edit" was pressed and the sheet's code is on
     its way. The card's main action then reads "Opening…" and is off.
 - `ObjectRowModel` - `title` (`object-describe.ts` `objectTitle`: a pin's

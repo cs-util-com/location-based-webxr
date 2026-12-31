@@ -23,7 +23,6 @@ import {
   selectAlignmentMatrix,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
-import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3 } from "three";
 import type { ArAddHost, UnplacedItem } from "./ar-add-host.js";
 import { mintPhoto, newObjectId, standingGeo } from "./content-placement.js";
@@ -39,7 +38,7 @@ import {
   kindWithArticle,
   type KindEditRow,
 } from "./kinds/edit-kinds.js";
-import { NOT_BACKED_UP, type ObjectEditing } from "./object-editing.js";
+import { follow, NOT_BACKED_UP, type ObjectEditing } from "./object-editing.js";
 import { usablePhotoFrame } from "./photo-frame.js";
 import { turnsWithPose } from "./placement/placement-rows.js";
 import {
@@ -74,8 +73,6 @@ import {
 import { writeArPose } from "./ar-pose-write.js";
 import type { SettleAlignmentInput, VisitPlacement } from "./visit-settle.js";
 import { inputText } from "./input-text.js";
-
-const logger = createLogger("CreatorPlacement");
 
 /** What the creator is told when the document refuses a placement, by
  *  its reason (`placeRefusal`). */
@@ -410,13 +407,11 @@ export function wireCreatorPlacement(deps: {
       if (!ok) deps.draft.warnNoBackup(ofFile);
     });
     /** What follows once the document has it, as `taken`. */
-    const follow = (taken: TourObject): void => {
-      try {
+    const took = (taken: TourObject): void => {
+      follow(() => {
         notePicks(object.id, visit, noteMoment);
         placed(taken, change.ownStation, change);
-      } catch (err) {
-        logger.error("What follows a placement threw:", err);
-      }
+      });
       // Whatever threw: unsettled, the item keeps the tap's place. Nothing in
       // a visit that runs; a photo can land after its visit.
       deps.settleLate(visit, object.id, object.geo);
@@ -430,7 +425,7 @@ export function wireCreatorPlacement(deps: {
           const seated = ctx.tourDocument
             .objects()
             .find((o) => o.object.id === object.id);
-          follow(seated?.object ?? change.object);
+          took(seated?.object ?? change.object);
           return;
         }
         giveBackNewStationArm(armTaken, visit);
@@ -446,7 +441,7 @@ export function wireCreatorPlacement(deps: {
       deps.render();
       return null;
     }
-    follow(change.object);
+    took(change.object);
     return null;
   }
 
@@ -686,8 +681,10 @@ export function wireCreatorPlacement(deps: {
       visit,
       true,
       (taken, ownStation, change) => {
-        log(taken);
-        deps.previews.sync();
+        follow(() => {
+          log(taken);
+          deps.previews.sync();
+        });
         note(
           `${placedName(taken)} placed${stationPart(taken.id, ownStation)} · ${countPlaced(newlyPlaced())}.`,
         );
@@ -725,8 +722,10 @@ export function wireCreatorPlacement(deps: {
           return null;
         }
         ctx.placementNote = null;
-        deps.previews.sync();
-        deps.render();
+        follow(() => {
+          deps.previews.sync();
+          deps.render();
+        });
         const gone = `Taken back: ${what} is not in the tour any more`;
         return (deps.sayWritten ?? ((writes) => writes))(
           undone.backedUp,
@@ -925,13 +924,15 @@ export function wireCreatorPlacement(deps: {
           visit,
           false,
           (object, startedStation) => {
-            log(object);
-            // Logged as the settle's late arrival, through its record: the
-            // photo as the document took it (its own station).
-            if (settled !== undefined && object.kind === "picture") {
-              deps.lateArrival(visit, object);
-            }
-            deps.previews.sync();
+            follow(() => {
+              log(object);
+              // Logged as the settle's late arrival, through its record: the
+              // photo as the document took it (its own station).
+              if (settled !== undefined && object.kind === "picture") {
+                deps.lateArrival(visit, object);
+              }
+              deps.previews.sync();
+            });
             // The plane sits at the capture spot, facing back at it: the
             // creator is standing on it and sees it once they step back.
             note(

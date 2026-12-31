@@ -358,3 +358,11 @@ add after a surprise.
 
 - The browser encodes a PNG (`canvas.toBlob`) when it is idle. The skeleton canvas draws eleven moving copies in each frame, so each picture of a character waited for about a second: a sheet of 16 took 16 seconds to open and save, and 1.5 once the copies stood still meanwhile. The maker page, where nothing moves, never showed it.
 - Rule: hold the drawing while pictures are written, and measure code that moves to a page with an animation there again.
+
+## A change that waits is not the last step yet
+
+- While the question about older work is open, a change returns at once and
+  lands later (`held`). Read right after it, the history's last step is an
+  older one, so an Undo named from it would take back that one. Decide
+  what depends on the step once `landed` says true, and only if
+  `isLastStep`. The same holds for a log that says what was applied.

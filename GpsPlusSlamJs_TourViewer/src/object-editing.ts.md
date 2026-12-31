@@ -204,8 +204,10 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   other. Dropped, the note says "The text of <name> was not changed." or
   "<Name> was not deleted.".
 - **An error in what follows a change** (the log, the scene, the readout), at
-  the tap or as it lands, is logged and not thrown on (`follow`): the tour has the change, so
+  the tap or as it lands, is logged and not thrown on (`follow`, exported for
+  the other changes of the creator's page): the tour has the change, so
   its row is freed, its outcome said, its Undo offered, and a Move still settled.
+  The same holds after an Undo: how it ended is said, a failed backup included.
 - **A move that waits for the draft question** (`held`,
   `creator-document.ts`) is logged, given its settle moment and offered to
   the strip only when it lands. Dropped, the note says "<Name> was not
@@ -336,7 +338,8 @@ editing.render(); // from the panel's render
 - `object-editing.test.ts` - `authoringObjects` (and a property that it
   lists exactly what `applyObjectChanges` writes), `upsertPlaced` (the
   shared list functions the document builds on).
-  An undone delete does not select its object again.
+  An undone delete does not select its object again, and says how it ended
+  though the scene cannot be drawn.
   "wireObjectEditing report": a report keeps a held Undo and is said
   when the hold ends, an action without words included; one that waited
   through an Undo is worded then, and says nothing once nothing is missing;
@@ -356,7 +359,8 @@ editing.render(); // from the panel's render
   write, a hosted delete as a tombstone, a local delete, a move through the
   code correction in a later visit, "the undo of a Move" (the settle after
   it equal to the settle alone, swept over the GPS extent and the alignment
-  changes; the strip's words, log and withdrawal; a refused write; a move
+  changes; the strip's words, log and withdrawal; a refused write; a scene
+  that cannot be drawn; a move
   that waited, dropped and landed), a moved pin keeping its facing under
   a turned alignment and through the settle, and the tap-select; Undo of a hosted
   delete (list, scene, draft, log), of an edited hosted pin with its edit

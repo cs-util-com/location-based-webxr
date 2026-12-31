@@ -304,6 +304,17 @@ function asSubject(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** Do what follows a change that the document has. An error in it is
+ *  logged, not thrown on: the change stands, so its row is still to be
+ *  freed and its outcome to be said. */
+export function follow(steps: () => void): void {
+  try {
+    steps();
+  } catch (err) {
+    log.error("What follows a change of the tour threw:", err);
+  }
+}
+
 export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
   const { ctx, arStore, view } = deps;
   const tour = ctx.tourDocument;
@@ -495,17 +506,6 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     return () => {
       ctx.store.dispatch(creatorSelectionActions.busyEnded({ key }));
     };
-  }
-
-  /** Do what follows a change that the document has. An error in it is
-   *  logged, not thrown on: the change stands, so its row is still to be
-   *  freed and its outcome to be said. */
-  function follow(steps: () => void): void {
-    try {
-      steps();
-    } catch (err) {
-      log.error("What follows a change of the tour threw:", err);
-    }
   }
 
   /** Mark `id` busy with `label` until `change` is written, then say the
@@ -1022,19 +1022,21 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       return null;
     }
     parked?.restore();
-    const after = find(id)?.object;
-    if (before !== undefined && after !== undefined) {
-      arStore.dispatch(
-        objectMoveUndone({
-          before,
-          after,
-          arVisitIndex: ctx.arSessionGeneration,
-          atMs: Date.now(),
-        }),
-      );
-    }
-    deps.syncPreviews();
-    deps.renderAuthorReadout();
+    follow(() => {
+      const after = find(id)?.object;
+      if (before !== undefined && after !== undefined) {
+        arStore.dispatch(
+          objectMoveUndone({
+            before,
+            after,
+            arVisitIndex: ctx.arSessionGeneration,
+            atMs: Date.now(),
+          }),
+        );
+      }
+      deps.syncPreviews();
+      deps.renderAuthorReadout();
+    });
     say(words.undoing(name));
     return whenWritten(undone.backedUp, (ok) => {
       const back = asSubject(words.undone(name));
@@ -1227,17 +1229,19 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       );
       return null;
     }
-    arStore.dispatch(
-      objectDeleteUndone({
-        object: deleted.object,
-        hosted: deleted.hosted,
-        arVisitIndex: ctx.arSessionGeneration,
-        atMs: Date.now(),
-        surface: surface(),
-      }),
-    );
-    deps.syncPreviews();
-    deps.renderAuthorReadout();
+    follow(() => {
+      arStore.dispatch(
+        objectDeleteUndone({
+          object: deleted.object,
+          hosted: deleted.hosted,
+          arVisitIndex: ctx.arSessionGeneration,
+          atMs: Date.now(),
+          surface: surface(),
+        }),
+      );
+      deps.syncPreviews();
+      deps.renderAuthorReadout();
+    });
     say(`Restoring ${deleted.name}…`);
     return whenWritten(undone.backedUp, (ok) => {
       const next = written ? ` ${SAVED_AT_NEXT_FINISH}` : "";

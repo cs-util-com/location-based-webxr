@@ -74,6 +74,11 @@ the book, not only the one in hand.
   the step; no automatic change, no offer. A code-spot undo (the move
   back) is written by `saveLevel` before the settle's step, outside the
   history, so it is never offered.
+  A settle that waits for the draft question is offered once it lands, and
+  only while its step is the one an undo takes back: not when it is dropped,
+  nor when a later change landed with it, nor when its Finish failed
+  meanwhile (the visit settles again). A code that another waiting settle changed
+  since the decision is not counted: the undo would lead there.
 - `withdrawUndo(visit)` (optional dep) - told when `unsettle` forgets
   `visit`'s settle: its offer goes (the re-settle re-applies it).
 
@@ -328,6 +333,10 @@ the book, not only the one in hand.
       settings record (`creator-draft.ts`), and a restore moves the frame
       before its items' records land in it - the items keep their local
       poses across a crash.
+    - **Drawn through the improved code at once.** A settle in a visit that
+      goes on (a Finish that then fails) re-chooses the frames when objects
+      went along with a code: through the code's old pose they would stand
+      turned by its correction, and a Move would keep that wrong heading.
     - A settle redone after a failed Finish re-applies the decision it
       already made (`appliedCodes`): the objects are not moved twice and the
       visit log keeps the saved pose. A decision counts only once the
@@ -443,6 +452,8 @@ is applied as follows:
     settle's picks and of the visit log (`spots.excluded`);
   - U3 does not run for the code.
 
+A settle that waits for the draft question is logged with `waits: true` and
+every `applied` false, and once more, as applied, when it lands.
 Each decision is logged on `tourAuthoring/settled` as `codeSpots`, once
 (`spotsToLog`): what a Finish's settle that threw had decided goes into the log
 of the visit's next one, and what the one at the visit's end had decided
