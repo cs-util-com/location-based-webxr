@@ -688,8 +688,8 @@ export function wireCreatorSetup(deps: {
           },
         });
 
-  /** Whether a Done has told of the refused text in this visit, and the
-   *  sheet was not opened since. */
+  /** Whether a Done has told of the typed text in this visit, and neither
+   *  the sheet nor a new item's form was opened since. */
   let typedTextSaid = false;
   /** Whether the sheet, open or closed, keeps a typed text that was refused,
    *  or a new item's form one that was not saved. */
@@ -1182,7 +1182,11 @@ export function wireCreatorSetup(deps: {
     objectSelected: () =>
       selectedInAr() !== null &&
       selectCreatorStationSheet(ctx.store.getState())?.sheet !== "opening",
-    pinFormOpened: giveUpOpeningSheet,
+    pinFormOpened: () => {
+      // Back at the text, the next Done tells of it again.
+      typedTextSaid = false;
+      giveUpOpeningSheet();
+    },
     ctx,
     arStore,
     arController,

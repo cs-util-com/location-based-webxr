@@ -9929,6 +9929,66 @@ describe(
       },
     );
 
+    // Why: a settle redone after a failed Finish applies the first one's
+    // change to a code again and may change another code. Its Undo takes back
+    // the second change alone, so the first code still stands where the log
+    // says; without those marks the summary no longer knows it.
+    it("leaves the visit log of a code alone whose change the Undo does not take back", async () => {
+      const store = memoryDraftStore();
+      const a = authoring({ store });
+      await openFinishableTour(a);
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      await flush();
+      const there = new Matrix4().makeTranslation(20, 0, 0);
+      const text = "https://gps.csutil.com/tour/?qr=second";
+      await a.mint();
+      const first = a.codes.inHand()!.id;
+      await a.mint(there, text, 10_000);
+      const second = a.codes.inHand()!.id;
+      a.endVisit();
+      await flush();
+      const saved = () => [first, second].map((id) => a.codes.savedText(id));
+      const before = saved();
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [30, 400, 0]));
+      a.seeTheCode();
+      await flush();
+      walkThrough(a, 30);
+      (
+        a.ctx.session as unknown as { readWholeArchive: () => Promise<Blob> }
+      ).readWholeArchive = () => Promise.reject(new Error("offline"));
+      tourManifestIs(a.ctx, "settled");
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+      const moved = saved();
+      expect(moved[0]).not.toBe(before[0]);
+      expect(moved[1]).toBe(before[1]);
+      a.seeTheCode(there, text);
+      await flush();
+      walkThrough(a, 30);
+      a.endVisit();
+      await flush();
+      const logged = async () => {
+        const { visits } = (await readDraft(store))!;
+        const { codes } = [...visits].sort((x, y) => y.atMs - x.atMs)[0]!;
+        return [first, second].map((id) => codes.find((c) => c.levelId === id));
+      };
+      const [firstLog, secondLog] = await logged();
+      expect(firstLog).toMatchObject({ moved: true });
+      expect(secondLog).toMatchObject({ moved: true });
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      a.dom.undoButton.click();
+      await flush();
+      expect(saved()[1]).toBe(before[1]);
+      expect(saved()[0]).not.toBe(before[0]);
+      expect(await logged()).toEqual([
+        firstLog,
+        { levelId: second, geo: secondLog!.geo },
+      ]);
+    });
+
     // Why (M6 milestone review #4; D19, §7j #12): a real move leaves the
     // pins where they are, and is the visit log's boundary for the code.
     it("a move takes no pin along and marks the move in the visit log", async () => {
@@ -10659,6 +10719,11 @@ describe(
       expect(a.setup.finishNow()).toBe(true);
       expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
       expect(note(a)).toBe(TYPED);
+      // Back in the form it asks again; from the page it goes.
+      a.setup.adds.startText("pin");
+      a.dom.pinLabel.value = "Bridge";
+      expect(a.setup.finishNow()).toBe(true);
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
       expect(a.setup.finishNow()).toBe(true);
       expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
     });

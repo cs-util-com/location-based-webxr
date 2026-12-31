@@ -106,7 +106,9 @@ finishesWritten })` ->
 - **After the Undo of a settle the tour stands as if the settle had kept the
   code.** The visit's own items keep a correction: each gets the place the
   settle gives it with the code kept, so it stands beside the code as the
-  creator saw it, and one that no code event concerns does not move. Back at
+  creator saw it, and one that no code event concerns does not move. Where the
+  visit saw the code turned by more than the settle follows, the item stays
+  where the visit's GPS puts it. Back at
   their tap-time places they would stand metres off with nothing to correct
   them again. `creator-settle.ts` (`keptSettle`) makes that state,
   `settleApplied` puts it into the history before the settle's step.

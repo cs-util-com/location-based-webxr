@@ -164,7 +164,7 @@ were here. What stays is the Finish's side:
     the panel's Finish is hidden, and comes back as the retry after a
     failed finish; it too closes the sheet first, and over a typed text that
     was refused, also one left behind in a closed sheet or not saved in a new
-    pin's form, it keeps the session once and says so), and `selectInView` (M4: a tap in AR - an XR select
+    pin's form, it keeps the session once and says so), and `selectInView` (a tap in AR - an XR select
     the overlay did not cancel - selects the object the `pickObjectInView`
     seam names among the rendered previews for the tap's target ray, or
     the screen centre when it is null; or clears the selection on a miss;

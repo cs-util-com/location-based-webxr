@@ -506,7 +506,13 @@ export function wireCreatorSettle(deps: {
    *  again (M5c: one per code). */
   const appliedCodes = new Map<
     string,
-    { visit: number; plan: CodePositionPlan }
+    {
+      visit: number;
+      plan: CodePositionPlan;
+      /** Made by an earlier settle of the visit, before a failed Finish: an
+       *  Undo of the last settle leaves it. */
+      reapplied: boolean;
+    }
   >();
   /** By level: the automatic code-spot decision a settle made in its visit
    *  (code book plan M6 v5.1), re-applied AS MADE when a failed Finish
@@ -1152,8 +1158,11 @@ export function wireCreatorSettle(deps: {
      *  next one re-apply them without what goes with them. */
     const decided = (): void => {
       for (const d of decisions) {
-        if (d.applied) appliedCodes.set(d.code.id, { visit, plan: d.plan });
-        if (d.reapplied) continue;
+        const { plan: made, reapplied } = d;
+        if (d.applied) {
+          appliedCodes.set(d.code.id, { visit, plan: made, reapplied });
+        }
+        if (reapplied) continue;
         codePositionOutcomes.push({
           decision: d.plan.decision,
           applied: d.applied,
@@ -2225,14 +2234,17 @@ export function wireCreatorSettle(deps: {
     },
     finishesWritten: () => finishes,
     settleUndone: (visit) => {
-      // The visit's log too: it saw the codes, and moved or saved none.
+      const stays = (levelId: string) =>
+        appliedCodes.get(levelId)?.reapplied === true;
+      // The visit's log too: it saw the codes, and moved or saved none of
+      // those put back.
       const visitId = newVisitId(deps.pageId, visit);
       const entry = deps.visitLog.entries().find((e) => e.visitId === visitId);
       if (entry !== undefined) {
         deps.draft.recordVisit({
           ...entry,
           codes: entry.codes.map((c) =>
-            appliedCodes.get(c.levelId)?.visit === visit
+            appliedCodes.get(c.levelId)?.visit === visit && !stays(c.levelId)
               ? { levelId: c.levelId, geo: c.geo }
               : c,
           ),
@@ -2242,10 +2254,12 @@ export function wireCreatorSettle(deps: {
         (o) => o.visit !== visit,
       );
       for (const [levelId, at] of movedInVisit) {
-        if (at === visit) movedInVisit.delete(levelId);
+        if (at === visit && !stays(levelId)) movedInVisit.delete(levelId);
       }
       for (const [levelId, done] of appliedCodes) {
-        if (done.visit === visit) appliedCodes.delete(levelId);
+        if (done.visit === visit && !done.reapplied) {
+          appliedCodes.delete(levelId);
+        }
       }
       for (const [levelId, done] of spotDecisions) {
         if (done.visit === visit) spotDecisions.delete(levelId);

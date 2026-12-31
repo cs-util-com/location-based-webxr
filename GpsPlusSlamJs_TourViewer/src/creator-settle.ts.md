@@ -57,7 +57,8 @@ the book, not only the one in hand.
     outcomes (the result line), move boundaries and applied decisions go,
     so the Finish's result does not report a change the creator took back;
     the visit's log entry, in the draft too, no longer names those codes
-    as moved or saved.
+    as moved or saved. A code whose change an earlier settle of the visit
+    made, before a failed Finish, keeps its place and its marks.
   - `finishesWritten()` - how many Finishes wrote the tour since it
     opened (`afterFinish` counts them, `reset` clears): the strip's Undo
     compares it with the count at the offer to say that the next Finish
