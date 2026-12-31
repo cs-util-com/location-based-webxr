@@ -273,13 +273,13 @@ export interface CreatorDocument {
   ): DocumentChange | null;
   /** An object moved: it keeps its station, in or out of the circle, or
    *  changes to `joinStation`, the creator's answer (`moved`). `placement`
-   *  replaces its AR placement when given (a move in AR), else it is kept
-   *  (a settle's re-pose). Null, nothing kept, for an id the document
+   *  replaces its AR placement when given (a move in AR; null: it has none
+   *  from now on), else it is kept (a settle's re-pose). Null, nothing kept, for an id the document
    *  lacks and a spot that station cannot carry. */
   move(
     object: TourObject,
     what: string,
-    placement?: VisitPlacement,
+    placement?: VisitPlacement | null,
     joinStation?: string,
   ): DocumentChange | null;
   /** An object deleted; null for an id the tour does not carry. */
@@ -556,7 +556,7 @@ export function createCreatorDocument(
     moved: DocumentChange,
     action: UnknownAction,
     id: string,
-    placement: VisitPlacement,
+    placement: VisitPlacement | undefined,
     replaced: VisitPlacement | undefined,
   ): void {
     const waits = waitingMoves.get(id) ?? { landed: replaced, waiting: 0 };
@@ -788,7 +788,8 @@ export function createCreatorDocument(
         ? null
         : taken;
     },
-    move(object, what, placement, joinStation) {
+    move(object, what, given, joinStation) {
+      const placement = given ?? undefined;
       const before = state();
       const found = documentObjects(before).find(
         (o) => o.object.id === object.id,
@@ -798,14 +799,14 @@ export function createCreatorDocument(
       if (seat === undefined) return null;
       if (!objectFits(before, { ...object, station: seat })) return null;
       const replaced = placements.get(object.id);
-      if (placement !== undefined) setPlacement(object.id, placement);
+      if (given !== undefined) putPlacement(object.id, placement);
       const action = tourDocumentActions.moved({
         object,
         what,
         ...(joinStation === undefined ? {} : { joinStation }),
       });
       const moved = change(action);
-      if (placement === undefined) return moved;
+      if (given === undefined) return moved;
       if (moved.held === true) {
         followHeldMove(moved, action, object.id, placement, replaced);
       } else {

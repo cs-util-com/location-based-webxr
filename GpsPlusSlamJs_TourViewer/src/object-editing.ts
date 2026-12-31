@@ -261,6 +261,8 @@ interface PlannedEdit {
   readonly before: TourObject;
   readonly after: TourObject;
   readonly visit: number;
+  /** The placement it has goes with the edit (`ArPoseWrite`). */
+  readonly unplaced: boolean;
   /** Where the item stands in the visit from now on, and what its geo went
    *  through; null for an edit of the geo alone (a lift of an item that
    *  stands there, a turn of one in a code's frame). */
@@ -811,6 +813,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       before: found.object,
       after: planned.object,
       visit,
+      unplaced: planned.unplaced === true,
       placed:
         placement === null || choice === null
           ? null
@@ -909,9 +912,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // with the rest of the visit at its end - and the preview is rigid in
     // AR meanwhile, like a newly placed item.
     const taken =
-      placed === null
+      placed === null && !planned.unplaced
         ? tour.edit(after, words.step(name))
-        : tour.move(after, words.step(name), placed.placement, joinStation);
+        : tour.move(
+            after,
+            words.step(name),
+            placed?.placement ?? null,
+            joinStation,
+          );
     if (taken === null) {
       // Beyond what its station can carry (the format's bound, kilometres).
       say(`That spot is too far from its station - ${notDone(planned)}.`);

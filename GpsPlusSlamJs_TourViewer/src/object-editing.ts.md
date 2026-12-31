@@ -249,6 +249,9 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
 - **A turn of an item the visit did not move goes through `tour.move` too**:
   it gets a placement of its heading alone (`ar-pose-write.ts`), a settle
   moment and one Undo for all of it. Its log says `keptPlace`.
+  In a code's frame it is a change of the geo, logged as `objectEdited`; a
+  placement of its heading from before goes with it, and Undo brings that
+  back.
 - **Logged**: `tourAuthoring/objectEdited` (before, after, surface),
   `tourAuthoring/objectMoved` (before, after, `edit` for a turn or a lift,
   where the item stands in odometry, the basis, the visit and used alignments, the sighting, a refused correction,

@@ -6733,6 +6733,62 @@ describe(
       expect(Math.abs(apart - 21)).toBeGreaterThan(0.2);
     });
 
+    /**
+     * A later visit in which the phone's tracking turned by `apartDeg`
+     * between two stored codes, B seen last: the item near A is drawn
+     * through A, the settle would go through B. A reads the room as the
+     * first visit did, so a heading in the room is A's heading in the tour.
+     */
+    async function betweenTwoCodes(
+      apartDeg: number,
+      unseen: (a: ReturnType<typeof authoring>, id: string) => void = () =>
+        undefined,
+    ) {
+      const second = "https://gps.csutil.com/tour/?qr=second";
+      const a = authoring();
+      await a.mint();
+      await a.placePin("near A", [2, 0, -1]);
+      const twentyAway = new Matrix4().makeTranslation(20, 0, 0);
+      await a.mint(twentyAway, second, 10_000);
+      a.endVisit();
+      a.beginVisit();
+      a.setAlignment(yawAlignment(20, [3, 400, 0]));
+      const { id } = a.ctx.tourDocument.entries()[0]!.object;
+      unseen(a, id);
+      a.seeTheCode(undefined, TEXT, 20_000);
+      const turned = new Matrix4().makeRotationY((apartDeg * Math.PI) / 180);
+      a.seeTheCode(twentyAway.multiply(turned), second, 30_000);
+      await flush();
+      const geo = () => itemOf(a, id).geo;
+      return { a, id, geo, drawnDeg: () => itemIn(a, id).headingDeg };
+    }
+
+    // Why these tests matter: the creator sets an item by eye, and what they
+    // saw when the finger let go is what they meant. Settled through another
+    // code than the one it is drawn through, it stood turned by what the two
+    // disagree.
+    it.each([2, 5, 10, 20, 30])(
+      "keeps the heading of an item turned while drawn through one code, though another was seen last: codes %s degrees apart",
+      async (apartDeg) => {
+        const { a, id, geo, drawnDeg } = await betweenTwoCodes(
+          apartDeg,
+          // Turned plainly first, so it has a turn of this visit's already.
+          (at, item) => {
+            at.setup.gestures.editPose(item, { turnDeg: 15 }, "turn");
+          },
+        );
+        const { lat, lon, alt } = geo();
+        const was = drawnDeg();
+        a.setup.gestures.editPose(id, { turnDeg: 40 }, "turn");
+        const seen = drawnDeg();
+        expect(angleDiffDeg(seen, was + 40)).toBeCloseTo(0, 2);
+        a.endVisit();
+        await flush();
+        expect(angleDiffDeg(headingOfGeo(geo()), seen)).toBeCloseTo(0, 1);
+        expect(geo()).toMatchObject({ lat, lon, alt });
+      },
+    );
+
     // Why this test matters (code book plan M5c): the position of a stored
     // code was decided for the code IN HAND only, so a creator who walked
     // past two posters improved one of them. Every stored code the visit

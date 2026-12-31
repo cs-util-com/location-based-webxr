@@ -21,6 +21,8 @@ visit's settle rebuilds that geo from are always two views of one pose.
   - `object` - the item with its new geo, else unchanged.
   - `placement` - the item's placement from now on; null when the change is
     one of the geo alone, and the item keeps the placement it has, if any.
+  - `unplaced` - true when that placement goes instead: its heading is no
+    longer the item's.
   - `choice` - the settle's choice the geo went through (its basis, the
     alignment, a refused correction); null when the geo was changed
     directly.
@@ -79,8 +81,11 @@ visit's settle rebuilds that geo from are always two views of one pose.
   - **Except in a code's frame** (`drawnThrough`): what is drawn there is
     in the tour's own coordinates, corrected already. A turn there changes
     the geo by that much (`geo-pose-rules.ts`), and the settle leaves it
-    alone. An item turned plainly before the code was seen keeps its
-    placement, and a later turn turns that.
+    alone: the item keeps the heading the creator saw as the finger let go,
+    whichever code the visit is settled through. An item turned plainly
+    before the code was seen is drawn in the code's frame with that heading;
+    a later turn there writes the heading seen to the geo, and the placement
+    goes (`unplaced`), so no settle turns it once more.
   - **A lift is a difference of the height, and is not corrected by the
     visit's height error.** That error, which can be metres, is in the drawn
     height before the lift and in the one after it, so it is not in the
@@ -104,7 +109,10 @@ const written = writeArPose({
   placement,
   change: { to: { position: reticle } },
 });
-if (written !== null) doc.move(written.object, what, written.placement);
+if (written === null) return;
+if (written.placement === null && written.unplaced !== true) {
+  doc.edit(written.object, what);
+} else doc.move(written.object, what, written.placement);
 ```
 
 ## Tests
@@ -114,10 +122,12 @@ if (written !== null) doc.move(written.object, what, written.placement);
   code: the written geo equals the settle's of the written placement bit for
   bit; a move lands where the code says and faces as before; a turn turns
   what the creator sees by exactly that much; a lift changes the height
-  only; an item at its geo stays there to the bit through a turn and through
+  only; a turn in a code's frame is the heading seen there, turned, and
+  leaves no placement; an item at its geo stays there to the bit through a turn and through
   any alignment the visit ends with, its turn then the room's; the
   refusals. It catches the session's own alignment used in the
   place of the settle's.
 - `authoring-settle.test.ts` - a placed pin and a moved sign keep their
   heading through a code seen later or out of reach, a photo turns with the
-  room.
+  room; an item turned in one code's frame keeps that heading through
+  another, 2 to 30 degrees apart.
