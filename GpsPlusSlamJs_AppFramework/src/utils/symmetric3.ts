@@ -1,7 +1,7 @@
 /**
  * Eigenvalues of a symmetric 3x3 matrix in closed form: how far a cloud of
  * points spreads along its thinnest and its longest axis, and which way the
- * thinnest one points.
+ * thinnest one points. And its inverse, and its value along a direction.
  *
  * @see symmetric3.ts.md
  */
@@ -42,6 +42,30 @@ const determinant = ([xx, xy, xz, yy, yz, zz]: Symmetric3): number =>
   xx * (yy * zz - yz * yz) -
   xy * (xy * zz - yz * xz) +
   xz * (xy * yz - yy * xz);
+
+/** Not finite when the matrix has no inverse. */
+export function inverseOf(m: Symmetric3): Symmetric3 {
+  const [xx, xy, xz, yy, yz, zz] = m;
+  const k = 1 / determinant(m);
+  return [
+    k * (yy * zz - yz * yz),
+    k * (xz * yz - xy * zz),
+    k * (xy * yz - xz * yy),
+    k * (xx * zz - xz * xz),
+    k * (xy * xz - xx * yz),
+    k * (xx * yy - xy * xy),
+  ];
+}
+
+/** `vT * m * v`: for a covariance and a unit vector the variance that way. */
+export const squareAlong = (
+  [xx, xy, xz, yy, yz, zz]: Symmetric3,
+  [x, y, z]: Vector3
+): number =>
+  xx * x * x +
+  yy * y * y +
+  zz * z * z +
+  2 * (xy * x * y + xz * x * z + yz * y * z);
 
 /** The smallest and the largest eigenvalue. */
 export function eigenRange(m: Symmetric3): { min: number; max: number } {
