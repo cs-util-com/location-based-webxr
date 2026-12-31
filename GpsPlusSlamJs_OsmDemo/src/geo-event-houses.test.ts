@@ -907,11 +907,15 @@ describe("a geo-event and the houses of the town", () => {
   const parkAt = ({ lat, lng }: LatLng) =>
     square(0, [lat, lng], 0.0003, { leisure: "park" });
   /** Large enough to reach over a rim that is near. */
+  const HOUSE_REACH = 0.0012;
   const houseAt = ({ lat, lng }: LatLng) =>
-    square(0, [lat, lng], 0.0012, { building: "yes" });
+    square(0, [lat, lng], HOUSE_REACH, { building: "yes" });
   /** The other map tile under a house at a place, when there is just one. */
-  const beyondHouseAt = (home: string, place: LatLng) => {
-    const corners = houseAt(place).geometry as readonly LatLng[];
+  const beyondHouseAt = (home: string, { lat, lng }: LatLng) => {
+    const sides = [-HOUSE_REACH, HOUSE_REACH];
+    const corners = sides.flatMap((north) =>
+      sides.map((east) => ({ lat: lat + north, lng: lng + east })),
+    );
     const under = new Set(corners.map((at) => toFetchTile(cellAt(at))));
     under.delete(home);
     return under.size === 1 ? [...under][0] : undefined;
@@ -1017,6 +1021,38 @@ describe("a geo-event and the houses of the town", () => {
     });
     expect(late.asked).toEqual([far, ...known.asked]);
     expect(late.quest).toEqual(known.quest);
+  });
+
+  // Why this test matters: a download takes up to a minute and a half. When a map
+  // tile that comes meanwhile shows good ground on the first ten places, the one
+  // that the second ten waited for is not needed any more.
+  it("downloads nothing that only the map before needed", async () => {
+    const { home, tile, now, map } = tileAtTheRim();
+    const mine = mapTilesOf([
+      ...batchOf(tile, 0, now),
+      ...batchOf(tile, 1, now),
+    ]);
+    const far = gridDisk(home, 1).find((each) => !mine.has(each)) ?? "";
+    const before = numbered(map);
+    const after = numbered([
+      ...before,
+      ...batchOf(tile, 0, now).map((place) => parkAt(place)),
+    ]);
+    const scene = {
+      home,
+      tile,
+      now,
+      mapOf: (each: string) => (each === far ? after : before),
+    };
+    // On the map before, the second ten places do need another tile.
+    expect((await questWhile(scene)).asked.length).toBeGreaterThan(0);
+
+    const late = await questWhile({
+      ...scene,
+      comes: { mapTile: far, inRest: 1 },
+    });
+    expect(late.asked).toEqual([far]);
+    expect(late.quest).toHaveLength(1);
   });
 
   // Why this test matters: a player who keeps walking brings one map tile after
