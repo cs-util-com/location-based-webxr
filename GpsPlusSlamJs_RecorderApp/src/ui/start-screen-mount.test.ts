@@ -18,6 +18,7 @@ import {
   folderRead,
   folderReading,
   mapDataMoved,
+  notesWritten,
   permissionsRead,
   pointsImportMoved,
   recordingRead,
@@ -279,6 +280,46 @@ describe('the list', () => {
     mount();
     expect(get('#start-sub').hidden).toBe(false);
     read.mockRestore();
+  });
+});
+
+describe('while the start screen is hidden', () => {
+  const scenarioText = () => get('[data-row="scenario"]').textContent;
+
+  // Why this test matters: the store changes many times a second during a
+  // recording. Drawing a screen nobody sees costs the frames of the camera
+  // picture, and moves the focus out of the controls in use.
+  it('draws nothing, and is up to date when it is shown again', async () => {
+    mount();
+    store.dispatch(allowed());
+    const root = get('#setup-modal');
+    root.classList.add('hidden');
+    const drawn = new MutationObserver(() => {});
+    drawn.observe(root, { childList: true, subtree: true, attributes: true });
+    drawn.takeRecords();
+    store.dispatch(notesWritten('windy'));
+    store.dispatch(startPageOpened('older'));
+    expect(drawn.takeRecords()).toEqual([]);
+    drawn.disconnect();
+
+    root.classList.remove('hidden');
+    await vi.waitFor(() => expect(scenarioText()).toContain('with notes'));
+    expect(openPages()).toEqual(['start-older']);
+  });
+
+  // Why this test matters: a row that waits to fold has a timer, which must
+  // not draw the hidden screen either, nor leave the row standing for good.
+  it('lets a row that waits to fold wait until it is shown', async () => {
+    vi.useFakeTimers();
+    mount('splat');
+    store.dispatch({ type: 'startScreen/scanBegun' });
+    store.dispatch(allowed());
+    get('#setup-modal').classList.add('hidden');
+    vi.advanceTimersByTime(2000);
+    expect(rowIsGone('camera')).toBe(false);
+    get('#setup-modal').classList.remove('hidden');
+    await Promise.resolve();
+    expect(rowIsGone('camera')).toBe(true);
   });
 });
 

@@ -243,7 +243,10 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
     }
   }
 
+  const isHidden = (): boolean => root.classList.contains('hidden');
+
   function draw(): void {
+    if (isHidden()) return;
     const state = store.getState();
     const start = selectStartScreen(state);
     moments.note(
@@ -317,7 +320,7 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
   };
   const onKey = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (root.classList.contains('hidden')) return;
+    if (isHidden()) return;
     if (selectStartScreen(store.getState()).page === null) return;
     // A question over the page takes the key first.
     if (document.querySelector('[role="alertdialog"], .uz-dialog > *')) return;
@@ -342,11 +345,15 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
   window.addEventListener('resize', onResize);
   draw();
   const unsubscribe = store.subscribe(draw);
+  // Shown again: catch up with the store, before the browser paints.
+  const shown = new MutationObserver(draw);
+  shown.observe(root, { attributes: true, attributeFilter: ['class'] });
 
   return {
     redraw: draw,
     destroy() {
       unsubscribe();
+      shown.disconnect();
       moments.stop();
       root.removeEventListener('click', onClick);
       root.removeEventListener('scroll', onScroll, true);
