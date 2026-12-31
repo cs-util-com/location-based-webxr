@@ -72,20 +72,19 @@ cannot reach.
   one. Rebalance from the per-spec seconds of the uploaded
   `playwright-report-tour-*` reports of a full run; seconds of another
   machine are not CI's.
-- **3D lanes cut and rebalanced 2026-12-31.** The reports of one green full
-  run gave 1,582, 1,094, 1,181, 2,332 and 1,920 s of test time for lanes 1
-  to 5 (mean 1,622 s); lane 4's job took 40 min of its 45 and had been cut
-  off in other runs. `editor3d-folders`, `editor3d-character-facing`,
-  `theater-desk`, `theater-layout` and `landing-film` made the same visit
-  again for each size, pointer or assertion and now share it. Then
-  `editor3d-narration` (107 s), `theater-layout` (102 s) and
-  `editor3d-pictures` (50 s) moved from lane 4 to lane 2, `theater-room`
-  (118 s) from lane 4 to lane 3, `editor3d-clipboard` (149 s) from lane 5
-  to lane 2 and `editor3d-sound-sliders` (163 s) from lane 5 to lane 3. By
-  those seconds, before the cuts, the lanes hold 1,582, 1,502, 1,462, 1,955
-  and 1,608 s. The longest specs left are `editor3d-docking` (898 s, 36
-  tests), `theater-skeleton` (704 s, 45 tests) and `editor3d-inspector`
-  (557 s, 9 tests).
+- **3D lanes balanced 2026-12-31** from the per-spec seconds of a green full
+  run: 1,154, 1,950, 1,970, 1,655 and 1,502 s of test time for lanes 1 to 5.
+  Two specs got shorter since that run: `editor3d-docking` (658 s there) by
+  about half and the WebGL context test of `editor3d` (about 260 s) to about
+  a sixth, both measured on one other machine. So lane 1 has room for
+  `editor3d-tree` (474 s) and `editor3d-shelf` (264 s), and the lanes should
+  hold about 1,560, 1,480, 1,490, 1,655 and 1,502 s on runners of that
+  run's speed. The next full run fits: 1,442, 1,195, 1,797 and 1,067 s for
+  lanes 2 to 5, and 2,383 s for lane 1, whose unchanged specs took 1.2 to 2
+  times as long there. So a slow runner alone brings a balanced lane to
+  41 min of its 45: more room needs shorter specs, not another split. The longest specs are `theater-skeleton` (714 s,
+  45 tests), `editor3d-inspector` (515 s, 9 tests) and `editor3d-tree`
+  (474 s, 16 tests).
 - **Page-test lanes rebalanced 2026-12-28** from the per-spec seconds of
   the uploaded reports of a green CI full run (one worker): lane 1 took
   17.7 min of test time and lane 2 took 24.7 min, at its suite limit of
