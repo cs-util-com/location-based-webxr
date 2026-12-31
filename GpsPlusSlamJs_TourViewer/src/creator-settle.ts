@@ -23,6 +23,7 @@ import {
   selectOdometryPositions,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
+import { selectOdometryFrameMoves } from "gps-plus-slam-app-framework/state/odometry-frame-slice";
 import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import {
   alignmentTurnDeg,
@@ -870,17 +871,18 @@ export function wireCreatorSettle(deps: {
 
   /** What a zip of the running visit was settled through, when its Finish
    *  failed after it: the visit settles on through that, so its codes and
-   *  items stay in step with the zip's. */
-  let zipView: VisitView | null = null;
+   *  items stay in step with the zip's. `end` is that settle's own end
+   *  alignment, corrected onto the code it saw. */
+  let zipView: (VisitView & { readonly end: number[] }) | null = null;
   /** What the last settle went through. */
-  let settledView: VisitView | null = null;
+  let settledView: typeof zipView = null;
 
   function viewOf(visit: number, state: VisitView["state"]): VisitView {
     const picks = deps.alignmentPicks.picks();
-    const { moves } = state.odometryFrame;
     if (
       zipView?.visit !== visit ||
-      zipView.state.odometryFrame.moves !== moves
+      selectOdometryFrameMoves(zipView.state) !==
+        selectOdometryFrameMoves(state)
     ) {
       const gpsExtentM = deps.alignmentPicks.gpsExtent();
       const alignmentInfo = deps.alignmentInfo();
@@ -891,11 +893,8 @@ export function wireCreatorSettle(deps: {
         ? { ...now, picks: picksHeldAt(zipView.picks, picks, null) }
         : now;
     }
-    const alignment = readAlignment(selectAlignmentMatrix(zipView.state));
-    return {
-      ...zipView,
-      picks: picksHeldAt(zipView.picks, picks, { ...zipView, alignment }),
-    };
+    const through = { ...zipView, alignment: zipView.end };
+    return { ...zipView, picks: picksHeldAt(zipView.picks, picks, through) };
   }
 
   /** `settleVisit` for a visit that has no record yet; `logs` gets
@@ -971,9 +970,6 @@ export function wireCreatorSettle(deps: {
       if (done !== undefined && done.visit === visit) {
         return { plan: done.plan, reapplied: true };
       }
-      // The zip has the visit's items already: a code moved now would leave
-      // them, or take them along from where they are right.
-      if (zipView?.visit === visit) return { plan: null, reapplied: false };
       // Undone, or seen at a second print: no keep-or-replace this visit.
       if (spots.skip.has(code.id)) return { plan: null, reapplied: false };
       const seen =
@@ -1048,11 +1044,23 @@ export function wireCreatorSettle(deps: {
       }
       return plan;
     };
-    /** A decision as the spots allow it; a re-applied one stays as made. */
+    /** The zip has the visit's items already: a code improved now would take
+     *  them along from where they are right. A real move leaves items. */
+    const withZip = (plan: CodePositionPlan | null): CodePositionPlan | null =>
+      zipView?.visit === visit && plan?.decision.kind === "replace"
+        ? {
+            ...plan,
+            decision: { kind: "keep", reason: "zip-written" },
+            measurement: null,
+            pick: null,
+          }
+        : plan;
+    /** A decision as the spots and a written zip allow it; a re-applied one
+     *  stays as made. */
     const adjusted = (
       code: { id: string; json: string },
       d: { plan: CodePositionPlan | null; reapplied: boolean },
-    ) => (d.reapplied ? d : { ...d, plan: withinSpots(code, d.plan) });
+    ) => (d.reapplied ? d : { ...d, plan: withZip(withinSpots(code, d.plan)) });
     /** The pose a replace or a move would mint lies within the floor of a
      *  known spot of the code other than its current one. */
     const nearAnotherSpot = (
@@ -1245,7 +1253,7 @@ export function wireCreatorSettle(deps: {
       refused: choice.refused,
       settled: new Set(),
     };
-    settledView = view;
+    settledView = { ...view, end: choice.alignment };
     visitSettles.set(visit, record);
     const logged = decisions.map((d) => ({
       levelId: d.plan.levelId,

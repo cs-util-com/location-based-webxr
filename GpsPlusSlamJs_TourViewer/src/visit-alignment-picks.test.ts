@@ -11,6 +11,8 @@
  * alignment when nothing matures before the visit ends.
  */
 import { describe, expect, it } from "vitest";
+import { isDeepStrictEqual } from "node:util";
+
 import fc from "fast-check";
 import { MATURE_GPS_EXTENT_M } from "gps-plus-slam-app-framework/state/alignment-maturity";
 
@@ -535,16 +537,18 @@ describe("picksHeldAt", () => {
         expect(all(held).map((p) => p.atMs)).toEqual(
           all(now).map((p) => p.atMs),
         );
-        for (const pick of all(held)) {
-          if (pick.atMs > zipMs) expect(pick).toMatchObject(end);
-          // Without an alignment its quality is read nowhere.
-          else if (pick.alignment !== null)
-            expect(earlier).toContainEqual(pick);
-          else
-            expect(earlier.find((p) => p.atMs === pick.atMs)?.alignment).toBe(
-              null,
-            );
-        }
+        // Without an alignment its quality is read nowhere.
+        const read = (picks: ReturnType<typeof all>) =>
+          picks.map((p) =>
+            p.alignment === null ? { atMs: p.atMs, alignment: null } : p,
+          );
+        const later = all(held).filter((p) => p.atMs > zipMs);
+        expect(later).toEqual(later.map((p) => ({ ...p, ...end })));
+        const kept = all(held).filter((p) => p.atMs <= zipMs);
+        const without = kept.filter(
+          (p) => !read(earlier).some((e) => isDeepStrictEqual(e, read([p])[0])),
+        );
+        expect(without).toEqual([]);
         expect(picksHeldAt(then, held, end)).toEqual(held);
       }),
     );

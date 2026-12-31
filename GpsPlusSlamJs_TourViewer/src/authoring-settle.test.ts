@@ -7798,6 +7798,64 @@ describe(
 
         expect(a.codes.savedText(stored.id) ?? stored.json).toBe(stored.json);
         expect(itemsBy(a, "near")).toEqual(near);
+        // The recording says why it stayed.
+        expect(codePosition(a)).toMatchObject({
+          decision: { kind: "keep", reason: "zip-written" },
+          applied: false,
+        });
+      },
+    );
+
+    // Why: the zip's items stand where the scanned code put them, not where
+    // GPS did. What comes later, too far walked to share that scan, stood
+    // beside them off by the whole GPS error.
+    it.each([
+      [0, 3],
+      [0, 8],
+      [15, 5],
+    ])(
+      "keeps a pin and a code added far on after a failed Finish in step with the scanned code (GPS turned %s degrees, %s m off)",
+      async (turnDeg, offM) => {
+        const a = authoring();
+        await openFinishableTour(a);
+        await a.mint();
+        a.endVisit();
+        tourManifestIs(a.ctx, "settled");
+        const first = a.codes.inHand()!.id;
+        a.beginVisit();
+        a.setAlignment(yawAlignment(turnDeg, [offM, 400, 0]));
+        a.setWalk(walkOf(5, 5));
+        a.seeTheCode();
+        await flush();
+        await a.placePin("Gate", [2, 0, -1]);
+        a.device.refusesEnd = true;
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        a.device.refusesEnd = false;
+        expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+
+        a.setWalk(walkOf(100, 100));
+        await a.placePin("Far", [90, 0, 0]);
+        await a.mint(
+          new Matrix4().makeTranslation(6, 0, 0),
+          "https://gps.csutil.com/tour/?qr=second",
+          10_000,
+        );
+        a.endVisit();
+        await flush();
+
+        // The first visit's odometry is the room.
+        expect(
+          worldOf(itemsBy(a, "Far")).distanceTo(new Vector3(90, 400, 0)),
+        ).toBeLessThan(0.05);
+        const codes = a.codes.references();
+        const at = (which: (id: string) => boolean) =>
+          worldOf(codes.find((c) => which(c.levelId))!.geo!);
+        expect(
+          at((id) => id !== first)
+            .sub(at((id) => id === first))
+            .distanceTo(new Vector3(0, 0, 6)),
+        ).toBeLessThan(0.05);
       },
     );
 
@@ -10259,6 +10317,37 @@ describe(
           }),
         ],
       });
+    });
+
+    // Why: a poster that was really moved leaves the items where they are, so
+    // a zip written before it was seen speaks against nothing. Held back, a
+    // pin placed beside it would go to the spot it left.
+    it("moves a poster first seen after a Finish that failed with its zip written", async () => {
+      const a = authoring();
+      await openFinishableTour(a);
+      await a.mint();
+      a.endVisit();
+      tourManifestIs(a.ctx, "settled");
+      const original = spotsOf(a).current;
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [30, 400, 0]));
+      walkThrough(a, 30);
+      await a.placePin("near", [2, 0, -1]);
+      a.device.refusesEnd = true;
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      a.device.refusesEnd = false;
+      expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+      const near = itemsBy(a, "near");
+      a.seeTheCode();
+      await flush();
+      walkThrough(a, 30);
+      a.endVisit();
+      await flush();
+      const { current, previous } = spotsOf(a);
+      expect(northOf(current.geo) - northOf(original.geo)).toBeCloseTo(30, 0);
+      expect(previous).toEqual(original);
+      expect(itemsBy(a, "near")).toEqual(near);
     });
 
     // Why (M6 follow-ups #6): a code NOT in hand is moved and undone

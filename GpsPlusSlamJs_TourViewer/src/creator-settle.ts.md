@@ -136,9 +136,11 @@ the book, not only the one in hand.
     store's state, its quality and the picks of then, `picksHeldAt`): a code measured in the visit stays where the zip's
     items were settled beside it, and items and codes added since join
     them. A better alignment after such a Finish is given up for that
-    visit, and no stored code gets a new keep-or-replace decision: moved
-    now, it would leave the zip's items or take them along from where they
-    are right. When the odometry's origin moved since the zip
+    visit. A stored code is not improved any more (`keep` / `zip-written`):
+    it would take the zip's items along from where they are right. A poster
+    that was really moved still moves, as that leaves items where they are.
+    "The same view" ends in that settle's own end alignment, corrected onto
+    the code it saw, not in the raw GPS one. When the odometry's origin moved since the zip
     (`odometryFrame.moves`), the zip's alignment says nothing of what came
     after: that settles as in any visit, and only what the zip has keeps
     its picks. A Finish tapped on the page settles
