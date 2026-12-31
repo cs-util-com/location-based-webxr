@@ -24,9 +24,9 @@ describe("a start that takes long", () => {
   });
 
   it("is said at the limit, and no longer once it is done", async () => {
-    const [say, unsay] = [vi.fn(), vi.fn()];
+    const [say, unsay, fail] = [vi.fn(), vi.fn(), vi.fn()];
     const start = after(60_000, () => "rules");
-    const said = sayWhenSlow(start, say, unsay);
+    const said = sayWhenSlow(start, { say, unsay, fail });
     await vi.advanceTimersByTimeAsync(SLOW_START_MS - 1);
     expect(say).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -36,22 +36,37 @@ describe("a start that takes long", () => {
     await expect(said).resolves.toBe("rules");
     expect(unsay).toHaveBeenCalledOnce();
     expect(say).toHaveBeenCalledOnce();
+    expect(fail).not.toHaveBeenCalled();
   });
 
-  it("is no longer said when it failed, so that the failure can be read", async () => {
-    const unsay = vi.fn();
+  // Why: taken down with nothing in their place, the slow words left an empty
+  // page; the reason stood only in a panel that is closed at the start.
+  it("says why it failed, in the place of the slow words", async () => {
+    const [say, unsay, fail] = [vi.fn(), vi.fn(), vi.fn()];
     const start = after(20_000, () => {
       throw new Error("no worker");
     });
-    const failed = sayWhenSlow(start, vi.fn(), unsay).catch(String);
+    const failed = sayWhenSlow(start, { say, unsay, fail }).catch(String);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await failed).toBe("Error: no worker");
-    expect(unsay).toHaveBeenCalledOnce();
+    expect(say).toHaveBeenCalledOnce();
+    expect(fail).toHaveBeenCalledExactlyOnceWith("Failed: no worker");
+    expect(unsay).not.toHaveBeenCalled();
+  });
+
+  // Why: a start that fails at once leaves the same empty page.
+  it("says why it failed before the slow words came, too", async () => {
+    const [say, unsay, fail] = [vi.fn(), vi.fn(), vi.fn()];
+    const start = Promise.reject(new Error("no rules"));
+    await expect(sayWhenSlow(start, { say, unsay, fail })).rejects.toThrow();
+    expect(fail).toHaveBeenCalledExactlyOnceWith("Failed: no rules");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(say).not.toHaveBeenCalled();
   });
 
   it("says nothing of a quick one", async () => {
-    const [say, unsay] = [vi.fn(), vi.fn()];
-    await sayWhenSlow(Promise.resolve(), say, unsay);
+    const [say, unsay, fail] = [vi.fn(), vi.fn(), vi.fn()];
+    await sayWhenSlow(Promise.resolve(), { say, unsay, fail });
     expect(vi.getTimerCount()).toBe(0);
     expect(say).not.toHaveBeenCalled();
     expect(unsay).not.toHaveBeenCalled();

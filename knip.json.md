@@ -164,8 +164,8 @@ entirely after confirming they were only transitively pulled in.
   was reported as unused.
 - **GpsPlusSlamJs_OsmDemo** — two entries are listed explicitly because
   knip's Vite plugin finds neither of them. `src/worker/demo-worker.ts`
-  is reached through `new Worker(new URL(...), { type: "module" })`,
-  which is a runtime construction rather than an import. And
+  is imported as an address (`?worker&url`) that `main.ts` hands to
+  `new Worker`, which knip does not follow to the file. And
   `src/gallery-main.ts` is the entry of a **second HTML page**
   (`gallery.html`, the POI model gallery) - the plugin
   auto-detects `index.html` only, so without this line knip reports the

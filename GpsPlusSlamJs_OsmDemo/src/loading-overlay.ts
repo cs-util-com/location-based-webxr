@@ -48,6 +48,8 @@ export const BAR_DURATION_MS = 15_000;
 export interface LoadingOverlay {
   /** Show the overlay with this message. Idempotent for the same message. */
   show(message: string): void;
+  /** Say that the load failed: the message without a bar, until the next show. */
+  fail(message: string): void;
   /** Take it down. Idempotent. */
   clear(): void;
   /** Remove it from the DOM and drop its timer. */
@@ -113,6 +115,7 @@ export function createLoadingOverlay(
       element.remove();
       delete element.dataset["overrun"];
       text.textContent = message;
+      element.append(bar);
       host.append(element);
       // THE SWITCH TO "SLOWER THAN USUAL". A timer rather than a chained CSS
       // animation-delay: two animations on one property, one of them delayed,
@@ -122,6 +125,14 @@ export function createLoadingOverlay(
         overrunTimer = undefined;
         element.dataset["overrun"] = "true";
       }, barMs);
+    },
+
+    fail(message) {
+      stopOverrunTimer();
+      delete element.dataset["overrun"];
+      text.textContent = message;
+      bar.remove();
+      host.append(element);
     },
 
     clear() {
