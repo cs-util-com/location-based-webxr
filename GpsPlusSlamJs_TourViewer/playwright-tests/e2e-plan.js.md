@@ -80,8 +80,9 @@ cannot reach.
   to lanes 2, 3 and 5. What made it long was the same visit made again for
   each size or each assertion: a layout check now turns one visit to each
   size ([`every-screen.js`](every-screen.js.md)), and a check that needs a
-  state another test has reached joins that test. The lanes now, with their
-  longest specs, in seconds of test time (mean 1144):
+  state another test has reached joins that test (six specs, 70 tests
+  before and 45 after). The lanes now, with their longest specs, in seconds
+  of test time (mean 1144):
   - lane 1: 1124 (`editor3d-docking` 604, `editor3d-globe-approach` 159);
   - lane 2: 1187 (`editor3d-tree` 307, `editor3d-shell` 293,
     `editor3d-globe-default` 209);
