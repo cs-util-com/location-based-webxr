@@ -14,7 +14,7 @@ import { waitForTestHooks } from './test-helpers.js';
  */
 
 // waitForTestHooks is imported from test-helpers.js — it checks ALL hooks
-// including showSessionSummary, showRecordingControls, setPermissionsReady,
+// including showSessionSummary, showRecordingControls,
 // and many more. The previous local version only checked 3 of them.
 
 /**

@@ -23,11 +23,14 @@ import {
   AR_PARTS,
   canReplace,
   canSave,
+  canSharpen,
+  canSwitch,
   type FileSizes,
   isOver,
   liveActions as A,
   type LiveState,
   progressOf,
+  wasCutShort,
 } from "./live-slice.js";
 import {
   earlierLine,
@@ -107,6 +110,8 @@ ${COVER_HTML}
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <div class="live-switch" data-ref="switch" role="group" aria-label="Which splat" hidden><button class="live-other" data-ref="first" type="button">First</button><button class="live-other" data-ref="sharper" type="button">Sharper</button></div>
+    <button class="live-other" data-ref="sharpen" type="button" hidden></button>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
     <button class="live-other" data-ref="instead" type="button" hidden></button>
     <button class="live-other" data-ref="other" type="button" hidden>Open another zip file</button>
@@ -160,6 +165,10 @@ export interface LivePageDeps {
   /** Goes on with the run of an earlier visit. */
   readonly onGoOn: () => void;
   readonly onEnough: () => void;
+  /** Goes on with the finished splat, to make it sharper. */
+  readonly onSharpen: () => void;
+  /** Shows the other one of the first splat and the sharper one. */
+  readonly onSwitch: () => void;
   /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
@@ -214,6 +223,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     second: ref<HTMLButtonElement>("second"),
     other: ref<HTMLButtonElement>("other"),
     now: ref<HTMLButtonElement>("now"),
+    sharpen: ref<HTMLButtonElement>("sharpen"),
+    ...{ switch: ref("switch"), sharper: ref("sharper"), first: ref("first") },
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
@@ -279,11 +290,16 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ["spz", "ply", "go-on", "enough", "all", "new-scan"].includes(action);
   /** Notes what a button does now. The main one goes from Pause to Continue
    *  and back at once: only what cannot be taken back waits for a tap of its
-   *  own. */
+   *  own, and Save, which a run that ends by itself puts under a thumb on its
+   *  way to Pause. */
   function offer(at: "main" | "second", action: ControlAction | null): void {
     const was = offered[at];
     if (was.does === action) return;
-    const guards = at === "second" || weighs(action) || weighs(was.does);
+    const guards =
+      at === "second" ||
+      weighs(action) ||
+      weighs(was.does) ||
+      (was.does === "pause" && action === "save");
     offered[at] = {
       does: action,
       at: guards && action !== null ? performance.now() : -Infinity,
@@ -319,6 +335,30 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       if (its.does === "choose") els.file.click();
       else deps.onScan(its.does);
     });
+  /** Since when the way to a sharper splat is there: it comes up by itself, and
+   *  a tap meant for something else must not start minutes of work. */
+  let sharpenAt = -Infinity;
+  els.sharpen.addEventListener("click", () => {
+    if (performance.now() - sharpenAt >= OPENING_MS) deps.onSharpen();
+  });
+  for (const which of ["first", "sharper"] as const)
+    els[which].addEventListener("click", () => {
+      if (store.getState().sharper?.shows !== which) deps.onSwitch();
+    });
+  function renderSharper(s: LiveState): void {
+    const offers = canSharpen(s);
+    if (offers && els.sharpen.hidden) sharpenAt = performance.now();
+    els.sharpen.hidden = !offers;
+    if (offers)
+      setText(
+        els.sharpen,
+        `Make it sharper, ${wasCutShort(s) ? "at least" : "about"} ${String(s.offer)} ${s.offer === 1 ? "minute" : "minutes"}`,
+      );
+    els.switch.hidden = !canSwitch(s);
+    const shows = s.sharper?.shows ?? "first";
+    for (const which of ["first", "sharper"] as const)
+      els[which].setAttribute("aria-pressed", String(shows === which));
+  }
   els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
@@ -505,7 +545,9 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     saved.render(s);
     els.panel.hidden = phaseOf(s) !== "view";
     els.log.hidden = false;
-    for (const name of ["knob", "now", "other", "rescan"] as const)
+    for (const name of [
+      ...(["knob", "now", "other", "rescan", "sharpen", "switch"] as const),
+    ])
       els[name].hidden = true;
     offerScan(els.instead, null);
     els.results.hidden = true;
@@ -539,6 +581,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       s.save === "saving" ||
       scan.busy === "opening" ||
       control?.main?.does === "save";
+    renderSharper(s);
     renderAr(s);
     renderControl(control, progressOf(s));
     say(besideScan(wordsOf(s), s, scan));

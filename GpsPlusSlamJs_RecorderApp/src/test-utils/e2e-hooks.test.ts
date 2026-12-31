@@ -10,20 +10,12 @@ const { showSessionSummary } = vi.hoisted(() => ({
   showSessionSummary: vi.fn(),
 }));
 vi.mock('../ui/hud', () => ({
-  populateScenarios: vi.fn(),
   showRecordingControls: vi.fn(),
   hideRecordingControls: vi.fn(),
-  validateEnterButton: vi.fn(),
-  updatePermissionStatus: vi.fn(),
-  setPermissionsReady: vi.fn(),
-  setSaveLocationSelected: vi.fn(),
-  setFolderImportExpanded: vi.fn(),
-  setFolderImportProgress: vi.fn(),
+  hideSetupModal: vi.fn(),
 }));
-vi.mock('../ui/hud-setup-panel', () => ({ hideSetupModal: vi.fn() }));
 vi.mock('../ui/session-summary', () => ({ showSessionSummary }));
 vi.mock('../ui/toast', () => ({ showToast: vi.fn() }));
-vi.mock('../ui/map-browser', () => ({ createMapBrowser: vi.fn() }));
 
 import { installE2eTestHooks } from './e2e-hooks';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
@@ -56,7 +48,6 @@ describe('packageRecordingWithoutAr', () => {
   function install() {
     const { store, muteLiveWrites } = liveStore();
     installE2eTestHooks({
-      ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
@@ -119,7 +110,6 @@ describe('startRecordingWithoutAr', () => {
       recordingAtMute = store.getState().recording.isRecording;
     });
     installE2eTestHooks({
-      ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
@@ -146,7 +136,6 @@ describe('stopRecordingWithoutAr', () => {
   it('never builds a summary whose end is before its start', () => {
     const { store, muteLiveWrites } = liveStore();
     installE2eTestHooks({
-      ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
@@ -174,7 +163,6 @@ describe('stopRecordingWithoutAr', () => {
   it('keeps the stop time when the clock moved forward', () => {
     const { store, muteLiveWrites } = liveStore();
     installE2eTestHooks({
-      ensureMapBrowserRoot: () => document.body,
       getDebugWheel: () => null,
       getStore: () => store,
       muteLiveWrites,
@@ -192,5 +180,39 @@ describe('stopRecordingWithoutAr', () => {
       duration: { startTime: number; endTime: number };
     };
     expect(duration.endTime).toBe(1_060_000);
+  });
+});
+
+describe('the start screen hooks', () => {
+  function install() {
+    const { store, muteLiveWrites } = liveStore();
+    installE2eTestHooks({
+      getDebugWheel: () => null,
+      getStore: () => store,
+      muteLiveWrites,
+      ...NO_WALK,
+    });
+    return { hooks: window.testHooks!, state: () => store.getState() };
+  }
+
+  // Why this test matters: a spec names an action as text; a misspelt name
+  // must fail at once, not leave the screen as it was.
+  it('dispatches an action of the slice by name and refuses an unknown one', () => {
+    const { hooks, state } = install();
+    hooks.startScreen('startPageOpened', 'about');
+    expect(state().startScreen.page).toBe('about');
+    expect(() => hooks.startScreen('noSuchAction')).toThrow(/noSuchAction/);
+  });
+
+  // Why this test matters: the map and the list are drawn from this state;
+  // the fixture must be what a really opened folder leaves there.
+  it('lists recordings with the map cells of their way', () => {
+    const { hooks, state } = install();
+    hooks.listRecordings([
+      { filename: 'a.zip', scenario: 'S', path: [{ lat: 50, lng: 8 }] },
+    ]);
+    const { older } = state().startScreen;
+    expect(older.folder.status).toBe('open');
+    expect(older.recordings[0]?.cells).toHaveLength(1);
   });
 });

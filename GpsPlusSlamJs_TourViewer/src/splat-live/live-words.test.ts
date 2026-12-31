@@ -31,8 +31,26 @@ describe("the words of the run", () => {
   it("tell an end by itself from one by hand", () => {
     const line = (enough: boolean) =>
       wordsOf(state({ phase: "ended", kept, enough })).line;
-    expect(line(false)).toMatch(/as sharp as it gets/);
+    // Nor of one that could be sharper, only not here or not now.
+    expect(line(false)).toBe("Save it to keep it.");
     expect(line(true)).toBe("Save it to keep it.");
+    const result = { step: 16_000, heldOutDb: 22 };
+    const ofTwo = (enough: boolean, offer: number | null) =>
+      wordsOf({
+        ...state({ phase: "ended", enough }),
+        offer,
+        kept: { step: 16_000, result },
+        sharper: {
+          ...{ from: 8000, shows: "sharper" },
+          other: {
+            kept: { step: 8000, result: { step: 8000, heldOutDb: 21 } },
+            ...{ save: "idle", enough: false },
+          },
+        },
+      } as LiveState).line;
+    expect(ofTwo(false, null)).toMatch(/^This is as sharp as it gets\./);
+    expect(ofTwo(true, null)).toMatch(/^Compare/);
+    expect(ofTwo(true, 3)).toMatch(/^Compare/);
   });
 
   // Why this test matters: the reason tells whether another try is worth it,

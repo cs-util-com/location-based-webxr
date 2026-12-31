@@ -60,7 +60,7 @@ export interface Took extends Piece {
 }
 
 /** Fewer steps than this are no measure: the first ones are slow. */
-const FEWEST_STEPS = 500;
+export const FEWEST_STEPS = 500;
 
 /** The times of this device after a piece: `was` itself where nothing of it was
  *  measured. */

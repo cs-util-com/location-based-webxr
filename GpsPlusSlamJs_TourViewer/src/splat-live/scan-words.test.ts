@@ -181,6 +181,50 @@ describe("a scan beside a splat that is not saved", () => {
     }
   });
 
+  // Why this test matters: this button lets go of all that is here, so it has to
+  // name all that is in no file, and "saved" may only be true of both.
+  it("names each of two splats that would go", () => {
+    const at = (
+      save: LiveState["save"],
+      other: LiveState["save"],
+      shows: "first" | "sharper" = "first",
+    ) =>
+      live({
+        ...{ ...over, back: null, save },
+        sharper: {
+          from: 500,
+          shows,
+          other: { kept, save: other, enough: false },
+        },
+      });
+    const text = (l: LiveState) => insteadText(l, scan());
+    expect(text(at("idle", "idle"))).toBeNull();
+    expect(text({ ...at("idle", "idle"), back: "over" })).toBe(
+      "Use the new scan, and let both splats go",
+    );
+    for (const l of [at("unproven", "idle"), at("idle", "unproven")])
+      expect(text(l)).toBe("Use the new scan, and let both splats go");
+    expect(text(at("saved", "idle"))).toBe(
+      "Use the new scan, and let the sharper splat go",
+    );
+    expect(text(at("saved", "unproven", "sharper"))).toBe(
+      "Use the new scan, and let the first splat go",
+    );
+    // All of it is in files, and still stored: the main button starts the scan.
+    const both = { ...at("saved", "saved"), stored: true };
+    expect(text({ ...both, back: "over" })).toBeNull();
+    expect(startsScan({ ...both, back: "over" }, scan())).toBe(true);
+    // Of a longer run that can go on nothing starts the scan but this one.
+    expect(text({ ...both, phase: "returned", back: "stopped" })).toBe(
+      "Use the new scan, and let both splats go",
+    );
+    for (const l of [at("idle", "saved"), at("unproven", "saved")])
+      expect(text(l)).toBe("Use the new scan, and let this splat go");
+    expect(text(at("saved", "saved"))).toBeNull();
+    expect(startsScan(at("saved", "idle"), scan())).toBe(false);
+    expect(startsScan(at("saved", "saved"), scan())).toBe(true);
+  });
+
   it("is not spoken of where it is the splat's own", () => {
     const l = live({ ...over, scan: "one" });
     expect(words(l)).toEqual(wordsOf(l));

@@ -1,5 +1,5 @@
 /**
- * The setup screen's blocking sheet of recordings whose zip on the phone is
+ * The start screen's page of recordings whose zip on the phone is
  * incomplete or unknown: read-only zip matching controls ("Pick zips folder",
  * "Pick zip files") with progress and Cancel, cards grouped by match status
  * (or by listed vs status-unknown before matching), a foot with "Complete all"
@@ -20,10 +20,8 @@ import {
   selectBusyPickNotice,
   selectCardsToDecide,
   selectShownCards,
-  selectSpaceShortfall,
   selectUnfinishedSheet,
   type CardZipMatch,
-  type StartBlock,
   type UnfinishedCard,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
@@ -37,15 +35,15 @@ import {
   ZIP_NAME_HINT_REASON,
   zipNameHintForSession,
 } from '../recording/zip-name-hint';
+import { formatBytes } from './format-bytes';
+import { el, pageHead } from './start-elements';
+import { spaceText } from './start-screen-model';
 
 /** The roots in `index.html`. */
 export interface UnfinishedSheetRoots {
-  readonly backdrop: HTMLElement;
   readonly sheet: HTMLElement;
   readonly scrim: HTMLElement;
   readonly dialog: HTMLElement;
-  /** The setup screen's own space line. */
-  readonly setupSpaceLine: HTMLElement | null;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -90,17 +88,6 @@ function icon(name: keyof typeof ICON_PATHS): SVGSVGElement {
   return svg;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  text?: string
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 function button(
   className: string,
   act: string,
@@ -114,14 +101,6 @@ function button(
   if (key !== undefined) b.dataset.key = key;
   b.disabled = disabled;
   return b;
-}
-
-/** A byte count as the cards show it. */
-export function formatBytes(bytes: number): string {
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-  if (mb >= 100) return `${Math.round(mb)} MB`;
-  return `${mb.toFixed(1)} MB`;
 }
 
 function formatDate(ms: number): string {
@@ -153,23 +132,9 @@ function countsText(card: UnfinishedCard): string {
   return `${images} image${images === 1 ? '' : 's'}, ${formatBytes(bytes)} in the browser copy`;
 }
 
-/** The space warning, one line; null when there is room or nothing known. */
-function spaceLine(state: UnfinishedSheetState): string | null {
-  const shortfall = selectSpaceShortfall(state);
-  if (shortfall === null) return null;
-  const what = shortfall.includesRewrite
-    ? 'complete a zip and record 20 minutes'
-    : 'record 20 minutes';
-  return `Phone storage is low: ${formatBytes(shortfall.freeBytes)} free, about ${formatBytes(shortfall.neededBytes)} needed to ${what}.`;
-}
-
-/** Whether the sheet shows: on the setup screen, while it has a card or
- *  the load failed. */
-export function sheetShown(
-  state: UnfinishedSheetState,
-  screen: string
-): boolean {
-  return screen === 'setup' && (state.cards.length > 0 || state.loadFailed);
+/** Whether the sheet shows: it is a page of the start screen. */
+export function sheetShown(screen: string, page: string | null): boolean {
+  return screen === 'setup' && page === 'unfinished';
 }
 
 /** The cards that need a decision, split: listed ones are known
@@ -206,21 +171,7 @@ function headTitle(state: UnfinishedSheetState): string {
 }
 
 function head(state: UnfinishedSheetState): HTMLElement {
-  const open = state.cards.filter(isUndecided).length;
-  const blocked = open > 0 || state.loadFailed;
-  const box = el('div', blocked ? 'head' : 'head ok');
-  const iconBox = el('div', 'head-icon');
-  iconBox.append(icon(blocked ? 'warn' : 'check'));
-  const text = el('div', 'head-text');
-  text.append(
-    el('div', 'kicker', blocked ? 'Before the next recording' : 'All decided')
-  );
-  const h1 = el('h1', '', headTitle(state));
-  h1.id = 'uz-title';
-  h1.tabIndex = -1;
-  text.append(h1);
-  box.append(iconBox, text);
-  return box;
+  return pageHead(headTitle(state), 'uz-title').root;
 }
 
 /** The intro once nothing needs a decision. */
@@ -538,7 +489,7 @@ function decidedFoot(state: UnfinishedSheetState): HTMLElement[] {
       ),
     ];
   }
-  const close = button('btn btn-white btn-big', 'close', 'Continue to setup');
+  const close = button('btn btn-white btn-big', 'close', 'Continue');
   const shown = selectShownCards(state).length;
   // Over an empty list (every copy freed by itself) a count says nothing.
   if (shown === 0) return [close];
@@ -901,10 +852,10 @@ function renderSheet(sheet: HTMLElement, state: UnfinishedSheetState): void {
     );
   }
   inner.append(...cardGroups(state, busy));
-  const space = spaceLine(state);
+  const space = spaceText(state);
   if (space !== null) {
     const line = el('div', 'notice n-warn space-line');
-    line.append(icon('disk'), el('p', '', space));
+    line.append(icon('disk'), el('p', '', `Phone storage is low: ${space}.`));
     inner.append(line);
   }
   const body = el('div', 'body');
@@ -1126,7 +1077,6 @@ const CLICK_ACTS: Record<
   'dialog-back': (a) => a.closeDialog(),
   'complete-all': (a) => a.completeAll(),
   retry: (a) => a.refresh(),
-  close: (a) => a.close(),
 };
 
 /** One delegated click: `data-act` and `data-key` to the actions. The
@@ -1148,18 +1098,21 @@ function handleSheetClick(
 type SheetViewStore = UnfinishedSheetStore<
   UnfinishedSheetStoreState & {
     readonly routing: { readonly currentScreen: string };
+    readonly startScreen: { readonly page: string | null };
   }
 >;
 
-/** The slice and the screen of a store. */
+/** The slice, the screen and the start screen's page of a store. */
 function readSheet(store: SheetViewStore): {
   s: UnfinishedSheetState;
   screen: string;
+  page: string | null;
 } {
   const root = store.getState();
   return {
     s: selectUnfinishedSheet(root),
     screen: root.routing.currentScreen,
+    page: root.startScreen.page,
   };
 }
 
@@ -1167,24 +1120,13 @@ function focusTitle(sheet: HTMLElement): void {
   sheet.querySelector<HTMLElement>('#uz-title')?.focus({ preventScroll: true });
 }
 
-function drawSpaceLine(
-  line: HTMLElement | null,
-  state: UnfinishedSheetState
-): void {
-  if (!line) return;
-  const text = spaceLine(state);
-  line.textContent = text ?? '';
-  line.classList.toggle('hidden', text === null);
-}
-
-/** Show or hide the sheet and its backdrop; a hidden sheet is emptied. */
+/** Show or hide the sheet; a hidden sheet is emptied. */
 function drawSheet(
   roots: UnfinishedSheetRoots,
   s: UnfinishedSheetState,
   shown: boolean
 ): void {
   roots.sheet.classList.toggle('hidden', !shown);
-  roots.backdrop.classList.toggle('hidden', !shown);
   if (shown) renderSheet(roots.sheet, s);
   else roots.sheet.replaceChildren();
 }
@@ -1194,23 +1136,22 @@ function drawSheet(
  * reset); each recording loads the list once, when the store first shows
  * the setup screen (the list may have changed since the last load, and a
  * load counts every recording folder, which a recording that starts at
- * once does not need). `onBlocking` hears
- * why the next recording must wait, after each change.
+ * once does not need).
  */
 export function wireUnfinishedSheet<T extends SheetViewStore>(
   liveStore: T,
   roots: UnfinishedSheetRoots,
-  actions: UnfinishedSheetActions,
-  onBlocking: (block: StartBlock) => void,
-  blockOf: (state: UnfinishedSheetState) => StartBlock
+  actions: UnfinishedSheetActions
 ): () => void {
   const onClick = (e: Event): void => handleSheetClick(e.target, actions);
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     const d = selectUnfinishedSheet(liveStore.getState()).dialog;
-    // Escape leaves a dialog; the blocking sheet itself stays.
-    if (d?.kind === 'guide') actions.closeGuide();
-    else if (d?.kind === 'loss') actions.closeDialog();
+    // Escape leaves a dialog first; the start screen closes the page.
+    if (d === null) return;
+    e.preventDefault();
+    if (d.kind === 'guide') actions.closeGuide();
+    else actions.closeDialog();
   };
   roots.sheet.addEventListener('click', onClick);
   roots.dialog.addEventListener('click', onClick);
@@ -1218,23 +1159,31 @@ export function wireUnfinishedSheet<T extends SheetViewStore>(
   const stop = followRecordings(liveStore, (store) => {
     let last: UnfinishedSheetState | null = null;
     let lastScreen = '';
+    let lastPage: string | null = null;
     let dialogKey = '';
     let wasShown = false;
     let loadAsked = false;
     const draw = (): void => {
-      const { s, screen } = readSheet(store);
-      if (s === last && screen === lastScreen) return;
+      const { s, screen, page } = readSheet(store);
+      if (s === last && screen === lastScreen && page === lastPage) return;
       last = s;
       lastScreen = screen;
-      onBlocking(blockOf(s));
-      drawSpaceLine(roots.setupSpaceLine, s);
-      const shown = sheetShown(s, screen);
+      lastPage = page;
+      const shown = sheetShown(screen, page);
       drawSheet(roots, s, shown);
       const visible = shown ? s : { ...s, dialog: null };
       dialogKey = renderDialog(roots.dialog, roots.scrim, visible, dialogKey);
       // Focus the title when the sheet first shows (a dialog takes it).
       if (shown && !wasShown && s.dialog === null) focusTitle(roots.sheet);
+      const left = wasShown && !shown;
       wasShown = shown;
+      // Left with everything decided: the decided cards go. While one still
+      // needs a decision, what a scan found about it is kept. The close
+      // draws again inside this call, so nothing of this draw may run after.
+      if (left && !s.cards.some(isUndecided)) {
+        actions.close();
+        return;
+      }
       // A dialog whose cards a load dropped is closed; the close draws
       // again inside this call, so nothing of this draw may run after it.
       if (closeOrphanDialog(screen === 'setup', s, actions)) return;

@@ -61,7 +61,7 @@ describe("index.html's blocking assets", () => {
     ).toEqual([]);
   });
 
-  it('still loads the two stylesheets it needs, from local paths', () => {
+  it('still loads the stylesheets it needs, from local paths', () => {
     // THE GUARD ON THE GUARD. The assertion above is satisfied just as well by
     // deleting the stylesheets entirely — which would make the app render
     // unstyled and this file green. Naming them keeps the test about
@@ -69,5 +69,6 @@ describe("index.html's blocking assets", () => {
     const urls = blockingAssetUrls(markup);
     expect(urls).toContain('/styles/tailwind.css');
     expect(urls).toContain('/styles/leaflet.css');
+    expect(urls).toContain('/styles/start-screen.css');
   });
 });

@@ -167,7 +167,7 @@ function seedImportedRefPoints(refPoints: ImportedRefPoint[]): void {
       'seedImportedRefPoints: no test store has been created yet'
     );
   }
-  const entries = refPoints.map((rp) => importedToEntry(rp, Date.now()));
+  const entries = refPoints.map(importedToEntry);
   lastTestStore.dispatch(setImportedRefPointEntries(entries));
 }
 
@@ -185,17 +185,18 @@ interface ImportedRefPoint {
   readonly sourceZipName: string;
 }
 
-function importedToEntry(rp: ImportedRefPoint, ts: number): RefPointEntry {
+/** A saved point as the app imports it: without a time of its own. */
+function importedToEntry(rp: ImportedRefPoint): RefPointEntry {
   return {
     id: gpsToH3(rp.lat, rp.lon),
-    timestamp: ts,
+    timestamp: 0,
     name: rp.name,
     rawGpsPoint: {
       id: `gps-${rp.id}`,
       latitude: rp.lat,
       longitude: rp.lon,
       altitude: rp.alt,
-      timestamp: ts,
+      timestamp: 0,
     },
   };
 }

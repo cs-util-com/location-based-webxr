@@ -89,7 +89,7 @@ const LIVE_SCENE_SOURCE: GpsMarkerSceneSource = { getScene, getArWorldGroup };
  * to render the raw-GPS marker as a non-uniform-scaled ellipsoid.
  *
  * Both fields are optional — missing or non-positive values fall back to the
- * legacy fixed 8 cm sphere (same defensive policy as `preview-map.ts`).
+ * legacy fixed 8 cm sphere (same defensive policy as `accuracy-circles.ts`).
  */
 export interface GpsEventAccuracy {
   /** Horizontal 1σ accuracy in metres (applied to both X and Z axes). */
@@ -200,7 +200,7 @@ export class GpsEventVisualizer {
    *   the raw-GPS marker is rendered as a non-uniform-scaled ellipsoid:
    *   `mesh.scale.set(horizontal, vertical, horizontal)` over a unit sphere.
    *   When missing, zero, or negative, the marker falls back to the legacy
-   *   fixed 8 cm sphere (same defensive policy as `preview-map.ts`).
+   *   fixed 8 cm sphere (same defensive policy as `accuracy-circles.ts`).
    *   Cyan fused and red snapshot markers are never affected by this argument.
    * @param capturedAt - When the odometry pose was read (capture clock, ms);
    *   handed to the scene source's `onFusedPlaced` with the fused marker.

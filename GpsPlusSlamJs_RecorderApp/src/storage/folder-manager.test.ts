@@ -10,8 +10,8 @@
  * - cachedOpfsScenarios: OPFS scenario cache
  * - currentScenarioName: current scenario name state
  *
- * Status display functions (updateFolderStatus / updateSaveStatus) are injected
- * dependencies — no jsdom environment is required.
+ * What the start screen shows of it is asserted on the store's `startScreen`
+ * slice (its real reducer), so no jsdom environment is required.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -23,9 +23,17 @@ import {
 import {
   listScenariosFromFolder,
   extractScenarioNamesFromZips,
-  discoverScenariosFromZipMetadata,
 } from './recording-discovery';
 import type { RecorderStore } from '../state/recorder-store';
+import { refPointsReducer } from '../state/ref-points-slice';
+import {
+  initialStartScreenState,
+  permissionsRead,
+  scenarioAdded,
+  selectStartScreen,
+  startScreenReducer,
+  type StartScreenState,
+} from '../state/start-screen-slice';
 
 // --- Mock all direct dependencies ---
 
@@ -36,15 +44,10 @@ vi.mock('./external-file-storage', () => ({
   getReadFolderHandle: vi.fn(),
 }));
 
-// The folder/zip scan. Mocked as a module like every other direct storage
-// dependency above — until 2026-07-30 these three arrived as injected
-// callbacks instead, purely because the module was misfiled under `ui/` and
-// dependency-cruiser forbids storage → ui. Defaults are (re)installed in
-// beforeEach, individual tests override with vi.mocked(...).
+// The folder/zip scan. Defaults are (re)installed in beforeEach, individual tests override with vi.mocked(...).
 vi.mock('./recording-discovery', () => ({
   listScenariosFromFolder: vi.fn(),
   extractScenarioNamesFromZips: vi.fn(),
-  discoverScenariosFromZipMetadata: vi.fn(),
 }));
 
 vi.mock('./scenario-storage', () => ({
@@ -125,7 +128,7 @@ const mockFolderHandle = {
 
 /**
  * Creates a minimal mock RecorderStore that handles scenario/setCurrentScenarioName
- * actions, backing them with a simple in-memory state.
+ * and the start screen's actions, backing them with a simple in-memory state.
  */
 function createMockStore(): RecorderStore {
   const state = {
@@ -138,10 +141,9 @@ function createMockStore(): RecorderStore {
     scenario: {
       currentScenarioName: '',
     },
-    refPoints: {
-      entries: [],
-    },
+    refPoints: refPointsReducer(undefined, { type: 'x' }),
     gpsData: null,
+    startScreen: initialStartScreenState,
   };
   return {
     getState: () => state,
@@ -149,6 +151,8 @@ function createMockStore(): RecorderStore {
       if (action.type === 'scenario/setCurrentScenarioName') {
         state.scenario.currentScenarioName = action.payload as string;
       }
+      state.refPoints = refPointsReducer(state.refPoints, action);
+      state.startScreen = startScreenReducer(state.startScreen, action);
     }),
     subscribe: () => () => {},
   } as unknown as RecorderStore;
@@ -160,27 +164,30 @@ function createDefaultDeps(
   const mockStore = overrides.getStore?.() ?? createMockStore();
   return {
     getStore: () => mockStore,
-    getIsReplayMode: vi.fn(() => false),
-    setReplayZipScenariosCache: vi.fn(),
     showError: vi.fn(),
     updateStatus: vi.fn(),
-    populateScenarios: vi.fn(),
-    setSaveLocationSelected: vi.fn(),
-    setFolderImportExpanded: vi.fn(),
-    validateEnterButton: vi.fn(),
-    populateReplayScenarios: vi.fn(),
-    updateFolderStatus: vi.fn(),
-    updateSaveStatus: vi.fn(),
+    readRecordings: vi.fn(() => Promise.resolve()),
     ...overrides,
   };
 }
 
 function createFolderManagerWithDefaults(
   overrides: Partial<FolderManagerDeps> = {}
-): { manager: FolderManager; deps: FolderManagerDeps; store: RecorderStore } {
+): {
+  manager: FolderManager;
+  deps: FolderManagerDeps;
+  store: RecorderStore;
+  start: () => StartScreenState;
+} {
   const deps = createDefaultDeps(overrides);
   const manager = createFolderManager(deps);
-  return { manager, deps, store: deps.getStore() };
+  const store = deps.getStore();
+  return {
+    manager,
+    deps,
+    store,
+    start: () => selectStartScreen(store.getState()),
+  };
 }
 
 // ============================================================================
@@ -200,10 +207,6 @@ describe('createFolderManager', () => {
     // of every test that does not care about scenario discovery.
     vi.mocked(listScenariosFromFolder).mockResolvedValue([]);
     vi.mocked(extractScenarioNamesFromZips).mockResolvedValue([]);
-    vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-      scenarioSessions: new Map(),
-      scenarioNames: [],
-    });
     vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue({
       definitionsByScenario: new Map(),
       zipFilesScanned: 0,
@@ -266,10 +269,10 @@ describe('createFolderManager', () => {
   });
 
   // ========================================================================
-  // handleOpenFolder — recording mode
+  // handleOpenFolder
   // ========================================================================
 
-  describe('handleOpenFolder — recording mode', () => {
+  describe('handleOpenFolder', () => {
     beforeEach(() => {
       vi.mocked(selectReadFolder).mockResolvedValue({
         success: true,
@@ -281,29 +284,52 @@ describe('createFolderManager', () => {
     it('should return early when external storage is not supported', async () => {
       // Why: Must guard against missing File System Access API
       vi.mocked(isExternalStorageSupported).mockReturnValue(false);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
 
       await manager.handleOpenFolder();
 
-      expect(deps.showError).toHaveBeenCalledWith(
-        'External file access is not supported in this browser.'
-      );
+      expect(start().older.folder).toMatchObject({
+        status: 'failed',
+        reason: 'This browser cannot open folders.',
+      });
       expect(selectReadFolder).not.toHaveBeenCalled();
       expect(isExternalStorageSupported).toHaveBeenCalledWith('folder');
     });
 
-    it('should not launch the map browser in recording mode', async () => {
-      // Why: the map-centric browser is a replay-mode selector only (Step 4C).
-      const onReplayFolderScanned =
-        vi.fn<NonNullable<FolderManagerDeps['onReplayFolderScanned']>>();
-      const { manager } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => false),
-        onReplayFolderScanned,
-      });
+    it('hands the folder to the reader of its recordings', async () => {
+      // Why: the list to replay from and the map both show what the reader
+      // finds, on a phone with AR as well as on a computer.
+      const { manager, deps } = createFolderManagerWithDefaults();
 
       await manager.handleOpenFolder();
 
-      expect(onReplayFolderScanned).not.toHaveBeenCalled();
+      expect(deps.readRecordings).toHaveBeenCalledExactlyOnceWith(
+        mockFolderHandle
+      );
+    });
+
+    it('only reads the recordings where recording is not possible', async () => {
+      // Why: a computer without AR only replays; writing reference points of
+      // a folder into its browser storage would serve no recording there.
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      const no = { supported: false, granted: null };
+      const yes = { supported: true, granted: true };
+      store.dispatch(
+        permissionsRead({
+          webxr: no,
+          camera: yes,
+          geolocation: yes,
+          orientation: yes,
+          fileSystem: yes,
+          allMandatoryReady: false,
+        })
+      );
+
+      await manager.handleOpenFolder();
+
+      expect(deps.readRecordings).toHaveBeenCalledWith(mockFolderHandle);
+      expect(listScenariosFromFolder).not.toHaveBeenCalled();
+      expect(indexRefPointDefinitionsFromFolder).not.toHaveBeenCalled();
     });
 
     it('should return early when user cancels folder picker', async () => {
@@ -312,11 +338,12 @@ describe('createFolderManager', () => {
         success: false,
         reason: 'cancelled',
       } as never);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, deps, start } = createFolderManagerWithDefaults();
 
       await manager.handleOpenFolder();
 
       expect(deps.showError).not.toHaveBeenCalled();
+      expect(start()).toEqual(initialStartScreenState);
     });
 
     it('should show error when folder picker fails', async () => {
@@ -326,23 +353,28 @@ describe('createFolderManager', () => {
         reason: 'error',
         error: 'Access denied',
       } as never);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
 
       await manager.handleOpenFolder();
 
-      expect(deps.showError).toHaveBeenCalledWith('Access denied');
+      expect(start().older.folder).toMatchObject({
+        status: 'failed',
+        reason: 'Access denied',
+      });
     });
 
     it('should show error when folder handle is not available', async () => {
       // Why: Edge case where selectReadFolder succeeds but getReadFolderHandle returns null
       vi.mocked(getReadFolderHandle).mockReturnValue(null);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, deps, start } = createFolderManagerWithDefaults();
 
       await manager.handleOpenFolder();
 
-      expect(deps.updateFolderStatus).toHaveBeenCalledWith(
-        '❌ Failed to access folder'
-      );
+      expect(start().older.folder).toMatchObject({
+        status: 'failed',
+        reason: 'It could not be opened.',
+      });
+      expect(deps.readRecordings).not.toHaveBeenCalled();
     });
 
     it('should call listScenariosFromFolder with the folder handle', async () => {
@@ -369,38 +401,27 @@ describe('createFolderManager', () => {
       // Why: Dropdown must show unified, sorted, deduplicated scenario list
       vi.mocked(listScenariosFromFolder).mockResolvedValue(['Paris', 'Munich']);
       vi.mocked(extractScenarioNamesFromZips).mockResolvedValue(['Tokyo']);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
       manager.setCachedOpfsScenarios(['Paris', 'Berlin']);
 
       await manager.handleOpenFolder();
 
-      expect(deps.populateScenarios).toHaveBeenCalledWith([
-        'Berlin',
-        'Munich',
-        'Paris',
-        'Tokyo',
-      ]);
+      expect(start().scenarios).toEqual(['Berlin', 'Munich', 'Paris', 'Tokyo']);
     });
 
-    it('should update folder status with scenario count', async () => {
-      // Why: User needs feedback on what was found
+    it('names the folder while it is read', async () => {
+      // Why: the reader fills the list and settles the folder; until then the
+      // screen must say which folder it is reading.
       vi.mocked(listScenariosFromFolder).mockResolvedValue(['Paris', 'Munich']);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
 
       await manager.handleOpenFolder();
 
-      const statusCall =
-        vi.mocked(deps.updateFolderStatus).mock.calls.at(-1)?.[0] ?? '';
-      expect(statusCall).toContain('2 scenario');
-    });
-
-    it('should set folder selected and validate enter button', async () => {
-      // Why: Successful folder open enables the Enter AR button
-      const { manager, deps } = createFolderManagerWithDefaults();
-
-      await manager.handleOpenFolder();
-
-      expect(deps.validateEnterButton).toHaveBeenCalled();
+      expect(start().older.folder).toEqual({
+        status: 'reading',
+        name: 'TestFolder',
+        reason: '',
+      });
     });
 
     it('should handle unexpected errors during folder scan', async () => {
@@ -412,156 +433,12 @@ describe('createFolderManager', () => {
 
       await manager.handleOpenFolder();
 
-      expect(deps.updateFolderStatus).toHaveBeenCalledWith(
-        '❌ Folder scan error - see logs'
+      // The recordings of the folder may still be readable, so the folder
+      // itself is not marked as failed.
+      expect(deps.showError).toHaveBeenCalledWith(
+        'The scenarios of this folder could not be read.'
       );
-    });
-  });
-
-  // ========================================================================
-  // handleOpenFolder — replay mode
-  // ========================================================================
-
-  describe('handleOpenFolder — replay mode', () => {
-    beforeEach(() => {
-      vi.mocked(selectReadFolder).mockResolvedValue({
-        success: true,
-        folderName: 'TestFolder',
-      } as never);
-      vi.mocked(getReadFolderHandle).mockReturnValue(mockFolderHandle);
-    });
-
-    it('should discover scenarios from both directories and zip metadata', async () => {
-      // Why: Replay mode must discover scenarios from both sources
-      const { manager } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-      });
-
-      await manager.handleOpenFolder();
-
-      expect(listScenariosFromFolder).toHaveBeenCalledWith(mockFolderHandle);
-      expect(discoverScenariosFromZipMetadata).toHaveBeenCalledWith(
-        mockFolderHandle
-      );
-    });
-
-    it('should hand the folder to onReplayFolderScanned (map browser launch)', async () => {
-      // Why: Step 4C — after a successful replay-mode scan, the folder is handed
-      // to the map-centric browser so it can build its coverage index and become
-      // the primary replay selector.
-      const onReplayFolderScanned =
-        vi.fn<NonNullable<FolderManagerDeps['onReplayFolderScanned']>>();
-      const { manager } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-        onReplayFolderScanned,
-      });
-
-      await manager.handleOpenFolder();
-
-      expect(onReplayFolderScanned).toHaveBeenCalledWith(mockFolderHandle);
-    });
-
-    it('should not break the scan when onReplayFolderScanned throws', async () => {
-      // Why: a map-browser launch failure must not abort the modal flow.
-      const onReplayFolderScanned = vi
-        .fn<NonNullable<FolderManagerDeps['onReplayFolderScanned']>>()
-        .mockRejectedValue(new Error('boom'));
-      const { manager, deps } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-        onReplayFolderScanned,
-      });
-
-      await expect(manager.handleOpenFolder()).resolves.toBeUndefined();
-      expect(deps.populateReplayScenarios).toHaveBeenCalled();
-    });
-
-    it('should cache zip scenario mapping via deps', async () => {
-      // Why: Cached mapping is used when user selects a metadata-only scenario
-      const scenarioSessions = new Map([
-        [
-          'ParkWalk',
-          [
-            {
-              filename: 'rec.zip',
-              fileHandle: {} as FileSystemFileHandle,
-              date: null,
-            },
-          ],
-        ],
-      ]);
-      vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-        scenarioSessions,
-        scenarioNames: ['ParkWalk'],
-      });
-      const { manager, deps } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-      });
-
-      await manager.handleOpenFolder();
-
-      expect(deps.setReplayZipScenariosCache).toHaveBeenCalledWith(
-        scenarioSessions
-      );
-    });
-
-    it('should merge and deduplicate scenarios from directories and zips', async () => {
-      // Why: Both discovery mechanisms must contribute without duplicates
-      vi.mocked(listScenariosFromFolder).mockResolvedValue(['DirScenario']);
-      vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-        scenarioSessions: new Map([
-          [
-            'ZipScenario',
-            [
-              {
-                filename: 'rec.zip',
-                fileHandle: {} as FileSystemFileHandle,
-                date: null,
-              },
-            ],
-          ],
-        ]),
-        scenarioNames: ['ZipScenario'],
-      });
-      const { manager, deps } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-      });
-
-      await manager.handleOpenFolder();
-
-      expect(deps.populateReplayScenarios).toHaveBeenCalledWith([
-        'DirScenario',
-        'ZipScenario',
-      ]);
-    });
-
-    it('should update folder status with scenario count', async () => {
-      // Why: User needs to see what was found in the folder
-      vi.mocked(listScenariosFromFolder).mockResolvedValue(['A', 'B']);
-      const { manager, deps } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-      });
-
-      await manager.handleOpenFolder();
-
-      const statusCall =
-        vi.mocked(deps.updateFolderStatus).mock.calls.at(-1)?.[0] ?? '';
-      expect(statusCall).toContain('2 scenarios');
-    });
-
-    it('should handle replay mode folder scan errors gracefully', async () => {
-      // Why: Must not crash on scan failure
-      vi.mocked(listScenariosFromFolder).mockRejectedValue(
-        new Error('Permission denied')
-      );
-      const { manager, deps } = createFolderManagerWithDefaults({
-        getIsReplayMode: vi.fn(() => true),
-      });
-
-      await manager.handleOpenFolder();
-
-      expect(deps.updateFolderStatus).toHaveBeenCalledWith(
-        '❌ Failed to read scenarios'
-      );
+      expect(deps.readRecordings).toHaveBeenCalled();
     });
   });
 
@@ -573,13 +450,14 @@ describe('createFolderManager', () => {
     it('should return early when external storage is not supported', async () => {
       // Why: Must guard against missing File System Access API
       vi.mocked(isExternalStorageSupported).mockReturnValue(false);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
 
       await manager.handleChooseSaveLocation();
 
-      expect(deps.showError).toHaveBeenCalledWith(
-        'External file access is not supported in this browser.'
-      );
+      expect(start().saveFile).toEqual({
+        status: 'failed',
+        reason: 'This browser cannot save into a file you choose.',
+      });
       expect(selectSaveFile).not.toHaveBeenCalled();
       // Only the save picker: choosing where to save needs no folder.
       expect(isExternalStorageSupported).toHaveBeenCalledWith('save-file');
@@ -591,11 +469,12 @@ describe('createFolderManager', () => {
         success: false,
         reason: 'cancelled',
       } as never);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, deps, start } = createFolderManagerWithDefaults();
 
       await manager.handleChooseSaveLocation();
 
       expect(deps.showError).not.toHaveBeenCalled();
+      expect(start().saveFile).toEqual({ status: 'cancelled' });
     });
 
     it('should show error when save picker fails', async () => {
@@ -605,26 +484,30 @@ describe('createFolderManager', () => {
         reason: 'error',
         error: 'Disk full',
       } as never);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
 
       await manager.handleChooseSaveLocation();
 
-      expect(deps.showError).toHaveBeenCalledWith('Disk full');
+      expect(start().saveFile).toEqual({
+        status: 'failed',
+        reason: 'Disk full',
+      });
     });
 
-    it('should update save status and enable button on success', async () => {
-      // Why: Successful save location must update UI state
+    it('names the chosen file on success', async () => {
+      // Why: a chosen file is what lets AR open, and the screen names it
       vi.mocked(selectSaveFile).mockResolvedValue({
         success: true,
         fileName: 'recording.zip',
       } as never);
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager, start } = createFolderManagerWithDefaults();
 
       await manager.handleChooseSaveLocation();
 
-      expect(deps.updateSaveStatus).toHaveBeenCalledWith('✅ recording.zip');
-      expect(deps.setSaveLocationSelected).toHaveBeenCalledWith(true);
-      expect(deps.validateEnterButton).toHaveBeenCalled();
+      expect(start().saveFile).toEqual({
+        status: 'chosen',
+        name: 'recording.zip',
+      });
     });
   });
 
@@ -687,43 +570,6 @@ describe('createFolderManager', () => {
       );
     });
 
-    it('auto-expands the folder-import section when the scenario has no OPFS ref points and no read folder (D5)', async () => {
-      // Why: F5-C — a scenario with zero saved reference points and no folder
-      // open should surface the optional import/recovery step with a hint.
-      vi.mocked(setCurrentScenario).mockResolvedValue(mockFolderHandle);
-      vi.mocked(getReadFolderHandle).mockReturnValue(null);
-      const { loadAllRefPoints } = await import('../storage/ref-point-loader');
-      vi.mocked(loadAllRefPoints).mockResolvedValue([]);
-      const { manager, deps } = createFolderManagerWithDefaults();
-
-      await manager.handleScenarioChange('FreshScenario');
-
-      expect(deps.setFolderImportExpanded).toHaveBeenCalledWith(
-        true,
-        expect.stringContaining('FreshScenario')
-      );
-    });
-
-    it('keeps the folder-import section collapsed when the scenario already has OPFS ref points (D5)', async () => {
-      // Why: F5-C — when the scenario already has reference points, the import
-      // step stays collapsed (typical flow: pick scenario → save → enter).
-      vi.mocked(setCurrentScenario).mockResolvedValue(mockFolderHandle);
-      vi.mocked(getReadFolderHandle).mockReturnValue(null);
-      const { loadAllRefPoints, flattenRefPointsToMarks } =
-        await import('../storage/ref-point-loader');
-      vi.mocked(loadAllRefPoints).mockResolvedValue([
-        { name: 'pt1', observations: [] },
-      ] as never);
-      vi.mocked(flattenRefPointsToMarks).mockReturnValue([
-        { lat: 0, lng: 0, name: 'pt1' },
-      ] as never);
-      const { manager, deps } = createFolderManagerWithDefaults();
-
-      await manager.handleScenarioChange('KnownScenario');
-
-      expect(deps.setFolderImportExpanded).toHaveBeenCalledWith(false);
-    });
-
     it('should show error when scenario handle is null', async () => {
       // Why: Failed scenario load must inform the user
       vi.mocked(setCurrentScenario).mockResolvedValue(null);
@@ -753,6 +599,87 @@ describe('createFolderManager', () => {
   // ========================================================================
   // loadAndDisplayRefPoints
   // ========================================================================
+
+  describe('what is shown belongs to the current scenario', () => {
+    const average = (id: string) => ({ id, name: id, lat: 1, lon: 2 });
+    const shown = (store: RecorderStore) =>
+      store.getState().refPoints.entries.map((entry) => entry.id);
+    beforeEach(() => {
+      vi.mocked(getReadFolderHandle).mockReturnValue(null);
+      vi.mocked(setCurrentScenario).mockResolvedValue(mockFolderHandle);
+      vi.mocked(loadAllRefPoints).mockResolvedValue([]);
+      vi.mocked(averageGpsPerRefPoint).mockReturnValue([
+        average('old'),
+      ] as never);
+    });
+
+    // Why this test matters: the first scenario loads by itself when the page
+    // opens. A person who chose or named another one meanwhile would
+    // otherwise see its points under their own choice, and record with them.
+    it('drops the points of a scenario that is no longer the current one', async () => {
+      let read!: (defs: RefPointDefinition[]) => void;
+      vi.mocked(loadAllRefPoints).mockImplementationOnce(
+        () => new Promise((resolve) => (read = resolve))
+      );
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      const loading = manager.handleScenarioChange('Paris');
+      await vi.waitFor(() => expect(read).toBeDefined());
+      manager.setCurrentScenarioName('Pier');
+      read([]);
+      await loading;
+      expect(shown(store)).toEqual([]);
+      expect(deps.updateStatus).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a scenario that cannot be loaded must not keep
+    // the points of the one before under its name.
+    it('shows no points of the scenario before when a load fails', async () => {
+      const { manager, store } = createFolderManagerWithDefaults();
+      await manager.handleScenarioChange('Paris');
+      expect(shown(store)).toEqual(['old']);
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      await manager.handleScenarioChange('BadScenario');
+      expect(shown(store)).toEqual([]);
+    });
+
+    // Why this test matters: the default scenario has no directory before its
+    // first recording, and neither has a new name. Having nothing saved is
+    // the truth about them, not an error.
+    it('takes the default scenario and a new one without a directory as empty', async () => {
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      await manager.handleScenarioChange('Default Scenario');
+      manager.setCurrentScenarioName('Pier');
+      await manager.handleScenarioChange('Pier');
+      expect(shown(store)).toEqual([]);
+      expect(deps.showError).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a person may change their mind before the first
+    // recording. A name the page still lists must not fail when it is chosen.
+    it('takes a new name that was left and is chosen again as empty', async () => {
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      store.dispatch(scenarioAdded('Pier'));
+      await manager.handleScenarioChange('Default Scenario');
+      await manager.handleScenarioChange('Pier');
+      expect(shown(store)).toEqual([]);
+      expect(deps.showError).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a directory that was there when the page opened
+    // and cannot be opened now is a failure, also for the current scenario.
+    it('reports a current scenario whose directory was there', async () => {
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      const { manager, deps } = createFolderManagerWithDefaults();
+      manager.setCachedOpfsScenarios(['Paris']);
+      manager.setCurrentScenarioName('Paris');
+      await manager.handleScenarioChange('Paris');
+      expect(deps.showError).toHaveBeenCalledWith(
+        'Failed to load scenario: Paris'
+      );
+    });
+  });
 
   describe('loadAndDisplayRefPoints', () => {
     it('should load and flatten ref points from a scenario handle', async () => {
@@ -1147,11 +1074,11 @@ describe('createFolderManager', () => {
 
     /**
      * Why this test matters:
-     * Picking the folder must start the indexing pass immediately, while Enter
-     * AR validation (`validateEnterButton`) happens FIRST so the pass never
-     * delays the gate.
+     * Picking the folder must start the indexing pass at once, after the
+     * scenarios are listed, and its progress must reach the screen.
      */
-    it('starts indexing immediately on folder pick, after Enter AR validation, forwarding progress', async () => {
+    it('starts indexing immediately on folder pick, forwarding progress', async () => {
+      vi.mocked(listScenariosFromFolder).mockResolvedValue(['Paris']);
       let resolveIndex!: (v: ReturnType<typeof indexResult>) => void;
       vi.mocked(indexRefPointDefinitionsFromFolder).mockImplementation(
         () =>
@@ -1159,35 +1086,40 @@ describe('createFolderManager', () => {
             resolveIndex = res;
           })
       );
-      const onIndexingProgress = vi.fn();
-      const { manager, deps } = createFolderManagerWithDefaults({
-        onIndexingProgress,
-      });
+      const { manager, start } = createFolderManagerWithDefaults();
 
       const openPromise = manager.handleOpenFolder();
       await vi.waitFor(() =>
         expect(indexRefPointDefinitionsFromFolder).toHaveBeenCalledTimes(1)
       );
 
-      // Enter AR gate was validated before the pass settled.
-      expect(deps.validateEnterButton).toHaveBeenCalled();
+      // The scenarios can be chosen before the pass settled.
+      expect(start().scenarios).toEqual(['Paris']);
 
       const [handleArg, optsArg] = vi.mocked(indexRefPointDefinitionsFromFolder)
         .mock.calls[0]!;
       expect(handleArg).toBe(mockFolderHandle);
       expect(optsArg?.signal).toBeInstanceOf(AbortSignal);
 
-      // Progress events are forwarded to the injected UI callback.
       optsArg!.onProgress!({ done: 1, total: 3 });
-      expect(onIndexingProgress).toHaveBeenCalledWith({ done: 1, total: 3 });
+      expect(start().older.pointsImport).toEqual({
+        kind: 'running',
+        done: 1,
+        total: 3,
+      });
 
       resolveIndex(indexResult([]));
       await openPromise;
+      expect(start().older.pointsImport).toEqual({
+        kind: 'done',
+        points: 0,
+        zips: 3,
+      });
     });
 
     /**
      * Why this test matters:
-     * D4a — strict per-scenario routing: each bucket lands in ITS scenario's
+     * strict per-scenario routing: each bucket lands in ITS scenario's
      * OPFS directory; nothing is written into other scenarios' stores.
      */
     it('persists each scenario bucket into its own scenario directory', async () => {
@@ -1290,10 +1222,9 @@ describe('createFolderManager', () => {
 
     /**
      * Why this test matters:
-     * The hint that triggered the import promised "open the recordings folder
-     * to recover them" — when the selected scenario gains points, the app must
-     * show them right away (store dispatch + status line) and collapse the
-     * fulfilled import hint.
+     * The folder is opened to get reference points back: when the selected
+     * scenario gains points, the app must show them right away (store
+     * dispatch + status line).
      */
     it('refreshes the selected scenario when it gained definitions', async () => {
       const def = mkDef('cell-a');
@@ -1325,14 +1256,13 @@ describe('createFolderManager', () => {
       expect(deps.updateStatus).toHaveBeenCalledWith(
         'Scenario: Paris | 1 ref points (0 observations)'
       );
-      expect(deps.setFolderImportExpanded).toHaveBeenCalledWith(false);
     });
 
     /**
      * Why this test matters:
      * The active scenario's points must become visible as soon as ITS bucket is
      * durable, not after every other scenario's bucket has been persisted too. The pass persists the active
-     * scenario first and publishes (store dispatch + status + hint collapse)
+     * scenario first and publishes (store dispatch + status)
      * before touching the remaining buckets, and must not refresh a second
      * time at the end of the pass.
      */
@@ -1389,17 +1319,36 @@ describe('createFolderManager', () => {
       expect(setCurrentScenario).toHaveBeenCalledTimes(1);
     });
 
+    // Why this test matters: a person who never chose a scenario records into
+    // the default one. Points that come back for it must show there, or the
+    // screen keeps saying that none are saved.
+    it('refreshes the default scenario while none was chosen', async () => {
+      vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
+        indexResult([['Default Scenario', [mkDef('cell-a')]]])
+      );
+      vi.mocked(setCurrentScenario).mockResolvedValue(mockFolderHandle);
+      vi.mocked(averageGpsPerRefPoint).mockReturnValue([
+        { id: 'cell-a', name: 'a', lat: 1, lon: 2 },
+      ] as never);
+      const { manager, store } = createFolderManagerWithDefaults();
+
+      await manager.handleOpenFolder();
+
+      expect(store.getState().refPoints.entries.map((e) => e.id)).toEqual([
+        'cell-a',
+      ]);
+    });
+
     it('does not refresh when the selected scenario gained nothing', async () => {
       vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
         indexResult([['Paris', [mkDef('cell-a')]]])
       );
-      const { manager, deps } = createFolderManagerWithDefaults();
+      const { manager } = createFolderManagerWithDefaults();
       manager.setCurrentScenarioName('Berlin');
 
       await manager.handleOpenFolder();
 
       expect(setCurrentScenario).not.toHaveBeenCalled();
-      expect(deps.setFolderImportExpanded).not.toHaveBeenCalled();
     });
 
     /**
@@ -1436,7 +1385,7 @@ describe('createFolderManager', () => {
       // Boot store: dropdown selection 'Paris' lives in its scenario slice.
       const bootStore = createMockStore();
       let activeStore = bootStore;
-      const { manager, deps } = createFolderManagerWithDefaults({
+      const { manager } = createFolderManagerWithDefaults({
         getStore: () => activeStore,
       });
       manager.setCurrentScenarioName('Paris');
@@ -1468,15 +1417,13 @@ describe('createFolderManager', () => {
       resolveIndex(indexResult([['Paris', [def]]]));
       await openPromise;
 
-      // The refresh must reach the RECORDING store: entries dispatched, the
-      // status line updated, and the fulfilled import hint collapsed.
+      // The refresh must reach the RECORDING store.
       expect(setCurrentScenario).toHaveBeenCalledWith('Paris');
       expect(recordingStore.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'refPoints/setImportedRefPointEntries',
         })
       );
-      expect(deps.setFolderImportExpanded).toHaveBeenCalledWith(false);
     });
 
     /**
@@ -1514,20 +1461,83 @@ describe('createFolderManager', () => {
       expect(deps.showError).not.toHaveBeenCalled();
     });
 
-    it('surfaces a non-abort failure via showError and the settled callback', async () => {
+    // Why this test matters: a person who picked the wrong folder picks the
+    // right one at once. The wrong one, read later, must not end its import.
+    it('drops a folder that was replaced while its scenarios were read', async () => {
+      const wrong = { name: 'wrong' } as FileSystemDirectoryHandle;
+      const right = { name: 'right' } as FileSystemDirectoryHandle;
+      let scanned!: (names: string[]) => void;
+      vi.mocked(listScenariosFromFolder).mockImplementation((folder) =>
+        folder === wrong
+          ? new Promise((resolve) => (scanned = resolve))
+          : Promise.resolve([])
+      );
+      vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
+        indexResult([])
+      );
+      const { manager, start } = createFolderManagerWithDefaults();
+
+      vi.mocked(getReadFolderHandle).mockReturnValue(wrong);
+      const first = manager.handleOpenFolder();
+      await vi.waitFor(() =>
+        expect(listScenariosFromFolder).toHaveBeenCalledWith(wrong)
+      );
+      vi.mocked(getReadFolderHandle).mockReturnValue(right);
+      await manager.handleOpenFolder();
+      scanned(['Elsewhere']);
+      await first;
+
+      const read = vi.mocked(indexRefPointDefinitionsFromFolder).mock.calls;
+      expect(read.map(([folder]) => folder)).toEqual([right]);
+      expect(start().scenarios).not.toContain('Elsewhere');
+    });
+
+    // Why this test matters: the same holds when the wrong folder cannot be
+    // read, a card pulled out for example: its error is nobody's any more.
+    it('drops a replaced folder whose scenarios could not be read', async () => {
+      const wrong = { name: 'wrong' } as FileSystemDirectoryHandle;
+      const right = { name: 'right' } as FileSystemDirectoryHandle;
+      let failed!: (reason: Error) => void;
+      vi.mocked(listScenariosFromFolder).mockImplementation((folder) =>
+        folder === wrong
+          ? new Promise((_resolve, reject) => (failed = reject))
+          : Promise.resolve([])
+      );
+      vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
+        indexResult([])
+      );
+      const { manager, deps } = createFolderManagerWithDefaults();
+
+      vi.mocked(getReadFolderHandle).mockReturnValue(wrong);
+      const first = manager.handleOpenFolder();
+      await vi.waitFor(() =>
+        expect(listScenariosFromFolder).toHaveBeenCalledWith(wrong)
+      );
+      vi.mocked(getReadFolderHandle).mockReturnValue(right);
+      await manager.handleOpenFolder();
+      failed(new Error('gone'));
+      await first;
+
+      const read = vi.mocked(indexRefPointDefinitionsFromFolder).mock.calls;
+      expect(read.map(([folder]) => folder)).toEqual([right]);
+      expect(deps.showError).not.toHaveBeenCalled();
+    });
+
+    it('surfaces a non-abort failure on the screen and via the settled callback', async () => {
       vi.mocked(indexRefPointDefinitionsFromFolder).mockRejectedValue(
         new Error('boom')
       );
       const onIndexingSettled = vi.fn();
-      const { manager, deps } = createFolderManagerWithDefaults({
+      const { manager, start } = createFolderManagerWithDefaults({
         onIndexingSettled,
       });
 
       await manager.handleOpenFolder();
 
-      expect(deps.showError).toHaveBeenCalledWith(
-        expect.stringContaining('boom')
-      );
+      expect(start().older.pointsImport).toEqual({
+        kind: 'failed',
+        reason: 'boom',
+      });
       expect(onIndexingSettled).toHaveBeenCalledWith({
         status: 'error',
         message: 'boom',

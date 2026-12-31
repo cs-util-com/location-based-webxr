@@ -1,12 +1,14 @@
 /**
- * Settings Modal - UI for configuring recording options.
+ * Settings - the start screen's page for the recording options. What it shows
+ * is the table in `settings-groups.ts`; this file binds it.
  *
  * The option↔DOM wiring is declarative: `OPTION_BINDINGS` maps each form
  * control (by element id) to its `RecordingOptions` field, slider bounds,
  * label formatter and enabled-state rule. `initSettingsModal` binds the table
  * once (element lookup + listener + slider bounds from the validation
  * constraints), and populate/refresh re-read it. Adding an option means adding
- * ONE table entry plus the HTML — never a hand-written handler/populate pair.
+ * ONE entry here plus one in `settings-groups.ts`, never a hand-written
+ * handler/populate pair.
  * A dead control (typo'd id) is caught by the binding-completeness test.
  */
 
@@ -30,6 +32,15 @@ import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import { BLUR_METRIC_IDS } from 'gps-plus-slam-app-framework/ar/image-quality';
 import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { showConfirmDialog } from './confirm-dialog';
+import { openSettingsGroup, renderSettingsGroups } from './settings-groups';
+import { GROUP_SUMMARIES, type SettingsGroupKey } from './settings-summaries';
+import {
+  el as element,
+  fadeEnd,
+  pageFrame,
+  say,
+  type PageFrame,
+} from './start-elements';
 
 const log = createLogger('SettingsModal');
 
@@ -550,6 +561,41 @@ function bindOptionControls(): void {
   }
 }
 
+/** The page's own lines, found once: they are written after every step of a
+ *  slider. Rebuilt on every `initSettingsModal`. */
+let reasons: {
+  why: HTMLElement;
+  control: HTMLInputElement;
+  box: Element | null;
+}[] = [];
+let summaryLines: {
+  line: HTMLElement;
+  summary: (options: RecordingOptions) => string;
+}[] = [];
+
+function findLines(root: HTMLElement): void {
+  reasons = [...root.querySelectorAll<HTMLElement>('[data-why-for]')].flatMap(
+    (why) => {
+      const control = document.getElementById(why.dataset.whyFor ?? '');
+      return control === null
+        ? []
+        : [
+            {
+              why,
+              control: control as HTMLInputElement,
+              box: why.closest('.start-set'),
+            },
+          ];
+    }
+  );
+  summaryLines = Object.entries(GROUP_SUMMARIES).flatMap(([key, summary]) => {
+    const line = root.querySelector<HTMLElement>(
+      `[data-act="group:${key}"] div span`
+    );
+    return line === null ? [] : [{ line, summary }];
+  });
+}
+
 /** Push `options` into every bound control (values, labels, enabled states). */
 function populateForm(options: RecordingOptions): void {
   for (const control of boundControls) control.show(options);
@@ -585,6 +631,44 @@ function refreshControlStates(): void {
       button.disabled = !enabledWhen();
     }
   }
+  refreshWords();
+}
+
+const positionOf = (input: HTMLInputElement | HTMLSelectElement): string =>
+  input instanceof HTMLInputElement && input.type === 'checkbox'
+    ? String(input.checked)
+    : input.value;
+
+/** Everything on the page that follows from the controls: the reasons, the
+ *  groups' summaries, the hint and the main button. */
+function refreshWords(): void {
+  if (!frame) return;
+  for (const { why, control, box } of reasons) {
+    why.hidden = !control.disabled;
+    box?.classList.toggle('is-off', control.disabled);
+  }
+  if (!workingOptions) return;
+  for (const { line, summary } of summaryLines) {
+    say(line, summary(workingOptions));
+  }
+  const count = boundControls.filter(
+    ({ input }) => positionOf(input) !== savedPositions.get(input)
+  ).length;
+  say(
+    frame.hint,
+    count === 0
+      ? 'Saved on this phone.'
+      : `${count} ${count === 1 ? 'change is' : 'changes are'} not saved yet.`
+  );
+  say(frame.go, count === 0 ? 'Done' : 'Save');
+}
+
+/** What the controls show now is what is stored. */
+function rememberSaved(): void {
+  savedPositions = new Map(
+    boundControls.map(({ input }) => [input, positionOf(input)])
+  );
+  refreshWords();
 }
 
 // --- State ---
@@ -598,8 +682,37 @@ let onOptionsChanged: ((options: RecordingOptions) => void) | null = null;
 /** Callback to clear the reference-point cache across all scenarios */
 let onClearRefPointCache: (() => void | Promise<void>) | null = null;
 
-/** Modal container element */
+/** Leaves the page; the start screen's store says which page is open. */
+let onClose: (() => void) | null = null;
+
+/** The page's element and the parts of its frame. */
 let modal: HTMLElement | null = null;
+let frame: PageFrame | null = null;
+let openGroup: SettingsGroupKey | null = null;
+
+/** What each control showed when the options were last loaded or stored. */
+let savedPositions = new Map<HTMLElement, string>();
+
+function renderPage(root: HTMLElement): PageFrame {
+  const reports = root.querySelector<HTMLElement>('[data-report-switch]');
+  const parts = pageFrame(root, 'Settings');
+  parts.root.querySelector('.start-back')!.id = 'btn-settings-close';
+  parts.go.id = 'btn-settings-save';
+  const reset = element('button', 'start-quiet', 'Reset to defaults');
+  reset.type = 'button';
+  reset.id = 'btn-settings-reset';
+  root.append(reset);
+  renderSettingsGroups(parts.body, reports);
+  parts.body.addEventListener('click', (event) => {
+    const head = (event.target as Element).closest<HTMLElement>('[data-act]');
+    const key = head?.dataset.act?.slice('group:'.length) as SettingsGroupKey;
+    if (!head) return;
+    openGroup = openGroup === key ? null : key;
+    openSettingsGroup(parts.body, openGroup);
+    fadeEnd(parts.body);
+  });
+  return parts;
+}
 
 // --- Initialization ---
 
@@ -608,13 +721,17 @@ let modal: HTMLElement | null = null;
  * Should be called once after DOM is ready.
  *
  * @param changeCallback - Called when options are saved
+ * @param clearRefPointCacheCallback - Called once the user confirmed it
+ * @param closeCallback - Called when the user leaves the page
  */
 export function initSettingsModal(
   changeCallback?: (options: RecordingOptions) => void,
-  clearRefPointCacheCallback?: () => void | Promise<void>
+  clearRefPointCacheCallback?: () => void | Promise<void>,
+  closeCallback?: () => void
 ): void {
   onOptionsChanged = changeCallback ?? null;
   onClearRefPointCache = clearRefPointCacheCallback ?? null;
+  onClose = closeCallback ?? null;
 
   modal = document.getElementById('settings-modal');
   if (!modal) {
@@ -622,16 +739,18 @@ export function initSettingsModal(
     return;
   }
 
+  frame = renderPage(modal);
+  findLines(modal);
+
   // Option controls: one table drives lookup, listeners, bounds, labels and
   // enabled-state rules (see OPTION_BINDINGS above).
   bindOptionControls();
 
-  // Buttons and backdrop keep bespoke wiring — they are actions, not options.
+  // Buttons keep their own wiring: they are actions, not options.
   const onClick = (id: string, handler: () => void): void => {
     document.getElementById(id)?.addEventListener('click', handler);
   };
-  onClick('btn-settings', showSettingsModal);
-  onClick('btn-settings-close', hideSettingsModal);
+  onClick('btn-settings-close', leave);
   onClick('btn-settings-save', handleSave);
   onClick('btn-settings-reset', handleReset);
   onClick('btn-ar-minimal-baseline', applyMinimalArBaselinePreset);
@@ -646,13 +765,6 @@ export function initSettingsModal(
   });
   onClick('btn-clear-refpoint-cache', () => {
     void handleClearRefPointCache();
-  });
-
-  // Modal backdrop click to close
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) {
-      hideSettingsModal();
-    }
   });
 
   // Populate build version label (one-time, build info is constant)
@@ -688,6 +800,9 @@ export function showSettingsModal(): void {
   workingOptions = loadRecordingOptions();
 
   populateForm(workingOptions);
+  rememberSaved();
+  openGroup = null;
+  if (frame) openSettingsGroup(frame.body, null);
 
   modal.classList.remove('hidden');
   log.debug('Settings modal shown');
@@ -716,6 +831,11 @@ export function isSettingsModalVisible(): boolean {
 
 // --- Actions ---
 
+function leave(): void {
+  hideSettingsModal();
+  onClose?.();
+}
+
 function handleSave(): void {
   if (!workingOptions) {
     return;
@@ -729,12 +849,15 @@ function handleSave(): void {
     onOptionsChanged(structuredClone(workingOptions));
   }
 
-  hideSettingsModal();
+  leave();
 }
 
 function handleReset(): void {
   workingOptions = resetRecordingOptions();
   populateForm(workingOptions);
+  // The defaults are stored at once, so nothing is unsaved after it.
+  rememberSaved();
+  onOptionsChanged?.(structuredClone(workingOptions));
   log.debug('Settings reset to defaults');
 }
 
