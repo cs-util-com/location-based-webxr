@@ -2120,7 +2120,7 @@ export function wireCreatorSettle(deps: {
           const geo = storedGeo(deps.codes.savedText(levelId) ?? "");
           return settled && geo !== null ? [{ levelId, geo }] : [];
         }),
-        // The move boundary (M5b): the codes this visit moved to a new
+        // The move boundary: the codes this visit moved to a new
         // spot, or the spot rule back to an earlier one. An improved
         // position is none: every visit saw that one poster.
         moved: ids.filter((levelId) => {
@@ -2204,7 +2204,7 @@ export function wireCreatorSettle(deps: {
       Parameters<typeof visitSettled>[0]["codePosition"]
     >[] = [],
   ): void {
-    // Every automatic code-spot decision since the last log (M6 v5.1).
+    // Every automatic code-spot decision since the last log.
     const codeSpots = spotsToLog;
     spotsToLog = [];
     arStore.dispatch(
