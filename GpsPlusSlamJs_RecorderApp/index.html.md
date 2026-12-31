@@ -280,7 +280,7 @@ The page "About" ends with the link to the legal notice; a scan for a splat, whi
 (`/legal/`, `data-testid="legal-link"`), the site-wide page that also
 describes this app's error reports (the framework's `utils/sentry-options.ts.md`). Required of
 every app by `tests/repo-config/legal-page.test.js`. The settings hold,
-in the group "Your data and this app", the site's switch for error reports (`data-report-switch`, filled by
+in the group "Data on this phone", the site's switch for error reports (`data-report-switch`, filled by
 `src/monitor-start.ts`); it acts at once, without Save.
 
 ## Dynamically Created DOM

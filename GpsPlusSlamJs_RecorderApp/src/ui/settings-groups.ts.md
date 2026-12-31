@@ -6,7 +6,7 @@ What the settings page shows, as data: nine groups with their controls in order,
 
 ## Public API
 
-- `renderSettingsGroups(body, reports?)`: builds the groups into `body`, all closed. `reports` is the element with the switch for the error reports, made elsewhere; it is moved into the group "Your data and this app".
+- `renderSettingsGroups(body, reports?)`: builds the groups into `body`, all closed. `reports` is the element with the switch for the error reports, made elsewhere; it is moved into the group "Data on this phone".
 - `openSettingsGroup(body, key)`: opens one group and closes the others; null closes all.
 
 ## Invariants & assumptions
