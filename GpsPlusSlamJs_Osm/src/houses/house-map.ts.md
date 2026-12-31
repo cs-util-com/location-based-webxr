@@ -89,7 +89,8 @@ function allowedIn(
 }
 ```
 
-- One house map per index, kept as long as the index: it remembers.
+- One house map per index, kept as long as the index: it remembers. Every store of
+  answers has a limit and forgets the oldest ones first.
 - On `undefined` place nothing in that hexagon, fetch `takeMissingTiles()`, hand
   the tiles to `index.acceptTile` and ask again.
 - An app that lets nobody indoors leaves out the second half.

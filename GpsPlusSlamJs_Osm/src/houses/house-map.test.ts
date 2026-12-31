@@ -2,6 +2,8 @@ import { cellToParent, gridDisk } from "h3-js";
 import { describe, expect, it } from "vitest";
 
 import type { OsmTags } from "../model/osm-feature.js";
+import { parseRuleTable } from "../rules/rule-table.js";
+import { AffordanceIndex } from "../score/affordance-index.js";
 import {
   AT_THE_RIM,
   IN_A_TILE,
@@ -141,6 +143,43 @@ describe("groundAt", () => {
     });
     expect(town.indexOf().settledRatings([at]).ratingOf(at, "trade")).toBe(9);
     expect(mapOf(town).groundAt(at, "trade")).toBe("house");
+  });
+
+  // Why this test matters: a house map lives as long as its index. On a long
+  // walk, answers that are never forgotten fill the memory of a phone.
+  it("forgets the oldest answers about areas, and finds them again", () => {
+    const purposes = Array.from({ length: 40 }, (_, i) => `trade${i}`);
+    const nines = purposes.map(() => 9).join();
+    const table = parseRuleTable(
+      `id,Key,Value,${purposes.join()}\nlanduse_grass,landuse,grass,${nines}`,
+      { source: "test", fetchedAt: 0 },
+    );
+    const town = new LittleTown(IN_A_TILE)
+      .draw(house, [-150, -150, 150, 150])
+      .draw(lawn, [-145, -145, 145, 145]);
+    const index = new AffordanceIndex({ table });
+    for (const tile of town.tiles()) index.acceptTile(tile);
+    // The limit of an area is read whenever one is measured.
+    const measured: string[] = [];
+    const thresholds = new Proxy(table.thresholds, {
+      get(target, name) {
+        measured.push(String(name));
+        return Reflect.get(target, name) as unknown;
+      },
+    });
+    const houses = createHouseMap({ index, table: { ...table, thresholds } });
+    const at = town.cellAt(0, 0);
+    const [first = ""] = purposes;
+    const timesFirst = () => {
+      expect(houses.groundAt(at, first)).toBe("usableHouse");
+      return measured.filter((name) => name === first).length;
+    };
+    const once = timesFirst();
+    expect(once).toBeGreaterThan(0);
+    expect(timesFirst()).toBe(once);
+    // About 1,900 cells for each of the others, more than are kept.
+    for (const purpose of purposes) houses.groundAt(at, purpose);
+    expect(timesFirst()).toBeGreaterThan(once);
   });
 
   // Why this test matters: a cell of another size has no rating, and "outside"

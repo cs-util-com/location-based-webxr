@@ -49,6 +49,7 @@ const TENTHS_IN_HOUSE = 7;
 const GROUP_RES = 10;
 const GROUPS_KEPT = 256;
 const HITS_KEPT = 65536;
+const USABLE_KEPT = 65536;
 
 export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
   const near = new HousesNear(index);
@@ -56,7 +57,7 @@ export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
   const groups = new Map<string, SettledRatings>();
   const hits = new Map<string, number>();
   const largest = new Map<string, number>();
-  const usable = new Map<string, Map<string, boolean>>();
+  const usable = new Map<string, boolean>();
 
   const isMissing = (tiles: readonly string[]): undefined => {
     missing = new Set([...missing, ...tiles]);
@@ -122,10 +123,8 @@ export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
     start: string,
     purpose: string,
   ): boolean | undefined => {
-    const key = `${purpose} ${house.id}`;
-    const decided = usable.get(key) ?? new Map<string, boolean>();
-    usable.set(key, decided);
-    const held = decided.get(start);
+    const keyOf = (cell: string) => `${cell} ${purpose} ${house.id}`;
+    const held = usable.get(keyOf(start));
     if (held !== undefined) return held;
 
     const threshold = thresholdFor(table, purpose);
@@ -138,7 +137,9 @@ export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
       return beside === undefined ? undefined : beside > threshold;
     });
     if (answer !== undefined) {
-      for (const cell of area) decided.set(cell, answer);
+      for (const cell of area) {
+        remember(usable, keyOf(cell), answer, USABLE_KEPT);
+      }
     }
     return answer;
   };
