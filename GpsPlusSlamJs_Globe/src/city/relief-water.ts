@@ -116,14 +116,20 @@ varying vec2 vWaterCutAt;`;
 const VERTEX = /* glsl */ `
 vWaterCutAt = (uWaterCutFrom * (modelMatrix * vec4(transformed, 1.0))).xz;`;
 
+// ONLY WHERE THE TILE HAS ITS PICTURE (`USE_MAP`): until it has come the globe's
+// first look stands in for it with two textures, and the mask would be the
+// seventeenth on a phone that reads sixteen. That tile is then not drawn at all.
 const FRAGMENT_PARS = /* glsl */ `
+#ifdef USE_MAP
 uniform sampler2D uWaterCutMask;
 // The mask's middle and half its side; no side: nothing is cut.
 uniform vec3 uWaterCutBox;
 uniform vec2 uWaterCutRange;
-varying vec2 vWaterCutAt;`;
+varying vec2 vWaterCutAt;
+#endif`;
 
 const FRAGMENT = /* glsl */ `
+#ifdef USE_MAP
 if (uWaterCutBox.z > 0.0) {
   float cutAway = length(vViewPosition);
   vec2 cutAt = (vWaterCutAt - uWaterCutBox.xy) / uWaterCutBox.z;
@@ -134,7 +140,8 @@ if (uWaterCutBox.z > 0.0) {
     float cutGrain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     if (cutWater > 0.99 && cutGrain >= smoothstep(uWaterCutRange.x, uWaterCutRange.y, cutAway)) discard;
   }
-}`;
+}
+#endif`;
 
 /** The cut, with a mask of `maskPx` by `maskPx` points. */
 export function createReliefWaterCut({

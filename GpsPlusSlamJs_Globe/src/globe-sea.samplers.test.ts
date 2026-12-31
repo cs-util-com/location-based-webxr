@@ -16,6 +16,7 @@ import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmospher
 import { createGroundFog } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog";
 import { describe, expect, it, vi } from "vitest";
 
+import { createReliefWaterCut } from "./city/relief-water.js";
 import { CLOUD_VOLUME_COVERAGE_GLSL } from "./globe-cloud-volume.js";
 import { createGlobeDetailUniforms } from "./globe-detail.js";
 import { GLOBE_QUALITIES } from "./globe-quality.js";
@@ -76,7 +77,7 @@ function globeTile(page: Page): THREE.MeshStandardMaterial {
  * the clouds' volume and, last, the haze.
  */
 async function reliefTile(
-  page: Page & { readonly streetMap: boolean },
+  page: Page & { readonly streetMap: boolean; readonly cut?: boolean },
 ): Promise<THREE.MeshStandardMaterial> {
   const own = await libraryTileMaterial(vi);
   own.map = page.imagery ? new THREE.Texture() : null;
@@ -102,8 +103,18 @@ async function reliefTile(
     disc: true,
   });
   shadow.apply(material);
+  if (page.cut === true) cutOpen(material);
   haze(material, page);
   return material;
+}
+
+/** The opening over a city's water, as the editor's page patches it in. */
+function cutOpen(material: THREE.Material): void {
+  const scene = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  createReliefWaterCut({
+    renderer: {} as THREE.WebGLRenderer,
+    maskPx: 1,
+  }).patch({ addEventListener: (_, hear) => hear({ scene }) });
 }
 
 const BOTH = [true, false] as const;
@@ -161,6 +172,22 @@ describe("the texture units of the programs with the sea", () => {
           expect(relief.includes("fogMaps")).toBe(fog);
           expect(relief.length, relief.join(" ")).toBeLessThanOrEqual(UNITS);
         }
+      }
+    }
+  });
+
+  // Why this test matters: the Tour Editor draws the street map and cuts the
+  // relief open over a city's water in one view. The cut's mask is one more
+  // texture than any other page has there, and one too many on a tile that
+  // still waits for its picture: that one has to go uncut.
+  it("fit the 16 units with the street map and a city's water", async () => {
+    for (const imagery of BOTH) {
+      for (const alongView of BOTH) {
+        const relief = fragmentSamplers(
+          await reliefTile({ imagery, alongView, streetMap: true, cut: true }),
+        );
+        expect(relief.includes("uWaterCutMask")).toBe(imagery);
+        expect(relief.length, relief.join(" ")).toBeLessThanOrEqual(UNITS);
       }
     }
   });

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The globe editor's OSM buildings (with their trees and roads): the Globe
+The globe editor's OSM buildings (with their trees, roads and water): the Globe
 package's city (`createGlobeCity`) mounted at the tour's centre and driven
 each frame by its step (`createGlobeCityStep`), plus the editor's own
 parts: a show/hide toggle, a see-through around the selection, the clouds'
@@ -16,15 +16,16 @@ depth objects and the page's stats.
   radius), `lineFirstMs` 10 000 (see `wantsLine`).
 - `mountEditorCity({ city, place, zoom, step?, now? })` -> `EditorCity`:
   - `city` - the Globe package's city (`root`, `load`, `abort`,
-    `setFade`, `state`, `dispose`);
+    `setFade`, `follow`, `state`, `dispose`);
   - `place` - the tour's centre (degrees); `zoom` - the relief's global
     height zoom (12 for Mapterhorn), so the city reads the relief's own
     heights (the city itself reads the deep zoom, 14, where the source has
     it: `deepHeightsZoom` on `createGlobeCity`, set by the globe view);
   - `step` - the city's step (default `createGlobeCityStep(city)`).
 - `EditorCity`:
-  - `step({ altitudeM, selection })` - each frame: the load (once below
-    `topM`), the fade by altitude, the see-through (`selection`: world
+  - `step({ altitudeM, camera, selection })` - each frame, before the ground is
+    drawn: the load (once below `topM`), the fade by altitude, the water at
+    `camera` (`city.follow`, not while hidden), the see-through (`selection`: world
     `at`, world `up`, `radiusM`; null turns it off). A non-finite altitude
     skips the frame.
   - `warmUp()` - a fresh load at the place, at the approach's start.
@@ -44,7 +45,7 @@ depth objects and the page's stats.
     phase, or "unavailable" once held off), `message`, `gate`, `tiles`,
     `buildings` (the city's volumes), `features`, `missingTiles`,
     `objects`, `geometryBytes` (every attribute and index under the root),
-    `fade`, `drawn`, `visible`, `groundM` (the city's ground at the place),
+    `fade`, `drawn`, `visible`, `water` (null before it came), `groundM` (the city's ground at the place),
     `reliefGroundM`, `parityM` (their difference, null when either is
     unknown), `load` (`outcome`, `ended`, `progress`, `overpass`) and
     `seeThrough` (`on`, `radiusM`, `materials` patched).
@@ -66,7 +67,8 @@ depth objects and the page's stats.
   library shares its tree materials across cities (a second view's mount
   must neither declare the see-through twice nor drive the first view's
   uniforms).
-- Roads (`userData.cityLayer === "roads"`) lie flat and are not patched.
+- Roads (`userData.cityLayer === "roads"`) lie flat and are not patched, and the
+  water, which hangs in a group of its own, is not either.
 - The see-through is a define (`EDITOR_SEE_THROUGH`), set on every
   patched material only while a selection is aimed at and the city shown.
   Without it the program holds no discard (one would keep the GPU from
@@ -90,7 +92,7 @@ const city = mountEditorCity({
 });
 city.warmUp();
 // each frame
-city.step({ altitudeM, selection: { at, up, radiusM } });
+city.step({ altitudeM, camera, selection: { at, up, radiusM } });
 ```
 
 ## Tests
@@ -101,7 +103,7 @@ first until the heights are in, and every way that ends; the toggle; a
 running load stopped on hide, end to end over the Globe package's city
 (the worker told, a late delivery not built); a
 throwing city held off; a frame without an altitude skipped; the counts,
-geometry bytes and parity; the see-through on buildings and trees, not
+geometry bytes and parity; the water following the camera while shown; the see-through on buildings and trees, not
 roads; the define switched on its edges only; a shared material
 patched once across views; dispose; a property
 that the fade is in 0..1 and 0 at or above the top; `patchSeeThrough` on

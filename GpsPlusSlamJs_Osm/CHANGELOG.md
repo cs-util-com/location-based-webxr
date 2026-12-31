@@ -118,6 +118,11 @@
 
 ### Added
 
+- **`buildCityWater`** (`city`): the exact water of a city and its fountains' jets,
+  built in one call from the map, the levelled heights and the pillars of the bridges.
+- **`CityData.grid`** (`city`): `loadCityData` also hands over the height grid that
+  `ground` samples, level under the water. **Breaking** for code that makes a
+  `CityData` itself.
 - **Nothing in houses** (`houses`, new entry point `osm-h3/houses`):
   `createHouseMap` says for a small cell whether it lies outside, in a house, or
   in a house whose area may be used, and names the map tiles it waits for. An

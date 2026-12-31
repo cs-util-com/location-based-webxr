@@ -36,6 +36,9 @@ naming the anchor.
 - **Cut only under whole water.** While the city fades in, is hidden, is another place's
   or has its water out of reach, the ground is closed. A hole shows the coarse globe.
 - **The cut ends where the water begins to fade** (`WATER_NEAR.surface.fromM`).
+- **A tile without its picture yet is not cut.** The stand-in for the picture takes two
+  textures, and with the street map and the mask that would be 17 on a phone that reads
+  16 (`globe-sea.samplers.test.ts` counts them). It is cut once its picture is there.
 - **A bank keeps its ground:** a point is cut only where all four texels round it are
   water, so at the bank the ground reaches up to a texel under the water.
 - **The mask goes with the camera:** 1800 m a side, drawn again after 100 m or for other

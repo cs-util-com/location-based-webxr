@@ -44,6 +44,9 @@
     height tile of the window answers, else at the load's zoom (the
     city reply's `counts.heightsZoom` says which); RangeError for one
     that is not an integer 1-15; without it the load's zoom is read;
+  - `createWater(root)`: makes the drawing of the city's exact water under its
+    root (`createReliefWater`, `city/relief-water.ts`). Only with it the worker is
+    asked for water (`water: true` in the load message); the lab leaves it out;
   - `now` (default `performance.now`): the clock of the arrival fade and
     of `mainMs`.
 
@@ -84,10 +87,14 @@
     city against the relief and the clouds), times the city's own fade-in
     over `CITY_ARRIVAL_FADE_MS` (1.5 s) from its arrival. RangeError
     outside 0-1;
+  - `follow(camera)`: once per frame, before the ground is drawn: the water's
+    clock, its range and the cut in the relief go by the camera. Nothing
+    without `createWater`;
   - `state()`: a `GlobeCityState`: the phase (`idle`, `loading`, `ready`
     or `failed`), `target`, `stage`, `counts`, `groundM`, `objects`,
     `mainMs` (the main thread's time turning a delivery into three.js
-    objects), `message`, `fade`, `shown` and `load` (the current load's
+    objects), `message`, `water` (the last water's `triangles`, `jets`
+    and `buildMs`, or `failed` with the reason), `fade`, `shown` and `load` (the current load's
     outcome, `ended` (true once the worker said `finished`, after its
     retries, or failed: no later stage can arrive), delivered stages,
     counts and progress; the recorder's fixed-view settle waits for
@@ -101,7 +108,7 @@
 - The worker's messages (data from a worker): `progress` (`counts`,
   `progress`, `landing`), `settled` and `finished` (`outcome`, `counts`),
   `city` (`ok`, `message`, `stage`, `buildings`, `trees`, `roads`,
-  `counts`, `groundM`). A reply whose `id` is not the current load's, or
+  `counts`, `groundM`), `water` (`ok`, `water`, `buildMs`, `message`). A reply whose `id` is not the current load's, or
   that is not an object, is ignored (superseded).
 - Invariants & assumptions:
   - A failed build (a gap in the heights, a worker error, the three.js
@@ -109,6 +116,9 @@
     and says why in `state().message`; nothing is drawn on the ellipsoid
     or on invented heights. The lab asks again after 10 s, three times at
     most (`globe-city-step.ts`).
+  - A delivery's water is shown after its city is drawn, whichever came first,
+    and shares its fade. The same place keeps its water until the next has come;
+    another place's city takes it away. Water that failed leaves the city.
   - The tree material is shared by every city, so its dither follows the
     one city's fade.
   - Every city object is a mesh (the library's `cityObjects`); a road has
@@ -134,7 +144,8 @@
   supersession, the handle's pacing, settling and abort, the objects
   placed at the frame with the roads lifted and offset, the building
   light on the buildings alone and its refusals, the dithered
-  arrival fade, failures and a crashed worker, dispose). The buildings
+  arrival fade, failures and a crashed worker, the water asked for, shown, kept
+  and faded, dispose). The buildings
   themselves are the design system's `labs/globe/globe-city.smoke.spec.mjs`
   (the roads and walls drawn at Lucerne from routed fixtures; the city at
   Bern from a link: built from 26 fixture buildings, every corner within

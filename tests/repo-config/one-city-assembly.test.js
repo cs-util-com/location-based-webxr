@@ -64,6 +64,26 @@ const EXCEPTIONS = {
   [`${LABS}city-look/city-look-harness.js`]: 'nothing, a study',
 };
 
+/**
+ * What each app has to take from the shared city, and in which file. Without
+ * it an app that drops a layer, or draws one of its own under another name,
+ * would pass the list above.
+ */
+const SHARED_USE = [
+  [`${DEMO}worker/city-builder.ts`, 'buildCityWater', 'osm-h3'],
+  [`${DEMO}building-view.ts`, 'OpenWaterView', 'gps-plus-slam-globe/city'],
+  [
+    'GpsPlusSlamJs_TourViewer/src/editor3d/globe-city-worker.ts',
+    'buildCityWater',
+    'osm-h3',
+  ],
+  [
+    'GpsPlusSlamJs_TourViewer/src/editor3d/editor3d-globe.ts',
+    'createReliefWater',
+    'gps-plus-slam-globe/city',
+  ],
+];
+
 const IMPORT = /\bimport\s+(?!type\b)([^;'"]*?)\s*\bfrom\s*["']([^"']+)["']/g;
 const CITY_MODULE = /^osm-h3(?:\/|$)|^\/osm-lib\//;
 
@@ -141,6 +161,14 @@ describe('one city assembly', () => {
       unlisted,
       'use the shared city (gps-plus-slam-globe, osm-h3 src/city) instead'
     ).toEqual([]);
+  });
+
+  // Why: the demo had water and the editor none for months, and no test said so.
+  it.each(SHARED_USE)('%s takes %s from %s', (file, name, from) => {
+    const taken = [...readTracked(file).matchAll(IMPORT)]
+      .filter(([, , source]) => source === from)
+      .flatMap(([, clause]) => clause.match(/\w+/g) ?? []);
+    expect(taken).toContain(name);
   });
 
   // Why: an entry nobody needs any more would let the next copy in unseen.
