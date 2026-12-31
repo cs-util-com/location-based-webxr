@@ -72,7 +72,7 @@ function state(overrides: Partial<ObjectListState>): ObjectListState {
     busy: new Map(),
     locked: false,
     note: "",
-    undo: false,
+    undo: null,
     opening: false,
     ...overrides,
   };
@@ -184,12 +184,12 @@ describe("objectListModel on the page", () => {
     // list shown even when the delete emptied it.
     for (const inAr of [false, true]) {
       const model = objectListModel(
-        state({ inAr, note: 'Deleted "Gate".', undo: true }),
+        state({ inAr, note: 'Deleted "Gate".', undo: '"Gate"' }),
       );
-      expect(model.undo).toBe(true);
+      expect(model.undo).toBe('"Gate"');
       expect(model.hidden).toBe(false);
     }
-    expect(objectListModel(state({ note: "Saved." })).undo).toBe(false);
+    expect(objectListModel(state({ note: "Saved." })).undo).toBeNull();
     // A move waiting for its answer stands on both the page and in AR.
     const question = { text: "Change?", declined: "Or not." };
     for (const inAr of [false, true]) {

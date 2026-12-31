@@ -235,7 +235,7 @@ describe("wireObjectEditing report", () => {
       });
     }
     let handlers: ObjectListHandlers | null = null;
-    const models: { note: string; undo: boolean }[] = [];
+    const models: { note: string; undo: string | null }[] = [];
     const holds: { fn: () => void; over: boolean }[] = [];
     const editing = wireObjectEditing({
       ctx,
@@ -307,7 +307,7 @@ describe("wireObjectEditing report", () => {
       h.handlers().remove("door");
       await h.landOne(0, true);
       broken = true;
-      expect(h.models.at(-1)!.undo).toBe(true);
+      expect(h.models.at(-1)!.undo).toBe("the long text");
       h.handlers().undo();
       expect(h.note()).toBe("Restoring the long text…");
       await h.landOne(1, ok);
@@ -322,13 +322,13 @@ describe("wireObjectEditing report", () => {
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
     const deleted = h.models.at(-1)!;
     expect(deleted.note).toMatch(/^Deleted the long text/);
-    expect(deleted.undo).toBe(true);
+    expect(deleted.undo).toBe("the long text");
     h.editing.report(() => '"Gate" is not shown in AR: it could not be drawn.');
     expect(h.models.at(-1)).toEqual(deleted);
     h.fireLive();
     expect(h.models.at(-1)).toEqual({
       note: '"Gate" is not shown in AR: it could not be drawn.',
-      undo: false,
+      undo: null,
     });
   });
 
@@ -340,15 +340,15 @@ describe("wireObjectEditing report", () => {
     h.handlers().editText("gate", "Mill");
     h.handlers().remove("door");
     await h.landOne(1, true);
-    expect(h.models.at(-1)).toMatchObject({ undo: true });
+    expect(h.models.at(-1)).toMatchObject({ undo: "the long text" });
     await h.landOne(0, false);
     const failed = h.models.at(-1)!;
     expect(failed.note).toMatch(
       /^Changed to "Mill", but this device could not/,
     );
-    expect(failed.undo).toBe(true);
+    expect(failed.undo).toBe("the long text");
     h.fireLive();
-    expect(h.models.at(-1)).toEqual({ note: failed.note, undo: false });
+    expect(h.models.at(-1)).toEqual({ note: failed.note, undo: null });
 
     const late = reportHarness(true);
     late.handlers().editText("gate", "Mill");
@@ -356,7 +356,22 @@ describe("wireObjectEditing report", () => {
     await late.landOne(1, true);
     late.ctx.tourDocument.rename("Another name");
     await late.landOne(0, false);
-    expect(late.models.at(-1)).toEqual({ note: failed.note, undo: false });
+    expect(late.models.at(-1)).toEqual({ note: failed.note, undo: null });
+  });
+
+  // Why this test matters: the note tells of "One", whose backup failed late,
+  // while the button beside it restores "Two". Unnamed, it would read as
+  // the way back for "One".
+  it("names the item its Undo restores beside another delete's failed backup", async () => {
+    const h = reportHarness(true);
+    h.handlers().remove("gate");
+    h.handlers().remove("door");
+    await h.landOne(1, true);
+    await h.landOne(0, false);
+    expect(h.note()).toMatch(/^The delete of "Gate" could not be backed up/);
+    expect(h.models.at(-1)!.undo).toBe("the long text");
+    h.handlers().undo();
+    expect(h.note()).toBe("Restoring the long text…");
   });
 
   // Why this test matters: a report waits through later outcomes too (an
@@ -385,7 +400,7 @@ describe("wireObjectEditing report", () => {
     h.editing.report(() => MISSING);
     expect(h.note()).toMatch(/^Deleted the long text/);
     h.handlers().editText("gate", "Gate");
-    expect(h.models.at(-1)).toEqual({ note: MISSING, undo: false });
+    expect(h.models.at(-1)).toEqual({ note: MISSING, undo: null });
   });
 
   // Why these tests matter: a report said while an action is still being

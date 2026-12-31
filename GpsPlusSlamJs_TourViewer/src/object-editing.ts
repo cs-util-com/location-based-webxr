@@ -237,6 +237,8 @@ export const OUTCOME_HOLD_MS = 8_000;
 interface Undoable {
   readonly generation: number;
   readonly revision: number;
+  /** What the deleted item is called (`nameOf`): the button says it. */
+  readonly name: string;
   readonly run: () => void;
 }
 
@@ -391,9 +393,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         // In AR the strip's persistent Undo is the one Undo: the
         // note says what happened, the strip takes it back.
         undo:
-          undoable !== null &&
-          !finishRunning(ctx.tourDocument.state()) &&
-          !deps.sessionLive(),
+          finishRunning(ctx.tourDocument.state()) || deps.sessionLive()
+            ? null
+            : (undoable?.name ?? null),
         opening: selectCreatorSheet(ctx.store.getState()) === "opening",
         question: asking?.question ?? null,
       }),
@@ -1168,6 +1170,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         ? {
             generation,
             revision,
+            name,
             run: () => {
               // This offer stands for seconds; the strip counts Finishes.
               void undoDelete(deleted, false);

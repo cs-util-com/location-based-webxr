@@ -3343,7 +3343,7 @@ describe(
       const list = a.dom.objectList;
       list.listHandlers!.remove("h1");
       await flush();
-      expect(list.lastModel?.undo).toBe(true);
+      expect(list.lastModel?.undo).not.toBeNull();
       expect(files.has(deletedKey("h1"))).toBe(true);
 
       list.listHandlers!.undo();
@@ -3352,7 +3352,7 @@ describe(
       expect(a.ctx.placedPreviews.has("h1")).toBe(true);
       expect(files.has(deletedKey("h1")), "the tombstone is gone").toBe(false);
       expect(list.lastModel?.note).toMatch(/Restored "Gate"/);
-      expect(list.lastModel?.undo).toBe(false);
+      expect(list.lastModel?.undo).toBeNull();
       const log = logged(a, "tourAuthoring/objectDeleteUndone").at(-1)!.payload;
       expect(log["hosted"]).toBe(true);
     });
@@ -3407,7 +3407,7 @@ describe(
       const list = a.dom.objectList;
       list.listHandlers!.remove("h1");
       await flush();
-      expect(list.lastModel?.undo).toBe(true);
+      expect(list.lastModel?.undo).not.toBeNull();
       const h2 = a.ctx.tourDocument
         .objects()
         .find((o) => o.object.id === "h2")!.object;
@@ -3418,7 +3418,7 @@ describe(
       expect(
         a.ctx.tourDocument.objects().find((o) => o.object.id === "h2")?.object,
       ).toMatchObject({ caption: "Later" });
-      expect(list.lastModel?.undo).toBe(false);
+      expect(list.lastModel?.undo).toBeNull();
     });
 
     // Why these tests matter: in AR the strip's
@@ -3437,7 +3437,7 @@ describe(
       expect(a.dom.undoButton.disabled).toBe(false);
       // One Undo in AR: the note says what happened, the strip undoes it.
       expect(list.lastModel?.note).toMatch(/^Deleted "Gate"/);
-      expect(list.lastModel?.undo).toBe(false);
+      expect(list.lastModel?.undo).toBeNull();
       a.fireTimers();
       a.setup.renderAuthorReadout();
       expect(a.dom.undoButton.disabled, "past the note's hold").toBe(false);
@@ -3628,7 +3628,7 @@ describe(
       a.setup.renderAuthorReadout();
       a.dom.objectList.listHandlers!.remove("h1");
       await flush();
-      expect(a.dom.objectList.lastModel?.undo).toBe(true);
+      expect(a.dom.objectList.lastModel?.undo).not.toBeNull();
       expect(a.dom.controls.hidden, "no strip on the page").toBe(true);
     });
 
@@ -3640,10 +3640,10 @@ describe(
       const list = a.dom.objectList;
       list.listHandlers!.remove("h1");
       await flush();
-      expect(list.lastModel?.undo).toBe(true);
+      expect(list.lastModel?.undo).not.toBeNull();
       expect(a.timers.at(-1)?.ms).toBe(OUTCOME_HOLD_MS);
       a.fireTimers();
-      expect(list.lastModel?.undo).toBe(false);
+      expect(list.lastModel?.undo).toBeNull();
       list.listHandlers!.undo();
       await flush();
       expect(a.ctx.tourDocument.deleted()).toEqual(["h1"]);
@@ -3664,7 +3664,7 @@ describe(
       list.listHandlers!.remove("h1");
       await flush();
       expect(list.lastModel?.note).toBe('Deleting "Gate"…');
-      expect(list.lastModel?.undo, "no Undo before the outcome").toBe(false);
+      expect(list.lastModel?.undo, "no Undo before the outcome").toBeNull();
       await slow.release();
       expect(list.lastModel?.note).toMatch(
         /^Deleted "Gate" - it leaves the zip/,
@@ -4048,13 +4048,19 @@ describe(
         a.endVisit();
         list.listHandlers!.remove("h2");
         await slow.release();
-        expect(list.lastModel).toMatchObject({ note: FAILED_MOVE, undo: true });
+        expect(list.lastModel).toMatchObject({
+          note: FAILED_MOVE,
+          undo: expect.any(String),
+        });
         reads.arrive();
         await flush();
         await slow.release();
-        expect(list.lastModel).toMatchObject({ note: "", undo: true });
+        expect(list.lastModel).toMatchObject({
+          note: "",
+          undo: expect.any(String),
+        });
         a.fireTimers();
-        expect(list.lastModel?.undo).toBe(false);
+        expect(list.lastModel?.undo).toBeNull();
       });
 
       it("says a moved photo is not backed up when its picture could not be read", async () => {
@@ -4263,7 +4269,7 @@ describe(
         await slow.release();
         expect(a.dom.objectList.lastModel).toMatchObject({
           note: hint,
-          undo: true,
+          undo: expect.any(String),
         });
         expect(a.timers.filter((t) => !t.cancelled)).not.toEqual([]);
         list.undo();
@@ -4881,7 +4887,7 @@ describe(
         await slow.release();
         expect(a.ctx.tourDocument.objects()).toEqual([]);
         // The page's own Undo, beside the outcome of a late write.
-        expect(a.dom.objectList.lastModel?.undo).toBe(false);
+        expect(a.dom.objectList.lastModel?.undo).toBeNull();
         a.beginVisit();
         await flush();
         expect(a.dom.undoLabel.textContent).toBe(stays ? offered : "Undo");
@@ -5097,7 +5103,7 @@ describe(
           "h2",
         ]);
         expect(a.dom.undoLabel.textContent).toBe("Undo");
-        expect(a.dom.objectList.lastModel?.undo).toBe(false);
+        expect(a.dom.objectList.lastModel?.undo).toBeNull();
       });
 
       // Why: what waited together lands together, and a Move that lands after
@@ -5357,7 +5363,7 @@ describe(
           // The premise: the settle came after the delete.
           expect(steps).toBe(count);
           expect(list.lastModel?.note).toMatch(/^Deleted "Mill" - /);
-          expect(list.lastModel?.undo).toBe(false);
+          expect(list.lastModel?.undo).toBeNull();
           expect(a.dom.undoLabel.textContent).toBe("Undo");
           const revision = a.ctx.tourDocument.revision();
           list.listHandlers!.undo();

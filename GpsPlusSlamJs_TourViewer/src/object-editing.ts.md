@@ -265,7 +265,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   uncorrected for good.
 - **Delete has an Undo, not a confirm**. A confirm would
   cost every delete a second tap over the camera; an Undo costs nothing
-  unless used. It is offered beside the delete's outcome for
+  unless used. It names its item, as the note beside it can be another
+  delete's failed backup. It is offered beside the delete's outcome for
   `OUTCOME_HOLD_MS`, on the page and in AR, and withdrawn when the hold
   ends, when any later note replaces the outcome (single-level undo: it
   undoes what the note says), when the document changed after the delete
