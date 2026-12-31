@@ -105,6 +105,7 @@ export function createDrawingPanel(
   }));
   const deed = elementIn<HTMLButtonElement>(sheet, "#leave-out");
   const adjust = elementIn<HTMLDetailsElement>(sheet, "#adjust");
+  const noPicture = elementIn(sheet, "#no-picture");
   const controls = createCutControls(
     elementIn(sheet, "#cut-controls"),
     cutMoved,
@@ -213,6 +214,7 @@ export function createDrawingPanel(
     deed.hidden = why !== "";
     drawDeed();
     adjust.hidden = picture === null;
+    noPicture.hidden = picture !== null || figure.libraryId === undefined;
     if (picture !== null) {
       controls.show(picture.cut);
       controls.tell(picture.line);

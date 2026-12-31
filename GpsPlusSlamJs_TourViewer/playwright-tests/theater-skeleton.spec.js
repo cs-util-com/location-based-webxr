@@ -1329,6 +1329,7 @@ test("a new cut keeps the name, a corrected point and Undo", async ({
 
   const panel = await openDrawing(page, 0);
   await panel.getByText("Adjust the cut").click();
+  await expect(panel.locator("#no-picture")).toBeHidden();
   await expect(panel.locator("#feet-light")).toBeInViewport();
   await panel.locator("#rEdge").fill("60");
   await expect(panel.locator("#cutStatus")).toContainText("Updated.", {
@@ -1359,9 +1360,13 @@ test("a new cut keeps the name, a corrected point and Undo", async ({
   moved.forEach((/** @type {number} */ v, /** @type {number} */ i) =>
     expect(again[i]).toBeCloseTo(v, 5),
   );
-  // Its picture is not open any more: there is nothing to cut.
+  // Its picture is not open any more. Who saw the sliders a moment ago is told
+  // where they are.
   await openDrawing(page, 0);
   await expect(panel.locator("#adjust")).toBeHidden();
+  await expect(panel.locator("#no-picture")).toContainText(
+    "open its picture again",
+  );
 });
 
 /** Opens a sheet and moves a slider of its cut, which is not saved yet: the
