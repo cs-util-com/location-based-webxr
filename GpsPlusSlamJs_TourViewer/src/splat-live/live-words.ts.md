@@ -37,6 +37,8 @@ What the live page says, from its state alone.
   which one is in the picture, saved or exported, and never which one is better.
 - After one of two splats was saved the card says that the other one is still here and not saved,
   also after a reload.
+- Where the first splat is neither stored nor saved the card says that it can be made sharper once it is
+  saved. Not of a run that came back, whose photos can go with that save.
 - A longer run that failed is told in one sentence without its reason, which is in the log.
 - "As sharp as it gets" is said only where nothing more is offered.
 

@@ -17,6 +17,7 @@ import {
   isOver,
   type LiveState,
   nextPiece,
+  sharpensOnceSaved,
   unsaved,
 } from "./live-slice.js";
 
@@ -244,7 +245,10 @@ export function wordsOf(s: LiveState): Words {
           ? null
           : words(
               "Making it sharper did not work",
-              "Here is your first splat again, as it was.",
+              joined(
+                "Here is your first splat again, as it was.",
+                onceSaved(s),
+              ),
             )) ??
         afterSave(s) ??
         (s.sharper === null ? null : ofTwo(s)) ??
@@ -264,7 +268,7 @@ export function wordsOf(s: LiveState): Words {
           orPart(
             s,
             s.enough || s.offer !== null
-              ? "Save it to keep it."
+              ? joined("Save it to keep it.", onceSaved(s))
               : "This is as sharp as it gets. Save it to keep it.",
             PART,
           ),
@@ -294,6 +298,12 @@ export function wordsOf(s: LiveState): Words {
   }
 }
 
+/** Why "Make it sharper" is not there while nothing keeps the first splat. */
+const onceSaved = (s: LiveState): string =>
+  sharpensOnceSaved(s)
+    ? `It can be made sharper once ${s.sharper === null ? "it" : "your first splat"} is saved.`
+    : "";
+
 /** After one of two splats was saved: that the other one was not. */
 function otherLeft(s: LiveState): string {
   const [left] = unsaved(s);
@@ -317,7 +327,7 @@ function ofTwo(s: LiveState): Words {
       s,
       joined(
         `Compare the two. Save keeps the ${isFirst ? "first" : "sharper"} one.`,
-        ...[never, canReplace(s) ? REPLACES : ""],
+        ...[never, canReplace(s) ? REPLACES : "", onceSaved(s)],
       ),
       PART,
     ),

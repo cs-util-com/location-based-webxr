@@ -177,7 +177,10 @@ it("always has the first splat while it is made sharper", () => {
   );
   /** Over in this visit, or in one before and back in the middle. */
   const starts = fc.constantFrom(
-    [A.opening(), A.opened({ pieces: 1 }), A.ended(first), A.sharpenOffered(5)],
+    [
+      ...[A.opening(), A.opened({ pieces: 1 }), A.keptChanged(true)],
+      ...[A.ended(first), A.sharpenOffered(5)],
+    ],
     [
       A.earlierRun("opening"),
       A.cameBack({

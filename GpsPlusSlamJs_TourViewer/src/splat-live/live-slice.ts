@@ -743,9 +743,23 @@ export function nextPiece(
 export const canTrain = (s: Pick<LiveState, "gpu">): boolean =>
   s.gpu !== "no-webgpu" && s.gpu !== "no-adapter";
 
-/** Whether the finished splat can be made sharper now. */
+/** Whether the first splat outlives a page that dies: it is in a file, or
+ *  stored. */
+function isFirstSafe(s: LiveState): boolean {
+  const { shows, other } = s.sharper ?? { shows: "first", other: null };
+  const save = shows === "first" || other === null ? s.save : other.save;
+  return save === "saved" || (s.stored && !s.unkept);
+}
+const couldSharpen = (s: LiveState): boolean =>
+  s.phase === "ended" && s.offer !== null && canTrain(s);
+/** Whether the finished splat can be made sharper now: only with a first one
+ *  that is safe. */
 export const canSharpen = (s: LiveState): boolean =>
-  s.phase === "ended" && s.offer !== null && canTrain(s) && isIdle(s);
+  couldSharpen(s) && isFirstSafe(s) && isIdle(s);
+/** Whether it can be once the first splat is saved. Not promised of a run that
+ *  came back: its photos can go with the save. */
+export const sharpensOnceSaved = (s: LiveState): boolean =>
+  couldSharpen(s) && !isFirstSafe(s) && s.back === null;
 /** Whether the picture can turn from one of the two splats to the other. */
 export const canSwitch = (s: LiveState): boolean =>
   s.phase === "ended" && s.sharper !== null && isIdle(s);

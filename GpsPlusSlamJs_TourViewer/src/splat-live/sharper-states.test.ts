@@ -29,9 +29,11 @@ const result = (step: number, heldOutDb: number | null = 21): RunResult => ({
 type Action = Parameters<typeof liveReducer>[1];
 
 const over = [
-  ...[A.opening(), A.opened({ pieces: 1 }), A.ended(result(8000))],
-  A.sharpenOffered(9),
+  ...[A.opening(), A.opened({ pieces: 1 }), A.keptChanged(true)],
+  ...[A.ended(result(8000)), A.sharpenOffered(9)],
 ];
+/** The same where the browser stores nothing. */
+const unkept = [...over, A.keptChanged(false)];
 const LONG = 16_000;
 const step = (n: number) => A.stepped({ step: n, from: 0, until: LONG });
 const going = [...over, A.sharpened({ until: LONG })];
@@ -91,6 +93,45 @@ describe("each state of a splat that is made sharper", () => {
     [
       ...(["over", over, "save | Export splat | sharpen"] as const),
       ...(["Your splat is ready", /^Save it to keep it\.$/] as const),
+    ],
+    [
+      ...(["over, in no storage", unkept, "save | Export splat | -"] as const),
+      "Your splat is ready",
+      /^Save it to keep it\. It can be made sharper once it is saved\.$/,
+    ],
+    [
+      "saved, in no storage",
+      [...unkept, ...saveIt],
+      "save | Export splat | sharpen",
+      ...(["Saved", /on its way\.$/] as const),
+    ],
+    [
+      "back, in no storage later",
+      [...back(0, "enough"), sharpenOffered(3), A.keptChanged(false)],
+      "save, sharper | Export splat | switch",
+      ...(["This is your sharper splat", /takes its place\.$/] as const),
+    ],
+    [
+      "both, in no storage",
+      [...both, sharpenOffered(3), A.keptChanged(false)],
+      "save, sharper | Export splat | switch",
+      "This is your sharper splat",
+      /It can be made sharper once your first splat is saved\.$/,
+    ],
+    [
+      "both, in no storage, the first one saved",
+      [...both, sharpenOffered(3), A.keptChanged(false)].concat(
+        ...[[switched()], saveIt],
+      ),
+      "save, first | Export splat | sharpen, switch",
+      ...(["Saved the first splat", /not saved\.$/] as const),
+    ],
+    [
+      "failed, in no storage",
+      [...going, sharperFailed("why"), sharpenOffered(9), A.keptChanged(false)],
+      "save | Export splat | -",
+      "Making it sharper did not work",
+      /as it was\. It can be made sharper once it is saved\.$/,
     ],
     [
       ...(["over, no photos", [...over, sharpenOffered(null)]] as const),

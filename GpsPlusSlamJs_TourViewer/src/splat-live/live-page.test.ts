@@ -202,6 +202,7 @@ describe("a finished splat that can be made sharper", () => {
   const over = (minutes = 9) => {
     const p = mounted();
     p.train();
+    p.store.dispatch(A.keptChanged(true));
     p.store.dispatch(A.ended(result));
     p.store.dispatch(A.sharpenOffered(minutes));
     return p;

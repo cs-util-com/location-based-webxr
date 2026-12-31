@@ -19,7 +19,8 @@ The live page's state and rules.
   `showsAtReturn(first, sharper)` (which of two splats of an earlier visit comes into the picture: the longer run's
   while it can go on, else the unsaved one),
   `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
-  `canSharpen(state)` (the finished splat can be made sharper), `canSwitch(state)` (the picture can
+  `canSharpen(state)` (the finished splat can be made sharper), `sharpensOnceSaved(state)` (it can be once the first
+  splat is saved), `canSwitch(state)` (the picture can
   turn to the other one of two splats), `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
   through: whenever it can be saved and has a line).
 
@@ -73,6 +74,8 @@ Example: `store.dispatch(liveActions.paused())`.
   - `sharper` is null while there is one splat. Else `shows` says which of the two `kept`, `save`
     and `enough` tell of, and `other` holds the same of the other one. **The first splat is always
     one of the two, with its score.** While the longer run works it is `other`.
+  - **It begins only with a first splat that is safe:** in a file, or stored with nothing unstored since
+    (`stored`, not `unkept`). A longer run is the likeliest moment for the page to die.
   - The ring of that run counts from the first splat's step (`from`).
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.

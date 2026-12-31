@@ -52,6 +52,15 @@ const sharpen = async (v: LiveVisit): Promise<void> => {
 };
 const inPicture = async (v: LiveVisit) => v.shown.at(-1)?.text();
 const toSave = async (v: LiveVisit) => (await saved(v)).splats[ONE];
+/** As the page does it: what is shown is packed, and is in a file. */
+const save = async (v: LiveVisit): Promise<string | undefined> => {
+  v.store.dispatch(A.saveChanged("saving"));
+  const what = await toSave(v);
+  v.run.saved();
+  v.store.dispatch(A.saveChanged("saved"));
+  await idle();
+  return what;
+};
 const state = (v: LiveVisit) => v.store.getState();
 
 /** A browser in which the page died while it made the splat sharper. */
@@ -214,6 +223,22 @@ describe("making a finished splat sharper", () => {
   });
 });
 
+// Why this test matters: a longer run is the likeliest moment for the page to
+// die. A splat that is neither stored nor in a file would be gone with it.
+it("is not begun while the first splat is only in memory", async () => {
+  const v = await settled(visit(keptBed(LIVE_DIR)));
+  v.tab.failOf = /^write .*ply$/;
+  await v.open("walk.zip");
+  await end(v, STEPS, 21);
+  await sharpen(v);
+  expect(v.phase()).toBe("ended");
+  expect(v.opens()).toHaveLength(1);
+  expect(wordsOf(state(v)).line).toMatch(/sharper once it is saved\.$/);
+  await save(v);
+  await sharpen(v);
+  expect(v.opens()).toHaveLength(2);
+});
+
 describe("a longer run that goes wrong", () => {
   // Why this test matters: a card that fails, no memory, no net: each must end
   // with the first splat in the picture, ready to be saved.
@@ -364,16 +389,6 @@ describe("a longer run after the page died", () => {
 });
 
 describe("saving one of the two splats", () => {
-  /** As the page does it: what is shown is packed, and is in a file. */
-  const save = async (v: LiveVisit): Promise<string | undefined> => {
-    v.store.dispatch(A.saveChanged("saving"));
-    const what = await toSave(v);
-    v.run.saved();
-    v.store.dispatch(A.saveChanged("saved"));
-    await idle();
-    return what;
-  };
-
   // Why this test matters: this is the way a splat was lost: the file held one
   // of them, and the browser let go of both.
   it("keeps the other one through a reload, and offers it", async () => {
