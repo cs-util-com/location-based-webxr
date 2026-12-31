@@ -240,7 +240,7 @@
         "src/checks/asset-optimizer-check-page.ts",
         "src/checks/feature-match/feature-match-check.ts",
         "src/checks/feature-match/worker-spike.ts",
-        "src/characters/maker-main.ts",
+        "src/characters/monitor-start.ts",
         "src/splat-live/live-main.ts",
         "src/splat-live/splat-js/*.d.ts",
         "src/checks/splat-scene/splat-scene.ts",

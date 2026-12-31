@@ -19,6 +19,7 @@ The sheet of one drawing, large, with the sliders of the cut while the picture i
 - A browser tells a moment later that a sheet was closed. When a drawing was opened since, that is no end yet: a save would begin under an open sheet, and what is moved there would be lost.
 - "How it talks" can be pressed while a new cut is being saved, to say why it does not open.
 - A sheet whose drawing is not there any more closes.
+- The ground behind the drawing and behind the talking figures is one choice (`backdrop-choice.ts`, `ground` of the state). The feet always stand on dark and light.
 - "How it talks" plays both ways at the same moment, and only while it is open.
 
 ## Tests

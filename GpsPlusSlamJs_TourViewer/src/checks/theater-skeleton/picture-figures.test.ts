@@ -514,6 +514,16 @@ describe("a second picture", () => {
     expect(skeletonOf(b!.libraryId!)).toBeNull();
   });
 
+  // Why: a page that is taken away before that loses the second one.
+  it("is waited for by whoever wants to leave", async () => {
+    const { open, names, figures } = page();
+    await figures.idle();
+    void open();
+    void open(new File(["b"], "second.png", { lastModified: 2 }));
+    await figures.idle();
+    expect(await names()).toHaveLength(2);
+  });
+
   it("comes also after one that failed", async () => {
     const { open, cut } = page();
     cut.mockRejectedValueOnce(new CutFailed("poses", "cell-crossed", "x", {}));

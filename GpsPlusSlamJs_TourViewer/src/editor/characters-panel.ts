@@ -34,7 +34,8 @@ import {
 import type { CharacterLibrary } from "../characters/character-library.js";
 import type { CharacterRecord } from "../characters/character-record.js";
 import { cropThumb, whenMade } from "../characters/character-thumb.js";
-import { busy, offerUndo } from "../characters/maker-ui.js";
+import { busy, offerUndo } from "../characters/busy-and-undo.js";
+import { endOfWorkIn, makerInEditor } from "../characters/maker-frame.js";
 
 type Refused = { readonly kind: "refused"; readonly reason: string };
 
@@ -94,7 +95,7 @@ export interface CharactersPanelDeps {
   readonly dom: CharactersPanelDom;
   readonly tour: () => CharactersPanelTour | null;
   readonly library: () => Promise<CharacterLibrary>;
-  /** The maker page, without a query ("./characters.html"). */
+  /** The maker page, without a query ("./theater-skeleton.html"). */
   readonly makerUrl: string;
   /** A passing line on the page, while the list is closed. */
   readonly say: (text: string) => void;
@@ -578,7 +579,7 @@ export function createCharactersPanel(
   // ---------------------------------------------------------- the maker
 
   function openMaker(startNew: boolean): Promise<void> {
-    dom.makerFrame.src = `${deps.makerUrl}?in=editor${startNew ? "&start=new" : ""}`;
+    dom.makerFrame.src = makerInEditor(deps.makerUrl, startNew);
     dom.makerTour.textContent = deps.tour()?.title() ?? "";
     dom.maker.showModal();
     deps.makerShown?.(true);
@@ -592,8 +593,35 @@ export function createCharactersPanel(
   dom.manage.addEventListener("click", () => {
     void openMaker(false);
   });
-  dom.makerBack.addEventListener("click", () => {
-    dom.maker.close();
+  /** The empty frame stops the maker, so it ends its work first. It stays
+   *  open where that failed, and says why. */
+  let leaving: AbortController | null = null;
+  function leaveMaker(): void {
+    if (leaving !== null) return;
+    const endWork = endOfWorkIn(dom.makerFrame);
+    if (endWork === null) {
+      dom.maker.close();
+      return;
+    }
+    const own = new AbortController();
+    leaving = own;
+    // A frame that was emptied meanwhile never answers.
+    const closed = new Promise<false>((done) =>
+      own.signal.addEventListener("abort", () => done(false)),
+    );
+    void busy(dom.makerBack, "Saving...", async () => {
+      const work = endWork().catch(() => true);
+      const isDone = await Promise.race([work, closed]);
+      if (leaving === own) leaving = null;
+      if (isDone) dom.maker.close();
+    });
+  }
+  dom.makerBack.addEventListener("click", leaveMaker);
+  dom.maker.addEventListener("cancel", (e) => {
+    // A second one, while the first still waits, leaves at once.
+    if (leaving !== null) return;
+    e.preventDefault();
+    leaveMaker();
   });
   // A key pressed in the maker goes to the frame's own document, so the
   // dialog's Escape never sees it: Escape there leaves like "Back to the
@@ -607,11 +635,13 @@ export function createCharactersPanel(
     }
     inner?.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !e.defaultPrevented && dom.maker.open) {
-        dom.maker.close();
+        leaveMaker();
       }
     });
   });
   dom.maker.addEventListener("close", () => {
+    leaving?.abort();
+    leaving = null;
     dom.makerFrame.src = "about:blank";
     deps.makerShown?.(false);
     const waiting = makerClosed;
