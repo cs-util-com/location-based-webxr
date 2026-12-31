@@ -23,7 +23,7 @@ Keeps where the ground meets an item (the record's `groundM`: how high over the 
 - A height is put right on the desktop by metres, for GPS is that far off, and the item is drawn whole there. A ground that stayed would lie over all of it: no visitor would see the item, and its author nothing wrong. The price: raised and lowered again by hand, an item is out of the ground; an undo brings its depth back.
 - A place less than 1 mm off is the same: a pose read back from its station's frame is off by about a micrometre.
 - A station or a folder raised as a whole by hand raises each of its items by this rule. One that a visit's settle raises does not: the ground's height is corrected with it.
-- An item that its raised folder brings out of the ground gets an entry in the document, and so a record in the draft: the folder's own record holds no depth. The folder's other items get none. A folder that is resized leaves the depths as they are.
+- An item that its raised folder brings out of the ground gets an entry in the document, and so a record in the draft: the folder's own record holds no depth. The folder's other items get no entry; their records, which hold their place, are written as at every move of a folder. A folder that is resized leaves the depths as they are.
 - Known gap: an item in a story, raised with its station or alone, keeps its depth.
 - Known gap: how high a picture reaches depends on its look and its shape. A cut-out stands on its pose and a plain or framed picture hangs around it, so one pushed in deeper than half its height is hidden once it is switched to those.
 - The format takes no ground more than 500 m from the pose. One that would lie farther below is left out.

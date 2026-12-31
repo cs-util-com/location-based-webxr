@@ -95,7 +95,7 @@ copy of the tour.
     The step of a move in AR puts back the AR placement the move replaced,
     or none;
   - `isLastStep(change)` - whether `change`, a `place`, a `move` with a placement, a
-    `remove`, an `edit`, an `editStation` or a settle's `commit`, is the step an `undo` takes back now: false
+    `remove`, an `edit` or an `editStation`, is the step an `undo` takes back now: false
     while it waits, once dropped, for a move that changed nothing, and
     after any later change.
   - `settleLate(settle)` - run the settle of an item that landed after its

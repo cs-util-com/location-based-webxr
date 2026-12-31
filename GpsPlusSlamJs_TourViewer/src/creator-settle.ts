@@ -1322,8 +1322,7 @@ export function wireCreatorSettle(deps: {
     };
     /** Offer the Undo of this settle's step, when it is the one an undo
      *  takes back now and changed a stored code automatically. */
-    const offerSettle = (step: DocumentChange): void => {
-      if (!ctx.tourDocument.isLastStep(step)) return;
+    const offerSettle = (): void => {
       // The step's codes, each named by the automatic decision that
       // changed it: offered only when one is among them. A decision
       // re-applied after a failed Finish is no new change (its first
@@ -1377,7 +1376,9 @@ export function wireCreatorSettle(deps: {
         decided(decisions.filter((d) => d.applied));
         writeLog();
         logThis(false);
-        offerSettle(taken);
+        // Not after a failed Finish: the visit settles again, and that
+        // would reverse the Undo.
+        if (visitSettles.get(visit) === record) offerSettle();
       });
     } else {
       decided();
@@ -1386,7 +1387,7 @@ export function wireCreatorSettle(deps: {
       if (placement !== undefined) record.settled.add(placement);
     }
     noteUnlanded(taken);
-    if (taken !== null && taken.held !== true) offerSettle(taken);
+    if (taken !== null && taken.held !== true) offerSettle();
     if (movedWithCodes) {
       deps.previews.sync();
       placeEarlierObjects();

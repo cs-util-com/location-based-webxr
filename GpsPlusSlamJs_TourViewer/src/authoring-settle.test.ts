@@ -7511,6 +7511,35 @@ describe(
       },
     );
 
+    // Why: a failed Finish leaves its settle to be made again, so an Undo of
+    // it would be reversed without a word when the visit ends. That holds too
+    // when the settle waited and lands after the failure, still in the visit.
+    it.each([0.5, 3, 10])(
+      "offers no Undo of a waiting settle that lands after its Finish failed (code moved %s m)",
+      async (northM) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM,
+          walkM: 30,
+        });
+        await openFinishableTour(a);
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        const read = vi
+          .spyOn(a.ctx.session!, "readWholeArchive")
+          .mockRejectedValue(new Error("offline"));
+        tourManifestIs(a.ctx, "settled");
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        read.mockRestore();
+        draftGate.release();
+        await flush();
+        a.setup.renderAuthorReadout();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      },
+    );
+
     // Why: the Undo takes back the tour's last step. A change that waited
     // behind the settle lands after it, so an offer named after the code
     // would take that change back instead.
