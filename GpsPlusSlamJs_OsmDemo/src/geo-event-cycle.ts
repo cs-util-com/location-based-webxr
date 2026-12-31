@@ -229,7 +229,10 @@ export function createGeoEventCycle(
       return;
     }
 
-    // After the refresh, which writes the status line itself.
-    if (incomplete) reportIncomplete();
+    // After the refresh, so that it does not replace the toast of the quest that
+    // was found. Another category may have been picked meanwhile.
+    if (incomplete && selectOsmView(store.getState()).category === category) {
+      reportIncomplete();
+    }
   };
 }

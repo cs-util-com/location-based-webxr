@@ -189,8 +189,8 @@ describe("createGeoEventCycle", () => {
   });
 
   it("shows a neighbour's quest and still says that a map tile did not load", async () => {
-    // The refresh behind the search writes the status line too, so the message
-    // has to come after it, or nobody sees it.
+    // The refresh behind the search writes the same state, and a message before
+    // it would replace the toast of the quest.
     const { store, actions, find, calls, heldEvent, republish } = setup();
     republish.mockImplementation(() => {
       store.dispatch(actions.snapshotReady({ cells: [] } as never));
@@ -207,6 +207,20 @@ describe("createGeoEventCycle", () => {
     expect(selectOsmView(store.getState()).loading.message).toBe(
       "geo-event incomplete: a map tile did not load, try again",
     );
+  });
+
+  it("says nothing about a missing tile when the category changes in the refresh", async () => {
+    // The new category's search is on its way, and this message is not its own.
+    const { store, actions, find, calls, republish } = setup();
+    republish.mockImplementation(() => {
+      store.dispatch(actions.categoryChanged("battleArea"));
+      return Promise.resolve();
+    });
+    const pending = find();
+    calls[0]?.answer(eventWith(1), "8928308280fffff");
+    await pending;
+    expect(republish).toHaveBeenCalledTimes(1);
+    expect(selectOsmView(store.getState()).loading.phase).not.toBe("error");
   });
 
   it("says nothing about a missing tile of a category that was left", async () => {

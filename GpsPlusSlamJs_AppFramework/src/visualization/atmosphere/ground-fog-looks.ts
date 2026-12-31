@@ -234,8 +234,8 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
   // A view that stays over the highest bank takes no step.
   if (over - max(0.0, along.y) * run > 2.4 * high) return mix(surface, hazy, known);
   run = min(run, 2.2 * high / max(slope, 0.004));
-  // Banks of one size over a slower noise that drifts another way, so they
-  // come and go. The slow one is read once: along a view it hardly changes.
+  // Banks of one size over a coarser noise that drifts another way, so they
+  // come and go. The coarse one is read once: along a view it hardly changes.
   vec2 slow = mat2(0.80, 0.60, -0.60, 0.80) * (seen.xz - ${driftGlsl(GROUND_FOG_DRIFT.gaps)}) / (2.7 * fogMix.w);
   // Water lies lowest: told by the map of the land, whose heights are smooth. By
   // the surface seen, a bank would have the outline of the water.

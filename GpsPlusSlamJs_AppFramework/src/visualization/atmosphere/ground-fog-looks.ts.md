@@ -33,7 +33,7 @@ their hour, and the shader function that draws them.
   along the view in closed form, so it costs no step.
 - **The banks** are a sum of steps along the way beyond the edge. How much of a step
   lies under a bank's top is worked out, not sampled, so three steps show no rim.
-  Where a bank stands is a noise over a slower one that drifts another way.
+  Where a bank stands is a noise over a coarser one that drifts another way.
 - **Water has banks too,** told by the map of the heights: by the water that is
   painted, a bank would have the river's outline.
 - **It ends in a circle inside the map of the land** (40 km wide, and up to 2 km off

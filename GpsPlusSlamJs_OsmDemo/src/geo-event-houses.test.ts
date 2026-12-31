@@ -816,8 +816,13 @@ describe("a geo-event and the houses of the town", () => {
     // In no rest at all, but before the search.
     if (comes?.inRest === 0) await draw(comes.mapTile);
     asked.length = 0;
-    const { event } = await pipeline.geoEvent(middleOf(tile), "walkable", now);
-    return { asked, event, quest: questOf(event, tile, now), rests };
+    const { event, missingTile } = await pipeline.geoEvent(
+      middleOf(tile),
+      "walkable",
+      now,
+    );
+    const quest = questOf(event, tile, now);
+    return { asked, event, missingTile, quest, rests };
   };
   const mapTilesOf = (places: readonly LatLng[]) =>
     new Set(places.flatMap((at) => gridDisk(cellAt(at), 6)).map(toFetchTile));
@@ -900,6 +905,8 @@ describe("a geo-event and the houses of the town", () => {
     expect(tries).toBe(2);
     expect(late.asked).toEqual([next, ...calm.asked]);
     expect(late.quest).toEqual(calm.quest);
+    // The tile is here after all, so nothing is reported as missing.
+    expect(late.missingTile).toBeUndefined();
   });
 
   const isAllIn = (home: string, places: readonly LatLng[]) =>
