@@ -4357,8 +4357,11 @@ function folderMove(
 ): TourDocumentState {
   const pose = readPose(payload.pose);
   if (pose === null) return before;
-  return folderReframe(before, payload, (old) =>
-    sameJson(old.pose ?? null, pose) ? null : { ...old, pose },
+  return folderReframe(
+    before,
+    payload,
+    (old) => (sameJson(old.pose ?? null, pose) ? null : { ...old, pose }),
+    true,
   );
 }
 
@@ -4517,6 +4520,8 @@ function folderPivotCentre(
  * it. Its written items follow by themselves (a frame's folder holds
  * their poses in it, `withWrittenBlocks`); those this page holds an entry
  * for are moved with it, each through the old and the new folders.
+ * `byHand`: raised, they come out of the ground (`posedInGround`), and one
+ * whose depth that changes gets an entry, for no frame holds a depth.
  * `before` for a station or folder it lacks, no change, or a change that
  * would take any of its items beyond its station's bound.
  */
@@ -4528,6 +4533,7 @@ function folderReframe(
     readonly what: string;
   },
   change: (old: TourFolder) => TourFolder | null,
+  byHand = false,
 ): TourDocumentState {
   if (before.written === null) return before;
   const frame = before.stations.find((s) => s.id === payload.stationId);
@@ -4543,6 +4549,7 @@ function folderReframe(
   };
   const nextChains = folderChains(moved);
   const pending = new Set(before.placed.map((p) => p.object.id));
+  const stations = manifestToWrite(before)?.stations ?? [];
   let placed = before.placed;
   for (const { object } of documentObjects(before)) {
     if (
@@ -4556,9 +4563,12 @@ function folderReframe(
       folderChainOf(object, nextChains),
       decomposeTourFolderPath(folderChainOf(object, chains), inStation),
     );
-    const carried = { ...object, geo: itemGeoPose(local, frame.geo) };
+    const geo = itemGeoPose(local, frame.geo);
+    const carried = byHand
+      ? posedInGround(object, geo, itemScale(stations, object))
+      : { ...object, geo };
     if (!fitsStation(carried.geo, frame.id, [moved])) return before;
-    if (pending.has(object.id))
+    if (pending.has(object.id) || carried.groundM !== object.groundM)
       placed = upsertPlaced(placed, { object: carried });
   }
   return edited(
