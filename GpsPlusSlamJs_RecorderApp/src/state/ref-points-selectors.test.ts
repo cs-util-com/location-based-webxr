@@ -247,7 +247,7 @@ describe('countEntriesByCellInSession', () => {
 /**
  * Conflict rule: the action log is canonical and
  * the OPFS sidecar is only a cache. At startup the sidecar is hydrated
- * first via `setImportedRefPointEntries` (which *replaces* the array),
+ * first via `setImportedRefPointEntries` (which replaces the imported entries only),
  * then the current session's action log is replayed on top via
  * `addRefPointEntry`. When the two disagree for a given H3 cell, the
  * live observation from the action log must survive into the
@@ -291,8 +291,9 @@ describe('conflict rule: sidecar vs action log', () => {
     expect(imported[0]?.lat).toBe(GPS_A.latitude);
   });
 
-  it('replacing the array (sidecar after action log) would clobber the live observation — proving the documented order matters', () => {
-    // Reverse order: action log first, then sidecar hydrate.
+  // Why this test matters: saved points can be read late, after the first
+  // live mark. The order they arrive in must make no difference.
+  it('gives the same state when the saved points arrive after the live observation', () => {
     let state = refPointsReducer(
       undefined,
       addRefPointEntry({ id: ID_A, timestamp: 1000, rawGpsPoint: GPS_B })
@@ -303,9 +304,6 @@ describe('conflict rule: sidecar vs action log', () => {
         { id: ID_A, timestamp: 0, name: 'Bench Corner', rawGpsPoint: GPS_A },
       ])
     );
-    const entries = selectRefPointEntries(state);
-    // The live observation is gone — setImportedRefPointEntries replaced
-    // the whole array. This is why the sidecar must hydrate FIRST.
-    expect(entries.some((e) => e.timestamp === 1000)).toBe(false);
+    expect(state.entries).toEqual(hydrateInStartupOrder().entries);
   });
 });

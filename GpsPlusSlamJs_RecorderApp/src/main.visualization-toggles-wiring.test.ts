@@ -249,8 +249,6 @@ vi.mock('./ui/hud', () => ({
   updatePermissionStatus: vi.fn(),
   setPermissionsReady: vi.fn(),
   setSaveLocationSelected: vi.fn(),
-  setFolderImportExpanded: vi.fn(),
-  setFolderImportProgress: vi.fn(),
   updateFolderStatus: vi.fn(),
   updateSaveStatus: vi.fn(),
   updateSyncStatus: vi.fn(),
@@ -295,6 +293,8 @@ vi.mock('./state/recorder-store', () => ({
     // Nothing incomplete: Enter AR is not blocked.
     getState: vi.fn().mockReturnValue({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      // No recording is being loaded for a replay, so Enter AR is not refused.
+      startScreen: { replay: 'none' },
     }),
     subscribe: vi.fn().mockReturnValue(() => {}),
     writeFrame: vi.fn().mockResolvedValue(undefined),

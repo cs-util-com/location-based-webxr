@@ -347,6 +347,14 @@ function buildsSliderAtRuntime(entries, read) {
   return reachableModules(entries, read).some(({ code }) => RANGE_AT_RUNTIME.test(code));
 }
 
+/** True when a page holds a range input, or its modules build one. */
+function hasSlider(page, html, read) {
+  return (
+    RANGE_IN_HTML.test(html.replace(HTML_COMMENT, '')) ||
+    buildsSliderAtRuntime(entryModules(page, html, read), read)
+  );
+}
+
 /** The framework package, or a root-absolute `/src/` module of the app. */
 const WIRED = /gps-plus-slam-app-framework|["']\/src\//;
 
@@ -381,11 +389,8 @@ function unguardedPages(pages, readPage, read) {
   for (const page of pages) {
     if (EXEMPT.has(page) || PROTOTYPE.test(page)) continue;
     const html = readPage(page);
-    const entries = entryModules(page, html, read);
-    const hasSlider =
-      RANGE_IN_HTML.test(html.replace(HTML_COMMENT, '')) || buildsSliderAtRuntime(entries, read);
-    if (!hasSlider) continue;
-    if (!entries.some((e) => installRuns(e.source))) {
+    if (!hasSlider(page, html, read)) continue;
+    if (!entryModules(page, html, read).some((e) => installRuns(e.source))) {
       problems.push(
         `${page}: has a slider, but no module script it loads runs guardSlidersIn(document) on load`
       );
@@ -401,9 +406,12 @@ describe('every page with a slider installs the page-wide slider guard', () => {
   const pages = tracked('*.html');
 
   // Non-vacuous: the pages the 2026-09-30 inventory found must be seen as
-  // slider pages, or the check below would pass by finding nothing.
+  // slider pages, or the check below would pass by finding nothing. The
+  // Recorder's sliders are built at runtime, so its place in this list also
+  // holds the walk through a page's modules to a real app.
   it('finds the slider pages', () => {
-    const sliderPages = pages.filter((p) => RANGE_IN_HTML.test(readRepo(p)));
+    const checked = pages.filter((p) => !PROTOTYPE.test(p));
+    const sliderPages = checked.filter((p) => hasSlider(p, readRepo(p), readAbs));
     expect(sliderPages).toEqual(
       expect.arrayContaining([
         'GpsPlusSlamJs_DesignSystem/3d/index.html',

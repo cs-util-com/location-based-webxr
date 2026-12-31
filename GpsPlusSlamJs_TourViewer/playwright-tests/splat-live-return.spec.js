@@ -17,7 +17,7 @@ const PAGE = "/splat/?positions=recorded";
 
 /** @param {import("@playwright/test").Page} page @param {string} name */
 const ref = (page, name) => page.locator(`[data-ref="${name}"]`);
-/** @param {import("@playwright/test").Page} page @param {string} name */
+/** @param {import("@playwright/test").Page} page @param {string | RegExp} name */
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 /** The files in the page's private storage, by their endings.
@@ -34,10 +34,10 @@ const stored = (page) =>
     return names.sort();
   });
 
-test("a run comes back after a reload, goes on, and is gone once it is saved", async ({
-  page,
-  context,
-}) => {
+/** A page that trains a walk, with a stand-in for the card and the trainer.
+ *  @param {import("@playwright/test").Page} page
+ *  @param {import("@playwright/test").BrowserContext} context */
+async function trains(page, context) {
   test.setTimeout(120_000);
   await context.route(
     (url) => !["localhost", "127.0.0.1"].includes(url.hostname),
@@ -73,11 +73,20 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
   await page.reload();
   await expect(button(page, "Open a zip file")).toBeVisible();
   await chooseWalk(page);
+}
+/** @param {import("@playwright/test").Page} page */
+const logOf = (page) =>
+  page.evaluate(() => localStorage.getItem("splat-live.run-log"));
+
+test("a run comes back after a reload, goes on, and is gone once it is saved", async ({
+  page,
+  context,
+}) => {
+  await trains(page, context);
 
   // Its splat of step 500 is stored at once; "Pause" stores the newest.
   await expect(button(page, "Pause")).toBeVisible({ timeout: 30_000 });
-  const log = () =>
-    page.evaluate(() => localStorage.getItem("splat-live.run-log"));
+  const log = () => logOf(page);
   await expect.poll(log).toContain("stored the splat of step 500");
   await button(page, "Pause").click();
   await expect.poll(log).toContain("stored the splat of step 3000");
@@ -124,4 +133,49 @@ test("a run comes back after a reload, goes on, and is gone once it is saved", a
   await expect(button(page, "Open a zip file")).toBeVisible();
   await expect.poll(() => stored(page)).toEqual([]);
   await expect(ref(page, "reading")).toHaveText("");
+});
+
+// Why this test matters: a finished splat is worked on again for minutes. Only
+// a browser shows that both splats and the photos are whole in its storage in
+// the middle of that, and that the card has room for its buttons.
+test("a finished splat is made sharper, over a reload, and both are saved", async ({
+  page,
+  context,
+}) => {
+  await trains(page, context);
+  const words = ref(page, "words");
+  const main = ref(page, "main");
+  await expect(button(page, "Pause")).toBeVisible({ timeout: 30_000 });
+  await tap(page, "Pause");
+  await expect(button(page, /^Good enough/)).toBeVisible();
+  await tap(page, /^Good enough/);
+  await expect(words).toHaveText("Your splat is ready", { timeout: 30_000 });
+
+  await tap(page, /^Make it sharper, at least \d+ minutes?$/);
+  await expect(words).toHaveText("Getting sharper by itself");
+  await expect.poll(() => logOf(page)).toContain("the splat of step 8500");
+  expect(await stored(page)).toEqual(["ply", "ply", "record", "start"]);
+
+  await page.reload();
+  await expect(words).toHaveText("Your splat is still here");
+  await expect(button(page, /^First splat/)).toBeVisible();
+  await tap(page, "Go on");
+  // Both have the same score here, so the first one stays the shown one.
+  await expect(words).toHaveText("This is your first splat", {
+    timeout: 30_000,
+  });
+  await ref(page, "sharper").click();
+  await expect(words).toHaveText("This is your sharper splat");
+  await expect(main).toHaveAccessibleName("Save, the sharper one");
+  await ref(page, "first").click();
+  await tap(page, "Save, the first one");
+  await expect(words).toHaveText("Saved the first splat", { timeout: 30_000 });
+  // The other one is in no file yet.
+  expect(await stored(page)).toEqual(["ply", "ply", "record", "start"]);
+  await ref(page, "sharper").click();
+  await tap(page, "Save, the sharper one");
+  await expect(words).toHaveText("Saved the sharper splat", {
+    timeout: 30_000,
+  });
+  await expect.poll(() => stored(page)).toEqual([]);
 });

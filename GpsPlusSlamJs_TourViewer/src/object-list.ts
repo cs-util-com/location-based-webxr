@@ -50,8 +50,9 @@ export interface ObjectListState {
   readonly locked: boolean;
   /** The last action's outcome, or a failure. */
   readonly note: string;
-  /** The last delete can still be undone. */
-  readonly undo: boolean;
+  /** The item an undo of the last delete brings back, by name; null while
+   *  there is none to undo. */
+  readonly undo: string | null;
   /** In AR: "Edit" was pressed and the sheet's code is on its way. */
   readonly opening: boolean;
   /** A move waiting for the creator's answer (`move-question.ts`); nothing
@@ -100,8 +101,9 @@ export interface ObjectListModel {
   /** Every row on the page; in AR only the selected one (or none). */
   readonly rows: readonly ObjectRowModel[];
   readonly note: string;
-  /** Offer Undo beside the note: the delete it reports can be undone. */
-  readonly undo: boolean;
+  /** Offer Undo beside the note, for this item: the note can tell of
+   *  another one. Null: no offer. */
+  readonly undo: string | null;
   /** Asked above the note, with its answers. */
   readonly question: ObjectListQuestion | null;
 }
@@ -406,7 +408,7 @@ export function createObjectListView(
   note.className = "object-list-note";
   note.dataset["testid"] = "object-list-note";
   note.setAttribute("aria-live", "polite");
-  // Undo sits with the delete's outcome and names the delete: another
+  // Undo sits with the delete's outcome and names its item: another
   // change's failed backup can take that note's place. Outside the live
   // region so a screen reader announces the outcome, not the button.
   const undo = button("Undo delete", "object-undo", () => {
@@ -451,7 +453,8 @@ export function createObjectListView(
     hint.textContent = model.hint;
     hint.hidden = model.hint === "";
     note.textContent = model.note;
-    undo.hidden = !model.undo;
+    undo.hidden = model.undo === null;
+    undo.textContent = `Undo delete: ${model.undo ?? ""}`;
     question.hidden = model.question === null;
     asked.textContent =
       model.question === null

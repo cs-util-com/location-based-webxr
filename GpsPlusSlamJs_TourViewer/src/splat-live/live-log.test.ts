@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createRunNumbers, percentile } from "./live-log.js";
+import { bothScores, createRunNumbers, percentile } from "./live-log.js";
 import type { RunResult } from "./live-trainer.js";
 
 const result: RunResult = {
@@ -40,4 +40,19 @@ describe("the run's line in the log", () => {
 it("has no percentile of nothing", () => {
   expect(percentile([], 0.5)).toBeNull();
   expect(percentile([30, 10, 20], 0.5)).toBe(20);
+});
+
+// Why this test matters: nothing on the page judges between the two splats, so
+// the log is where their scores can be compared, each under its own name.
+it("has the scores of the first and the sharper splat side by side", () => {
+  const sharper = { ...result, step: 6000, heldOutDb: 22.9 };
+  expect(
+    bothScores({ step: 3000, result }, { step: 6000, result: sharper }),
+  ).toBe(
+    "first splat: step 3000, held out 21.46 dB, trained on 25.00 dB; sharper one: step 6000, held out 22.90 dB, trained on 25.00 dB",
+  );
+  // One that stopped on its way has no score.
+  expect(
+    bothScores({ step: 3000, result }, { step: 4000, result: null }),
+  ).toMatch(/step 4000, held out not measured, trained on not measured$/);
 });

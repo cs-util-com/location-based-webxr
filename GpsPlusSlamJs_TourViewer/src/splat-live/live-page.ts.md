@@ -38,8 +38,13 @@ progress and a card of words above it.
 - After a tap on a run that came back neither button takes another for as long: "Go on"
   would become "Pause", and "Good enough" "Save", under the same finger.
 - "Open another zip file" stands quietly in the card while `canReplace`.
+- **"Make it sharper, about N minutes"** stands quietly in the card while `canSharpen`
+  (`onSharpen`), "at least" where the first run was ended by hand. It takes no tap in the first 600 ms after it came.
+- **The switch "First / Sharper"** stands there while `canSwitch` (`onSwitch`): a group of two
+  buttons, that of the shown splat pressed (`aria-pressed`). A tap on the pressed one does nothing.
 - The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on",
   "Good enough" or "Make all", or stopped being one: a file would leave, or a save start, by the second half of a tap.
+  So it is with "Save" where "Pause" was: a run ends by itself, also under a thumb on its way.
 - A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.

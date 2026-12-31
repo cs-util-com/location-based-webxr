@@ -27,6 +27,7 @@ import type { MintAlignmentInfo } from "gps-plus-slam-app-framework/ar/qr/qr-min
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import type { LatLong } from "gps-plus-slam-app-framework/core";
 import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
+import type { TourLocalPose } from "gps-plus-slam-app-framework/ar/tour-items";
 import type {
   TourManifest,
   TourObject,
@@ -220,6 +221,11 @@ interface VisitSettledLog {
   readonly objects: readonly {
     readonly id: string;
     readonly geo: QrGeoPose;
+    /** What it keeps in its station's frame, as the settle left it: its
+     *  viewpoint or the point it points to. Absent: it has none (or an
+     *  older recording). */
+    readonly viewpoint?: TourLocalPose;
+    readonly pointsTo?: TourLocalPose["position"];
     readonly basis?: SettleBasis;
     readonly usedAlignment?: readonly number[];
     readonly refusedCorrection?: CorrectionRefusal | null;

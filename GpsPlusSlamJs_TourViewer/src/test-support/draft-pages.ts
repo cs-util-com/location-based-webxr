@@ -752,7 +752,7 @@ function phoneElement() {
     /** The object list's last note (a row's outcome) and whether it
      *  offers the delete's Undo beside it. */
     note: "",
-    undo: false,
+    undo: null as string | null,
     render(model: ObjectListModel) {
       this.note = model.note;
       this.undo = model.undo;
@@ -951,7 +951,7 @@ export const openPhone = async (
     undo: async () => {
       const step = last;
       last = "other";
-      if (step === "remove" && dom.objectList.undo) {
+      if (step === "remove" && dom.objectList.undo !== null) {
         // The Undo beside the delete's note.
         list().undo();
         await idle();

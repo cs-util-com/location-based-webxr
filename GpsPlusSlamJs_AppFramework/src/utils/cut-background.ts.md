@@ -53,4 +53,5 @@ The question was whether a larger tolerance plus the island filter is enough, or
 ## Tests
 
 - `cut-background.test.ts` covers white and coloured backgrounds, enclosed whites, real and combined alpha, soft edges, cropping, invalid input and each refusal.
+- `cut-background.property.test.ts` compares the island filter with a plain labelling on random small pictures: diagonals, picture edges, row ends and the exact limit.
 - The tour viewer exercises the shadow and island settings on synthetic sheets in `sheet-cut-shadow.test.ts`.

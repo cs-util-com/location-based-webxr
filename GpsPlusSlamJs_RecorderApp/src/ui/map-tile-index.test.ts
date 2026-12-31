@@ -1,15 +1,16 @@
 /**
- * Tests for the map-browser pure logic (tile index, name filter, zoom→res).
+ * Tests for the pure logic of the recordings map (tile index, zoom to
+ * resolution, covered places).
  *
  * Why this matters:
- * These pure functions are the heart of the map-centric recording browser:
+ * These pure functions are the heart of the recordings map:
  * they decide which H3 resolution to cluster at for a given Leaflet zoom, group
- * recordings into the tiles they cross, answer "which tours cross this tile?",
- * and apply the name-search filter. Keeping them pure (no Leaflet, no DOM) makes
+ * recordings into the tiles they cross, and answer "which tours cross this
+ * tile?". Keeping them pure (no Leaflet, no DOM) makes
  * the load-bearing logic fully unit-testable; the Leaflet wiring on top is thin
  * and covered by Playwright e2e.
  *
- * @see ./map-browser-index.ts
+ * @see ./map-tile-index.ts
  */
 
 import { describe, it, expect } from 'vitest';
@@ -21,11 +22,8 @@ import {
 import {
   leafletZoomToH3Res,
   buildTileIndex,
-  toursAtTile,
-  matchesNameFilter,
-  filterRecordingsByName,
   coverageCellLatLngs,
-} from './map-browser-index';
+} from './map-tile-index';
 import type { RecordingCoverage } from './recording-index';
 
 /** Build a RecordingCoverage from an explicit (possibly invalid) cell list. */
@@ -109,10 +107,10 @@ describe('buildTileIndex', () => {
     expect(index.res).toBe(H3_RESOLUTION);
     // B is shared by both recordings.
     const bCell = rA.cells[1]!; // gpsToH3(B)
-    expect(toursAtTile(index, bCell)).toEqual([rA, rB]);
+    expect(index.tilesToRecordings.get(bCell)).toEqual([rA, rB]);
     // A is unique to rA.
     const aCell = rA.cells[0]!;
-    expect(toursAtTile(index, aCell)).toEqual([rA]);
+    expect(index.tilesToRecordings.get(aCell)).toEqual([rA]);
   });
 
   it('clusters cells to the target resolution and dedups per recording', () => {
@@ -150,11 +148,6 @@ describe('buildTileIndex', () => {
       [...rA.cells].sort()
     );
   });
-
-  it('toursAtTile returns an empty array for an unknown tile', () => {
-    const index = buildTileIndex([rec('a.zip', [A])], H3_RESOLUTION);
-    expect(toursAtTile(index, 'nope')).toEqual([]);
-  });
 });
 
 describe('coverageCellLatLngs', () => {
@@ -184,7 +177,7 @@ describe('coverageCellLatLngs', () => {
     ]);
 
     // Without the isValidCell skip this would throw (proven above) and crash
-    // the whole map browser's fit-to-coverage. It must instead drop the bad
+    // the whole map's fit-to-coverage. It must instead drop the bad
     // cell and still frame to the valid one.
     const coords = coverageCellLatLngs([recording]);
 
@@ -203,44 +196,5 @@ describe('coverageCellLatLngs', () => {
 
   it('returns an empty array when no recording carries cells', () => {
     expect(coverageCellLatLngs([recWithCells('empty.zip', [])])).toEqual([]);
-  });
-});
-
-describe('matchesNameFilter', () => {
-  it('matches everything for an empty / whitespace query', () => {
-    expect(matchesNameFilter('anything.zip', '')).toBe(true);
-    expect(matchesNameFilter('anything.zip', '   ')).toBe(true);
-  });
-
-  it('is a case-insensitive substring match', () => {
-    expect(matchesNameFilter('Paris-session-2026.zip', 'paris')).toBe(true);
-    expect(matchesNameFilter('Paris-session-2026.zip', 'SESSION')).toBe(true);
-    expect(matchesNameFilter('Paris-session-2026.zip', 'tokyo')).toBe(false);
-  });
-
-  it('narrows to a single recording for an exact filename', () => {
-    const name = '2026-03-01_09-08-48utc.zip';
-    expect(matchesNameFilter(name, name)).toBe(true);
-    expect(matchesNameFilter('other.zip', name)).toBe(false);
-  });
-});
-
-describe('filterRecordingsByName', () => {
-  const recs = [
-    rec('Paris-session-2026.zip', [A]),
-    rec('Tokyo-session-2026.zip', [B]),
-    rec('paris-extra.zip', [C]),
-  ];
-
-  it('returns all recordings for an empty query', () => {
-    expect(filterRecordingsByName(recs, '')).toEqual(recs);
-  });
-
-  it('keeps only recordings whose filename matches (case-insensitive)', () => {
-    const filtered = filterRecordingsByName(recs, 'paris');
-    expect(filtered.map((r) => r.entry.filename)).toEqual([
-      'Paris-session-2026.zip',
-      'paris-extra.zip',
-    ]);
   });
 });

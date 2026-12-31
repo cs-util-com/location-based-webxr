@@ -443,8 +443,11 @@ export function wireCreatorFinish(deps: {
         // session's end, leaves its visit unsettled again while it still
         // runs: what the creator places after a failure must settle with
         // the rest of the visit at its end, through one alignment - the
-        // tap's settle is redone then.
-        if (!visitOver) deps.settle.unsettle(settledAtTap);
+        // tap's settle is redone then, after a written zip through the
+        // alignment that one went through.
+        if (!visitOver) {
+          deps.settle.unsettle(settledAtTap, madeZip !== null);
+        }
         noteAtEnd = ctx.placementNote;
         tour.finishReleased(said);
         deps.render();

@@ -1,16 +1,9 @@
 /**
- * Map-Browser Pure Logic — tile index, name filter, zoom→resolution.
+ * Which recordings cross which H3 tile, free of Leaflet and DOM: the size a
+ * tile has at a map zoom, the recordings of each tile, and where the covered
+ * places are.
  *
- * The heart of the map-centric recording browser, kept free of Leaflet/DOM so
- * it is fully unit-testable:
- *   - `leafletZoomToH3Res` picks the H3 clustering resolution for a map zoom.
- *   - `buildTileIndex` groups recordings into the H3 tiles their coverage
- *     clusters to at that resolution, so a tile click can list "which tours
- *     cross this tile?".
- *   - `matchesNameFilter` / `filterRecordingsByName` implement the D5 name
- *     search (case-insensitive substring over the zip filename).
- *
- * @see ./recording-index.ts for the per-recording coverage this consumes
+ * @see map-tile-index.ts.md
  */
 
 import { cellToLatLng, isValidCell } from 'h3-js';
@@ -18,7 +11,11 @@ import {
   H3_RESOLUTION,
   clusterCellsByZoom,
 } from 'gps-plus-slam-app-framework/geo';
-import type { RecordingCoverage } from './recording-index';
+
+/** What the index needs of a recording: the finest H3 cells it crossed. */
+export interface Covered {
+  readonly cells: readonly string[];
+}
 
 /**
  * Leaflet zoom at which the stored res-11 cells are drawn unclustered. Below
@@ -45,11 +42,11 @@ export function leafletZoomToH3Res(zoom: number): number {
 }
 
 /** The H3 tiles at one resolution, mapped to the recordings that cross them. */
-export interface TileIndex {
+export interface TileIndex<R extends Covered = Covered> {
   /** The (clamped) H3 resolution all tile keys are at. */
   readonly res: number;
   /** Tile cell → recordings whose coverage includes that tile, in input order. */
-  readonly tilesToRecordings: ReadonlyMap<string, RecordingCoverage[]>;
+  readonly tilesToRecordings: ReadonlyMap<string, R[]>;
 }
 
 /**
@@ -62,11 +59,11 @@ export interface TileIndex {
  * each resulting tile's list. A recording appears at most once per tile, and the
  * index's `res` is the clamped resolution actually used.
  */
-export function buildTileIndex(
-  recordings: readonly RecordingCoverage[],
+export function buildTileIndex<R extends Covered>(
+  recordings: readonly R[],
   targetRes: number
-): TileIndex {
-  const tilesToRecordings = new Map<string, RecordingCoverage[]>();
+): TileIndex<R> {
+  const tilesToRecordings = new Map<string, R[]>();
   let res = Math.max(0, Math.min(H3_RESOLUTION, Math.floor(targetRes)));
   for (const recording of recordings) {
     const tiles = clusterCellsByZoom(recording.cells, targetRes);
@@ -90,7 +87,7 @@ export function buildTileIndex(
  * Collect the `[lat, lng]` coordinates of every coverage cell across the given
  * recordings, for framing the map to coverage (`fitToCoverage`).
  *
- * `RecordingCoverage.cells` are read verbatim from each recording's
+ * `cells` are read verbatim from each recording's
  * `session.json` `h3Cells` field and are never validated upstream, so a
  * corrupt/tampered file can carry an invalid H3 index. `cellToLatLng` throws on
  * some such indices (e.g. an all-`f` hex string) and silently maps others to
@@ -99,7 +96,7 @@ export function buildTileIndex(
  * neither crashes the fit nor drags the bounds to a bogus location.
  */
 export function coverageCellLatLngs(
-  recordings: readonly RecordingCoverage[]
+  recordings: readonly Covered[]
 ): [number, number][] {
   const coords: [number, number][] = [];
   for (const recording of recordings) {
@@ -112,39 +109,4 @@ export function coverageCellLatLngs(
     }
   }
   return coords;
-}
-
-/**
- * List the recordings that cross a given tile cell, or an empty array when the
- * tile is not in the index.
- */
-export function toursAtTile(
-  index: TileIndex,
-  tileCell: string
-): RecordingCoverage[] {
-  return index.tilesToRecordings.get(tileCell) ?? [];
-}
-
-/**
- * Whether a recording filename matches a name-search query (D5): a
- * case-insensitive substring match. An empty / whitespace-only query matches
- * everything (no filtering).
- */
-export function matchesNameFilter(filename: string, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (q === '') {
-    return true;
-  }
-  return filename.toLowerCase().includes(q);
-}
-
-/**
- * Filter recordings to those whose filename matches the name-search query,
- * preserving input order. An empty query returns the input unchanged.
- */
-export function filterRecordingsByName(
-  recordings: readonly RecordingCoverage[],
-  query: string
-): RecordingCoverage[] {
-  return recordings.filter((r) => matchesNameFilter(r.entry.filename, query));
 }

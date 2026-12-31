@@ -35,4 +35,4 @@ tiles.remove();
 - `osm-tile-layer.test.ts`: one layer with the policy values, added to the
   map and returned.
 - Consumers: `summary-map-shell.test.ts`; the Recorder's
-  `preview-map.test.ts`, `map-browser.test.ts` and `summary-map.test.ts`.
+  `recordings-map.test.ts` and `summary-map.test.ts`.

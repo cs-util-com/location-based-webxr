@@ -5,7 +5,7 @@
 Shared helper for drawing per-event GPS accuracy circles on a Leaflet map. Home
 of the canonical implementation (app-framework). Reused by the framework's
 [map-overlay-draw.ts](map-overlay-draw.ts) and directly by the
-recorder app's `ui/preview-map.ts` (replay setup) and `ui/summary-map.ts`
+recorder app's `ui/recordings-map.ts` (older recordings) and `ui/summary-map.ts`
 (session summary). Keeping one implementation means future style changes only
 happen here.
 
@@ -50,5 +50,5 @@ L.polyline(latLngs, { color: RAW_GPS_COLOR }).addTo(map);
 
 - [accuracy-circles.test.ts](accuracy-circles.test.ts) — filtering rules and
   applied options.
-- Also exercised end-to-end via the recorder's `preview-map.test.ts` and
+- Also exercised end-to-end via the recorder's `recordings-map.test.ts` and
   `summary-map.test.ts`, and via [map-overlay-draw.test.ts](map-overlay-draw.test.ts).

@@ -4,7 +4,7 @@
 
 One-line: the one-time, opt-in upgrade that embeds each legacy recording's H3 coverage into its own `session.json` (O3 — in-zip rewrite), so legacy recordings index instantly on every future open in this app **and any other reader**.
 
-The coverage cells are already derived in memory while the map browser streams its index - this step only **writes** them; it never re-reads GPS paths. The in-zip rewrite itself is `GpsPlusSlamJs_AppFramework/src/storage/zip-coverage-embed.ts`.
+The coverage cells are already derived in memory while the opened folder is read - this step only **writes** them; it never re-reads GPS paths. The in-zip rewrite itself is `GpsPlusSlamJs_AppFramework/src/storage/zip-coverage-embed.ts`.
 
 ## Public API
 
@@ -17,7 +17,7 @@ The coverage cells are already derived in memory while the map browser streams i
 
 ## Invariants & assumptions
 
-- **Opt-in + confirmed (B1):** the caller invokes this only from an explicit, confirmed user gesture (the map-browser "Speed up future loads" button) — never as a side effect of opening a folder. The button click is also the gesture the permission upgrade needs.
+- **Opt-in + confirmed (B1):** the caller invokes this only from an explicit, confirmed user gesture (the button on the page "Older recordings") - never as a side effect of opening a folder. The button click is also the gesture the permission upgrade needs.
 - **Permission (B2):** upgrades `rootHandle` to `readwrite` on entry. If denied (or it throws) → writes nothing, returns `permissionDenied: true`; the caller degrades (the progressive in-memory index still works).
 - **Verify-before-overwrite (B4):** each rewrite is built in memory by `embedCoverageInSessionJson` and its `session.json` re-read to confirm `h3Cells` landed **before** the original is touched. The write uses `FileSystemFileHandle.createWritable()`, which the FS-Access spec implements as write-to-temp + **atomic swap on `close()`** — a crash mid-write leaves the original intact.
   - **Why `createWritable()` instead of a manual `.h3.tmp` sibling:** `createWritable()` already provides atomic swap on `close()`; a manual sibling would need per-file parent-directory handles and leave `.tmp` litter. The in-memory verify plus atomic `createWritable` is simpler, has no litter, and is at least as safe.

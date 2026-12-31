@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Test-only. The 22 `vi.mock` statements that every `main.*-wiring.test.ts` suite needs and none of them asserts on, in one place. Until 2026-09-04 each of the seven suites carried a byte-identical ~130-line copy, and every new wiring suite started by copying it — the pattern this module stops.
+Test-only. The 22 `vi.mock` statements that every `main.*-wiring.test.ts` suite needs and none of them asserts on, in one place. So a new wiring suite need not copy them.
 
 ## Public API
 

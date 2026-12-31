@@ -97,7 +97,7 @@ export function loadAppCss(): string {
  * @throws Error if element is not found
  *
  * @example
- * const modalHtml = extractElementById('settings-modal');
+ * const modalHtml = extractElementById('setup-modal');
  * document.body.innerHTML = modalHtml;
  */
 export function extractElementById(elementId: string): string {
@@ -115,45 +115,10 @@ export function extractElementById(elementId: string): string {
 }
 
 /**
- * Extract multiple elements by ID and concatenate their HTML.
+ * The start screen with its pages, the settings among them. `initSettingsModal` then draws the settings' controls into it.
  *
- * @param elementIds - Array of element IDs to extract
- * @returns Combined outer HTML of all elements
- *
- * @example
- * const html = extractElementsById(['settings-modal', 'setup-modal']);
- * document.body.innerHTML = html;
- */
-function extractElementsById(elementIds: string[]): string {
-  return elementIds.map((id) => extractElementById(id)).join('\n');
-}
-
-/**
- * Load settings modal HTML from index.html.
- * Convenience wrapper for the common test case.
- *
- * @returns The outer HTML of the settings-modal element
- */
-export function loadSettingsModalHtml(): string {
-  return extractElementById('settings-modal');
-}
-
-/**
- * Load settings button HTML from index.html.
- * Convenience wrapper for the common test case.
- *
- * @returns The outer HTML of the btn-settings element
- */
-export function loadSettingsButtonHtml(): string {
-  return extractElementById('btn-settings');
-}
-
-/**
- * Load both settings modal and the setup modal header (which contains the settings button).
- * This provides the full context needed for settings modal tests.
- *
- * @returns Combined HTML for settings modal testing
+ * @returns The outer HTML of the setup-modal element
  */
 export function loadSettingsTestFixture(): string {
-  return extractElementsById(['settings-modal', 'setup-modal']);
+  return extractElementById('setup-modal');
 }

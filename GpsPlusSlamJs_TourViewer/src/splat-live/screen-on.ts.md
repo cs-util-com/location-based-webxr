@@ -17,7 +17,7 @@ page with a splat that is not saved.
 
 - On from the chosen recording to the end of the last piece, a pause included, and
   `WAITS_MS` at most while it asks how much of a long walk is made; not while a run that came back waits for an answer.
-- After the run it stays on until the splat, or the finished pieces of a walk, are saved or exported, `WAITS_MS` at most: a
+- After the run it stays on until the splat, both of two, or the finished pieces of a walk, are saved or exported, `WAITS_MS` at most: a
   phone forgotten on the table must not stay on all night. Nothing to save: off at once.
 - The log says when the screen is held, when the device takes that away, and when the page
   is hidden or back. A dark screen without a line before it means that the lock was held

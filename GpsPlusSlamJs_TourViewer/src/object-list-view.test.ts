@@ -32,7 +32,7 @@ const MODEL: ObjectListModel = {
   heading: "",
   rows: [],
   note: "",
-  undo: false,
+  undo: null,
   question: null,
 };
 
@@ -71,12 +71,12 @@ describe("the object list's question", () => {
 describe("the note's Undo", () => {
   // Why this test matters: an older action's failed backup can stand beside
   // it, naming another change. Only the button itself says what it takes back.
-  it("names what it takes back: the delete", () => {
+  it("names what it takes back: the delete, and of which item", () => {
     const { container, view } = viewed();
-    view.render({ ...MODEL, note: 'Changed to "Mill", but …', undo: true });
+    view.render({ ...MODEL, note: 'Changed to "Mill", but …', undo: '"Two"' });
     const undo = inside(container, "object-undo");
     expect(undo.hidden).toBe(false);
-    expect(undo.textContent).toBe("Undo delete");
+    expect(undo.textContent).toBe('Undo delete: "Two"');
   });
 });
 
@@ -109,7 +109,7 @@ describe("the selected item's card in AR", () => {
           busy: new Map(),
           locked: false,
           note: "",
-          undo: false,
+          undo: null,
           opening: false,
           ...state,
           ...more,

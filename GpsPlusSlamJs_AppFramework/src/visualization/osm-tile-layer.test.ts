@@ -3,7 +3,7 @@
  * 2026-10-01, with the summary map's shell).
  *
  * Why this test matters: every map view that draws the OSM basemap - the
- * Recorder's preview, map browser and summary, and the Tour Viewer's
+ * Recorder's older recordings and summary, and the Tour Viewer's
  * summary - goes through this one call. The OSM tile usage policy requires
  * the attribution, and zooming past the tiles' ceiling gives blurry
  * up-scaled tiles; a regression here would reach all of them at once.
