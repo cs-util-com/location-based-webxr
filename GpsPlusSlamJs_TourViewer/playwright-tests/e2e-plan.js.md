@@ -78,8 +78,11 @@ cannot reach.
   about half and the WebGL context test of `editor3d` (about 260 s) to about
   a sixth, both measured on one other machine. So lane 1 has room for
   `editor3d-tree` (474 s) and `editor3d-shelf` (264 s), and the lanes should
-  hold about 1,560, 1,480, 1,490, 1,655 and 1,502 s: an estimate until the
-  next full run's reports. The longest specs are `theater-skeleton` (714 s,
+  hold about 1,560, 1,480, 1,490, 1,655 and 1,502 s on runners of that
+  run's speed. The next full run fits: 1,442, 1,195, 1,797 and 1,067 s for
+  lanes 2 to 5, and 2,383 s for lane 1, whose unchanged specs took 1.2 to 2
+  times as long there. So a slow runner alone brings a balanced lane to
+  41 min of its 45: more room needs shorter specs, not another split. The longest specs are `theater-skeleton` (714 s,
   45 tests), `editor3d-inspector` (515 s, 9 tests) and `editor3d-tree`
   (474 s, 16 tests).
 - **Page-test lanes rebalanced 2026-12-28** from the per-spec seconds of
