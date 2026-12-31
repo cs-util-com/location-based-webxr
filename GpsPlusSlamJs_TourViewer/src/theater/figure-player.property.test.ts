@@ -66,7 +66,9 @@ function faultsOf(
   const at = new Float32Array(2 * skin.count);
   for (const { id, seconds } of POSES) {
     for (const [part, heading] of moments) {
-      const { moment } = player(id, part * seconds, heading);
+      // No two steps of a walk are alike: it is looked at for longer.
+      const long = id === "walking" ? 9.7 * seconds : seconds;
+      const { moment } = player(id, part * long, heading);
       bendFigure(skin, moment, at);
       const strain = strainOf(skin, at, isAwayAt(moment));
       const where = `${id} at ${part}, turned by ${heading}`;
@@ -82,6 +84,9 @@ function faultsOf(
       if (strain.beside.most > most || strain.beside.least < least) {
         faults.push(`${where}: ${strain.beside.least} beside what it holds`);
       }
+      // The feet of a walk are nearer and farther on the ground:
+      // `figure-walk.property.test.ts` looks at those.
+      if (moment.walk !== undefined) continue;
       const high = lowestOf(skin, at) - moment.hop;
       if (!(Math.abs(high) < 1e-5)) faults.push(`${where}: ${high} too high`);
     }

@@ -243,6 +243,9 @@ export interface Strain extends Stretch {
   readonly beside: Stretch;
   /** One of them lies the other way round. */
   readonly isFolded: boolean;
+  /** Of its `seams`, which do not count for the others: the part of the figure
+   *  that is folded there, and the longest that a length became. */
+  readonly seams: { readonly folded: number; readonly most: number };
 }
 
 /** How far the mesh is stretched, pressed and folded at the places `at`. */
@@ -262,6 +265,7 @@ export function strainOf(
   const most = [0, 0];
   const least = [Infinity, Infinity];
   let isFolded = false;
+  let [folded, longest, all] = [0, 0, 0];
   const turned = isAway ? -1 : 1;
   for (let t = 0; t < firm; t += 3) {
     const o = index[t]!;
@@ -279,14 +283,22 @@ export function strainOf(
     // No `hypot`: thousands of these are measured for one figure.
     const p = Math.sqrt((a + d) ** 2 + (b - c) ** 2);
     const q = Math.sqrt((a - d) ** 2 + (b + c) ** 2);
-    const which = (beside?.[t / 3] ?? 0) || (seams?.[t / 3] ?? 0);
+    const which = beside?.[t / 3] ?? 0;
+    const size = Math.abs(dx * dy);
+    all += size;
+    if (seams?.[t / 3] === 1) {
+      const now = turned * (a * d - b * c);
+      if (now < 0) folded -= now * size;
+      longest = Math.max(longest, (p + q) / 2);
+      continue;
+    }
     most[which] = Math.max(most[which]!, (p + q) / 2);
-    if (seams?.[t / 3] === 1) continue;
     least[which] = Math.min(least[which]!, Math.abs(p - q) / 2);
     isFolded ||= turned * (a * d - b * c) <= 0;
   }
   return {
     ...{ most: most[0]!, least: least[0]!, isFolded },
+    seams: { folded: all > 0 ? folded / all : 0, most: longest },
     beside: { most: most[1]!, least: least[1]! },
   };
 }

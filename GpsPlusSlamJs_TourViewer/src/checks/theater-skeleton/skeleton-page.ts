@@ -81,6 +81,7 @@ import {
   type View,
 } from "./canvas-view";
 import {
+  copyAsked,
   aroundAll,
   copyPlaces,
   drawingPlaces,
@@ -351,13 +352,29 @@ export function startSkeletonPage(root: Document): void {
     };
     return centred(state.size, free, middle, px);
   }
+  /** One copy, as large as the screen has room for. */
+  function viewOfCopy(state: SkeletonPageState, id: PoseId): View {
+    const { x, y } = placesOf(state)[id];
+    const half = (state.figure?.aspect ?? 0.5) / 2 + ARM_OUT;
+    const what = { left: x - half, right: x + half, top: y + 1.1 };
+    return centred(
+      ...([state.size, free, { x, y: y + 0.5 }] as const),
+      fitIn({ ...what, bottom: y - 0.1 }),
+    );
+  }
+  /** The one that the address asks for is what the page opens at. */
+  const asked = copyAsked(root.defaultView!.location.search);
   /** The view as it was set by the page itself; a person's own stays when the
    *  screen is turned. */
   let ownView: View | null = null;
   let isAloneSeen = false;
   const seeFigure = (isAlone = false): void => {
     isAloneSeen = isAlone;
-    ownView = viewOfFigure(getState(), isAlone);
+    const state = getState();
+    ownView =
+      asked !== null && !isAlone
+        ? viewOfCopy(state, asked)
+        : viewOfFigure(state, isAlone);
     dispatch(pageActions.viewed(ownView));
   };
   function fit(): void {

@@ -89,9 +89,8 @@ const LOOKS = 16;
 const LOOKS_ASIDE = 10;
 const LESS = 0.8;
 const TRIES = 12;
-/** Halvings of the last of these ways for a walk, which grows with the strength
- *  until it is as large as the figure bears. */
-const FINER = 3;
+/** The strengths that are tried for a walk are so far apart. */
+const WILDER = 0.1;
 /** From where it is looked at then: a body that is turned to the side has the
  *  least room, and a walk to the side the longest steps. */
 const ASIDE = Array.from({ length: 7 }, (_, n) => ((n + 1) * Math.PI) / 4);
@@ -133,6 +132,10 @@ const BEYOND = { least: 0.22, times: 1.4 } as const;
 const SQUARES = 32;
 const SEEN_SQUARES = 3;
 
+/** Where a limb lies over it so much of a figure may be folded, and a square of
+ *  the mesh, a hundredth of the height, may get so many times longer. */
+export const HIDDEN = Object.freeze({ folded: 0.01, most: 6 });
+
 const isBorne = (
   skin: FigureSkin,
   m: Moment,
@@ -145,6 +148,8 @@ const isBorne = (
     now.most <= most && now.least >= least;
   return (
     !strain.isFolded &&
+    strain.seams.folded <= HIDDEN.folded &&
+    strain.seams.most <= HIDDEN.most &&
     isWithin(strain, bearable) &&
     isWithin(strain.beside, bearable.beside)
   );
@@ -486,15 +491,14 @@ function scriptOf(
 }
 
 /** The most of a movement that is borne at every one of `looks`. `onLook` sees
- *  the mesh at each of them, then. `common`: for a walk, how much of it a common
- *  one is. */
+ *  the mesh at each of them, then. `walks`: the strength of a walk. */
 function* mostOf<Look>(
   skin: FigureSkin,
   given: readonly Look[],
   momentOf: (look: Look, now: Follow) => Moment,
   out: Float32Array,
   onLook: () => void = () => {},
-  common?: number,
+  walks?: number,
 ): Generator<undefined, Follow> {
   const looks = [...given];
   const isFineAt = (now: Follow): boolean => {
@@ -518,37 +522,38 @@ function* mostOf<Look>(
     }
     return 0;
   }
-  /** Nearer to `bad` than `good` is, where that is still borne. */
-  function* finer(
-    of: (k: number) => Follow,
-    good: number,
-    bad: number,
-  ): Generator<undefined, number> {
-    for (let n = 0; n < FINER; n++) {
-      const middle = (good + bad) / 2;
-      if (isFineAt(of(middle))) good = middle;
-      else bad = middle;
-      yield;
+  /** The wildest walk that is borne, on one scale for all strengths: so a
+   *  higher one never makes a shorter step. All of the body together, or else
+   *  the legs first: at times one half only bears it with the other. */
+  function* ofWalk(strength: number): Generator<undefined, Follow> {
+    /** `least`: that one is known to be borne. */
+    function* wildest(
+      of: (k: number) => Follow,
+      least = 0,
+    ): Generator<undefined, number> {
+      if (isFineAt(of(1))) return 1;
+      const top = Math.ceil(strength / WILDER - 1e-6) - 1;
+      for (let n = top; n > 0; n--) {
+        const k = (n * WILDER) / strength;
+        if (k <= least) break;
+        const isFine = isFineAt(of(k));
+        yield;
+        if (isFine) return k;
+      }
+      return least;
     }
-    return good;
-  }
-  /** What a common walk bears, and from there on up: a wilder one never moves
-   *  less. Neither the legs nor the rest may take all that the other needs. */
-  function* ofWalk(top: number): Generator<undefined, Follow> {
-    const head = yield* most((k) => ({ head: k, rest: 0 }), top);
-    const rest = yield* most((k) => ({ head: 0, rest: k }), top);
-    const both = (k: number): Follow => ({ head: k * head, rest: k * rest });
-    const k = yield* most(both);
-    if (k === 0) return both(0);
-    const next = k < 1 ? k / LESS : 1 / top;
-    return next > k ? both(yield* finer(both, k, next)) : both(k);
+    const all = yield* wildest((k) => ({ head: k, rest: k }));
+    const rest = yield* wildest((k) => ({ head: 0, rest: k }), all);
+    const least = rest > all ? 0 : all;
+    const head = yield* wildest((k) => ({ head: k, rest }), least);
+    return { head, rest };
   }
   // First what the head does alone, then the rest of the body on top;
   // mostly all of it is borne at once.
   const whole = { head: 1, rest: 1 };
   let found: Follow = whole;
   if (!isFineAt(whole)) {
-    if (common !== undefined) found = yield* ofWalk(common);
+    if (walks !== undefined) found = yield* ofWalk(walks);
     else {
       const head = yield* most((k) => ({ head: k, rest: 0 }));
       const rest = yield* most((k) => ({ head, rest: k }));
@@ -618,8 +623,6 @@ interface Walker {
   readonly swings: WalkAsk["swings"];
   readonly feet?: StepFeet;
 }
-/** How much of its strength a common walk has. */
-const commonIn = ({ strength }: Walker): number => 1 / Math.max(1, strength);
 interface WalkLook {
   readonly second: number;
   readonly heading: number;
@@ -661,7 +664,7 @@ function* followWalk(
   for (const { headings } of sidesOf(skin)) {
     const looks = strides(headings, STRIDES.looks);
     steps.push(
-      yield* mostOf(skin, looks, momentOf, out, onLook, commonIn(walker)),
+      yield* mostOf(skin, looks, momentOf, out, onLook, walker.strength),
     );
   }
   return besides(steps);
@@ -722,7 +725,7 @@ export function* measureStep(
     walkAt(skin, walker),
     new Float32Array(2 * skin.count),
     () => {},
-    commonIn(walker),
+    walker.strength,
   );
   return { skin, walker, follow };
 }

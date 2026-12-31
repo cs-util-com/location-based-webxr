@@ -135,12 +135,15 @@ export function halfStep(
   return isStepDrawing ? Math.min(now, STEP.ofDrawing) : now;
 }
 
-/** What of the strength of a walk is borne when `share` of it is followed: first
- *  it is less wild, and only a figure that does not bear a common walk either
- *  follows less of that. So with more strength it never moves less. */
+/** Below this strength a walk is hardly one. */
+const CALMEST = 0.2;
+/** What of the strength of a walk is borne when `share` of it is followed: it is
+ *  calmer first, and only a figure that does not bear the calmest one either
+ *  goes back to how it was drawn. */
 function borneOf(strength: number, share: number): Borne {
-  const own = strength > 1 ? Math.max(1, strength * share) : strength;
-  return { strength: own, share: Math.min(1, (strength * share) / own) };
+  const all = strength * share;
+  const own = Math.max(Math.min(CALMEST, strength), all);
+  return { strength: own, share: own > 0 ? all / own : 0 };
 }
 
 /** What the body is at one moment of a walk. */
@@ -350,7 +353,7 @@ const turnFrom = (a: Spot, b: Spot, from: Vec, to: Vec): number => {
 
 /** Of a foot, all that is lower than `from` goes with the foot, and what is
  *  higher than `to` with the shin. */
-const FOOT = { from: 0.035, over: 0.05 } as const;
+const FOOT = { from: 0.045, over: 0.075 } as const;
 /** How a turned body slides within its outline and gets narrower, and how far
  *  its head goes to where it looks. */
 const TURN = {
