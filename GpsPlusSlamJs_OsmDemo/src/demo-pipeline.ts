@@ -954,8 +954,12 @@ export class DemoPipeline {
   /**
    * The geo-event for a moment and a place.
    *
-   * Every device has to compute the same event whatever it happens to have
-   * scored, so the search never climbs over "whatever is in the cache":
+   * Every device that holds the same map tiles has to compute the same event,
+   * whatever it has scored, so the search never climbs over "whatever is in the
+   * cache". Known limit: an area that surrounds the box of a map tile is named only
+   * for a tile farther out, so a device without that one rates the ground without
+   * the area and can find another event (`demo-pipeline.ts.md`).
+   *
    *
    * 1. **Prepare.** The search of the user's own tile runs, in pieces: between two
    *    batches other messages have their turn, and an ended search stops. Before the climbs of a
@@ -970,7 +974,8 @@ export class DemoPipeline {
    * event. Judging the rest of a batch, or the next batch, would give this device
    * another event than its neighbour.
    *
-   * **The downloads are bounded**: a tile is asked for once. The ground that all
+   * **The downloads are bounded**: a tile is asked for once, and one that did not
+   * load again only when another tile came while the search ran. The ground that all
    * batches of an event tile can reach lies in 3 map tiles at most (checked on
    * 39,000 event tiles). Only houses that the best places wait for can add to
    * them.
@@ -1142,8 +1147,8 @@ export class DemoPipeline {
     // a neighbour's sits 50 m across the boundary. But a download takes ~15-90 s,
     // so NOTHING IS FETCHED FOR THEM: a neighbour whose search meets ground that is
     // not here has no answer and is left out (`tilesSearched` does not count it).
-    // Every tile's event stays a function of (tile, time, map) on every device;
-    // what differs is only which of them a device can see yet.
+    // Every tile's event stays a function of (tile, time, map tiles held); what
+    // differs else is only which of them a device can see yet.
     //
     // AFTER THE CENTRE'S DOWNLOADS, which often complete a neighbour's ground.
     // Before them, the first press showed one quest and the second press, from the

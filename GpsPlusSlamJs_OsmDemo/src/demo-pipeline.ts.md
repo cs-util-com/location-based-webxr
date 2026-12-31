@@ -20,14 +20,16 @@ path, with no DOM in it.
     private inside the worker.
     - **The pinning numbers are taken per search, not read off the index.**
       `chunksPinnedPeak` counts the chunks this search read, by pinning them all
-      at its end; the index's own peak is a session maximum that never resets. `pinnedOverCap` is that count against
-      `index.maxRetainedChunks`, because the index's field is set only by
+      at its end; the index's own peak is a session maximum that never resets.
+      `pinnedOverCap` is that count against `index.maxRetainedChunks`, because the index's field is set only by
       `evictBeyond`, which never runs while a search's pins are held.
       `climbsStarted` counts the last pass only: the search runs again after each
       download, and counting those would report one climb several times.
-  - **A neighbouring event tile is admitted only when its whole REACH is
-    already loaded, not when its centre is.** This was the centre for several
-    rounds, which broke the promise the method's own docstring makes — that a
+  - **A neighbouring event tile is searched batch by batch, on ground that is
+    loaded already.** Only the reach of the batches that are tried counts: a tile
+    whose first ten places give a quest needs no map for the next ten. It is left
+    out when a batch reaches missing map. Asking only for the centre of the tile
+    broke the promise the method's own docstring makes — that a
     neighbour whose data is missing is skipped, because loading one costs
     ~15–90 s. The ground a neighbour's climbs can reach extends
     `CLIMB_STEPS + 1` cells past each of its candidates, and its candidates are
@@ -60,15 +62,19 @@ path, with no DOM in it.
     ground a batch can reach is scored before its first climb, and its missing map
     tiles are fetched for the user's own tile. The next batch is prepared only when
     this one gave no place. So the quest follows from the tile, the time and the
-    map, never from where the player stands or what this device has scored.
-    - **Known limit:** `ensureScored` rates a chunk with its own map tile. A large
-      area whose outline only the next tile names can change ratings near the rim
-      on a device that holds both. `settledRatings` would close this for more
-      downloads.
+    map, never from where the player stands or what this device has scored, but for
+    one case:
+    - **Known limit: the heat depends on which map tiles are held.** An area that
+      surrounds the box of a map tile completely is named only for a tile farther
+      out. A device that holds only the inner tile rates all of its ground without
+      the area, not only the rim, and can have another quest than one that holds
+      both. `settledRatings` would close this for more downloads
+      ([what it costs and how often it happens](../docs/2026-12-31-1751-quest-heat-by-held-tiles-followup.md)).
     - **A tile that does not load ends the search** without a quest for the tile.
       The rest of the batch, or the next one, would give another quest than the
       device beside it has.
-    - **Bound:** no tile is asked for twice. All batches of an event tile reach into
+    - **Bound:** a tile that did not load is asked for again only when another tile
+      came while the search ran. All batches of an event tile reach into
       3 map tiles at most (checked on 39,000 event tiles). Only houses that the
       best places wait for can add to them.
   - **In pieces of about 100 ms.** Up to 70 batches (ten in each of seven tiles)

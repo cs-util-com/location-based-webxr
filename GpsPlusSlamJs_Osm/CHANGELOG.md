@@ -108,7 +108,9 @@
   such an area only where nothing fits outside. Neither the middle of a ground
   nor the point of its place is in a house. Left out, nothing changes. With them
   the geo-event search has no event for a tile while a house or the heat of ground
-  it looks at is not known yet: every device finds the same event, or waits.
+  it looks at is not known yet, so a device waits instead of taking the next best
+  place. The heat still follows from the map tiles that are held: an area that
+  surrounds a tile's whole box is known only with a tile farther out.
 - **`newGeoEventSteps`** (`places`): `newGeoEventFor` in steps, so that a worker can
   answer other messages between two batches.
 - **`repackBeforeRender(scene)`** and `repackInstancesFor(root, camera)`
