@@ -288,7 +288,7 @@ export function wordsOf(s: LiveState): Words {
           s.sharper !== null
             ? joined(
                 ...[why, "Both splats are fine and can still be saved."],
-                ...[saveKeeps(s), neverSaved(s)],
+                ...[saveKeeps(s), neverSaved(s), saveFirst(s)],
               )
             : s.goal > 1 && s.finished.length > 0
               ? `${why} What is finished is fine${canGoOn(s) ? ": save it, or reload the page to go on from here." : " and can still be saved."}`
@@ -319,7 +319,23 @@ function otherLeft(s: LiveState): string {
   if (s.sharper === null) return unread(s);
   return left === undefined
     ? ""
-    : joined(howItWent(s), `Your ${left} splat is still here and not saved.`);
+    : joined(
+        howItWent(s),
+        saveFirst(s) || `Your ${left} splat is still here and not saved.`,
+      );
+}
+
+/** Which of two splats would be gone with the page: in no file, and not stored.
+ *  The first one is stored before the longer run's. */
+function saveFirst(s: LiveState): string {
+  if (s.sharper === null || !s.unkept) return "";
+  const gone = unsaved(s).filter((it) => it === "sharper" || !s.stored);
+  const [one] = gone;
+  if (one === undefined) return "";
+  if (gone.length > 1)
+    return "Neither splat could be stored in this browser. Save both before you close this page.";
+  const its = one === s.sharper.shows ? "This" : `Your ${one}`;
+  return `${its} splat could not be stored in this browser. Save it before you close this page.`;
 }
 
 /** That the storage has a sharper splat which it did not give, and what would
@@ -382,7 +398,7 @@ function ofTwo(s: LiveState): Words {
       s,
       joined(
         ...[asSharp(s), howItWent(s), toCompare(s)],
-        ...[saveKeeps(s), neverSaved(s)],
+        ...[saveKeeps(s), neverSaved(s), saveFirst(s)],
         ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
       ),
       PART,

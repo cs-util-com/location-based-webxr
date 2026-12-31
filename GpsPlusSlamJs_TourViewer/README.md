@@ -333,7 +333,8 @@ still saves the newest one it showed; that file says that it has no score.
   photos; in one room that gave 1.5 dB more on photos it never saw.
   - **The first splat stays,** in memory and in the browser's storage, until both splats are saved.
     Saving one of them lets go of nothing: the page says that the other one is still here, and shows
-    that one after a reload.
+    that one after a reload. One that could not be stored has to be saved before the page is closed, and the
+    page says so.
     A crash, a failed card, a full storage or a reload never leave less than that one.
     A sharper splat that cannot be read back or shown just now is told of and stays, until a new longer run
     or another recording takes its place.
