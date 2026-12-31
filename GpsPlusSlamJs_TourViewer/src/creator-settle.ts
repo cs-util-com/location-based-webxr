@@ -342,10 +342,9 @@ export interface CreatorSettle {
   /** A tour closed: its decisions go. */
   reset(): void;
   /** The strip's Undo took `visit`'s settle back (the persistent Undo):
-   *  what that settle decided per code goes with it -
-   *  the result line's outcomes, the decisions a
-   *  re-settle would re-apply, and what the visit log says it moved or
-   *  saved. */
+   *  the result line's outcomes of its codes go, and what the visit log
+   *  says it moved or saved. The visit is not settled again after it: a Finish that fails
+   *  withdraws the offer, and one that writes the tour ends the visit. */
   settleUndone(visit: number): void;
   /** How many Finishes wrote the tour since it opened: a settle's undo
    *  compares it with the count at its offer (the zip has the change). */
@@ -2297,14 +2296,6 @@ export function wireCreatorSettle(deps: {
       codePositionOutcomes = codePositionOutcomes.filter(
         (o) => o.visit !== visit || !back(o.levelId),
       );
-      for (const [levelId, done] of appliedCodes) {
-        if (done.visit === visit && !done.reapplied) {
-          appliedCodes.delete(levelId);
-        }
-      }
-      for (const [levelId, done] of spotDecisions) {
-        if (done.visit === visit) spotDecisions.delete(levelId);
-      }
     },
   };
 }

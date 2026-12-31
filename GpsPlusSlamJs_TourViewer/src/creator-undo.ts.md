@@ -202,8 +202,6 @@ finishesWritten })` ->
 
 Filed as follow-ups:
 
-- A settle undone and then settled AGAIN in the same visit (a Finish that
-  failed, `unsettle`) is judged afresh and may make the same change again.
 - The visit log entry of the undone settle's visit keeps the fused path as
   the settle drew it, through the improved code.
 - `settleUndone` leaves the visit's settle record (`visitSettles`) in

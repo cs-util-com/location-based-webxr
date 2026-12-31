@@ -54,8 +54,8 @@ the book, not only the one in hand.
     closed (its decisions go).
   - `settleUndone(visit)` - the AR strip's Undo took `visit`'s settle
     back (`creator-undo.ts`): that settle's per-code
-    outcomes (the result line) and applied decisions go,
-    so the Finish's result does not report a change the creator took back;
+    outcomes (the result line) go, so the Finish's result does not report a
+    change the creator took back;
     the visit's log entry, in the draft too, no longer names those codes
     as moved or saved. A code whose change an earlier settle of the visit
     made, before a failed Finish, keeps its place, its marks and its
