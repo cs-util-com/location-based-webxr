@@ -1014,8 +1014,10 @@ export function bestPickOverField({
     topN: EXHAUSTIVE_SHORTLIST,
     accepts: ({ cell, heat }) => {
       // Cold ground takes its place in the list and is dropped below, so that
-      // houses do not change which peaks are compared.
-      if (isUndecided || !isWarm(cell, heat)) return true;
+      // houses do not change which peaks are compared. All heat has been read by
+      // now: where some is unknown there is no pick, and an answer about a house
+      // would tell the caller that what the heat waits for is not needed.
+      if (isUndecided || ground.isUnknown || !isWarm(cell, heat)) return true;
       const isAllowed = mayBeAt(cell, houses, passes);
       if (isAllowed === undefined) isUndecided = true;
       return isAllowed !== false;

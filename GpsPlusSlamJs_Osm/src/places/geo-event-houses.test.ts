@@ -192,6 +192,31 @@ describe.each([
     expect(isWaiting).toBe(true);
   });
 
+  // Why this test matters: the caller fetches the tiles that were named and not
+  // answered. An answer about a house would drop those of the unknown heat, and
+  // the caller would wait without knowing for what.
+  it("says of no place that it has its answer once heat is unknown", () => {
+    let waiting = 0;
+    for (const time of QUARTERS) {
+      let answers = 0;
+      const event = eventIn(
+        {
+          ...street,
+          unknown: new Set([30]),
+          ground: () => "outside",
+          answered: () => {
+            answers += 1;
+          },
+        },
+        time,
+      );
+      if (event.tilesSearched > 0) continue;
+      waiting += 1;
+      expect(answers).toBe(0);
+    }
+    expect(waiting).toBeGreaterThan(0);
+  });
+
   // Why this test matters: an app without houses must not notice any of this.
   it("is the same with no house around as without the question", () => {
     for (const time of QUARTERS) {

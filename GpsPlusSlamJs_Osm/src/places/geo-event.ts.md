@@ -99,6 +99,8 @@ what let it be written before the wide-heat work exists.
     places of a batch before its first `heatAt`. It scores their ground there and
     answers `undefined` where map is missing, fetches that, and searches again.
     Without `houses` a climb that left the known ground is only passed over.
+  - Once heat is unknown no house is asked, so `answered` is not called and what
+    the heat waits for stays named. The scan of a whole tile reads all heat first.
 - **It is bounded by `steps`**, because it runs in the worker and an
   ever-rising field would otherwise walk until the process died.
 
