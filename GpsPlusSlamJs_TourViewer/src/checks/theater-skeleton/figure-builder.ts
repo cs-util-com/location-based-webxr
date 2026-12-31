@@ -68,6 +68,18 @@ export interface FigureBuilder {
   readonly isDone: () => boolean;
 }
 
+/** The drawing of a step until it is measured for another strength: it steps no
+ *  wilder than what it is known to bear. */
+function atStrength(step: StepLimits, strength: number): StepLimits {
+  const { walker, follow } = step;
+  const least = Math.min(1, walker.strength / strength);
+  return {
+    ...step,
+    walker: { ...walker, strength },
+    follow: { head: follow.head * least, rest: follow.rest * least },
+  };
+}
+
 export function createFigureBuilder(
   pixels: Pixels,
   look: Pick<FigureLook, "uvOf" | "hasMouths">,
@@ -179,8 +191,12 @@ export function createFigureBuilder(
       if (isNew) {
         if (isMoving && begin < restsUntil) return null;
         isNew = false;
+        const walking = own.get("walking");
         own.clear();
-        stepped = null;
+        if (walking && stepped && made?.skeleton === skeleton) {
+          own.set("walking", walking);
+          stepped = atStrength(stepped, strength);
+        } else stepped = null;
         if (made?.skeleton !== skeleton || made.isFine === isMoving) {
           const ground = isMoving ? grounds.coarse : grounds.fine;
           const skin = createSkin(ground, skeleton);

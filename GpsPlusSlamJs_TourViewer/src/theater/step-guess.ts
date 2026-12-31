@@ -32,7 +32,7 @@ const LEG = {
   sole: 0.09,
   thin: 0.025,
   /** The legs are apart up to here at least, and are not looked for further. */
-  parted: 0.1,
+  parted: 0.12,
   highest: 0.45,
   /** A leg that gets so many times as wide goes over into something else. */
   wider: 1.9,

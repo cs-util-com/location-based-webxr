@@ -25,10 +25,14 @@ describe("the pace", () => {
       fc.property(
         ...([seeds, seconds] as const),
         fc.double({ min: 0, max: 2, noNaN: true }),
-        (seed, second, uneven) => {
+        (seed, from, uneven) => {
           const style = { weight: "drifting", uneven } as const;
-          const now = stridesAt(seed, second, style);
-          expect(stridesAt(seed, second + 0.02, style)).toBeGreaterThan(now);
+          let before = -Infinity;
+          for (let n = 0; n < 1000; n++) {
+            const now = stridesAt(seed, from + n * 0.1, style);
+            if (!(now > before)) expect.fail(`back after ${from + n * 0.1} s`);
+            before = now;
+          }
         },
       ),
     );

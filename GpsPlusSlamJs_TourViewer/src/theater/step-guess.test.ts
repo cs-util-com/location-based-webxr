@@ -60,6 +60,7 @@ describe("no walk is made of", () => {
     { name: "somebody who stands", pixels: standingFigure() },
     { name: "a step to the left", pixels: flipped(stepFigure()) },
     { name: "a robe to the ground", pixels: stepFigure({ skirt: 170 }) },
+    { name: "a robe to the ankles", pixels: stepFigure({ skirt: 108 }) },
     {
       name: "an empty picture",
       pixels: { width: 9, height: 9, data: new Uint8ClampedArray(324) },

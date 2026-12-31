@@ -15,6 +15,7 @@ import type { RgbaImage } from "../../characters/rgba-image";
 import { memoryLibraryStore } from "../../characters/test-support/memory-library-store";
 import { installPixelCanvas } from "../../characters/test-support/pixel-canvas";
 import { madeSkeleton } from "../../test-support/made-skeleton";
+import { stepFigure } from "../../test-support/step-figure";
 import { memoryStorage } from "../../test-support/memory-storage";
 import { carried, restIn } from "../../theater/carried-skeleton";
 import { pixelsOf } from "../../theater/library-sheet";
@@ -59,9 +60,28 @@ const square = async (red: number): Promise<Blob> => {
   pen.drawImage(canvasOf(person(red, 0, 0.5)), 128, 0);
   return pngOf(canvas);
 };
-async function requestWith(above: number): Promise<SaveRequest> {
+/** Somebody in the middle of a step, as high as `person`. */
+function stepping(): RgbaImage {
+  const { width: w, height: h, data: from } = stepFigure();
+  const [width, height] = [512, 1024];
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const px = Math.round((x - width / 2) / 1.7 + w / 2);
+      const py = Math.round((y - 980) / 1.7 + 392);
+      if (px < 0 || py < 0 || px >= w || py >= h) continue;
+      const at = (py * w + px) * 4;
+      data.set(from.subarray(at, at + 4), (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+async function requestWith(
+  above: number,
+  step = person(51),
+): Promise<SaveRequest> {
   const mouths = [10, 11, 12, 13].map((red) => person(red));
-  const lower = [person(50, above), ...[51, 52, 53].map((red) => person(red))];
+  const lower = [person(50, above), step, person(52), person(53)];
   const actions = Array.from({ length: 8 }, () => null) as (null | {
     size: number;
     picture: Blob;
@@ -74,11 +94,11 @@ async function requestWith(above: number): Promise<SaveRequest> {
     actions,
   };
 }
-async function savedWith(above: number) {
+async function savedWith(above: number, step?: RgbaImage) {
   const library = createCharacterLibrary(
     ...[memoryLibraryStore(), undefined, memoryStorage()],
   );
-  const request = await requestWith(above);
+  const request = await requestWith(above, step);
   const { libraryId } = await library.save(request);
   return {
     ...{ library, libraryId, request },
@@ -171,4 +191,19 @@ it("a figure is the same before its save and after it, with what is left out", a
   expect(outOf(before)).toEqual(leftOut);
   expect(outOf(after)).toEqual(leftOut);
   expect(idleOf(after).text).toBe(idleOf(before).text);
+});
+
+// Why: the walk is only seen from the side where the sheet shows a step. One
+// that a person left out came out badly, and somebody who stands is no step.
+it("finds the drawing of a step, unless it is left out or shows none", async () => {
+  const { libraryId, saved } = await savedWith(0, stepping());
+  const { drawings } = await figureOfSaved(saved, libraryId);
+  expect(drawings.step?.seen.feet.L.at[0]).toBeGreaterThan(
+    drawings.step!.seen.feet.R.at[0],
+  );
+  const without = await figureOfSaved(saved, libraryId, [5]);
+  expect(without.drawings.step).toBeUndefined();
+  const standing = await savedWith(0);
+  const none = await figureOfSaved(standing.saved, standing.libraryId);
+  expect(none.drawings.step).toBeUndefined();
 });
