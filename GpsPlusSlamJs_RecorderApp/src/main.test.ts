@@ -414,8 +414,15 @@ vi.mock('./ui/confirm-dialog', () => ({
 }));
 
 // Mock navigation for back-during-recording tests (Issue 5 — 2026-02-27)
+const { navigation } = vi.hoisted(() => {
+  // Handed over once, when the page starts.
+  const navigation: { onBackToSetup?: () => void } = {};
+  return { navigation };
+});
 vi.mock('./ui/navigation', () => ({
-  initNavigation: vi.fn(),
+  initNavigation: (handlers: { onBackToSetup: () => void }) => {
+    navigation.onBackToSetup = handlers.onBackToSetup;
+  },
   getCurrentScreen: vi.fn(() => 'setup'),
   enableBeforeUnloadWarning: vi.fn(),
   disableBeforeUnloadWarning: vi.fn(),
@@ -1077,6 +1084,17 @@ describe('the older recordings while AR runs', () => {
     const { handleEnterARForTesting } = await import('./main');
     vi.mocked(initAR).mockRejectedValueOnce(new Error('no AR'));
     await handleEnterARForTesting();
+    expect(olderRecordings.resume).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: the browser's back button leaves AR on a path of
+  // its own, and a folder held for AR would stay half read.
+  it('go on when the back button leaves AR before a recording', async () => {
+    const { handleEnterARForTesting } = await import('./main');
+    await vi.waitFor(() => expect(navigation.onBackToSetup).toBeDefined());
+    await handleEnterARForTesting();
+    expect(olderRecordings.resume).not.toHaveBeenCalled();
+    navigation.onBackToSetup?.();
     expect(olderRecordings.resume).toHaveBeenCalledTimes(1);
   });
 
