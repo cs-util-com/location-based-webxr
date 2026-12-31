@@ -15,6 +15,7 @@ import {
 } from "./ground-shape.js";
 import type { CheckedKind, CheckedRules } from "./rules.js";
 import {
+  type FlatField,
   type GroundFacts,
   type Spot,
   flatFieldOf,
@@ -60,6 +61,11 @@ export type SpotsAnswer =
       /** Small cells without a rating, and those without a slope. */
       readonly unratedCells: readonly string[];
       readonly unslopedCells: readonly string[];
+      /**
+       * A house was asked for that is not known yet. The house map lists the
+       * tiles it needs.
+       */
+      readonly unknownHouses: boolean;
     };
 
 export interface SpotsOptions {
@@ -137,15 +143,35 @@ export function findSpots(
       known: false,
       unratedCells: [...unrated],
       unslopedCells: [...unsloped],
+      unknownHouses: false,
     };
   }
 
-  const spots = kinds.map((kind): [string, Spot | null] => {
+  return spotsOf(setup, flat, kinds, facts);
+}
+
+function spotsOf(
+  setup: AllocationSetup,
+  flat: FlatField,
+  kinds: readonly CheckedKind[],
+  facts: GroundFacts,
+): SpotsAnswer {
+  const { field } = flat;
+  const spots: [string, Spot | null][] = [];
+  let unknownHouses = false;
+  for (const kind of kinds) {
     const row = rowOf(setup, kind.kind, field);
     row();
     const shape = shapeOf(setup, kind, field, row);
-    return [kind.kind, spotIn(flat, kind, facts, shape, row)];
-  });
+    const spot = spotIn(flat, kind, facts, shape, row);
+    // The others are looked at all the same, so that every tile they need is
+    // named in one go.
+    if (spot === undefined) unknownHouses = true;
+    else spots.push([kind.kind, spot]);
+  }
+  if (unknownHouses) {
+    return { known: false, unratedCells: [], unslopedCells: [], unknownHouses };
+  }
   return { known: true, found: { field, spots: Object.fromEntries(spots) } };
 }
 
@@ -185,6 +211,7 @@ function checkedFacts(facts: GroundFacts): GroundFacts {
       );
     },
     isKeptFree: (cell) => facts.isKeptFree?.(cell) ?? false,
+    ...(facts.houses === undefined ? {} : { houses: facts.houses }),
   };
 }
 

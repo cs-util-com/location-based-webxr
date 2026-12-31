@@ -83,16 +83,16 @@ describe("the checked-in snapshot is always usable", () => {
     );
   });
 
-  it("reproduces every value the C# reference pins", () => {
-    // The whole reason the multiplicative model was kept over a bounded
-    // redesign: the reference's tests are a ready-made oracle with exact
-    // expected products, which makes the port verifiable.
+  it("reproduces the values the C# reference pins", () => {
+    // Why this test matters: the reference's tests are a ready-made oracle with
+    // exact expected products, which makes the port verifiable. Only rows count
+    // that the sheet still has as the reference has them: a row that was tuned
+    // since says nothing about the port.
     expect(ruleValue(table, "landuse_grass", "battleArea")).toBe(10);
     expect(ruleValue(table, "building_house", "battleArea")).toBe(0);
     expect(ruleValue(table, "surface_sand", "walkable")).toBe(5);
     expect(ruleValue(table, "natural_beach", "walkable")).toBe(7);
     expect(ruleValue(table, "landuse_farmland", "battleArea")).toBe(0.8);
-    expect(ruleValue(table, "wheelchair_yes", "battleArea")).toBe(4);
   });
 
   // Why this test matters: the live sheet has 8 id-less rows (spacers and a

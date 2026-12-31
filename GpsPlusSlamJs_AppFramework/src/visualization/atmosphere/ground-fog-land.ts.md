@@ -49,3 +49,5 @@ the rows a frame, and no reading while nothing changes; the floor and the mean
 against their plain definition; the steps after the last row, and a place that
 changes between them; the quiet before the next reading, its limit, and the same
 heights again.
+`ground-fog.property.test.ts`: for any land, a floor within its heights that moves
+with them, and a map without a gap.

@@ -196,6 +196,7 @@ app whose users have to see equal places pins one version of each.
 import { cellToParent } from "h3-js";
 import { createH3AllocationGrid } from "osm-h3";
 import { checkRules, createAllocation, findSpots } from "osm-h3/allocate";
+import { createHouseMap } from "osm-h3/houses";
 
 const checked = checkRules({
   kinds: [
@@ -219,7 +220,10 @@ const setup = {
 const allocation = createAllocation(setup);
 const nothingKnown = { ratingOf: () => undefined };
 
-// `index` is an `AffordanceIndex` that holds the map tiles so far.
+// `index` is an `AffordanceIndex` that holds the map tiles so far, and `table`
+// the rule table it rates by.
+const houses = createHouseMap({ index, table });
+
 // `fetchTile` gets one more, after which the app asks again.
 function placeIn(field: string) {
   const answer = allocation.decide(field);
@@ -241,9 +245,11 @@ function placeIn(field: string) {
       continue;
     }
     for (const near of fields) {
-      const spots = findSpots(setup, near, ratings);
+      const { ratingOf } = ratings;
+      const spots = findSpots(setup, near, { ratingOf, houses });
       if (spots.known) allocation.learn(spots.found);
     }
+    for (const tile of houses.takeMissingTiles()) fetchTile(tile);
   }
   return allocation.decide(field);
 }
@@ -253,6 +259,16 @@ function placeIn(field: string) {
   still change the place. Once a field is decided, no tile that comes later
   changes it. Use `settledRatings`, not the ratings on the screen: those may
   still change.
+- **Better ground comes up more often,** by the root of its rating: 9 gives 3
+  lots and 2,000 gives 45. With `bestGroundFirst` a kind takes the best of its
+  tries instead.
+- **Nothing is placed in a house.** With `houses` in the facts the middle of
+  every ground lies outside; without them nobody looks. There is one exception:
+  an area that lies in one house to at least 70 %, such as a market in its hall,
+  is used when nothing fits outside in the same field. What stands under a mere
+  roof is outside. `createHouseMap` answers the same for any small cell, so an
+  app with its own way of choosing keeps to the same rule:
+  [`house-map.ts.md`](./src/houses/house-map.ts.md) has an example.
 - **Keep the groups per call small.** `settledRatings` clips the map once per
   chunk (about 50 m wide), so that a rating does not hang on what else is asked
   for. For seven fields (79 chunks) that took 36 % and 41 % longer than one box
@@ -280,7 +296,7 @@ function placeIn(field: string) {
   by all of it: the version of this package, the rating table and its columns,
   the contents of the map tiles, the grid, the seed, the app's own rows and
   outlines (`rowFor`, `outlineFor`), the ground it keeps free (`isKeptFree`), the
-  slopes, and of each kind its name, `groundSizeM`, `ratingColumn`, `minRating`,
+  slopes, whether `houses` were given, and of each kind its name, `groundSizeM`, `ratingColumn`, `minRating`,
   `maxSlopePercent` and `bestGroundFirst`.
 - **A wrong number is an error.** `findSpots` throws a `RangeError` for a rating
   that is no finite number, a slope below 0 and the like, and `decide` throws one

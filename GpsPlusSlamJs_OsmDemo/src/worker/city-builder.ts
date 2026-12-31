@@ -49,6 +49,7 @@ import { buildCityNear } from "./city-near.js";
 import { buildCityWater, type CityWaterJob } from "./city-water.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
 import { cityPartSteps, type CityPartJob } from "./city-part.js";
+import { knowsBetter } from "./edge-markers.js";
 import { openSquares, roadsOver } from "./open-squares.js";
 import type {
   CityPlacement,
@@ -453,7 +454,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     buildKey: string,
     job: Pick<
       CityPartJob,
-      "features" | "skip" | "skipSquares" | "bridgeWays" | "streets"
+      "features" | "skip" | "settles" | "skipSquares" | "bridgeWays" | "streets"
     >,
   ): Steps<CityPart> {
     const { request, window, area } = planned;
@@ -482,11 +483,19 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const buildCell = (planned: Plan, cell: string): Steps<CityPart> => {
     const earlier = planned.order
       .slice(0, planned.order.indexOf(cell))
-      .map(featuresOf);
+      .map((other) => ({ ...featuresOf(other), box: tileBounds(other) }));
     const { byKey, open } = featuresOf(cell);
+    const box = tileBounds(cell);
     return buildPart(planned, cell, planned.keys.get(cell)!, {
       features: byKey.values(),
       skip: (key) => earlier.some((of) => of.byKey.has(key)),
+      settles(key) {
+        const feature = byKey.get(key);
+        if (feature?.type !== "node") return false;
+        const holding = earlier.filter((of) => of.byKey.has(key));
+        const boxes = holding.map((of) => of.box);
+        return knowsBetter(box, boxes, feature.position);
+      },
       skipSquares: (key) => open.has(key),
       bridgeWays: planned.bridges.get(cell)!.ways,
       streets: planned.bridges.get(cell)!.streets,

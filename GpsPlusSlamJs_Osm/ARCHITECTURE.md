@@ -46,6 +46,7 @@ flowchart TB
     nav["nav/<br/>columns, obstacles, A*"]
     places["places/<br/>geo-events, sites"]
     allocate["allocate/<br/>rules → places, own entry ./allocate"]
+    houses["houses/<br/>cell → outside or in a house, own entry ./houses"]
     mesh["mesh/<br/>buildings, barriers, POI glyphs"]
     elev["elevation/<br/>terrain"]
     src --> model --> spatial --> score --> regions
@@ -54,6 +55,10 @@ flowchart TB
     score --> places
     score -.->|"ratings, handed in by the app"| allocate
     model --> mesh
+    mesh -->|"solid footprints"| houses
+    score --> houses
+    houses -.->|"handed in by the app"| allocate
+    houses -.->|"handed in by the app"| places
   end
 
   subgraph demo["🟦 GpsPlusSlamJs_OsmDemo — the reference consumer"]
@@ -305,7 +310,9 @@ flowchart TB
   C --> H["climbToLocalMaximum()<br/>uphill on NEIGHBOURHOOD heat"]
   H --> Q{"heat > neighbours × threshold?"}
   Q -->|no| X["no event here — a tile of water<br/>is searched and yields nothing"]
-  Q -->|yes| P["BestPick: position = where the climb SETTLED"]
+  Q -->|yes| HO{"outside of every house?"}
+  HO -->|no| X
+  HO -->|yes| P["BestPick: position = where the climb SETTLED"]
 ```
 
 What makes it work, and what surprises people:
@@ -319,6 +326,10 @@ What makes it work, and what surprises people:
   live session and is not one; it is the property that stops events landing on
   one lucky hexagon. Measured on the reported shape, the centre wins 11.96 to
   10.85.
+- **An event is never in a house** when the app hands in `houses`. The next
+  warmest place outside is taken. A place in an area that lies in one house to
+  70 % counts when its hexagon has nothing outside. While a house is not known
+  yet, the tile has no event instead of one that moves later.
 - **Many candidates, few survivors.** Candidates that land on water or unmapped
   ground fail the gate. That is the intended funnel, not a defect.
 - `tilesSearched` ≠ `picks.length`, deliberately: a tile that was searched and

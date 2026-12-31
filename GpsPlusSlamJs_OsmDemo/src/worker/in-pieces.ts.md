@@ -1,12 +1,14 @@
 # `worker/in-pieces.ts`
 
-**Purpose.** Lets a tap go before a build that is under way: the build rests
-every 250 ms, and one that is no longer wanted ends there.
+**Purpose.** Lets a tap go before work that is under way: a build rests every
+250 ms, the search for a geo-event every 100 ms, and one that is no longer wanted
+ends there.
 
 ## Public API
 
-- `inPieces(steps, { signal, rest, now }): Promise<T>`: runs the steps
-  (`Steps` of `osm-h3`). When a piece has lasted `PIECE_MS`, it awaits `rest()`
+- `inPieces(steps, { signal, rest, now, pieceMs? }): Promise<T>`: runs the steps
+  (`Steps` of `osm-h3`). When a piece has lasted `pieceMs` (`PIECE_MS` when left
+  out), it awaits `rest()`
   and then rejects with the signal's reason when that is aborted. An error of
   the build rejects too.
 

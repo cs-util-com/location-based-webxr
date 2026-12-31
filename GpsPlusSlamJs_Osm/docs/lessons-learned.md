@@ -22,6 +22,9 @@ the first tile apart from the last.
   the features came. Remove the last bits before rounding or comparing it, and
   multiply in a fixed order as well: every rounding has a limit where the last
   bit still decides.
+- Ask for no more map than an answer needs. The boxes around hexagon tiles overlap
+  on about a third of the ground, the hexagons do not: who goes by the boxes waits
+  for a second tile there.
 - Do not let a test grid put points exactly on a limit. The way through
   latitude and longitude changes the last bit, so the point falls on either
   side, and every random choice after it differs.

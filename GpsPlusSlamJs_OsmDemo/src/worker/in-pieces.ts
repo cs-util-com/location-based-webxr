@@ -27,13 +27,16 @@ export async function inPieces<T>(
     /** Resolves after the messages that wait now have been handled. */
     readonly rest: () => Promise<void>;
     readonly now: () => number;
+    /** How long a piece may last, ms. {@link PIECE_MS} when left out. */
+    readonly pieceMs?: number;
   },
 ): Promise<T> {
+  const pieceMs = options.pieceMs ?? PIECE_MS;
   let since = options.now();
   for (;;) {
     const step = steps.next();
     if (step.done === true) return step.value;
-    if (options.now() - since < PIECE_MS) continue;
+    if (options.now() - since < pieceMs) continue;
     await options.rest();
     // BEFORE THE NEXT STEP: whoever ended this build may have started another,
     // and the two must not take turns.

@@ -42,8 +42,9 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
     fog. `height(x, z)` gives the drawn land's height, undefined where it is not
     there; `landDrawn` the drawn share of its relief; `lift` and `exposureRatio`
     make the fog equally bright in both scenes.
-  - `drift(atMs)`: the time the banks stand at. It asks for no frame: they move
-    with the frames the page draws anyway.
+  - `drift(atMs)`: once a frame, with its time. The banks move on by the time since
+    the last call, at most 0.25 s of it (`GROUND_FOG_DRIFT` is their speed). It asks
+    for no frame: a page that draws on demand has to go on drawing itself.
   - `landChanged()`: other heights may be there; they are read after a short quiet. `placeChanged()`: the scene's zero
     is at another place on the Earth.
   - `share()`: how much of the fog the last frame had, 0 to 1.
@@ -61,6 +62,9 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
   12 km on. Coming down from there it is read first, and the fog then comes in.
 - **It never jumps.** The first heights bring it in over 1.5 s, later ones move it
   slowly (`ground-fog-land.ts`), and a relief that fades in takes it along.
+- **A rest is no jump:** after a minute without a frame the banks go on from where
+  they stood. Below 4 frames a second they are therefore slower than their speed.
+  Both scenes read one time.
 - **It ends about 14.5 km from the city,** in a circle: the land beyond has the plain
   distance haze (`GROUND_FOG_ENDS`).
 - **Off costs little:** the shader leaves after one comparison, and inside the
@@ -70,7 +74,8 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
 
 `ground-fog.test.ts`: needs a city and its land; off in a frame without the land;
 no jump while the land arrives; no reading from too high up; forgets a place; one brightness and one map in
-both scenes; the hour; the drift; a wrong edge; and, in the haze, that it is
+both scenes; the hour; the drift at 10 and 60 frames a second, after a rest, with
+a clock that steps back and for less motion; a wrong edge; and, in the haze, that it is
 compiled in only when given, under its own key, under the air.
 `ground-fog.property.test.ts`: a valley floor within the land's heights, no gap in
 the map, a light and a cover that are never negative. Neighbours have

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
+import { glslFloat } from '../../utils/glsl-float.js';
 import { FOG_LAND_FOLLOWS_FROM_M, FOG_LAND_HALF_M } from './ground-fog-land.js';
 import {
+  GROUND_FOG_DRIFT,
   GROUND_FOG_ENDS,
   GROUND_FOG_LOOKS,
   GROUND_FOG_STEPS,
@@ -149,7 +151,8 @@ describe('groundFogGlsl', () => {
   // WHY THIS TEST MATTERS. The land is known only as far as its map goes. Fog
   // beyond it has no valley to lie in: from far up it was a flat grey pattern to
   // the horizon with the map's square cut out of it. So it ends in a circle that
-  // stays inside the map wherever the map stands, before any land is read.
+  // stays inside the map once the map has followed the city. After a jump of 3 to
+  // 5 km that takes about 27 frames, and until then the map's rim can cut it.
   it('ends in a circle inside the map of the land', () => {
     const { fromM, toM } = GROUND_FOG_ENDS;
     expect(fromM).toBeLessThan(toM);
@@ -158,6 +161,8 @@ describe('groundFogGlsl', () => {
       FOG_LAND_HALF_M * (1 - 2 * 0.08)
     );
     const body = code(3).split('vec3 atmGroundLayer(')[1]!;
+    // A circle around the city, not around the map or the eye.
+    expect(body).toContain('length(seen.xz - fogEdge.xy)');
     const leaves = body.indexOf('if (known <= 0.0) return surface;');
     expect(leaves).toBeGreaterThan(-1);
     expect(leaves).toBeLessThan(body.indexOf('fogLandAt'));
@@ -182,5 +187,33 @@ describe('groundFogGlsl', () => {
     expect(GROUND_FOG_STEPS.light).toBeLessThan(GROUND_FOG_STEPS.full);
     expect(code(1)).toMatch(/i < 1\.50*; i/);
     expect(code(3)).toMatch(/i < 3\.50*; i/);
+  });
+
+  // WHY THIS TEST MATTERS. A bank is kilometres wide and seen from kilometres
+  // away. At the speed of a real wind it moves less than a pixel a second, and
+  // the fog looks painted on.
+  it('drifts so fast that it is seen from 10 km, the gaps another way', () => {
+    // A lens of 50 degrees on a picture 900 pixels high.
+    const pixelM = (2 * 10_000 * Math.tan((25 * Math.PI) / 180)) / 900;
+    expect(pixelM).toBeCloseTo(10, 0);
+    const banks = new THREE.Vector2(...GROUND_FOG_DRIFT.banks);
+    const gaps = new THREE.Vector2(...GROUND_FOG_DRIFT.gaps);
+    // A wind's speed gives 0.4 and seems to stand; the pace above 1 is a taste.
+    expect(banks.length() / pixelM).toBeGreaterThan(1);
+    // More than a right angle apart: the banks come and go as they drift.
+    expect(banks.dot(gaps)).toBeLessThan(0);
+  });
+
+  it('takes both speeds from the one constant', () => {
+    // WHY: a number left in the shader would make a change of it do nothing.
+    const drifts = code(3).match(/vec2\([^)]*\) \* fogTime/g);
+    const text = ([x, z]: readonly [number, number]) =>
+      `vec2(${glslFloat(x)}, ${glslFloat(z)}) * fogTime`;
+    expect(drifts).toEqual([
+      text(GROUND_FOG_DRIFT.gaps),
+      text(GROUND_FOG_DRIFT.banks),
+    ]);
+    // A pattern moves with its speed only when the drift is taken off the place.
+    expect(code(3)).not.toMatch(/xz \+ vec2\([^)]*\) \* fogTime/);
   });
 });
