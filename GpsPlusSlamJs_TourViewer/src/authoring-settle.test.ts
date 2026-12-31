@@ -6857,6 +6857,86 @@ describe(
       expect(failed.logged).toEqual([failed.hosted]);
     });
 
+    // Why: a Finish that improves a code and then fails leaves the creator in
+    // AR beside the items of the file that went along with the code. Drawn
+    // through the code's old pose they stand turned by its correction, and a
+    // "Move to the ring" then turns the item away from what the creator saw.
+    // Swept, as the error is the code's turn.
+    it.each(
+      [0, 5, 10, 20, 30].flatMap((yawDeg) =>
+        ["photo", "pin"].map((what) => ({ yawDeg, what })),
+      ),
+    )(
+      "a failed Finish and a Move after it leave a hosted $what facing as before: code turned $yawDeg degrees",
+      async ({ yawDeg, what }) => {
+        const { a, stored } = await secondVisit({
+          yawDeg,
+          northM: 3,
+          walkM: 30,
+        });
+        const near = a.ctx.tourDocument
+          .entries()
+          .find(
+            (p) => p.object.kind === "shortText" && p.object.caption === "near",
+          )!.object;
+        const photo = {
+          id: near.id,
+          kind: "picture",
+          view: "plane",
+          image: "x",
+          widthM: 1,
+          imageAsset: {
+            id: "x",
+            path: "content/x.jpg",
+            kind: "image",
+            width: 4,
+            height: 3,
+          },
+          geo: near.geo,
+        } as unknown as TourObject;
+        hostInstead(a, tourOf([what === "photo" ? photo : near]));
+        await openFinishableTour(a);
+        a.setup.renderAuthorReadout();
+        // As the headset sees it: in the visit's odometry.
+        const facing = () => {
+          a.scene.updateMatrixWorld(true);
+          const turn = a.ctx.placedPreviews
+            .get(near.id)!
+            .root.getWorldQuaternion(new Quaternion())
+            .premultiply(a.world.getWorldQuaternion(new Quaternion()).invert());
+          const v = new Vector3(0, 0, 1).applyQuaternion(turn);
+          return (Math.atan2(v.z, v.x) * 180) / Math.PI;
+        };
+        const before = facing();
+        const read = vi
+          .spyOn(a.ctx.session!, "readWholeArchive")
+          .mockRejectedValue(new Error("offline"));
+        tourManifestIs(a.ctx, "settled");
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        read.mockRestore();
+        expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        expect(
+          Math.abs(angleDiffDeg(facing(), before)),
+          "after the failed Finish",
+        ).toBeLessThan(1e-2);
+
+        a.setReticle([4, 0, 1]);
+        a.dom.objectList.listHandlers!.move(near.id);
+        await flush();
+        if (a.dom.objectList.lastModel?.question != null) {
+          a.dom.objectList.listHandlers!.answer(true);
+          await flush();
+        }
+        expect(itemOf(a, near.id).geo, "the Move landed").not.toEqual(near.geo);
+        expect(
+          Math.abs(angleDiffDeg(facing(), before)),
+          "after the Move",
+        ).toBeLessThan(1e-2);
+      },
+    );
+
     // Why: the result screen speaks of what was done. A settle that failed
     // improved nothing, and a creator who reads that it did checks nothing.
     it.each([false, true])(

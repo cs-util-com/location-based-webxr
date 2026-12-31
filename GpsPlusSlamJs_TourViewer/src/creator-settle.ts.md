@@ -328,6 +328,10 @@ the book, not only the one in hand.
       settings record (`creator-draft.ts`), and a restore moves the frame
       before its items' records land in it - the items keep their local
       poses across a crash.
+    - **Drawn through the improved code at once.** A settle in a visit that
+      goes on (a Finish that then fails) re-chooses the frames when objects
+      went along with a code: through the code's old pose they would stand
+      turned by its correction, and a Move would keep that wrong heading.
     - A settle redone after a failed Finish re-applies the decision it
       already made (`appliedCodes`): the objects are not moved twice and the
       visit log keeps the saved pose. A decision counts only once the

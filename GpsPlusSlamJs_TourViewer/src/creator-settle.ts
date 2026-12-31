@@ -1366,7 +1366,10 @@ export function wireCreatorSettle(deps: {
         deps.offerUndo?.(target, visit);
       }
     }
-    if (movedWithCodes) deps.previews.sync();
+    if (movedWithCodes) {
+      deps.previews.sync();
+      placeEarlierObjects();
+    }
     logSettle(
       visit,
       trigger,
