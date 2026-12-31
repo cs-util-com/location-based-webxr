@@ -14,6 +14,7 @@ The page "Scenario and notes": choose the place a recording belongs to or name a
 
 - Choices count only with "Use this". Back leaves everything as it was.
 - A new name is trimmed. An empty one keeps the button off, with the reason. One that exists already is taken as that scenario, so there are never two of one name.
+- A new scenario starts without reference points: those of the one before leave the store.
 - "Use this" on the scenario that is shown already loads it again, so that its row shows what is saved now.
 - The current scenario is always listed, also before it has a recording.
 

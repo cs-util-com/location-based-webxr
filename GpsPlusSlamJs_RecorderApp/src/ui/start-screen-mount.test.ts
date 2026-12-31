@@ -398,6 +398,27 @@ describe('the page "Scenario and notes"', () => {
     expect(start().scenarios).toEqual(['Pier', 'mill', 'park']);
   });
 
+  // Why this test matters: the points on the screen are the ones a recording
+  // is matched against. A new place has none, whatever was chosen before.
+  it('starts a new scenario without the points of the one before', () => {
+    open();
+    store.dispatch(
+      setImportedRefPointEntries([
+        {
+          id: 'a',
+          timestamp: 0,
+          rawGpsPoint: { id: 'a', latitude: 1, longitude: 2, timestamp: 0 },
+        },
+      ])
+    );
+    pick('New scenario');
+    const name = get<HTMLInputElement>('#start-scenario-name');
+    name.value = 'Pier';
+    name.dispatchEvent(new Event('input'));
+    use().click();
+    expect(store.getState().refPoints.entries).toEqual([]);
+  });
+
   // Why this test matters: a name typed as new that exists already must open
   // that scenario with its points, not a second one of the same name.
   it('takes a new name that exists as that scenario', () => {

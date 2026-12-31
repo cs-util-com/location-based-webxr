@@ -5,7 +5,10 @@
  *
  * @see start-page-scenario.ts.md
  */
-import { selectImportedKnownAnchors } from '../state/ref-points-slice';
+import {
+  selectImportedKnownAnchors,
+  setImportedRefPointEntries,
+} from '../state/ref-points-slice';
 import type { RecorderStore } from '../state/recorder-store';
 import {
   notesWritten,
@@ -149,6 +152,8 @@ export function createScenarioPage(
     } else {
       store.dispatch(scenarioAdded(wanted));
       deps.nameScenario(wanted);
+      // The points of the scenario before are not this one's.
+      store.dispatch(setImportedRefPointEntries([]));
     }
     store.dispatch(startPageClosed());
   }
