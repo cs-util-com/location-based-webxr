@@ -9,12 +9,7 @@ import * as THREE from "three";
 import { createGizmo, drawGizmoPictures } from "../../editor3d/editor3d-gizmo";
 import { gizmoLayout, type GizmoLayout } from "../../editor3d/gizmo-maths";
 import { AT_REST } from "../../theater/figure-bend";
-import {
-  ACTS,
-  POSES,
-  type ActId,
-  type PoseId,
-} from "../../theater/figure-poses";
+import { POSES, type PoseId } from "../../theater/figure-poses";
 import { isAwayAt } from "../../theater/figure-bend";
 import {
   createPosedFigure,
@@ -50,7 +45,7 @@ interface StageFrame {
 
 /** What a movement shows in place of the first drawing, for a while. */
 interface OwnLook {
-  readonly id: ActId;
+  readonly id: PoseId;
   readonly isBent: boolean;
   readonly look: FigureLook;
   readonly frame: Frame;
@@ -164,6 +159,9 @@ export function createSkeletonStage(canvas: HTMLCanvasElement): SkeletonStage {
   let ring: GizmoLayout | null = null;
   /** Those that show a drawing of their own now. */
   const shown = new Set<PoseId>();
+  /** Those whose own drawing is seen the other way round. */
+  const mirrored = new Set<PoseId>();
+  const sideOf = (id: PoseId): 1 | -1 => (mirrored.has(id) ? -1 : 1);
   /** Who comes first in the next frame. */
   let next = 0;
 
@@ -179,6 +177,7 @@ export function createSkeletonStage(canvas: HTMLCanvasElement): SkeletonStage {
     look?.dispose();
     built = null;
     shown.clear();
+    mirrored.clear();
   }
 
   return {
@@ -202,10 +201,8 @@ export function createSkeletonStage(canvas: HTMLCanvasElement): SkeletonStage {
     wear(now) {
       built = now;
       for (const { figure } of copies) figure.wear(now.geometry);
-      for (const id of ACTS) {
-        const geometry = now.own.get(id);
-        if (geometry) owns.get(id)?.figure?.wear(geometry);
-      }
+      for (const [id, geometry] of now.own)
+        owns.get(id)?.figure?.wear(geometry);
       below = now.geometry.skin.below;
       const picture = still.children[0];
       if (picture) picture.position.y = -below;
@@ -241,6 +238,7 @@ export function createSkeletonStage(canvas: HTMLCanvasElement): SkeletonStage {
         if (own) {
           stand(own.object, place);
           own.object.scale.multiplyScalar(own.given.frame.high);
+          own.object.scale.x *= sideOf(id);
         }
         const isOwnShown = own !== undefined && shown.has(id);
         figure.object.visible = isSeen && !isOwnShown;
@@ -260,6 +258,9 @@ export function createSkeletonStage(canvas: HTMLCanvasElement): SkeletonStage {
           (own.figure === null || built.own.has(own.given.id));
         if (isOwn) {
           shown.add(id);
+          if (now?.isMirrored) mirrored.add(id);
+          else mirrored.delete(id);
+          own.object.scale.x = Math.abs(own.object.scale.x) * sideOf(id);
           own.figure?.update(moment, now.loud);
         } else {
           shown.delete(id);

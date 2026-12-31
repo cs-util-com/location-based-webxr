@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aroundAll,
+  copyAsked,
   copyPlaces,
   DRAWING,
   drawingPlaces,
@@ -42,6 +43,27 @@ describe("where the copies stand", () => {
     expect(right).toBeGreaterThan(7.25);
     expect(bottom).toBeLessThan(-3);
   });
+});
+
+// Why: a walk straight at the viewer hides its steps, and the drawing of a step
+// is only seen from the side. Whoever opens the page sees it without a tap.
+it("walks to the side until a person turns it", () => {
+  const { walking, talking } = copyPlaces({}, phone, 0.5);
+  expect(walking.turnDeg).toBeGreaterThan(40);
+  expect(walking.turnDeg).toBeLessThan(60);
+  expect(talking.turnDeg).toBe(0);
+  const moved = { walking: { x: 1, y: 2, turnDeg: 0 } };
+  expect(copyPlaces(moved, phone, 0.5).walking.turnDeg).toBe(0);
+});
+
+// Why: the address is typed and passed on by people. What is no copy must open
+// the page as always.
+it("tells which copy an address asks for", () => {
+  expect(copyAsked("?show=walking")).toBe("walking");
+  expect(copyAsked("?in=editor&show=strike")).toBe("strike");
+  for (const none of ["", "?show=", "?show=flying", "?show=constructor"]) {
+    expect(copyAsked(none)).toBeNull();
+  }
 });
 
 describe("the drawings of a sheet", () => {

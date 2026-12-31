@@ -14,8 +14,8 @@ const DESC_MAX = 2000;
 
 type DraftStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** Empty for none, a broken text, and the words of a character that was saved
- *  with them. */
+/** Empty for none, a broken text, and the words of a character that was
+ *  finished with them on an older page. */
 export function storedDescription(
   storage: DraftStorage | null = pageStorage(),
 ): string {

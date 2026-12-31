@@ -7,6 +7,7 @@ One connected mesh over a figure's picture, and how much of each bone's movement
 ## Public API
 
 - `createSkin(ground, skeleton, seam = SEAM) -> FigureSkin`: places, triangles, up to four bones with their shares for each point, what slides in a turn, and `soles`, the lowest places of the figure.
+- `FigureSkin.seams`: triangles that may fold but not tear, since a limb that passes lies over them. Only `step-skin.ts` sets them.
 - `BONE`, `BONES`, `MOST_BONES`: the numbers of the bones. Nothing throws.
 
 ## Invariants & assumptions

@@ -1,5 +1,6 @@
 /**
- * A first skeleton from the outline and the proportions of a body alone.
+ * A first skeleton from the outline and the proportions of a body, and from the
+ * colour of its face where the outline does not tell.
  *
  * Sidecar: `skeleton-guess.ts.md`.
  */
@@ -35,6 +36,18 @@ const THIN = 0.018;
 const ARM = { least: 0.12, most: 0.41 };
 /** What reaches this far beyond the hand is held by it. */
 const HELD = 0.09;
+/** An arm with what it holds reaches further than `reach`. The thing begins
+ *  where the way is thinnest between `from` and `to`, looked at in steps, and
+ *  the hand is the last place before that which is so many times `thicker`. The
+ *  middle of the fist is no further from there than `fist`. */
+const BLADE = {
+  ...{ reach: 0.5, from: 0.2, to: 0.45, step: 0.0125 },
+  ...{ thicker: 1.2, fist: 0.045 },
+};
+/** A bare hand is a patch of the face's colour that begins so near to the end of
+ *  the arm. One that reaches further than `long` is a whole arm or a figure of
+ *  one colour, and tells nothing. */
+const PALM = { near: 0.02, long: 0.15 };
 /** A way that is no longer than this by going through the hand does so. */
 const THROUGH = 0.03;
 /** Of the lower arm's way, so much must stand free of the body. */
@@ -42,11 +55,27 @@ const FREE = 0.35;
 /** Where a head without a neck ends: the figure gets this many times wider
  *  within a short way, and stays so. */
 const CHIN = { wider: 1.7, within: 0.035, stays: 0.12, head: 0.08 };
+/** The colour that at least `most` of the head has, in the middle of it and
+ *  so far to both sides. `near`: how far another one is from it at most, in
+ *  parts of red and green in the whole: light and shadow do not count. What is
+ *  darker than `ink`, the sum of red, green and blue, is a drawn line. */
+const FACE = { most: 0.4, aside: 0.09, near: 0.04, ink: 120 };
+/** A narrow place that is over `wide` as wide as the head is thick is a jaw
+ *  under ears or a brim, no neck. The chin before the body is seen by its
+ *  colour alone. It is looked for so far to both sides of the middle, over a
+ *  nose or a mouth of at most `gap`, and no lower than `lowest` below the crown:
+ *  there it is a bare chest. The neck is so far `above` its end, and the
+ *  shoulders so far below the neck. */
+const JAW = {
+  ...{ wide: 0.66, aside: 0.05, gap: 0.11, lowest: 0.45 },
+  ...{ above: 0.01, shoulders: 0.02 },
+};
 const CROTCH = { deepest: 0.12, highest: 0.62 };
 /** How far the hips are above where the legs part. Between neck and feet that
  *  is no lower than `lowest`: below it a coat or a cloth hides the legs, and
- *  the hips are where a body has them, as when nothing is seen. */
-const HIPS = { above: 0.035, lowest: 0.62, else: 0.4 };
+ *  the hips are where a body has them, as when nothing is seen. A cloth that
+ *  hangs between legs that are seen is short, and its belt sits `loin` down. */
+const HIPS = { above: 0.035, lowest: 0.62, else: 0.4, loin: 0.45 };
 /** The place of the head is found once more where the figure is thick: a head
  *  is at least half as wide as `thick`, `aside` of where the figure stands at
  *  most, and with its neck about so `tall`. A neck that was seen further than
@@ -82,13 +111,19 @@ const nearest = (runs: readonly Run[], x: number): Run =>
     null,
   ) ?? [x, x];
 
-/** Where the legs part, going up from the feet; `null` under a robe. */
+const middleOf = ({ w }: Ground, i: number): Spot => [
+  (i % w) + 0.5,
+  Math.floor(i / w) + 0.5,
+];
+
+/** Where the legs part, going up from the feet; `null` under a robe. A cloth
+ *  that hangs between them hides it: then it is over the middle of the feet. */
 function crotchOf(
   ground: Ground,
   mid: number,
   bottom: number,
   tall: number,
-): Spot | null {
+): { readonly at: Spot; readonly isHidden: boolean } | null {
   const open = (y: number): number | null => {
     const runs = runsIn(ground, y).filter(([a, b]) => b - a > 0.02 * tall);
     const left = runs.filter(([, to]) => to <= mid + 0.06 * tall).at(-1);
@@ -106,12 +141,20 @@ function crotchOf(
   let y = Math.round(bottom - 0.1 * tall);
   let x = open(y);
   if (x === null) return null;
+  const between = x;
+  let isHidden = false;
   while (y > bottom - CROTCH.highest * tall) {
     const up = open(y - 1);
     if (up === null) break;
     [x, y] = [up, y - 1];
+    // Neither leg: it has clear ground on both sides.
+    const runs = runsIn(ground, y);
+    const i = runs.findIndex(([a, b]) => a <= between && between < b);
+    isHidden ||= i > 0 && i < runs.length - 1;
   }
-  return bottom - y >= CROTCH.deepest * tall ? [x, y] : null;
+  return bottom - y >= CROTCH.deepest * tall
+    ? { at: [isHidden ? between : x, y], isHidden }
+    : null;
 }
 
 /** The head finder takes the waist of a broad figure whose shoulders reach up
@@ -141,6 +184,107 @@ function chinAbove(
     if (by > most) [best, most] = [y, by];
   }
   return best === null ? null : best + near;
+}
+
+type IsFace = (cell: number) => boolean;
+type HeadPlace = Pick<Body, "mid" | "neck" | "tall"> & {
+  readonly crown: number;
+};
+
+/** Which cells have the colour of the face; `null` when the head has none that
+ *  most of it has, or the picture is an outline without colours. */
+function faceIn(
+  { w, h, solid }: Ground,
+  { data, width, height }: Pixels,
+  { mid, crown, neck, tall }: HeadPlace,
+): IsFace | null {
+  /** Red and green, as parts; `null` for a line and for nothing. */
+  const colours = Array.from(solid, (on, i): Spot | null => {
+    const x = Math.floor((((i % w) + 0.5) * width) / w);
+    const y = Math.floor(((Math.floor(i / w) + 0.5) * height) / h);
+    const at = 4 * (y * width + x);
+    const [red, green] = [data[at]!, data[at + 1]!];
+    const sum = red + green + data[at + 2]!;
+    return on === 0 || sum <= FACE.ink ? null : [red / sum, green / sum];
+  });
+  const isLike = (a: Spot | null, b: Spot): boolean =>
+    a !== null && Math.hypot(a[0] - b[0], a[1] - b[1]) <= FACE.near;
+  const head = colours.filter((colour, i): colour is Spot => {
+    const isHead = i >= Math.round(crown) * w && i < Math.round(neck) * w;
+    const aside = Math.abs((i % w) + 0.5 - mid);
+    return isHead && aside <= FACE.aside * tall && colour !== null;
+  });
+  let face: Spot | null = null;
+  let most = FACE.most * head.length;
+  // Any of its many cells stands for a colour: every 7th is asked.
+  for (let i = 0; i < head.length; i += 7) {
+    const like = head.filter((one) => isLike(one, head[i]!)).length;
+    if (like > most) [face, most] = [head[i]!, like];
+  }
+  const own = face;
+  return own && ((i) => isLike(colours[i] ?? null, own));
+}
+
+/** Where the colour of the face ends under a jaw that was taken for a neck;
+ *  `null` when the neck is one, or the colour does not end there. */
+function chinByColour(
+  ground: Ground,
+  depth: Float32Array,
+  isFace: IsFace,
+  { mid, crown, neck, tall }: HeadPlace,
+): number | null {
+  const { w, solid } = ground;
+  const near = Math.round(CHIN.within * tall);
+  const seam = Math.round(neck);
+  let narrow = Infinity;
+  for (let y = seam - near; y <= seam + near; y++) {
+    const [from, to] = nearest(runsIn(ground, y), mid);
+    narrow = Math.min(narrow, to - from);
+  }
+  /** The cells of a row next to the middle. */
+  const middleAt = (y: number): number[] => {
+    const reach = Math.round(JAW.aside * tall);
+    const from = y * w + Math.round(mid) - reach;
+    return Array.from({ length: 2 * reach }, (_, i) => from + i);
+  };
+  let thick = 0;
+  for (let y = Math.round(crown); y < seam; y++) {
+    for (const i of middleAt(y)) thick = Math.max(thick, depth[i] ?? 0);
+  }
+  if (narrow <= JAW.wide * 2 * thick) return null;
+  const lowest = Math.round(crown + JAW.lowest * tall);
+  let last = seam;
+  for (let y = seam; y <= lowest && y - last <= JAW.gap * tall; y++) {
+    const row = middleAt(y).filter((i) => solid[i] === 1);
+    if (2 * row.filter(isFace).length > row.length) last = y;
+  }
+  const chin = last - JAW.above * tall;
+  return last < lowest && chin > neck ? chin : null;
+}
+
+/** The middle of the bare hand that ends at `end`: fingers reach far beyond
+ *  it. `end` itself when no patch of the face's colour is a hand there. */
+function palmOf(ground: Ground, isFace: IsFace, end: Spot, tall: number): Spot {
+  const { w, solid } = ground;
+  const [x, y] = end;
+  const seeds: number[] = [];
+  const isOwn = (i: number): boolean => solid[i] === 1 && isFace(i);
+  solid.forEach((_, i) => {
+    const [cx, cy] = middleOf(ground, i);
+    const isNear = Math.hypot(cx - x, cy - y) <= PALM.near * tall;
+    if (isNear && isOwn(i)) seeds.push(i);
+  });
+  const { far } = spread(ground, seeds, isOwn);
+  let [count, sumX, sumY, long] = [0, 0, 0, 0];
+  far.forEach((way, i) => {
+    if (way === Infinity) return;
+    long = Math.max(long, way);
+    count += 1;
+    sumX += i % w;
+    sumY += Math.floor(i / w);
+  });
+  const isHand = count > 0 && long <= PALM.long * tall;
+  return isHand ? [sumX / count + 0.5, sumY / count + 0.5] : end;
 }
 
 /** The highest thick place over where the figure stands that hangs on its body
@@ -188,6 +332,61 @@ interface Body {
   readonly half: number;
 }
 
+/** The deepest cell no further than `reach` from the cell `at`. */
+function deepestBy(
+  { w }: Ground,
+  depth: Float32Array,
+  at: number,
+  reach: number,
+): number {
+  let best = at;
+  depth.forEach((d, i) => {
+    const away = Math.hypot(
+      (i % w) - (at % w),
+      Math.floor(i / w) - Math.floor(at / w),
+    );
+    if (away <= reach && d > depth[best]!) best = i;
+  });
+  return best;
+}
+
+/** The fist around a blade that is as thick as an arm; `null` when nothing
+ *  reaches further than an arm. `far`: the ways from the shoulder. */
+function gripOf(
+  ground: Ground,
+  depth: Float32Array,
+  { mid, tall, lowest, half }: Omit<Body, "neck">,
+  far: Float32Array,
+  side: number,
+): Spot | null {
+  const { w } = ground;
+  const isOut = (i: number): boolean =>
+    side * ((i % w) - mid) >= half && i < lowest * w;
+  let tip = -1;
+  far.forEach((way, i) => {
+    if (way < Infinity && isOut(i) && way > (far[tip] ?? 0)) tip = i;
+  });
+  const reach = far[tip] ?? 0;
+  if (reach < BLADE.reach * tall) return null;
+  const back = spread(ground, [tip], (i) => far[i]! < Infinity).far;
+  /** The deepest cell of each step on the way to the tip. */
+  const steps: number[] = [];
+  far.forEach((way, i) => {
+    if (way > BLADE.to * tall || way + back[i]! > reach + THROUGH * tall)
+      return;
+    const n = Math.floor(way / (BLADE.step * tall));
+    if (depth[i]! > (depth[steps[n]!] ?? 0)) steps[n] = i;
+  });
+  const deep = steps.map((i) => depth[i]!);
+  const from = Math.round(BLADE.from / BLADE.step);
+  const thin = Math.min(...deep.slice(from));
+  let n = deep.lastIndexOf(thin);
+  while (n >= 0 && !(deep[n]! >= BLADE.thicker * thin)) n--;
+  const last = steps[n];
+  if (last === undefined || !isOut(last)) return null;
+  return middleOf(ground, deepestBy(ground, depth, last, BLADE.fist * tall));
+}
+
 /** The hand of one side: the end of what is as thick as an arm. */
 function handOf(
   ground: Ground,
@@ -206,7 +405,9 @@ function handOf(
     [start],
     (i) => solid[i] === 1 && depth[i]! >= THIN * tall && !isHead(i),
   );
-  let best: Spot | null = null;
+  const grip = gripOf(ground, depth, { mid, tall, lowest, half }, far, side);
+  if (grip !== null) return grip;
+  let best = -1;
   let most = -Infinity;
   for (let i = 0; i < w * h; i++) {
     const [x, y] = [i % w, Math.floor(i / w)];
@@ -218,9 +419,10 @@ function handOf(
       way +
       2.4 * Math.min(out - half, 0.15 * tall) +
       2 * Math.min(depth[i]!, 0.03 * tall);
-    if (score > most) [best, most] = [[x + 0.5, y + 0.5], score];
+    if (score > most) [best, most] = [i, score];
   }
-  return best;
+  if (best < 0) return null;
+  return middleOf(ground, best);
 }
 
 /** How much of the way from the elbow's height to the hand has clear ground
@@ -296,9 +498,17 @@ export function guessSkeleton(
     isElsewhere || neckSeen === "neck"
       ? null
       : chinAbove(ground, mid, crown, under, tall);
-  const neck = chin ?? under;
+  const place = { mid, crown, neck: under, tall };
+  const isFace = faceIn(ground, pixels, place);
+  const jaw =
+    isElsewhere || isFace === null
+      ? null
+      : chinByColour(ground, depth, isFace, place);
+  const neck = jaw ?? chin ?? under;
 
-  const row = Math.round(neck + SHOULDER.below * tall);
+  // A chin before the body hides the neck: the shoulders are beside it.
+  const below = jaw === null ? SHOULDER.below : JAW.shoulders;
+  const row = Math.round(neck + below * tall);
   const [from, to] = nearest(runsIn(ground, row), mid);
   const half = clamp(
     Math.min(mid - from, to - mid) * SHOULDER.ofHalf,
@@ -306,11 +516,13 @@ export function guessSkeleton(
     SHOULDER.most * tall,
   );
   const parted = crotchOf(ground, mid, bottom, tall);
-  const [crotchX, crotchY] = parted ?? [mid, bottom - 0.42 * tall];
+  const [crotchX, crotchY] = parted?.at ?? [mid, bottom - 0.42 * tall];
   const long = bottom - neck;
   const seenY = crotchY - HIPS.above * h;
-  const isBare = parted !== null && seenY <= neck + HIPS.lowest * long;
-  const hipsY = isBare ? seenY : neck + HIPS.else * long;
+  const isBare =
+    parted !== null && !parted.isHidden && seenY <= neck + HIPS.lowest * long;
+  const hidden = parted?.isHidden ? HIPS.loin : HIPS.else;
+  const hipsY = isBare ? seenY : neck + hidden * long;
   // On the way from the neck to where the legs part.
   const down = (hipsY - neck) / Math.max(1, crotchY - neck);
   const hipsX = mid + (crotchX - mid) * Math.min(1, down);
@@ -336,7 +548,7 @@ export function guessSkeleton(
   const sureOfHips = isBare ? 0.9 : 0.3;
   const sure: Partial<Record<PointName, number>> = {
     crown: 0.8,
-    neck: chin === null ? sureOfNeck : 0.6,
+    neck: chin === null && jaw === null ? sureOfNeck : 0.6,
     hips: sureOfHips,
   };
   const limbs: Partial<Record<LimbName, LimbSettings>> = {};
@@ -353,7 +565,8 @@ export function guessSkeleton(
         y < lowest &&
         Math.hypot(x - shoulder[0], y - shoulder[1]) < ARM.most * tall,
     );
-    const seen = onThing ?? handOf(ground, depth, body, shoulder, side);
+    const end = onThing ?? handOf(ground, depth, body, shoulder, side);
+    const seen = end && isFace ? palmOf(ground, isFace, end, tall) : end;
     const hand: Spot = seen ?? [mid + side * half * 1.3, neck + 0.36 * tall];
     const free = seen ? freeOf(ground, shoulder, hand, mid) : 0;
     const start = cellAt(ground, spotOf(shoulder));
