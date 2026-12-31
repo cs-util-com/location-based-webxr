@@ -66,7 +66,7 @@ describe("cityEdgeMap", () => {
   });
 
   // WHY THIS TEST MATTERS. Most cells and sides are passed over without being
-  // measured, because the page stood still while every one was. A side passed
+  // measured, because measuring every one would stop the page. A side passed
   // over wrongly moves the fog's edge, and only for some arrangements.
   it("has the distance that measuring every side gives", () => {
     // Rows of six-sided cells with a gap, a far one, and one without a side.

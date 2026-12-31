@@ -88,7 +88,7 @@ describe('valleyFloor', () => {
 
 describe('createFogLand', () => {
   // WHY THIS TEST MATTERS. The floors and means are worked out by running sums
-  // and plain loops, because a call per value stopped the page for a moment.
+  // and plain loops, because a call per value would stop the page.
   // They must stay what they are by definition, at the rim as well, or the fog
   // lies elsewhere on every hill.
   it('has the floor and the mean that the plain definition gives', () => {

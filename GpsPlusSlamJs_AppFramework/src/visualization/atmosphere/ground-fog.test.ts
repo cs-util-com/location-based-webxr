@@ -131,7 +131,7 @@ describe('createGroundFog', () => {
   });
 
   // WHY THIS TEST MATTERS. From high up no fog shows, and a page that starts
-  // there read the whole land for nothing. It must be read when the camera
+  // there would read the whole land for nothing. It must be read when the camera
   // comes down, and the fog must then come in as it does at the start.
   it('reads no land from too high up, and reads it on the way down', () => {
     const fog = createGroundFog('m4');
