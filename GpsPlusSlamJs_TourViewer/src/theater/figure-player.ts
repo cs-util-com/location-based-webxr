@@ -606,7 +606,7 @@ function* followOf(
 
 /** What the walk of one figure has of its own. */
 export interface OwnWalk {
-  /** For `chance`: each character walks its own way, the same one always the
+  /** Of all chance in it: each character walks its own way, the same one always the
    *  same. */
   readonly seed: number;
   /** Arms that are held still only because the picture does not show for sure

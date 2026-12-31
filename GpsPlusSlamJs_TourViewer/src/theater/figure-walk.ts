@@ -121,7 +121,7 @@ const legOf = (
 };
 
 /** Half a step of a figure, part of its height. */
-export function halfStep(
+function halfStep(
   skin: Pick<FigureSkin, "joints">,
   strength: number,
   isStepDrawing: boolean,

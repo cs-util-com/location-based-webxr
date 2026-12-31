@@ -23,7 +23,7 @@ import {
 import { createSkin, type FigureSkin } from "./figure-skin";
 import { walkPose, type StepFeet, type WalkPose } from "./figure-walk";
 import { planSheet } from "./library-sheet";
-import type { Skeleton } from "./skeleton";
+import type { Skeleton, Spot } from "./skeleton";
 import { guessSkeleton } from "./skeleton-guess";
 import { seenStep, stepSkeleton } from "./step-guess";
 import { createStepSkin } from "./step-skin";
@@ -104,7 +104,7 @@ describe.each(CASES)("the drawing $name", ({ drawing, headings }) => {
       for (let second = 0; second < 12; second += 0.05) {
         const { legs } = poseOf(drawing, second, heading, STRENGTH.most);
         for (const { name, hip, knee, ankle } of legs) {
-          const [h, k, f] = joints[name] as [number[], number[], number[]];
+          const [h, k, f] = joints[name] as readonly [Spot, Spot, Spot];
           expect(long(hip, knee)).toBeCloseTo(long(h, k), 3);
           expect(long(knee, ankle)).toBeCloseTo(long(k, f), 3);
         }
@@ -144,7 +144,7 @@ function limitsOfStep(
   walk: OwnWalk = { seed: SEED },
   limbs = front.skeleton.limbs,
 ): StepLimits {
-  const arms = { laden: [] };
+  const arms = { free: "R", holder: "R", laden: [] } as const;
   const measuring = measureStep(skin, feet, limbs, strength, { arms, walk });
   for (;;) {
     const { done, value } = measuring.next();

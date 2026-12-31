@@ -6,6 +6,7 @@
  * Sidecar: `step-guess.ts.md`.
  */
 
+import { lowerMedian } from "gps-plus-slam-app-framework/utils/median";
 import { MathUtils } from "three";
 import { groundOf, toCell, toSpot, type Ground } from "./figure-ground";
 import type { Pixels } from "./figure-picture";
@@ -69,8 +70,6 @@ function runsAt({ w, solid }: Ground, y: number): Run[] {
 const wide = ([from, to]: Run): number => to - from;
 const middle = ([from, to]: Run): number => (from + to) / 2;
 const isOver = (a: Run, b: Run): boolean => a[0] < b[1] && b[0] < a[1];
-const median = (all: readonly number[]): number =>
-  [...all].sort((a, b) => a - b)[all.length >> 1] ?? 0;
 
 /** One leg from its sole up to where it goes over into the body: its stretch in
  *  each row. */
@@ -113,7 +112,7 @@ function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
       const next = runs.find((run) => isOver(run, now));
       const its = runs.find((run) => isOver(run, beside));
       if (next === undefined || next === its) break;
-      const usual = median(rows.map(wide));
+      const usual = lowerMedian(rows.map(wide));
       if (rows.length > 5 && wide(next) > LEG.wider * usual) break;
       rows.push(next);
       now = next;

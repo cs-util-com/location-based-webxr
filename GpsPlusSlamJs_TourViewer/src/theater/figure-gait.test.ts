@@ -27,12 +27,11 @@ describe("the pace", () => {
         fc.double({ min: 0, max: 2, noNaN: true }),
         (seed, from, uneven) => {
           const style = { weight: "drifting", uneven } as const;
-          let before = -Infinity;
-          for (let n = 0; n < 1000; n++) {
-            const now = stridesAt(seed, from + n * 0.1, style);
-            if (!(now > before)) expect.fail(`back after ${from + n * 0.1} s`);
-            before = now;
-          }
+          const all = Array.from({ length: 1000 }, (_, n) =>
+            stridesAt(seed, from + n * 0.1, style),
+          );
+          const back = all.findIndex((now, n) => n > 0 && now <= all[n - 1]!);
+          expect(back).toBe(-1);
         },
       ),
     );

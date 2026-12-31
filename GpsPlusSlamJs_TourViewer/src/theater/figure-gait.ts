@@ -58,7 +58,7 @@ export const eased = (t: number): number => {
 };
 
 /** From -1 to 1 for a whole number, the same each time for one `seed`. */
-export function chance(seed: number, n: number): number {
+function chance(seed: number, n: number): number {
   let h = Math.imul((seed * 7919 + n) | 0, 0x9e3779b1);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
