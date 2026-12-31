@@ -4347,6 +4347,55 @@ describe(
         );
       });
 
+      // Why: a recording answers "why is it there?" after the visit. With the
+      // item's place alone, a viewpoint or an aim the settle turned the wrong
+      // way leaves no trace in it.
+      it("logs the corrected viewpoint and aim point with the item", async () => {
+        const a = await withHostedTour([]);
+        const id = await photoSeenFrom(a, TOUR_PICTURE_VIEWPOINT_VIEWS[0]);
+        await a.placePin("Mill", [1, 0, -2]);
+        await a.placePin("No point", [2, 0, -2]);
+        const pinOf = (text: string) =>
+          a.ctx.tourDocument
+            .objects()
+            .map((o) => o.object)
+            .find((o) => o.kind === "shortText" && o.caption === text)!;
+        a.ctx.tourDocument.edit(
+          { ...pinOf("Mill"), pointsTo: [6, 1.5, -9] } as TourObject,
+          "the aim",
+        );
+        const { viewpoint: before } = itemOf(a, id);
+        a.setAlignment(yawAlignment(30, [5, 401, 5]));
+        a.endVisit();
+        const items = a.settledLogs().flatMap((l) => l.payload.objects);
+        const logOf = (of: string) => items.find((o) => o.id === of);
+        const { viewpoint } = itemOf(a, id);
+        expect(viewpoint).not.toEqual(before);
+        expect(logOf(id)).toMatchObject({ viewpoint });
+        const mill = pinOf("Mill") as { id: string; pointsTo?: number[] };
+        expect(mill.pointsTo).not.toEqual([6, 1.5, -9]);
+        expect(logOf(mill.id)).toMatchObject({ pointsTo: mill.pointsTo });
+        expect(logOf(pinOf("No point").id)).not.toHaveProperty("pointsTo");
+      });
+
+      it("logs them for an item that landed after its visit, as the tour has them then", async () => {
+        const a = await withHostedTour(
+          [hostedVideo("clip")],
+          memoryDraftStore(),
+        );
+        a.ctx.store.draftGate.hold(() => undefined);
+        a.setReticle([9, 0, 4]);
+        a.dom.objectList.listHandlers!.move("clip");
+        a.setAlignment(yawAlignment(30, [5, 401, 5]));
+        a.endVisit();
+        a.ctx.store.draftGate.release();
+        await flush();
+        const log = a.settledLogs().find((l) => l.payload.objects.length > 0)!;
+        expect(log.payload.trigger).toBe("late-arrival");
+        const { viewpoint } = itemOf(a, "clip");
+        expect(log.payload.objects[0]).toMatchObject({ viewpoint });
+      });
+
       // Why: an arrow is read by where it points. The spot it points to is
       // stored in its station's frame like a viewpoint, so the settle has
       // the same two cases: one set from where the text stood in the visit

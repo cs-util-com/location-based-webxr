@@ -113,6 +113,7 @@ import {
 import { STATION_PREFIX, stationKey } from "./station-key.js";
 import {
   hasStationPoints,
+  stationPointsOf,
   withPointsAlong,
   withPointsInWorld,
 } from "./station-points.js";
@@ -354,6 +355,13 @@ export interface CreatorSettle {
 function standsInVisit(entry: CreatorObject, visit: number): boolean {
   const placement = entry.placed?.placement;
   return placement?.visit === visit && placement.place !== "geo";
+}
+
+/** A settled item for the recording: at the geo its choice gave it, with
+ *  what it keeps in its station's frame as `batch` leaves it. */
+function asLogged(batch: SettleBatch, object: TourObject): TourObject {
+  const now = batch.objects().find((o) => o.object.id === object.id);
+  return now === undefined ? object : { ...now.object, geo: object.geo };
 }
 
 /** The frame `object`'s station has in `batch` now. */
@@ -1306,13 +1314,17 @@ export function wireCreatorSettle(deps: {
       if (moved.length > 0) movedWithCodes = true;
       logged[i]?.movedWithCode.push(...moved);
     });
+    const settledItems = plan.objects.map((o) => ({
+      ...o,
+      object: asLogged(batch, o.object),
+    }));
     /** Record the settle; one that `waits` has applied nothing yet. */
     const logThis = (waits: boolean): void => {
       logSettle(
         visit,
         trigger,
         record,
-        plan.objects,
+        settledItems,
         levelOf(plan.level),
         plan.levelAlignment,
         levels,
@@ -1590,7 +1602,9 @@ export function wireCreatorSettle(deps: {
     poseSettled(batch, plan, placed, visit);
     noteUnlanded(deps.codes.applySettle(batch, [], "the settle of this visit"));
     // Marked settled first: an error of the scene takes nothing of it back.
-    for (const { object } of plan.objects) lateArrival(visit, object);
+    for (const { object } of plan.objects) {
+      lateArrival(visit, asLogged(batch, object));
+    }
     deps.previews.sync();
   }
 
@@ -2228,6 +2242,7 @@ export function wireCreatorSettle(deps: {
         objects: objects.map(({ object, basis, alignment, refused }) => ({
           id: object.id,
           geo: object.geo,
+          ...stationPointsOf(object),
           basis,
           usedAlignment: alignment,
           refusedCorrection: refused,

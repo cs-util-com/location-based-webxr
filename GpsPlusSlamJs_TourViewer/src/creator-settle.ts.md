@@ -302,7 +302,7 @@ the book, not only the one in hand.
       visit started, and goes with an earlier station the improved code
       moves, as everything in it does. The placement says which it is
       (`pointsStay`, `visit-settle.ts.md`). The recording's settle log
-      carries each item's `geo` only.
+      carries each item's corrected point beside its `geo`.
     - **One settle is one change of the document**: every station and
       object move of the settle, the code move's included, is collected in
       the document's `settleBatch()` (each reading the document as the
