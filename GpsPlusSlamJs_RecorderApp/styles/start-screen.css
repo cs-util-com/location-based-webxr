@@ -1,0 +1,733 @@
+/* The start screen (ui/start-screen.ts) and its pages: a stage with the
+   drawing, and one panel. Every rule is scoped to .start, so nothing here
+   reaches the picture in AR, the summary or the HUD. */
+.start,
+.uz {
+  --ink: #fff;
+  --ink-dim: #c3c6d1;
+  --paper: #232838;
+  --lift: #30374c;
+  --edge: rgb(255 255 255 / 18%);
+  --accent: #f2971f;
+  --accent-ink: #f2971f;
+  --good: #52c98f;
+  --poor: #ff7a7a;
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  .start,
+  .uz {
+    --ink: #1b1b20;
+    --ink-dim: #55555e;
+    --paper: #f2f1ed;
+    --lift: #fff;
+    --edge: rgb(0 0 0 / 16%);
+    --accent-ink: #8a4b00;
+    --good: #19784a;
+    --poor: #c22a2a;
+
+    color-scheme: light;
+  }
+}
+
+.start {
+  --side: 20px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  overscroll-behavior: none;
+  container-type: size;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    500 16px/1.4 Corbel,
+    'Noto Sans',
+    ui-rounded,
+    'Segoe UI',
+    Roboto,
+    system-ui,
+    sans-serif;
+  user-select: none;
+}
+.start.hidden,
+.start .hidden,
+.start [hidden] {
+  display: none !important;
+}
+.start *,
+.start *::before,
+.start *::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+.start :is(button, a) {
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.start :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.start .start-scroll :focus-visible {
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.start h2:focus {
+  outline: none;
+}
+.start svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.start .ic {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+.start h1 {
+  flex: none;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+/* ==== the stage with the drawing ==== */
+.start-main {
+  --stage: var(--paper);
+  --on: var(--ink);
+
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--stage);
+  color: var(--on);
+  transition:
+    background 500ms,
+    color 500ms;
+}
+/* As dark as the moment before the camera picture. */
+.start-main.is-dark {
+  --stage: #000;
+  --on: #fff;
+  --line-good: #52c98f;
+}
+.start-top {
+  flex: 1 1 0;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: calc(52px + env(safe-area-inset-top)) var(--side) 10px;
+  text-align: center;
+  overflow: hidden;
+}
+.start-top p {
+  flex: none;
+  max-width: 330px;
+  font-size: 15px;
+  text-wrap: balance;
+  opacity: 0.8;
+}
+.start .start-scene {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 270px;
+  width: 100%;
+  max-width: 400px;
+  margin: auto 0;
+  stroke-width: 1;
+}
+.start-scene path {
+  fill: var(--stage);
+  stroke: color-mix(in srgb, var(--on) 48%, var(--stage));
+  transition:
+    fill 500ms,
+    stroke 500ms;
+}
+.start-scene path.g {
+  stroke: var(--line-good, var(--good));
+}
+.start-scene text {
+  fill: currentcolor;
+  stroke: none;
+  font-size: 13px;
+  text-anchor: middle;
+}
+.start-scene .way {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.6;
+  stroke-dasharray: 0.1 6.5;
+}
+.start .start-about-link {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  left: 0;
+  z-index: 2;
+  height: 52px;
+  padding: 0 var(--side);
+  color: var(--on);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.8;
+}
+
+/* ==== the panel ==== */
+.start-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 14px var(--side) calc(16px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  background: var(--lift);
+  color: var(--ink);
+  box-shadow: 0 -6px 30px rgb(0 0 0 / 16%);
+}
+.start .start-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+.start-head:disabled {
+  cursor: default;
+}
+.start-head h2 {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.start-signs {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 44px;
+  color: var(--good);
+}
+.start-signs span {
+  animation: start-pop 380ms both;
+}
+.start-signs .is-left,
+.start .start-turn {
+  color: var(--ink-dim);
+}
+.start .start-turn {
+  width: 22px;
+  height: 22px;
+  rotate: 90deg;
+  transition: rotate 250ms;
+}
+.start-head[aria-expanded='true'] .start-turn {
+  rotate: -90deg;
+}
+@keyframes start-pop {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+.start-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.start-scroll.has-more {
+  mask-image: linear-gradient(#000 calc(100% - 34px), transparent);
+}
+.start-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 420ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 260ms;
+}
+.start-fold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.start-fold.is-gone {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 420ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 260ms,
+    visibility 0s 420ms;
+}
+.start .start-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 7px 0;
+  line-height: 1.28;
+  text-align: left;
+}
+.start-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.start-row b,
+.start-row div span {
+  display: block;
+}
+.start-row b {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.start-row div span {
+  color: var(--ink-dim);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.start-dot {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+  color: var(--ink-dim);
+  font-style: normal;
+  font-weight: 700;
+  transition:
+    background 200ms,
+    border-color 200ms;
+}
+.is-now .start-dot {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.is-ok .start-dot {
+  border-color: var(--good);
+  background: var(--good);
+  color: var(--lift);
+}
+.is-no .start-dot {
+  border-color: var(--poor);
+  color: var(--poor);
+}
+.is-no b {
+  color: var(--poor);
+}
+.is-later b {
+  color: var(--ink-dim);
+  font-weight: 500;
+}
+/* A quiet row: the same row without its ring, and lower. */
+.start .start-row.is-quiet {
+  min-height: 52px;
+  padding: 5px 0;
+}
+.is-quiet .start-dot {
+  border-color: transparent;
+}
+.is-quiet b {
+  font-weight: 600;
+}
+.start .start-arrow {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-dim);
+}
+.start-rule {
+  height: 1px;
+  margin: 5px 0;
+  background: var(--edge);
+}
+.start .start-hint {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  margin: 6px 0 8px;
+  color: var(--ink-dim);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+.start .start-go {
+  flex: none;
+  width: 100%;
+  min-height: 58px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #000;
+  font-size: 18px;
+  font-weight: 700;
+}
+.start .start-go:disabled {
+  background: var(--edge);
+  color: var(--ink-dim);
+  cursor: default;
+}
+.start .start-quiet {
+  padding: 0 10px;
+  color: var(--ink-dim);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==== the second level: the same panel, taller ==== */
+.start-page {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 45%);
+  animation: start-in 160ms both;
+}
+.start-page .start-panel {
+  height: calc(100% - 30px);
+  max-width: 520px;
+  animation: start-up 260ms both cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes start-up {
+  from {
+    translate: 0 60px;
+  }
+}
+@keyframes start-in {
+  from {
+    opacity: 0;
+  }
+}
+.start-page .start-head {
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 48px;
+  margin-left: -12px;
+}
+.start .start-back {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 44px;
+}
+.start-body {
+  flex: 1 1 0;
+}
+.start-body p {
+  padding: 4px 0 10px;
+  color: var(--ink-dim);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.start-body p strong {
+  color: var(--ink);
+}
+.start-body .start-help {
+  padding: 0 0 12px;
+  font-size: 14px;
+}
+.start-set {
+  display: block;
+  padding: 8px 0;
+}
+.start-set.is-off {
+  color: var(--ink-dim);
+}
+.start-set.is-off :is(input, select) {
+  opacity: 0.45;
+}
+.start-why {
+  display: block;
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+.start-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+div.start-line {
+  align-items: center;
+  min-height: 44px;
+}
+.start-value {
+  flex: none;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.start input[type='range'] {
+  display: block;
+  width: 100%;
+  height: 44px;
+  accent-color: var(--accent);
+}
+.start-tick,
+.start .report-switch {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+}
+.start .report-switch {
+  flex-direction: row-reverse;
+}
+.start-reports a {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 0 !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.start input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--ink-dim) 55%, var(--lift));
+  cursor: pointer;
+  transition: background 160ms;
+}
+.start input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+  transition: translate 160ms;
+}
+.start input[type='checkbox']:checked {
+  background: var(--good);
+}
+.start input[type='checkbox']:checked::after {
+  translate: 20px;
+}
+.start :is(select, textarea, input[type='text'], input[type='search']) {
+  width: 100%;
+  min-height: 48px;
+  margin: 4px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  user-select: text;
+}
+.start textarea {
+  display: block;
+  resize: none;
+}
+.start-group {
+  border-top: 1px solid var(--edge);
+}
+.start-group:first-child {
+  border-top: 0;
+}
+.start-group > .start-row .start-arrow {
+  rotate: 90deg;
+  transition: rotate 200ms;
+}
+.start-group > .start-row[aria-expanded='true'] .start-arrow {
+  rotate: -90deg;
+}
+.start-inner {
+  padding: 0 0 12px 52px;
+}
+.start .start-soft {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 6px 0;
+  padding: 8px 16px;
+  border: 2px solid var(--edge);
+  border-radius: 24px;
+  font-weight: 600;
+  text-align: center;
+}
+.start .start-soft:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.start-row.is-pick .start-dot {
+  width: 26px;
+  height: 26px;
+  margin: 0 6px;
+  border-color: var(--ink-dim);
+}
+.start-row.is-pick[aria-checked='true'] .start-dot {
+  border-width: 8px;
+  border-color: var(--accent);
+}
+.start-map {
+  position: relative;
+  z-index: 0;
+  height: clamp(150px, 30cqh, 250px);
+  margin: 4px 0 8px;
+  border-radius: 18px;
+  background: var(--paper);
+  overflow: hidden;
+}
+/* Leaflet's own controls keep their size, but the map's links are small. */
+.start-map a {
+  min-height: 0;
+  color: #0078a8;
+}
+.start-map .leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  color: #1b1b20;
+  line-height: 44px;
+}
+.start-map .start-map-count {
+  border: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: #1b1b20;
+  font-weight: 700;
+  text-shadow: 0 0 4px #fff;
+}
+
+@container (width < 400px) {
+  .start-inner {
+    padding-left: 0;
+  }
+}
+
+/* ==== wide: the list stands beside the drawing, not below it ==== */
+@container (width >= 700px) {
+  .start-main {
+    flex-direction: row;
+  }
+  .start-top {
+    align-self: stretch;
+    justify-content: center;
+    min-height: 0;
+    padding: 52px 24px 16px;
+  }
+  .start .start-scene {
+    flex: 0 1 380px;
+    max-width: 620px;
+    max-height: none;
+    margin: 0;
+  }
+  .start-panel,
+  .start-page .start-panel {
+    flex: none;
+    width: 48%;
+    max-width: 480px;
+    height: 100%;
+    margin: 0;
+    border-radius: 26px 0 0 26px;
+  }
+  .start-page {
+    justify-content: flex-end;
+  }
+  .start-panel > .start-scroll {
+    flex: 1 1 0;
+  }
+}
+@container (width >= 700px) and (height >= 600px) {
+  .start h1 {
+    font-size: 34px;
+  }
+  .start-top p {
+    max-width: 420px;
+    font-size: 17px;
+  }
+  .start-panel,
+  .start-page .start-panel {
+    padding: 24px 28px;
+  }
+}
+@container (width >= 700px) and (height < 500px) {
+  .start .start-hint {
+    min-height: 22px;
+    margin: 4px 0;
+  }
+  .start .start-go {
+    min-height: 50px;
+  }
+  .start-panel,
+  .start-page .start-panel {
+    padding-top: 4px;
+    padding-bottom: 10px;
+  }
+}
+@container (width < 700px) and (height > 830px) {
+  .start h1 {
+    font-size: 30px;
+  }
+  .start-panel {
+    padding-top: 18px;
+  }
+  .start .start-row:not(.is-quiet) {
+    min-height: 66px;
+  }
+  .start-row div span,
+  .start .start-hint {
+    font-size: 15px;
+  }
+}
+@container (width < 700px) and (height <= 760px) {
+  .start-top {
+    padding-top: calc(46px + env(safe-area-inset-top));
+  }
+  .is-first .start-top p {
+    display: none;
+  }
+  .start h1 {
+    font-size: 23px;
+  }
+  .start .start-row {
+    min-height: 54px;
+  }
+  .start .start-row.is-quiet {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start *,
+  .start *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

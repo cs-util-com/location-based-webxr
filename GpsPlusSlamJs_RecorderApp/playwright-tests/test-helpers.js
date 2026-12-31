@@ -132,8 +132,7 @@ export async function setStorageReady(page, { validate = true } = {}) {
  * in either direction.
  */
 export const REQUIRED_TEST_HOOKS = [
-  'populateScenarios',
-  // In-recording settings wheel (2026-09-02)
+  // The in-recording settings wheel
   'getDebugWheelValues',
   'hideSetupModal',
   'showRecordingControls',
@@ -146,25 +145,9 @@ export const REQUIRED_TEST_HOOKS = [
   'finishPackagingWithoutAr',
   // A whole recording into a chosen file, without AR
   'recordWalkWithoutAr',
-  'validateEnterButton',
-  'updatePermissionStatus',
-  'setPermissionsReady',
-  // Mandatory storage selection hook (Task 1a-fix; the optional-folder
-  // twin setFolderSelected was removed end-to-end in quality-review D-3)
-  'setSaveLocationSelected',
-  // Optional folder-import collapse hook (D5)
-  'setFolderImportExpanded',
-  // Folder-import indexing progress bar (D2, 2026-07-05)
-  'setFolderImportProgress',
-  // Map-centric recording browser (Step 4B)
-  'mountMapBrowser',
-  // Progressive map-browser streaming (Slice A)
-  'mountMapBrowserEmpty',
-  'streamMapBrowserRecording',
-  // Coverage backfill CTA (Slice B / B1)
-  'mountMapBrowserBackfill',
-  // Toast (2026-08-24) - the toast had no e2e coverage at all until it was
-  // rewritten onto the framework's shared mechanism; see toast.spec.js.
+  // The start screen's store, for states no desktop browser reaches
+  'startScreen',
+  'listRecordings',
   'showToast',
 ];
 

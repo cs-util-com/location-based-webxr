@@ -23,21 +23,14 @@ import {
   updateStatus,
   updateArInfo,
   updateFrameCount,
-  populateScenarios,
-  validateEnterButton,
-  updatePermissionStatus,
-  setSaveLocationSelected,
-  setFolderImportExpanded,
-  setFolderImportProgress,
-  updateFolderStatus,
-  updateSaveStatus,
   resetUIForNewRecording,
+  hideSetupModal,
+  showArReadyControls,
   showSetupModal,
   updateRefPointButtonLabel,
   setNewRefPointButtonVisible,
   updateRefPointHint,
   updateTrackingQuality,
-  showUnsupportedPlatformNotice,
   setStopButtonBusy,
 } from './ui/hud';
 import {
@@ -76,11 +69,6 @@ import { createColmapZipContributorFromSessionFolder } from './colmap/colmap-zip
 import { createRefPointsZipContributor } from './storage/ref-points-zip-contributor';
 import { measureFolder } from './storage/session-folders';
 import { requestPersistentStorage } from './storage/storage-space';
-import {
-  setUnfinishedBlock,
-  UNFINISHED_CHECKING_HINT,
-  UNFINISHED_HINT,
-} from './ui/hud-enter-ar-gate';
 import { initLogPanel, showLogPanel } from './ui/log-panel';
 import { countRecordingBytes } from './recording/recording-size-warning';
 import { initToast, showToast, TOAST_DURATION_ERROR } from './ui/toast';
@@ -213,16 +201,32 @@ import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gp
 import { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
 import { SESSION_IMAGES_DIR } from 'gps-plus-slam-app-framework/storage/file-system-utils';
 
+import { initReplayUI } from './ui/replay-ui';
+import { createOlderRecordings } from './ui/older-recordings';
+import { mountStart } from './ui/start-screen-mount';
 import {
-  initReplayUI,
-  switchToReplayMode,
-  populateReplayScenarios,
-} from './ui/replay-ui';
-import type { SessionEntry } from './storage/recording-discovery';
+  UNFINISHED_CHECKING_HINT,
+  UNFINISHED_HINT,
+} from './ui/start-screen-model';
+import type { StartScreenActions } from './ui/start-screen';
 import {
-  launchMapBrowser,
-  ensureMapBrowserRoot,
-} from './ui/map-browser-launcher';
+  arFailed,
+  arOpened,
+  arOpening,
+  folderForgotten,
+  nextRecordingPrepared,
+  permissionQuestionFailed,
+  permissionsAnswered,
+  permissionsAsked,
+  permissionsRead,
+  scanGivenUp,
+  scenariosFound,
+  selectStartScreen,
+  startPageClosed,
+  startProblemShown,
+  storageFailed,
+  storageOpened,
+} from './state/start-screen-slice';
 import { createReplayHandlers } from './replay/replay-handlers';
 import { createRefPointHandlers } from './ref-points/ref-point-handlers';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -355,11 +359,20 @@ function dropSplatSurface(): void {
   splatSurface = null;
 }
 
-/** Fills the scenario picker; a scan for a splat has one fixed scenario,
- *  chosen here because its picker is hidden. */
+/** Offers the scenarios found; a scan for a splat has one fixed scenario,
+ *  chosen here because it offers none. */
 function offerScenarios(scenarios: string[]): void {
-  populateScenarios(splatScan ? [] : scenarios);
   if (splatScan) setCurrentScenarioName(SPLAT_SCAN_SCENARIO);
+  else store.dispatch(scenariosFound(scenarios));
+}
+
+/** An error in the HUD's status line, and in the start screen's hint while
+ *  that is what the user sees. */
+function tellError(message: string): void {
+  showError(message);
+  if (store.getState().routing.currentScreen === 'setup') {
+    store.dispatch(startProblemShown(message));
+  }
 }
 
 /** What a scan for a splat shows, following the store's recording; null in
@@ -540,47 +553,24 @@ const refPointHandlers = createRefPointHandlers({
   isStopInProgress: () => recordingSessionHandlers.isStopInProgress(),
 });
 
+// The recordings of the opened folder, for the start screen's list and map.
+const olderRecordings = createOlderRecordings(() => store);
+
 // Folder manager — encapsulates folder selection, save location, scenario management
 // (Finding #7 decomposition Step 4: extracted from main.ts to storage/folder-manager.ts)
 const folderManager = createFolderManager({
   getStore: () => store,
-  getIsReplayMode: () => replayHandlers.getIsReplayMode(),
-  setReplayZipScenariosCache: (cache) =>
-    replayHandlers.setReplayZipScenariosCache(cache),
-  // Map-centric recording browser (Step 4C) — app-lifetime state lives in
-  // ui/map-browser-launcher.ts; only the single-tour replay entry point is
-  // injected because it belongs to main's replay handlers.
-  onReplayFolderScanned: (folderHandle) =>
-    launchMapBrowser(folderHandle, {
-      startReplayForEntry: (entry) => replayHandlers.startReplayForEntry(entry),
-    }),
-  showError,
+  readRecordings: (folder) => olderRecordings.read(folder),
+  showError: tellError,
   updateStatus,
-  populateScenarios,
-  setSaveLocationSelected,
-  setFolderImportExpanded,
-  validateEnterButton,
-  // D2/D3 (2026-07-05): the eager ref-point indexing pass drives the
-  // determinate progress bar inside the folder-import section and announces
-  // its terminal outcome (durable end state + toast).
-  onIndexingProgress: ({ done, total }) =>
-    setFolderImportProgress({ kind: 'progress', done, total }),
   onIndexingSettled: (outcome) => handleRefPointIndexingSettled(outcome),
-  populateReplayScenarios,
-  updateFolderStatus,
-  updateSaveStatus,
 });
 
 /**
- * Terminal outcome of the eager folder-import ref-point indexing pass:
- * - success → drive the progress bar's durable ✓ end state; when new points
- *   were written, additionally announce it with an info toast. The toast
- *   mounts in the #app overlay, so a user who entered AR mid-index (the pass
- *   never gates Enter AR) still sees the completion signal. A no-op pass
- *   (every store already up to date) stays quiet — the bar end state suffices.
- * - error → reset the bar and raise an error toast (the folder-manager also
- *   routes the message to the HUD error banner for the start screen).
- * - aborted → reset the bar silently (teardown / replaced by a new pick).
+ * The end of the pass that reads reference points out of an opened folder,
+ * as a toast: the pass never holds Open AR, so the user may be in AR by then
+ * and not see the start screen, which says it too. A pass that found nothing
+ * new, or that another folder replaced, stays quiet.
  *
  * Exported for testing.
  */
@@ -588,11 +578,6 @@ export function handleRefPointIndexingSettled(
   outcome: Parameters<NonNullable<FolderManagerDeps['onIndexingSettled']>>[0]
 ): void {
   if (outcome.status === 'success') {
-    setFolderImportProgress({
-      kind: 'done',
-      refPointsWritten: outcome.refPointsWritten,
-      zipFilesTotal: outcome.zipFilesTotal,
-    });
     if (outcome.refPointsWritten > 0) {
       const points = `${outcome.refPointsWritten} reference point${outcome.refPointsWritten === 1 ? '' : 's'}`;
       const recordings = `${outcome.zipFilesTotal} recording${outcome.zipFilesTotal === 1 ? '' : 's'}`;
@@ -602,7 +587,6 @@ export function handleRefPointIndexingSettled(
     }
     return;
   }
-  setFolderImportProgress(null);
   if (outcome.status === 'error') {
     showToast(`Reference point indexing failed: ${outcome.message}`, {
       severity: 'error',
@@ -708,7 +692,7 @@ export function resetMainState(): void {
   destroyConfirmDialog();
   folderManager.reset();
   replayHandlers.reset();
-  setSaveLocationSelected(false);
+  olderRecordings.stop();
   refusedStartReload = null;
   summaryLeave = null;
 }
@@ -778,14 +762,6 @@ export async function handleClearRefPointCache(): Promise<void> {
     log.error('Failed to clear ref-point cache:', err);
     showError('Failed to clear ref-point cache — see logs');
   }
-}
-
-/**
- * Get current replay session entries (for testing purposes).
- * Allows tests to verify scenario change populates the session list.
- */
-export function getReplaySessionEntriesForTesting(): SessionEntry[] {
-  return replayHandlers.getSessionEntries();
 }
 
 /** The leave that runs, if any; true once the summary is left. */
@@ -911,27 +887,21 @@ export async function resetForNewRecording(): Promise<void> {
 
   // --- Reset UI ---
   hideSessionSummary();
-  resetUIForNewRecording({ keepFolder: folderStillGranted });
+  resetUIForNewRecording();
+  store.dispatch(nextRecordingPrepared());
 
   // Issue 7 Phase 2: Reset navigation state to setup screen
   replaceScreenState('setup');
 
   // If folder permission is still valid, carry the imported ref points into
-  // the reset store and show their count
+  // the reset store
   if (folderStillGranted) {
     store.dispatch(setImportedRefPointEntries([...importedEntries]));
-    // Defensive: getReadFolderHandle() should be non-null when folderStillGranted
-    // is true, but we guard to satisfy TypeScript and tolerate future refactors.
-    const folderHandle = getReadFolderHandle();
-    if (folderHandle) {
-      const refPointCount = selectImportedKnownAnchors(
-        store.getState().refPoints
-      ).length;
-      updateFolderStatus(`✅ ${folderHandle.name} (${refPointCount} ref pts)`);
-    }
   } else {
     // Permission lost — clear imported ref points too since they came from that folder
     store.dispatch(setImportedRefPointEntries([]));
+    olderRecordings.stop();
+    store.dispatch(folderForgotten());
   }
 
   log.info(
@@ -947,18 +917,9 @@ export function getMapOverlay(): LeafletMapOverlay | null {
   return arSessionResources.mapOverlay;
 }
 
-/**
- * Read session notes from the UI textarea.
- * Returns trimmed value, or empty string if not found or empty.
- */
+/** The notes the next recording carries, as the start screen took them. */
 export function getSessionNotes(): string {
-  const textarea = document.getElementById(
-    'session-notes'
-  ) as HTMLTextAreaElement | null;
-  if (!textarea) {
-    return '';
-  }
-  return textarea.value.trim();
+  return selectStartScreen(store.getState()).notes.trim();
 }
 
 /**
@@ -1055,27 +1016,20 @@ function mountHudMenu(): HudOverflowMenu | null {
 /** The sheet's roots in index.html; null on a page without them. */
 function unfinishedSheetRoots() {
   const get = (id: string) => document.getElementById(id);
-  const [backdrop, sheet, scrim, dialog] = [
-    'unfinished-sheet-backdrop',
+  const [sheet, scrim, dialog] = [
     'unfinished-sheet',
     'unfinished-scrim',
     'unfinished-dialog',
   ].map(get);
-  if (!backdrop || !sheet || !scrim || !dialog) return null;
-  return {
-    backdrop,
-    sheet,
-    scrim,
-    dialog,
-    setupSpaceLine: get('setup-space-line'),
-  };
+  if (!sheet || !scrim || !dialog) return null;
+  return { sheet, scrim, dialog };
 }
 
 /** The unfinished-zips sheet's actions; the Start guard reloads the list
  *  through them. Null until the sheet is wired. */
 let unfinishedSheetActions: UnfinishedSheetActions | null = null;
 
-/** Wire the unfinished-zips sheet to the store and the Enter AR gate. */
+/** Wire the incomplete recordings to the store. */
 function wireUnfinishedRecordingsSheet(): void {
   const actions = createUnfinishedSheetActions({
     getStore: () => store,
@@ -1116,13 +1070,7 @@ function wireUnfinishedRecordingsSheet(): void {
   unfinishedSheetActions = actions;
   const roots = unfinishedSheetRoots();
   if (roots === null) return;
-  wireUnfinishedSheet(
-    store,
-    roots,
-    actions,
-    setUnfinishedBlock,
-    selectStartBlock
-  );
+  wireUnfinishedSheet(store, roots, actions);
 }
 
 /**
@@ -1174,8 +1122,10 @@ async function main(): Promise<void> {
       recordingOptions = newOptions;
       log.info('Recording options updated:', recordingOptions);
     },
-    () => handleClearRefPointCache()
+    () => handleClearRefPointCache(),
+    () => store.dispatch(startPageClosed())
   );
+  mountStartScreen();
 
   // Initialize ref point picker modal content BEFORE WebXR check
   // This allows E2E tests to work even without WebXR support
@@ -1222,9 +1172,6 @@ async function main(): Promise<void> {
   // This ensures change handlers work in E2E tests even without WebXR
   initUI(
     {
-      onOpenFolder: () => folderManager.handleOpenFolder(),
-      onChooseSaveLocation: () => folderManager.handleChooseSaveLocation(),
-      onEnterAR: handleEnterAR,
       onStartRecording: handleStartTap,
       // The summary shows the errors; the HUD only needs the Stop to settle.
       onStopRecording: async () => {
@@ -1236,9 +1183,6 @@ async function main(): Promise<void> {
       onToggleMap: handleToggleMap,
       onMapZoomIn: handleMapZoomIn,
       onMapZoomOut: handleMapZoomOut,
-      onScenarioChange: (name: string) =>
-        void folderManager.handleScenarioChange(name),
-      onRequestPermissions: handleRequestPermissions,
     },
     stopWord
   );
@@ -1305,10 +1249,10 @@ async function main(): Promise<void> {
 
   wirePhotoPositions();
 
-  // The setup screen's blocking sheet: recordings whose zip on the phone
-  // is incomplete. Each one is completed (into the picked file, or a new
-  // one) or its loss accepted before the next recording; until then Enter
-  // AR stays disabled. Each new recording loads the list again.
+  // Recordings whose zip on the phone is incomplete. Each one is completed
+  // (into the picked file, or a new one) or its loss accepted before the
+  // next recording; until then the start screen offers no other step. Each
+  // new recording loads the list again.
   wireUnfinishedRecordingsSheet();
   // Ask the browser to keep this origin's storage when the disk runs low;
   // the answer is only logged (storage-space.ts logs a refusal).
@@ -1328,60 +1272,47 @@ async function main(): Promise<void> {
     const scenarios = await initStorage();
     folderManager.setCachedOpfsScenarios(scenarios);
     offerScenarios(scenarios);
-    updateStorageStatus('Ready', true);
+    store.dispatch(storageOpened());
     log.info('OPFS storage initialized, found scenarios:', scenarios);
   } catch (err) {
     log.error('OPFS storage initialization failed:', err);
-    updateStorageStatus('Error', false);
+    store.dispatch(storageFailed());
     showError('Storage initialization failed. Please refresh the page.');
   }
 
   // Check all permissions early and update UI
   // This provides immediate feedback on what's available/needed
   const initialPermissions = await checkAllPermissions(neededPermissions);
-  updatePermissionStatus(initialPermissions, neededPermissions);
+  store.dispatch(permissionsRead(initialPermissions));
 
   // Subscribe to out-of-band permission changes so a user flipping
   // location/camera in browser settings is reflected in the setup modal
   // without requiring a page reload.
   subscribePermissionChanges((result) => {
-    updatePermissionStatus(result, neededPermissions);
+    store.dispatch(permissionsRead(result));
     if (result.allMandatoryReady) {
       updateStatus('Ready - Configure scenario');
     }
   }, neededPermissions);
 
+  initReplayUI({
+    onPlayPause: () => replayHandlers.handleReplayPlayPause(),
+    onSpeedChange: (speed: number) =>
+      replayHandlers.handleReplaySpeedChange(speed),
+    onCameraToggle: () => replayHandlers.handleReplayCameraToggle(),
+    onMapToggle: () => replayHandlers.handleReplayMapToggle(),
+    onMapZoomIn: () => replayHandlers.handleReplayMapZoomIn(),
+    onMapZoomOut: () => replayHandlers.handleReplayMapZoomOut(),
+  });
+
   // Update status based on permission state
   if (!initialPermissions.webxr.supported) {
-    // Desktop browser: WebXR not available. Switch to replay mode instead of
-    // showing a dead-end error.
+    // No AR here: the start screen says so and offers the older recordings.
     stopGpsWatch(); // Clean up any GPS warm-up watch
     replayHandlers.setIsReplayMode(true);
     dropSplatSurface();
-    switchToReplayMode();
-    // Explain *why* recording is unavailable on this platform (typically iOS,
-    // which lacks immersive-ar) instead of silently landing on the replay
-    // screen with no guidance.
-    showUnsupportedPlatformNotice();
-    initReplayUI({
-      onScenarioChange: (name: string) =>
-        void replayHandlers.handleReplayScenarioChange(name),
-      onSessionSelect: (index: number) =>
-        void replayHandlers.handleReplaySessionSelect(index),
-      onStartReplay: (speed: number) =>
-        void replayHandlers.handleStartReplay(speed),
-      onPlayPause: () => replayHandlers.handleReplayPlayPause(),
-      onSpeedChange: (speed: number) =>
-        replayHandlers.handleReplaySpeedChange(speed),
-      onCameraToggle: () => replayHandlers.handleReplayCameraToggle(),
-      onMapToggle: () => replayHandlers.handleReplayMapToggle(),
-      onMapZoomIn: () => replayHandlers.handleReplayMapZoomIn(),
-      onMapZoomOut: () => replayHandlers.handleReplayMapZoomOut(),
-    });
-    updateStatus('Replay Mode — Open a recordings folder');
-    // In replay mode the recordings folder is the PRIMARY action (you browse
-    // recordings from it), so surface the otherwise-collapsed folder section.
-    setFolderImportExpanded(true);
+    store.dispatch(scanGivenUp());
+    updateStatus('Replay mode: open a recordings folder');
     log.info('WebXR not supported — entered replay mode');
   } else if (initialPermissions.allMandatoryReady) {
     updateStatus('Ready - Configure scenario');
@@ -1390,30 +1321,16 @@ async function main(): Promise<void> {
   }
 }
 
-/**
- * Update the storage status display in the UI.
- */
-function updateStorageStatus(text: string, success: boolean): void {
-  const statusEl = document.getElementById('storage-status-text');
-  if (statusEl) {
-    statusEl.textContent = success ? `✅ ${text}` : `❌ ${text}`;
-    statusEl.className = success
-      ? 'text-sm text-green-400'
-      : 'text-sm text-red-400';
-  }
-}
-
-/**
- * Handle the "Grant Permissions" button click.
- * Requests all pending permissions and updates the UI.
- */
+/** The questions of the browser, asked by one tap; the answers go into the
+ *  store. */
 async function handleRequestPermissions(): Promise<void> {
   log.info('Requesting permissions...');
   updateStatus('Requesting permissions...');
+  store.dispatch(permissionsAsked());
 
   try {
     const result = await requestAllPermissions(neededPermissions);
-    updatePermissionStatus(result, neededPermissions);
+    store.dispatch(permissionsAnswered(result));
 
     if (result.allMandatoryReady) {
       updateStatus('Ready - Configure scenario');
@@ -1449,6 +1366,7 @@ async function handleRequestPermissions(): Promise<void> {
     }
   } catch (err) {
     log.error('Permission request failed:', err);
+    store.dispatch(permissionQuestionFailed());
     showError('Failed to request permissions. Please try again.');
   }
 }
@@ -1471,7 +1389,7 @@ function refuseBlockedStart(what: string): string | null {
   if (block === null) return null;
   if (block === 'checking') {
     log.warn(`${what} refused: the incomplete zips are still being checked`);
-    showError(UNFINISHED_CHECKING_HINT);
+    tellError(UNFINISHED_CHECKING_HINT);
     // A tap while the reload runs shares it: a load of its own would drop
     // the running one (only the newest load decides), so taps faster than
     // a load would never get an answer. A store reset since that reload
@@ -1487,7 +1405,7 @@ function refuseBlockedStart(what: string): string | null {
     return UNFINISHED_CHECKING_HINT;
   }
   log.warn(`${what} refused: an incomplete zip needs a decision first`);
-  showError(UNFINISHED_HINT);
+  tellError(UNFINISHED_HINT);
   return UNFINISHED_HINT;
 }
 
@@ -1514,11 +1432,64 @@ async function reloadAfterRefusal(what: string): Promise<void> {
       severity: 'info',
     });
   } else if (block === 'undecided') {
-    showError(UNFINISHED_HINT);
+    tellError(UNFINISHED_HINT);
   }
 }
 
-/** Enter AR; rejects when refused, so the HUD keeps the setup screen. */
+/** What the start screen's taps do; none of them rejects. */
+const startScreenActions: StartScreenActions = {
+  openFolder: () => folderManager.handleOpenFolder(),
+  chooseFile: () => folderManager.handleChooseSaveLocation(),
+  askPermissions: () => handleRequestPermissions(),
+  enterAr: async () => {
+    try {
+      await handleEnterAR();
+    } catch {
+      return; // Refused; the start screen says why.
+    }
+    // One that did not open leaves the start screen with the reason.
+    if (selectStartScreen(store.getState()).ar === 'failed') return;
+    hideSetupModal();
+    showArReadyControls();
+  },
+  checkAgain: () => void unfinishedSheetActions?.refresh(),
+  reload: () => window.location.reload(),
+};
+
+function mountStartScreen(): void {
+  mountStart({
+    store,
+    mode: splatScan ? 'splat' : 'record',
+    readOptions: () => recordingOptions,
+    actions: startScreenActions,
+    recordings: olderRecordings,
+    useScenario: (name) => folderManager.handleScenarioChange(name),
+    nameScenario: setCurrentScenarioName,
+    replay: replayRecording,
+  });
+}
+
+/** Replay a recording of the opened folder, on a store of its own. Leaving
+ *  a replay is a reload, so nothing of a recording has to come back. */
+async function replayRecording(id: number): Promise<void> {
+  const entry = olderRecordings.entryOf(id);
+  if (entry === null) return;
+  const wasReplayMode = replayHandlers.getIsReplayMode();
+  replayHandlers.setIsReplayMode(true);
+  const { ignoreLoopClosures } = selectStartScreen(store.getState()).older;
+  const started = await replayHandlers.startReplayForEntry(entry, {
+    ignoreLoopClosures,
+  });
+  if (started) {
+    stopGpsWatch();
+    olderRecordings.stop();
+    return;
+  }
+  replayHandlers.setIsReplayMode(wasReplayMode);
+  tellError('This recording could not be replayed. The log says why.');
+}
+
+/** Enter AR; rejects when refused, so the start screen stays. */
 async function handleEnterAR(): Promise<void> {
   const refused = refuseBlockedStart('Enter AR');
   if (refused !== null) throw new Error(refused);
@@ -1532,6 +1503,7 @@ async function handleStartTap(): Promise<void> {
 }
 
 async function enterAr(): Promise<void> {
+  store.dispatch(arOpening());
   try {
     updateStatus('Starting AR session...');
 
@@ -1806,11 +1778,13 @@ async function enterAr(): Promise<void> {
 
     // Issue 7 Phase 2: Push AR screen state for back-button navigation
     pushScreenState('ar');
+    store.dispatch(arOpened());
   } catch (err) {
     log.error('AR init failed:', err);
     // Field Test Readiness Issue #4: Provide specific error messages
     const userMessage = getXrErrorMessage(err);
     showError(userMessage);
+    store.dispatch(arFailed(userMessage));
     // Issue #10: If initAR succeeded but a later step threw, the XR session
     // is left running with incomplete wiring. Tear it down to free GPU
     // resources and avoid a broken half-initialized state. The scope goes
@@ -2100,16 +2074,6 @@ export function handleOpenFolderForTesting(): Promise<void> {
 }
 
 /**
- * Exported for testing purposes.
- * Wraps handleReplayScenarioChange to allow testing replay scenario selection.
- */
-export function handleReplayScenarioChangeForTesting(
-  scenarioName: string
-): Promise<void> {
-  return replayHandlers.handleReplayScenarioChange(scenarioName);
-}
-
-/**
  * Set replay mode flag (for testing purposes).
  * Allows tests to simulate desktop/replay-mode behavior.
  */
@@ -2141,7 +2105,6 @@ if (
 ) {
   void import('./test-utils/e2e-hooks').then(({ installE2eTestHooks }) =>
     installE2eTestHooks({
-      ensureMapBrowserRoot,
       getDebugWheel: () => debugWheel,
       getStore: () => store,
       muteLiveWrites: () => liveStorage.mute(),

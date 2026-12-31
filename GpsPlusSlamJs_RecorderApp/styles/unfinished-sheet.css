@@ -1,32 +1,28 @@
-/* The unfinished-zips sheet (ui/unfinished-sheet.ts). Ported from
-   public/prototypes/unfinished-zip-1-alert-sheet/; every rule is scoped to .uz or the sheet's own ids,
+/* The page of incomplete recordings (ui/unfinished-sheet.ts) and its two
+   questions. The colours are the start screen's (start-screen.css), so it is
+   light and dark with it; every rule is scoped to .uz or the page's own ids,
    so nothing here reaches the rest of the app. */
 .uz {
-  --bg: #030712;
-  --sheet: #0d121b;
-  --card: #1a2230;
-  --card-2: #141a25;
-  --line: rgb(255 255 255 / 13%);
-  --text: #f9fafb;
-  --muted: #cdd3dc;
-  --dim: #a3acb9;
-  --amber: #fbbf24;
-  --amber-ink: #fde68a;
-  --amber-bg: rgb(245 158 11 / 15%);
-  --amber-line: rgb(245 158 11 / 60%);
-  --blue: #2563eb;
-  --blue-h: #1d4ed8;
-  --blue-soft: #93c5fd;
-  --slate: #94a3b8;
-  --slate-bg: rgb(148 163 184 / 10%);
-  --slate-line: rgb(148 163 184 / 40%);
-  --green: #4ade80;
-  --green-bg: rgb(34 197 94 / 13%);
-  --green-line: rgb(74 222 128 / 50%);
-  --red: #fca5a5;
-  --red-600: #dc2626;
-  --red-bg: rgb(239 68 68 / 13%);
-  --red-line: rgb(248 113 113 / 55%);
+  --card: var(--paper);
+  --card-2: transparent;
+  --line: var(--edge);
+  --text: var(--ink);
+  --muted: var(--ink-dim);
+  --dim: var(--ink-dim);
+  --amber: var(--accent);
+  --amber-ink: var(--accent-ink);
+  --amber-bg: rgb(242 151 31 / 13%);
+  --amber-line: rgb(242 151 31 / 60%);
+  --slate: var(--ink-dim);
+  --slate-bg: transparent;
+  --slate-line: var(--edge);
+  --green: var(--good);
+  --green-bg: color-mix(in srgb, var(--good) 13%, transparent);
+  --green-line: color-mix(in srgb, var(--good) 50%, transparent);
+  --red: var(--poor);
+  --red-600: #c22a2a;
+  --red-bg: color-mix(in srgb, var(--poor) 11%, transparent);
+  --red-line: color-mix(in srgb, var(--poor) 55%, transparent);
   color: var(--text);
   font-size: 16px;
   line-height: 1.45;
@@ -47,86 +43,6 @@
 .uz svg {
   flex: none;
 }
-#unfinished-sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  display: flex;
-  flex-direction: column;
-  background: var(--sheet);
-  animation: uz-rise 0.24s ease-out;
-}
-/* The id rule above outweighs the utility class, so hiding needs its own. */
-#unfinished-sheet.hidden {
-  display: none;
-}
-@keyframes uz-rise {
-  from {
-    transform: translateY(18px);
-    opacity: 0;
-  }
-}
-#unfinished-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 69;
-  background: rgb(0 0 0 / 70%);
-}
-.uz .head {
-  flex: none;
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  padding: calc(16px + env(safe-area-inset-top)) 16px 14px;
-  border-bottom: 1px solid var(--amber-line);
-  background: linear-gradient(
-    180deg,
-    rgb(245 158 11 / 24%),
-    rgb(245 158 11 / 8%)
-  );
-  border-top: 5px solid var(--amber);
-}
-.uz .head.ok {
-  border-top-color: var(--green);
-  border-bottom-color: var(--green-line);
-  background: linear-gradient(
-    180deg,
-    rgb(34 197 94 / 20%),
-    rgb(34 197 94 / 6%)
-  );
-}
-.uz .head.calm {
-  border-top-color: var(--slate);
-  border-bottom-color: var(--slate-line);
-  background: var(--slate-bg);
-}
-.uz .head-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--amber);
-  color: #1f1300;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-.uz .head.ok .head-icon {
-  background: var(--green);
-  color: #052e14;
-}
-.uz .head.calm .head-icon {
-  background: var(--slate);
-  color: #0f172a;
-}
-.uz .head-icon svg {
-  width: 26px;
-  height: 26px;
-}
-.uz .head-text {
-  flex: 1;
-  min-width: 0;
-}
 .uz .kicker {
   font-size: 0.78rem;
   font-weight: 700;
@@ -134,29 +50,14 @@
   text-transform: uppercase;
   color: var(--amber-ink);
 }
-.uz .head.ok .kicker {
-  color: #bbf7d0;
-}
-.uz .head.calm .kicker {
-  color: var(--muted);
-}
-.uz .head h1 {
-  margin: 2px 0 0;
-  font-weight: 700;
-  font-size: 1.4rem;
-  line-height: 1.2;
-  outline: none;
-}
 .uz .body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 16px 20px;
+  padding: 4px 0 20px;
 }
 .uz .body-inner {
-  max-width: 640px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -175,10 +76,10 @@
 }
 .uz details.why summary {
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  color: var(--blue-soft);
+  color: var(--accent-ink);
 }
 .uz details.why p {
   margin: 4px 0 0;
@@ -205,7 +106,7 @@
   justify-content: space-between;
 }
 .uz .match-cancel {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 14px;
   flex: none;
 }
@@ -241,11 +142,11 @@
 }
 .uz .card.st-lost,
 .uz .card.st-deleted {
-  border-left-color: #6b7280;
+  border-left-color: var(--edge);
   background: var(--card-2);
 }
 .uz .card.st-writing {
-  border-left-color: var(--blue);
+  border-left-color: var(--accent);
 }
 .uz .card-top {
   display: flex;
@@ -272,7 +173,7 @@
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  background: rgb(0 0 0 / 28%);
+  background: var(--lift);
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 0.9rem;
@@ -331,18 +232,18 @@
 .uz .n-err {
   background: var(--red-bg);
   border-color: var(--red-line);
-  color: #fecaca;
+  color: var(--text);
 }
 .uz .n-ok {
   background: var(--green-bg);
   border-color: var(--green-line);
-  color: #dcfce7;
+  color: var(--text);
 }
 .uz .n-ok svg {
   color: var(--green);
 }
 .uz .n-gone {
-  background: rgb(255 255 255 / 5%);
+  background: transparent;
   border-color: var(--line);
   color: var(--muted);
 }
@@ -367,7 +268,7 @@
 }
 .uz .btn {
   min-height: 52px;
-  border-radius: 12px;
+  border-radius: 26px;
   border: 0;
   padding: 10px 12px;
   font-weight: 650;
@@ -386,30 +287,25 @@
 }
 .uz .btn:focus-visible,
 .uz .link-btn:focus-visible {
-  outline: 3px solid var(--blue-soft);
+  outline: 3px solid var(--accent-ink);
   outline-offset: 2px;
 }
-.uz .btn-primary {
-  background: var(--blue);
-}
-.uz .btn-primary:not(:disabled):active {
-  background: var(--blue-h);
+.uz :is(.btn-primary, .btn-white) {
+  background: var(--accent);
+  color: #000;
 }
 .uz .btn-outline {
   background: transparent;
-  border: 2px solid rgb(255 255 255 / 38%);
+  border: 2px solid var(--edge);
 }
 .uz .btn-loss {
   background: transparent;
   border: 2px solid var(--red-line);
   color: var(--red);
 }
-.uz .btn-white {
-  background: #f9fafb;
-  color: #111827;
-}
 .uz .btn-danger {
   background: var(--red-600);
+  color: #fff;
 }
 .uz .btn-big {
   width: 100%;
@@ -425,7 +321,7 @@
   border: 0;
   padding: 6px 2px;
   min-height: 44px;
-  color: var(--blue-soft);
+  color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -456,7 +352,7 @@
 .uz .bar {
   height: 12px;
   border-radius: 99px;
-  background: rgb(255 255 255 / 12%);
+  background: var(--edge);
   overflow: hidden;
 }
 .uz .bar span {
@@ -469,7 +365,7 @@
       rgb(255 255 255 / 18%) 0 8px,
       transparent 8px 16px
     ),
-    var(--blue);
+    var(--accent);
   background-size:
     22px 22px,
     auto;
@@ -493,12 +389,9 @@
 .uz .foot {
   flex: none;
   border-top: 1px solid var(--line);
-  background: #0a0e15;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  padding: 10px 0 0;
 }
 .uz .foot-inner {
-  max-width: 640px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -564,7 +457,7 @@
   bottom: 0;
   max-height: 94%;
   overflow-y: auto;
-  background: #151c28;
+  background: var(--lift);
   border-top: 1px solid var(--line);
   border-radius: 20px 20px 0 0;
   padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
@@ -588,7 +481,7 @@
   width: 40px;
   height: 5px;
   border-radius: 3px;
-  background: rgb(255 255 255 / 30%);
+  background: var(--edge);
   margin: 0 auto 4px;
 }
 .uz .sheet2 h2 {
@@ -603,19 +496,19 @@
   color: var(--muted);
 }
 .uz .sheet2 .kicker {
-  color: var(--blue-soft);
+  color: var(--accent-ink);
 }
 .uz .sheet2.danger {
-  border-top: 4px solid #f87171;
+  border-top: 4px solid var(--red);
 }
 .uz .sheet2.danger .kicker {
   color: var(--red);
 }
 .uz .bigfile {
-  border: 2px dashed rgb(147 197 253 / 55%);
+  border: 2px dashed var(--amber-line);
   border-radius: 14px;
   padding: 12px;
-  background: rgb(37 99 235 / 10%);
+  background: var(--amber-bg);
 }
 .uz .bigfile .folder {
   display: flex;
@@ -660,7 +553,7 @@
   margin: 0 0 6px;
   list-style: disc;
   padding-left: 20px;
-  color: #fee2e2;
+  color: var(--text);
 }
 .uz .losslist .stays {
   font-size: 0.88rem;
@@ -673,7 +566,7 @@
   min-height: 56px;
   padding: 8px 12px;
   border-radius: 12px;
-  border: 2px solid rgb(255 255 255 / 25%);
+  border: 2px solid var(--edge);
   cursor: pointer;
   font-weight: 600;
 }
@@ -684,7 +577,7 @@
   flex: none;
 }
 .uz .check-row:has(input:checked) {
-  border-color: #f87171;
+  border-color: var(--red);
 }
 .uz .btn-col {
   display: flex;
@@ -693,18 +586,8 @@
 }
 
 /* ======================= Layouts ======================= */
-/* Tablet and desktop: a centred panel and a centred dialog. */
+/* Tablet and desktop: a centred question. */
 @media (min-width: 760px) and (min-height: 600px) {
-  #unfinished-sheet {
-    inset: 5vh auto auto 50%;
-    transform: translateX(-50%);
-    width: 640px;
-    max-height: 90vh;
-    border-radius: 18px;
-    overflow: hidden;
-    box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
-    animation: none;
-  }
   .uz .sheet2 {
     left: 50%;
     right: auto;
@@ -718,28 +601,10 @@
   }
 }
 
-/* Phone landscape: little height, so the head and foot shrink and the foot
-   actions sit side by side. */
+/* Phone landscape: little height, so the foot shrinks and its actions sit side by side. */
 @media (max-height: 520px) {
-  .uz .head {
-    padding-top: calc(8px + env(safe-area-inset-top));
-    padding-bottom: 8px;
-    align-items: center;
-  }
-  .uz .head-icon {
-    width: 34px;
-    height: 34px;
-  }
-  .uz .head-icon svg {
-    width: 20px;
-    height: 20px;
-  }
-  .uz .head h1 {
-    font-size: 1.15rem;
-  }
   .uz .foot {
     padding-top: 8px;
-    padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
   .uz .foot-row {
     flex-direction: row;
@@ -760,7 +625,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #unfinished-sheet,
   .uz .sheet2,
   .uz .bar span {
     animation: none;

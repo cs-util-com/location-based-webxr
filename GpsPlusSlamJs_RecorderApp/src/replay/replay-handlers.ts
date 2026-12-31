@@ -11,22 +11,20 @@
  */
 
 import { startReplayMode, type ReplayModeController } from './replay-mode.js';
+import type { SessionEntry } from '../storage/recording-discovery.js';
 import {
-  listSessionZipsInScenario,
-  type SessionEntry,
-  type ScenarioSessionMap,
-} from '../storage/recording-discovery.js';
-import {
-  populateReplaySessions,
   updateReplayProgress,
   showReplayControls,
   updatePlayPauseButton,
   updateCameraModeButton,
-  isIgnoreLoopClosuresChecked,
 } from '../ui/replay-ui.js';
-import { showError, updateStatus } from '../ui/hud.js';
+import {
+  hideSetupModal,
+  showError,
+  showSetupModal,
+  updateStatus,
+} from '../ui/hud.js';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast.js';
-import { getReadFolderHandle } from '../storage/external-file-storage.js';
 import {
   toggleCameraMode,
   getCameraMode,
@@ -34,11 +32,6 @@ import {
   getReplayState,
 } from 'gps-plus-slam-app-framework/ar/replay-scene';
 import { LeafletMapOverlay } from 'gps-plus-slam-app-framework/visualization/leaflet-map-overlay';
-import { loadGpsPathFromBlob } from 'gps-plus-slam-app-framework/storage/zip-reader';
-import {
-  createPreviewMap,
-  type PreviewMapInstance,
-} from '../ui/preview-map.js';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 
 const log = createLogger('ReplayHandlers');
@@ -47,13 +40,21 @@ const log = createLogger('ReplayHandlers');
 // Types
 // ---------------------------------------------------------------------------
 
+interface ReplayStartOptions {
+  /** 1 unless given; the playback controls change it later. */
+  readonly speedFactor?: number;
+  /** Leave out the recorded drift corrections on revisits. */
+  readonly ignoreLoopClosures?: boolean;
+}
+
 export interface ReplayHandlers {
   // Event handlers
-  handleReplayScenarioChange(scenarioName: string): Promise<void>;
-  handleReplaySessionSelect(index: number): Promise<void>;
-  handleStartReplay(speedFactor: number): Promise<void>;
-  /** Replay a specific recording directly (map-browser single-tour playback). */
-  startReplayForEntry(entry: SessionEntry, speedFactor?: number): Promise<void>;
+  /** Replay a recording; resolves with false when it could not start (the
+   *  start screen is back then). Never rejects. */
+  startReplayForEntry(
+    entry: SessionEntry,
+    options?: ReplayStartOptions
+  ): Promise<boolean>;
   handleReplayPlayPause(): void;
   handleReplaySpeedChange(speed: number): void;
   handleReplayCameraToggle(): void;
@@ -62,11 +63,8 @@ export interface ReplayHandlers {
   handleReplayMapZoomOut(): void;
 
   // State accessors
-  getSessionEntries(): SessionEntry[];
-  getSelectedSessionIndex(): number;
   getIsReplayMode(): boolean;
   setIsReplayMode(value: boolean): void;
-  setReplayZipScenariosCache(cache: ScenarioSessionMap): void;
 
   // Lifecycle
   reset(): void;
@@ -80,127 +78,14 @@ export function createReplayHandlers(): ReplayHandlers {
   // --- State ---
   let isReplayMode = false;
   let replayController: ReplayModeController | null = null;
-  let replaySessionEntries: SessionEntry[] = [];
-  let selectedReplaySessionIndex = -1;
-  let replayZipScenariosCache: ScenarioSessionMap = new Map();
   let mapOverlay: LeafletMapOverlay | null = null;
-  let previewMap: PreviewMapInstance | null = null;
 
   // --- Handlers ---
 
-  async function handleReplayScenarioChange(
-    scenarioName: string
-  ): Promise<void> {
-    const folderHandle = getReadFolderHandle();
-    if (!folderHandle || !scenarioName) {
-      populateReplaySessions([]);
-      return;
-    }
-
-    try {
-      // Try directory-based session listing (existing two-level hierarchy)
-      let dirSessions: SessionEntry[] = [];
-      try {
-        const scenarioHandle =
-          await folderHandle.getDirectoryHandle(scenarioName);
-        dirSessions = await listSessionZipsInScenario(scenarioHandle);
-      } catch (err) {
-        // Expected: directory doesn't exist for metadata-only scenarios.
-        // Re-throw unexpected errors (permission issues, bugs in listing logic).
-        const isNotFound =
-          err instanceof DOMException && err.name === 'NotFoundError';
-        if (!isNotFound) {
-          throw err;
-        }
-      }
-
-      // Get metadata-discovered sessions from cache
-      const cacheSessions = replayZipScenariosCache.get(scenarioName) ?? [];
-
-      // Merge and deduplicate by filename
-      const seenFilenames = new Set<string>();
-      const allSessions: SessionEntry[] = [];
-      for (const s of [...dirSessions, ...cacheSessions]) {
-        if (!seenFilenames.has(s.filename)) {
-          seenFilenames.add(s.filename);
-          allSessions.push(s);
-        }
-      }
-      allSessions.sort((a, b) => b.filename.localeCompare(a.filename));
-
-      replaySessionEntries = allSessions;
-      populateReplaySessions(
-        allSessions.map((s) => ({ filename: s.filename, date: s.date }))
-      );
-      log.info(
-        `Found ${allSessions.length} session(s) in scenario "${scenarioName}"`
-      );
-    } catch (err) {
-      log.error('Failed to list sessions:', err);
-      replaySessionEntries = [];
-      populateReplaySessions([]);
-      showToast('Failed to list sessions — see logs', { severity: 'error' });
-    }
-  }
-
-  async function handleReplaySessionSelect(index: number): Promise<void> {
-    selectedReplaySessionIndex = index;
-
-    // Load GPS path and show preview map (Issue #1, 2026-03-23)
-    const session = replaySessionEntries[index];
-    if (!session) {
-      return;
-    }
-
-    try {
-      const file = await session.fileHandle.getFile();
-      const gpsPath = await loadGpsPathFromBlob(file);
-
-      // Destroy previous preview map before creating a new one
-      if (previewMap) {
-        previewMap.destroy();
-        previewMap = null;
-      }
-
-      const container = document.getElementById('replay-preview-map');
-      if (gpsPath.length > 0 && container) {
-        previewMap = createPreviewMap(container, gpsPath);
-        if (previewMap) {
-          container.classList.remove('hidden');
-        }
-      } else if (container) {
-        container.classList.add('hidden');
-      }
-    } catch (err) {
-      log.warn('Failed to load GPS preview:', err);
-    }
-  }
-
-  async function handleStartReplay(speedFactor: number): Promise<void> {
-    const session = replaySessionEntries[selectedReplaySessionIndex];
-    if (!session) {
-      showError('No session selected.');
-      return;
-    }
-    await startReplayOfSession(session, speedFactor);
-  }
-
-  /**
-   * Start a replay of a specific recording, bypassing the dropdown/list
-   * selection. Used by the map-centric browser (D3 single-tour playback) to
-   * play the tour the user picked on the map directly.
-   */
   async function startReplayForEntry(
-    entry: SessionEntry,
-    speedFactor = 1
-  ): Promise<void> {
-    await startReplayOfSession(entry, speedFactor);
-  }
-
-  async function startReplayOfSession(
     session: SessionEntry,
-    speedFactor: number
-  ): Promise<void> {
+    { speedFactor = 1, ignoreLoopClosures = false }: ReplayStartOptions = {}
+  ): Promise<boolean> {
     log.info(`Starting replay of "${session.filename}" at ${speedFactor}x...`);
     updateStatus('Loading session...');
 
@@ -212,13 +97,12 @@ export function createReplayHandlers(): ReplayHandlers {
       // Get the app container for the Three.js canvas
       const container = document.getElementById('app')!;
 
-      // Hide setup modal
-      document.getElementById('setup-modal')?.classList.add('hidden');
+      hideSetupModal();
 
       // Initialize replay via orchestrator (R6, R7, R8)
       replayController = await startReplayMode(zipData, {
         container,
-        ignoreLoopClosures: isIgnoreLoopClosuresChecked(),
+        ignoreLoopClosures,
         onProgress: (current: number, total: number) => {
           updateReplayProgress(current, total);
         },
@@ -244,9 +128,13 @@ export function createReplayHandlers(): ReplayHandlers {
 
       // Start playback (don't await — UI controls need to be responsive)
       void replayController.play(speedFactor);
+      return true;
     } catch (err) {
       log.error('Failed to start replay:', err);
-      showError('Failed to start replay — see logs');
+      showError('This recording could not be replayed. The log says why.');
+      // Else a black page without a way on is left.
+      showSetupModal();
+      return false;
     }
   }
 
@@ -327,14 +215,6 @@ export function createReplayHandlers(): ReplayHandlers {
 
   // --- State accessors ---
 
-  function getSessionEntries(): SessionEntry[] {
-    return replaySessionEntries;
-  }
-
-  function getSelectedSessionIndex(): number {
-    return selectedReplaySessionIndex;
-  }
-
   function getIsReplayMode(): boolean {
     return isReplayMode;
   }
@@ -343,22 +223,11 @@ export function createReplayHandlers(): ReplayHandlers {
     isReplayMode = value;
   }
 
-  function setReplayZipScenariosCache(cache: ScenarioSessionMap): void {
-    replayZipScenariosCache = cache;
-  }
-
   function reset(): void {
     isReplayMode = false;
     if (replayController) {
       replayController.dispose();
       replayController = null;
-    }
-    replaySessionEntries = [];
-    selectedReplaySessionIndex = -1;
-    replayZipScenariosCache = new Map();
-    if (previewMap) {
-      previewMap.destroy();
-      previewMap = null;
     }
     if (mapOverlay) {
       mapOverlay.dispose();
@@ -367,9 +236,6 @@ export function createReplayHandlers(): ReplayHandlers {
   }
 
   return {
-    handleReplayScenarioChange,
-    handleReplaySessionSelect,
-    handleStartReplay,
     startReplayForEntry,
     handleReplayPlayPause,
     handleReplaySpeedChange,
@@ -377,11 +243,8 @@ export function createReplayHandlers(): ReplayHandlers {
     handleReplayMapToggle,
     handleReplayMapZoomIn,
     handleReplayMapZoomOut,
-    getSessionEntries,
-    getSelectedSessionIndex,
     getIsReplayMode,
     setIsReplayMode,
-    setReplayZipScenariosCache,
     reset,
   };
 }

@@ -12,9 +12,6 @@
 
 /** Callback functions the host app wires into the HUD via `initUI()`. */
 export interface UICallbacks {
-  onOpenFolder: () => Promise<void>;
-  onChooseSaveLocation: () => Promise<void>;
-  onEnterAR: () => Promise<void>;
   onStartRecording: () => Promise<void>;
   onStopRecording: () => void | Promise<void>;
   onMarkRefPoint: () => Promise<void>;
@@ -22,14 +19,10 @@ export interface UICallbacks {
   onToggleMap: () => void;
   onMapZoomIn: () => void;
   onMapZoomOut: () => void;
-  onScenarioChange: (scenarioName: string) => void;
-  onRequestPermissions: () => Promise<void>;
 }
 
 /** Required UI elements cached once during `initUI()` (fail-fast lookups). */
 export interface HudCachedElements {
-  btnEnterAR: HTMLButtonElement;
-  scenarioSelect: HTMLSelectElement;
   btnStart: HTMLElement;
   btnStop: HTMLElement;
   btnRefPoint: HTMLElement;
@@ -43,23 +36,12 @@ export const STOP_BUTTON_IDLE_LABEL = '⏹ Stop';
 export const hudState: {
   /** Host callbacks; set by `initUI()`, null before init / in tests. */
   callbacks: UICallbacks | null;
-  /** Permission status for Enter-AR button validation. */
-  permissionsReady: boolean;
-  /** Storage status for Enter-AR button validation. */
-  saveLocationSelected: boolean;
-  /** Why Enter AR waits for the unfinished-zips sheet: `checking` until
-   *  its first load answers (so a page whose sheet never loads stays
-   *  closed), `undecided` while a zip needs a decision; null when clear. */
-  unfinishedBlock: 'checking' | 'undecided' | null;
   /** The Stop button's label while a recording runs. */
   stopLabel: string;
   /** Cached references to required UI elements, set during `initUI()`. */
   cachedElements: HudCachedElements | null;
 } = {
   callbacks: null,
-  permissionsReady: false,
-  saveLocationSelected: false,
-  unfinishedBlock: 'checking',
   stopLabel: STOP_BUTTON_IDLE_LABEL,
   cachedElements: null,
 };

@@ -17,12 +17,19 @@ import type {
 import {
   selectCardsToDecide,
   selectSpaceShortfall,
+  selectStartBlock,
   type UnfinishedSheetState,
 } from '../state/unfinished-sheet-slice';
 import type { RecordingOptions } from '../state/recording-options';
 import type { StartIcon } from './start-icons';
 import { formatBytes } from './format-bytes';
 import { photosSummary } from './settings-summaries';
+
+/** Why a start is refused while a zip needs a decision. */
+export const UNFINISHED_HINT = 'Decide about the incomplete zips first.';
+
+/** Why a start is refused until the check for incomplete zips answered. */
+export const UNFINISHED_CHECKING_HINT = 'Checking for incomplete zips.';
 
 /** What a recording cannot start without, or asks for. */
 export type StartNeed = 'store' | 'ar' | 'camera' | 'place' | 'file';
@@ -185,12 +192,10 @@ export function cannotRecord(start: StartScreenState): boolean {
 function holdOf(
   state: UnfinishedSheetState
 ): 'checking' | 'unread' | 'undecided' | null {
+  const block = selectStartBlock(state);
+  if (block === null) return null;
   if (state.loadFailed) return 'unread';
-  const undecided = state.cards.some(
-    (c) => c.phase !== 'done' && c.phase !== 'lost'
-  );
-  if (!state.loaded && (state.checking || !undecided)) return 'checking';
-  return undecided ? 'undecided' : null;
+  return state.loaded || !state.checking ? block : 'checking';
 }
 
 type NextStep =
@@ -574,7 +579,7 @@ function wordsOf(input: StartViewInput, next: NextStep): Words {
       return {
         head: 'One check is missing',
         hint: unfinished.checking
-          ? 'Checking for incomplete zips.'
+          ? UNFINISHED_CHECKING_HINT
           : 'A new recording waits until the check for incomplete zips has run.',
         go: 'Try again',
         goAct: 'check-again',
@@ -619,7 +624,7 @@ function wordsOf(input: StartViewInput, next: NextStep): Words {
       return {
         ...openWords({ ...start, ar: 'closed' }, splat),
         head: 'Almost ready',
-        hint: 'Checking for incomplete zips.',
+        hint: UNFINISHED_CHECKING_HINT,
         goDisabled: true,
       };
     case 'open':
@@ -674,7 +679,8 @@ export function startView(input: StartViewInput): StartView {
     dark: next === 'open' && start.ar !== 'failed',
     first: start.firstVisit || splat,
     ...words,
-    hint: start.problem ?? words.hint,
+    // A disabled button's hint is its reason, so a problem waits for it.
+    hint: words.goDisabled ? words.hint : (start.problem ?? words.hint),
     goDisabled: words.goDisabled ?? false,
     unfolded,
     signs: foldable ? folded.map((need) => signOf(start, need)) : [],
