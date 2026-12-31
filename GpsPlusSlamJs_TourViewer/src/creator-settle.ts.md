@@ -335,7 +335,8 @@ the book, not only the one in hand.
       nothing, so the next one decides anew and takes along what goes with
       the code. A step that waits for the draft question counts, and marks
       the visit log, once it lands: dropped by Restore, neither the result
-      line nor the log has the code changed.
+      line nor the log has the code changed. A code the settle keeps waits
+      for nothing, so the result line says it at once.
     - **Per code (M5c).** Each decision folds into its own code's entry
       of the code list (`visitCodeList`'s `otherRemints`), is re-applied
       by a settle redone after a failed Finish (`appliedCodes`, by

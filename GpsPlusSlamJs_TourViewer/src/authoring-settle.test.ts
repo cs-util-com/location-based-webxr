@@ -7347,6 +7347,40 @@ describe(
       },
     );
 
+    // Why: a code that is kept changes nothing, so its sentence waits for no
+    // answer: it belongs to the Finish that kept it.
+    it.each([true, false])(
+      "says at the Finish that a code was kept (the question about older work open: %s)",
+      async (waits) => {
+        const a = authoring();
+        await openFinishableTour(a);
+        await a.mint();
+        await a.placePin("near", [2, 0, -1]);
+        a.endVisit();
+        tourManifestIs(a.ctx, "settled");
+        a.beginVisit();
+        if (waits) a.ctx.store.draftGate.hold(() => undefined);
+        a.setAccuracy(5);
+        a.setAlignment(yawAlignment(5, [1, 400, 0]));
+        a.setWalk(walkOf(30, 5));
+        a.seeTheCode();
+        await flush();
+        await a.placePin("first", [3, 0, -2]);
+        await a.mint(
+          new Matrix4().makeTranslation(20, 0, 0),
+          "https://gps.csutil.com/tour/?qr=second",
+          10_000,
+        );
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+        expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+        expect(a.dom.finishStatus.textContent).toMatch(
+          /Code 1: .*saved position was kept/,
+        );
+      },
+    );
+
     // Why: a Finish while the question is open settles once, and the visit's
     // end settles again: two settles wait. A pin placed between them never
     // had the first one's turn, and a pin that waits is in no file, so a
@@ -8978,6 +9012,33 @@ describe(
           a.dispatched.filter((x) => x.type === "tourAuthoring/codeMeasured"),
         ).toHaveLength(2);
       });
+    });
+
+    // Why: the error of a failed Finish holds the line until the next one.
+    // A code seen meanwhile was never measured, in this visit or the next,
+    // and nothing said that it is missing from the file.
+    it("measures a new code while the line shows a failed Finish", async () => {
+      const a = authoring();
+      await openFinishableTour(a);
+      await a.mint();
+      vi.spyOn(a.ctx.session!, "readWholeArchive").mockRejectedValueOnce(
+        new Error("offline"),
+      );
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+      for (let i = 0; i < 8; i += 1) {
+        captured.configs.at(-1)?.onDetection?.({
+          ...detection(i),
+          text: `${TEXT}&n=2`,
+        });
+      }
+      await vi.waitFor(() => {
+        expect(
+          a.dispatched.filter((x) => x.type === "tourAuthoring/codeMeasured"),
+        ).toHaveLength(2);
+      });
+      expect(a.dom.status.textContent).toContain("offline");
     });
 
     it("keeps a visit with no fix and no code out of the visit log", async () => {

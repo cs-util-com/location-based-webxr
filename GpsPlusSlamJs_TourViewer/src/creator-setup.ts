@@ -921,6 +921,38 @@ export function wireCreatorSetup(deps: {
     dom.panel.dataset["held"] = held ? "true" : "false";
   }
 
+  /** The code in view: what the measuring says of it, and the live line. */
+  function codeReadout() {
+    // evaluate, not last: a cache hit unless the detections changed - and
+    // after a tracking restart the old frame's result must not stand.
+    const fused =
+      ctx.lastDetectedText === null
+        ? null
+        : (ctx.fusedPose?.evaluate(ctx.lastDetectedText) ?? null);
+    const view =
+      ctx.lastDetectedText === null
+        ? null
+        : measuring.outcome(ctx.lastDetectedText);
+    const readout = authorStatusLine(
+      ctx.lastDetectedText,
+      fused,
+      authorAlignmentInfo(),
+      ctx.lastDetectedText !== null &&
+        (ctx.printSizeCheck?.pending(ctx.lastDetectedText) ?? false),
+      view?.ready ?? "measured",
+      codeVoted(),
+    );
+    return { view, readout };
+  }
+
+  /** The code in view is measured on its own once the gate opens. */
+  function measureInView({
+    view,
+    readout,
+  }: ReturnType<typeof codeReadout>): void {
+    measuring.maybeMeasure(readout.canMint, view?.measure === true);
+  }
+
   function renderAuthorReadout(): void {
     measuring.renderSizeOffer();
     if (!creator) return;
@@ -989,6 +1021,8 @@ export function wireCreatorSetup(deps: {
         .filter((part) => part !== null && part !== "")
         .join(" · ");
       dom.finishButton.disabled = false;
+      // The error holds the line, not the measuring.
+      if (sessionLive()) measureInView(codeReadout());
       return;
     }
     const readiness = finish.readiness();
@@ -1054,26 +1088,7 @@ export function wireCreatorSetup(deps: {
       // up: this sentence stands for the rest of the session and would push
       // it past the two-line clamp.
       (ctx.contentNotDrawn ? `${CONTENT_NOT_DRAWN} · ` : "");
-    // evaluate, not last: a cache hit unless the detections changed - and
-    // after a tracking restart the old frame's result must not stand
-    // (milestone review of b4b #1).
-    const fused =
-      ctx.lastDetectedText === null
-        ? null
-        : (ctx.fusedPose?.evaluate(ctx.lastDetectedText) ?? null);
-    const view =
-      ctx.lastDetectedText === null
-        ? null
-        : measuring.outcome(ctx.lastDetectedText);
-    const readout = authorStatusLine(
-      ctx.lastDetectedText,
-      fused,
-      authorAlignmentInfo(),
-      ctx.lastDetectedText !== null &&
-        (ctx.printSizeCheck?.pending(ctx.lastDetectedText) ?? false),
-      view?.ready ?? "measured",
-      codeVoted(),
-    );
+    const { view, readout } = codeReadout();
     // Once measured, the setup hint (what to do next) joins the live
     // measuring readout - the readout's gate wording (the fix count) stays
     // visible on a re-entry.
@@ -1103,8 +1118,7 @@ export function wireCreatorSetup(deps: {
       count +
       (codeLine === "" ? "" : ` · ${codeLine}`) +
       tour;
-    // Measured on its own once the gate opens (UI round 1, U3).
-    measuring.maybeMeasure(readout.canMint, view?.measure === true);
+    measureInView({ view, readout });
     if (blocked !== "") dom.status.textContent += ` · ${blocked}`;
     if (readiness === "ready" && ctx.session !== null) {
       dom.status.textContent += ` · ${archiveSizeNote(ctx.session.archive.size)}`;

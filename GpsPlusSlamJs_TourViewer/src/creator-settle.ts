@@ -1148,11 +1148,11 @@ export function wireCreatorSettle(deps: {
       settleEnd !== null
         ? { turnDeg: alignmentTurnDeg(choice.alignment, settleEnd) }
         : {};
-    /** The decisions count from here: the document has what they changed.
-     *  Not before it, or a settle that failed on the way would have the
-     *  next one re-apply them without what goes with them. */
-    const decided = (): void => {
-      for (const d of decisions) {
+    /** `which` decisions count from here: the document has what they
+     *  changed. Not before it, or a settle that failed on the way would have
+     *  the next one re-apply them without what goes with them. */
+    const decided = (which = decisions): void => {
+      for (const d of which) {
         const { plan: made, reapplied } = d;
         if (d.applied) {
           appliedCodes.set(d.code.id, { visit, plan: made, reapplied });
@@ -1332,11 +1332,13 @@ export function wireCreatorSettle(deps: {
         : undefined,
     );
     if (taken?.held === true) {
-      // Waits for the draft question: it counts, and is logged, once it
-      // lands; dropped, it changed nothing.
+      // Waits for the draft question: what it changes counts, and is
+      // logged, once it lands; dropped, it changed nothing. A code it keeps
+      // waits for nothing.
+      decided(decisions.filter((d) => !d.applied));
       void taken.landed?.then((landed) => {
         if (!landed) return;
-        decided();
+        decided(decisions.filter((d) => d.applied));
         writeLog();
       });
     } else {
