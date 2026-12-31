@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+
+import type { GroundAnswer } from "../allocate/spot.js";
+import { newGeoEventFor } from "./geo-event.js";
+
+/**
+ * A street of 100 cells in a row. A search hexagon holds 20 of them. A cell is
+ * its number, and its neighbours are the cells beside it.
+ */
+const LENGTH = 100;
+const HEXAGON = 20;
+const numberOf = (cell: string) => Number(cell);
+const bbox = { south: 0, north: 1, west: 0, east: 1 };
+
+interface Street {
+  /** Cells with this heat stand out; all others have 1. */
+  readonly warm: Readonly<Record<number, number>>;
+  readonly ground?: (cell: number) => GroundAnswer | undefined;
+  readonly scan?: boolean;
+}
+
+function eventIn({ warm, ground, scan = false }: Street, eventTime = 0) {
+  return newGeoEventFor({
+    user: { lat: 0, lng: 0 },
+    tiles: [{ bbox }],
+    globalSeed: 1,
+    eventTime,
+    toCell: ({ lng }) => String(Math.floor(lng * LENGTH)),
+    toLatLng: (cell) => ({ lat: 0, lng: numberOf(cell) / LENGTH }),
+    heatAt: (cell) => {
+      const at = numberOf(cell);
+      return at < 0 || at >= LENGTH ? 0 : (warm[at] ?? 1);
+    },
+    neighbours: (cell) => [
+      cell,
+      String(numberOf(cell) - 1),
+      String(numberOf(cell) + 1),
+    ],
+    steps: LENGTH,
+    ...(scan
+      ? {
+          cellsOfTile: () =>
+            Array.from({ length: LENGTH }, (_, cell) => String(cell)),
+        }
+      : {}),
+    ...(ground === undefined
+      ? {}
+      : {
+          houses: {
+            groundAt: (cell) => ground(numberOf(cell)),
+            hexagonOf: (cell) => {
+              const first = Math.floor(numberOf(cell) / HEXAGON) * HEXAGON;
+              return Array.from({ length: HEXAGON }, (_, i) =>
+                String(first + i),
+              );
+            },
+          },
+        }),
+  });
+}
+
+/** Every quarter hour of a day, so that chance does not decide a test. */
+const QUARTERS = Array.from({ length: 96 }, (_, i) => i * 900_000);
+const cellsOver = (street: Street) =>
+  new Set(
+    QUARTERS.flatMap((time) =>
+      eventIn(street, time).picks.map(({ cell }) => numberOf(cell)),
+    ),
+  );
+
+/** Two warm hills. The climb ends on the plateau of one of them. */
+const HILLS: Record<number, number> = {};
+for (let i = 0; i < 25; i++) {
+  HILLS[10 + i] = 2 + i;
+  HILLS[60 + i] = 2 + i / 2;
+}
+const isFirstHill = (cell: number) => cell < 50;
+
+describe.each([
+  ["climbing", false],
+  ["scanning", true],
+])("an event found by %s", (_name, scan) => {
+  const street = { warm: HILLS, scan };
+
+  // Why this test matters: the best ground of a town can be the kitchen of a
+  // restaurant. The event moves on to the next best place.
+  it("is never in a house", () => {
+    expect([...cellsOver(street)].some(isFirstHill)).toBe(true);
+    const cells = cellsOver({
+      ...street,
+      ground: (cell) => (isFirstHill(cell) ? "house" : "outside"),
+    });
+    expect(cells.size).toBeGreaterThan(0);
+    expect([...cells].some(isFirstHill)).toBe(false);
+  });
+
+  // Why this test matters: a market hall is the last resort of its hexagon. A
+  // warm place in front of its door comes first, though it is colder.
+  it("uses a usable house only when its hexagon has nothing outside", () => {
+    const hall = (doorIsWarm: boolean) =>
+      cellsOver({
+        warm: { ...HILLS, 21: doorIsWarm ? 30 : 0, 20: 0, 22: 0 },
+        scan,
+        ground: (cell) =>
+          cell === 21 || cell >= 50 ? "outside" : "usableHouse",
+      });
+    // The top of the first hill, cells 20 to 39, is the hall.
+    expect([...hall(false)].some((cell) => cell > 30 && cell < 40)).toBe(true);
+    expect([...hall(true)].some((cell) => cell > 30 && cell < 40)).toBe(false);
+  });
+
+  // Why this test matters: taking the second best place meanwhile would move
+  // the event as soon as the next map tile comes.
+  it("has no pick while the best place could be in a house", () => {
+    for (const time of QUARTERS) {
+      const event = eventIn({ ...street, ground: () => undefined }, time);
+      expect(event.picks).toEqual([]);
+      expect(event.tilesSearched).toBe(0);
+    }
+  });
+
+  // Why this test matters: an app without houses must not notice any of this.
+  it("is the same with no house around as without the question", () => {
+    for (const time of QUARTERS) {
+      expect(eventIn({ ...street, ground: () => "outside" }, time)).toEqual(
+        eventIn(street, time),
+      );
+    }
+  });
+});

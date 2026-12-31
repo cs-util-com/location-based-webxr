@@ -94,6 +94,9 @@ const entryFiles = [
   // of the folder is its inside.
   "src/allocate/index.ts",
 
+  // houses/ - which ground lies in a house. The entry alone, too.
+  "src/houses/index.ts",
+
   // three/ - the city as three.js objects, its own entry so the core stays
   // three-free.
   "src/three/index.ts",

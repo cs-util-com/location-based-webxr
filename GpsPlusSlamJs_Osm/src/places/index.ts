@@ -8,6 +8,7 @@ export { CORPUS_SITES, siteById } from "./sites.js";
 // The pure half of the GeoEvent port. See geo-event.ts.md.
 export type {
   BestPick,
+  EventHouses,
   ClimbResult,
   RankedPeak,
   EventTile,

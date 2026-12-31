@@ -18,8 +18,8 @@ points on the heat map. Ported from
 - `climbToLocalMaximum({ start, heatAt, neighbours, steps })` — `{ cell, left,
 heat }`.
 - `bestPickForTile({ bbox, globalSeed, eventTime, toCell, toLatLng, heatAt,
-neighbours, steps, threshold?, batches? })` — the best position in one tile,
-  or `undefined`.
+neighbours, steps, threshold?, batches?, houses?, onUndecided? })`: the best
+  position in one tile, or `undefined`.
   - `toLatLng` inverts `toCell`; it is what lets a pick report WHERE THE EVENT
     IS rather than the seed the climb started from.
   - `threshold` is the per-cell bar, from the rule table's `__threshold__` for
@@ -30,6 +30,9 @@ neighbours, steps, threshold?, batches? })` — the best position in one tile,
     `picks.length`: a tile that is all water is searched and yields nothing.
     Two devices can search different numbers, so the UI needs this to say "you
     have less loaded" rather than looking broken.
+- `EventHouses`: what a search asks about houses: `groundAt(cell)` for the kind
+  of ground that is searched, and `hexagonOf(cell)`, the cells of its search
+  hexagon. `createHouseMap` of `osm-h3/houses` answers the first.
 - `QUARTER_HOUR_MS`.
 
 Everything takes its inputs injected — no H3, no affordance index, no knowledge
@@ -75,6 +78,15 @@ what let it be written before the wide-heat work exists.
     labelled as such. Both facts are pinned by
     "the winner is the warmest NEIGHBOURHOOD, not the warmest cell" in
     `geo-event.test.ts`.
+- **Never in a house**, when `houses` are given: `newGeoEventFor`,
+  `bestPickForTile` and `bestPickOverField` take them.
+  - The warmest place outside wins. In a batch without one the next batch
+    follows, as after a failed gate.
+  - A place in a usable house counts only when no cell of its hexagon would do
+    outside.
+  - While a place that comes first could be in a house nobody knows yet, the
+    tile has no pick, `onUndecided` is called, and `tilesSearched` leaves the
+    tile out. The next best place would have to move when the map comes.
 - **It is bounded by `steps`**, because it runs in the worker and an
   ever-rising field would otherwise walk until the process died.
 
@@ -187,6 +199,9 @@ because two callers deriving it separately is exactly how they drifted apart.
 `toLatLng` is injected alongside `toCell`, keeping the module free of H3.
 
 ## Tests
+
+- `geo-event-houses.test.ts`: the rules for houses, no pick while one is not
+  known, and nothing changed where there is none.
 
 `geo-event.test.ts` — the four quarter-hour branches, determinism across seed,
 time and minute-quantisation, candidate spread and containment, and the climb's

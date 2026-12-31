@@ -18,7 +18,9 @@ import {
 } from "./ground-shape.js";
 import type { CheckedKind } from "./rules.js";
 import {
+  type GroundAnswer,
   type GroundFacts,
+  type HouseFacts,
   type Spot,
   flatFieldOf,
   hundredthsOf,
@@ -43,7 +45,12 @@ const spotWith = (
   kind: Partial<CheckedKind>,
   facts: GroundFacts,
   row = rowOfText("a row"),
-) => spotIn(field, { ...kiosk, ...kind }, facts, circleShape(10), row);
+) => known(spotIn(field, { ...kiosk, ...kind }, facts, circleShape(10), row));
+
+function known(spot: Spot | null | undefined): Spot | null {
+  if (spot === undefined) throw new Error("a house is not known");
+  return spot;
+}
 
 /** The small cells a spot lies on, with the middle of the field as 0. */
 function cellsUnder(spot: Spot): string[] {
@@ -90,7 +97,7 @@ describe("spotIn", () => {
           goodWhere((x) => x > 15),
         ),
       ),
-      at(spotIn(field, kiosk, strip, tent, rowOfText("a row"))),
+      at(known(spotIn(field, kiosk, strip, tent, rowOfText("a row")))),
       at(spotWith({ bestGroundFirst: true }, patchyGround(3, 0))),
     ]).toMatchInlineSnapshot(`
       [
@@ -188,6 +195,168 @@ describe("spotIn", () => {
         goodWhere((x) => Math.abs(x) < 16),
       ),
     ).not.toBeNull();
+  });
+});
+
+describe("lots by the score", () => {
+  const scored = (ratings: readonly number[]): GroundFacts => {
+    const by = new Map(
+      field.cells.map(({ cell, at }) => [cell, ratings[at.x < 0 ? 0 : 1] ?? 0]),
+    );
+    return { ratingOf: (cell) => by.get(cell) };
+  };
+  /** How many of many draws end on the better half of the field. */
+  const onTheBetterHalf = (facts: GroundFacts): number => {
+    const draws = 3000;
+    let better = 0;
+    for (let i = 0; i < draws; i++) {
+      const spot = known(
+        spotIn(
+          field,
+          { ...kiosk, groundRadiusM: 1 },
+          facts,
+          circleShape(1),
+          rowOfText(`lot ${i}`),
+        ),
+      );
+      if (spot === null) throw new Error("no spot");
+      if (field.frame.toEnu(spot.position).x > 0) better++;
+    }
+    return better / draws;
+  };
+
+  // Why this test matters: a better place has to come up more often, and by the
+  // root of its score. With plain lots nearly everything would stand on the
+  // best ground, and 2,000 against 9 would be 222 to 1 instead of 15 to 1.
+  it.each([
+    [1, 1, 1 / 2],
+    [1, 4, 2 / 3],
+    [9, 2000, 45 / 48],
+  ])("ground of %d and %d: the second gets its share", (low, high, share) => {
+    expect(onTheBetterHalf(scored([low, high]))).toBeCloseTo(share, 1.4);
+  });
+
+  // Why this test matters: a kind can allow ground of rating 0. A lot of 0
+  // would leave it without any place there.
+  it("gives a lot to every cell that is allowed", () => {
+    expect(spotWith({ minRating: 0 }, evenGround(0))).not.toBeNull();
+  });
+});
+
+describe("houses", () => {
+  /** A house over all that lies east of a line, by the middle of the cells. */
+  const houseFrom = (
+    metres: number,
+    inside: GroundAnswer,
+    isKnown = true,
+  ): HouseFacts => {
+    const east = new Set(
+      field.cells.filter(({ at }) => at.x > metres).map(({ cell }) => cell),
+    );
+    return {
+      groundAt: (cell, purpose) =>
+        !isKnown
+          ? undefined
+          : !east.has(cell)
+            ? "outside"
+            : purpose === "trade"
+              ? inside
+              : "house",
+      isInHouse: (position) =>
+        isKnown ? field.frame.toEnu(position).x > metres : undefined,
+    };
+  };
+  const xOf = (spot: Spot | null): number | undefined =>
+    spot === null ? undefined : field.frame.toEnu(spot.position).x;
+  const seeds = Array.from({ length: 60 }, (_, i) => rowOfText(`house ${i}`));
+
+  // Why this test matters: this is the rule. The cells near a wall lie on both
+  // sides of it, so a start outside is not enough.
+  it("puts the middle of the ground outside", () => {
+    // The wall runs 1 m behind the middles of a row of cells.
+    for (const row of seeds) {
+      const houses = houseFrom(4, "house");
+      const x = xOf(spotWith({}, { ...evenGround(), houses }, row));
+      expect(x).toBeLessThanOrEqual(4);
+    }
+  });
+
+  // Why this test matters: between large halls only a yard is left. Tries that
+  // start in the halls would all be thrown away, and the yard stays empty.
+  it("finds a small yard between houses", () => {
+    const middle = field.cells.reduce((best, one) =>
+      Math.hypot(one.at.x, one.at.y) < Math.hypot(best.at.x, best.at.y)
+        ? one
+        : best,
+    );
+    const houses: HouseFacts = {
+      groundAt: (cell) => (cell === middle.cell ? "outside" : "house"),
+      isInHouse: (position) => {
+        const { x, y } = field.frame.toEnu(position);
+        return Math.hypot(x - middle.at.x, y - middle.at.y) > 4;
+      },
+    };
+    for (const row of seeds) {
+      expect(spotWith({}, { ...evenGround(), houses }, row)).not.toBeNull();
+    }
+  });
+
+  // Why this test matters: the way into a hall that may be used is no way into
+  // the flats beside it.
+  it("starts in no other house when it uses a usable one", () => {
+    const hall = new Set(
+      field.cells.filter(({ at }) => at.x < 0).map(({ cell }) => cell),
+    );
+    const houses: HouseFacts = {
+      groundAt: (cell, purpose) =>
+        purpose === "trade" && hall.has(cell) ? "usableHouse" : "house",
+      isInHouse: () => true,
+    };
+    for (const row of seeds) {
+      // A drawn point lies at most half a cell from the middle of its cell.
+      expect(
+        xOf(spotWith({}, { ...evenGround(), houses }, row)),
+      ).toBeLessThanOrEqual(4);
+    }
+  });
+
+  // Why this test matters: no score makes up for a wall.
+  it("finds none where everything lies in houses", () => {
+    const houses = houseFrom(-Infinity, "house");
+    expect(spotWith({}, { ...evenGround(2000), houses })).toBeNull();
+  });
+
+  // Why this test matters: a market hall is for the hexagon that has nothing
+  // else. Where there is a street, everything stands in the street.
+  it("uses a usable house only when nothing fits outside", () => {
+    for (const row of seeds) {
+      const houses = houseFrom(-20, "usableHouse");
+      const x = xOf(spotWith({}, { ...evenGround(), houses }, row));
+      expect(x).toBeLessThanOrEqual(-20);
+    }
+    // The ground needs 16 m to the border of the field, at -60.
+    const houses = houseFrom(-45, "usableHouse");
+    const spot = spotWith({}, { ...evenGround(), houses });
+    expect(xOf(spot)).toBeGreaterThan(-45);
+  });
+
+  // Why this test matters: which houses are usable takes the map around them.
+  // Where something fits outside nobody should have to load it.
+  it("does not ask which house is usable while something fits outside", () => {
+    const { groundAt, ...rest } = houseFrom(0, "house");
+    const houses = {
+      ...rest,
+      groundAt: (cell: string, purpose?: string) =>
+        purpose === undefined ? groundAt(cell) : undefined,
+    };
+    expect(spotWith({}, { ...evenGround(), houses })).not.toBeNull();
+  });
+
+  // Why this test matters: a guess would have to be taken back.
+  it("has no answer while a house is not known", () => {
+    const facts = { ...evenGround(), houses: houseFrom(0, "house", false) };
+    const row = rowOfText("a row");
+    expect(spotIn(field, kiosk, facts, circleShape(10), row)).toBeUndefined();
   });
 });
 

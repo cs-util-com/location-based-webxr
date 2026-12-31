@@ -127,6 +127,17 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
     without releasing, which is a bug, and counting makes it visible rather than
     silent.
 
+### `heldTile(tile)`, `tilesTouching(box)`, `ownBoxOf(chunk)`, `roughBounds(feature)`
+
+For what else is decided once from the same tiles, as the houses are
+(`houses/houses-near.ts`). They are no part of the package's public API.
+
+- `heldTile` gives a tile as it was handed in, or `undefined`.
+- `tilesTouching` gives the tiles whose hexagon touches a box, sorted by id. It
+  follows from the box alone. `settledRatings` goes by the boxes around the
+  hexagons and waits for more: they overlap on about a third of the ground.
+- `ownBoxOf` gives a box around a chunk that holds all its cells.
+
 ### `settledRatings(cells)`: only what is final
 
 Returns `{ missingTiles, ratingOf(cell, category) }`. A rating is given once

@@ -45,6 +45,7 @@
  * @see geo-event.ts.md
  */
 
+import type { GroundAnswer } from "../allocate/spot.js";
 import { stableHash } from "../mesh/stable-jitter.js";
 import type { LatLng } from "../model/osm-feature.js";
 
@@ -333,6 +334,102 @@ export interface BestPick {
   readonly evaluated: readonly LatLng[];
 }
 
+/** Where houses stand, for an event that must not be in one. */
+export interface EventHouses {
+  /** What a cell is, for the kind of ground that is searched. */
+  groundAt(cell: string): GroundAnswer | undefined;
+  /**
+   * The cells that share a search hexagon with this one, itself included. A
+   * usable house counts only where none of them would do outside.
+   */
+  hexagonOf(cell: string): Iterable<string>;
+}
+
+/**
+ * Whether an event may be at a cell that passes the heat gate.
+ *
+ * `undefined` while the map around it is not here. Whoever took the next best
+ * place meanwhile would move the event when the map comes.
+ */
+function mayBeAt(
+  cell: string,
+  houses: EventHouses | undefined,
+  passes: (cell: string) => boolean | undefined,
+): boolean | undefined {
+  if (houses === undefined) return true;
+  const ground = houses.groundAt(cell);
+  if (ground !== "usableHouse") {
+    return ground === undefined ? undefined : ground === "outside";
+  }
+  return hasNothingOutside(cell, houses, passes);
+}
+
+function hasNothingOutside(
+  cell: string,
+  houses: EventHouses,
+  passes: (cell: string) => boolean | undefined,
+): boolean | undefined {
+  let isOpen = false;
+  for (const other of houses.hexagonOf(cell)) {
+    const isGood = passes(other);
+    if (isGood === false) continue;
+    const there = houses.groundAt(other);
+    if (isGood && there === "outside") return false;
+    if (there === undefined || there === "outside") isOpen = true;
+  }
+  return isOpen ? undefined : true;
+}
+
+/**
+ * The first of some places that may be, and whether that is certain: a place
+ * before it can wait for map.
+ */
+function firstAllowed(
+  picks: readonly BestPick[],
+  houses: EventHouses | undefined,
+  passes: (cell: string) => boolean | undefined,
+  onUndecided: (() => void) | undefined,
+): { readonly pick?: BestPick; readonly isOpen: boolean } {
+  for (const pick of picks) {
+    const isAllowed = mayBeAt(pick.cell, houses, passes);
+    if (isAllowed === undefined) {
+      onUndecided?.();
+      return { isOpen: true };
+    }
+    if (isAllowed) return { pick, isOpen: false };
+  }
+  return { isOpen: false };
+}
+
+/** The heat of a cell and its neighbours, `undefined` where one is unknown. */
+function heatAround(
+  cell: string,
+  heatAt: (cell: string) => number | undefined,
+  neighbours: (cell: string) => readonly string[],
+): number | undefined {
+  let heat = 0;
+  for (const each of new Set([cell, ...neighbours(cell)])) {
+    const own = heatAt(each);
+    if (own === undefined) return undefined;
+    heat += own;
+  }
+  return heat;
+}
+
+/** The heat gate for any cell, `undefined` where the heat is not known. */
+function heatGate(
+  heatAt: (cell: string) => number | undefined,
+  neighbours: (cell: string) => readonly string[],
+  threshold: number,
+): (cell: string) => boolean | undefined {
+  return (cell) => {
+    const heat = heatAround(cell, heatAt, neighbours);
+    return heat === undefined
+      ? undefined
+      : heat > neighbours(cell).length * threshold;
+  };
+}
+
 /**
  * The best spawn position in one tile, or `undefined` if the tile has none.
  *
@@ -360,8 +457,15 @@ export interface BestPick {
  * "no answer", not "a weak answer"; taking it would place the event on the rim
  * of whatever happened to be loaded, which is the trap above.
  *
+ * **NEVER IN A HOUSE**, when `houses` are given. Of a batch the warmest place
+ * that is allowed wins; a batch with none is followed by the next, as one that
+ * fails the gate is. A usable house comes last in its search hexagon.
+ *
  * Pure, like everything else here: scoring, fetching and pinning are the
  * caller's, which is what keeps this testable with a plain object as the field.
+ *
+ * While a place could be in a house that is not known yet there is no pick, and
+ * `onUndecided` is called.
  */
 export function bestPickForTile({
   bbox,
@@ -374,6 +478,8 @@ export function bestPickForTile({
   steps,
   threshold = 1,
   batches = MAX_BATCHES,
+  houses,
+  onUndecided,
 }: {
   bbox: GeoBounds;
   globalSeed: number;
@@ -396,7 +502,12 @@ export function bestPickForTile({
   threshold?: number;
   /** Batches to try before giving up on the tile. Defaults to the C#`s ten. */
   batches?: number;
+  /** Left out, nobody looks at houses. */
+  houses?: EventHouses;
+  /** Told when there is no pick only because a house is not known yet. */
+  onUndecided?: () => void;
 }): BestPick | undefined {
+  const passes = heatGate(heatAt, neighbours, threshold);
   for (let batch = 0; batch < batches; batch += 1) {
     // The seed advances by whole batches, so batch N's candidates are the same
     // ten regardless of whether earlier batches were tried — which is what keeps
@@ -408,7 +519,7 @@ export function bestPickForTile({
       count: CANDIDATES_PER_BATCH,
     });
 
-    let best: BestPick | undefined;
+    const passing: BestPick[] = [];
     for (const candidate of candidates) {
       const start = toCell(candidate);
       const climbed = climbToLocalMaximum({
@@ -438,22 +549,24 @@ export function bestPickForTile({
       const baseline = neighbours(climbed.cell).length * threshold;
       if (!(climbed.heat > baseline)) continue;
 
-      if (best === undefined || climbed.heat > best.heat) {
-        best = {
-          candidate,
-          cell: climbed.cell,
-          position: toLatLng(climbed.cell),
-          heat: climbed.heat,
-          evaluated: candidates,
-        };
-      }
+      passing.push({
+        candidate,
+        cell: climbed.cell,
+        position: toLatLng(climbed.cell),
+        heat: climbed.heat,
+        evaluated: candidates,
+      });
     }
 
     // FIRST PASSING BATCH WINS, as the C# does — not a global argmax over all
     // 100. A later batch is only reached because every earlier one failed the
     // gate, so "best overall" would mean scoring ten times the ground to improve
     // on a choice that already cleared the bar.
-    if (best !== undefined) return best;
+    //
+    // Warmest first, and of equal ones the earlier candidate: sorting is stable.
+    passing.sort((a, b) => b.heat - a.heat);
+    const { pick, isOpen } = firstAllowed(passing, houses, passes, onUndecided);
+    if (isOpen || pick !== undefined) return pick;
   }
   return undefined;
 }
@@ -487,7 +600,8 @@ export interface GeoEvent {
    *
    * `picks.length` cannot stand in: a tile that is all water is searched and
    * yields nothing, which is a different fact from not having looked — and
-   * two tiles may have reported one spot.
+   * two tiles may have reported one spot. A tile where a house is not known yet
+   * does not count: it has no answer, and gets one when the map is here.
    */
   readonly tilesSearched: number;
 }
@@ -526,6 +640,7 @@ export function newGeoEventFor({
   threshold,
   cellsOfTile,
   sameSpot,
+  houses,
 }: {
   user: LatLng;
   tiles: readonly EventTile[];
@@ -567,9 +682,19 @@ export function newGeoEventFor({
    * Absent means no merging — every tile's pick is reported, as before.
    */
   sameSpot?: (a: string, b: string) => boolean;
+  /**
+   * Supply this to keep the event out of houses. A tile in which it could be in
+   * a house that is not known yet has no pick until it is.
+   */
+  houses?: EventHouses;
 }): GeoEvent {
   const picks: BestPick[] = [];
+  let tilesSearched = 0;
   for (const tile of tiles) {
+    let isDecided = true;
+    const onUndecided = () => {
+      isDecided = false;
+    };
     const pick =
       cellsOfTile === undefined
         ? bestPickForTile({
@@ -582,6 +707,7 @@ export function newGeoEventFor({
             neighbours,
             steps,
             ...(threshold === undefined ? {} : { threshold }),
+            ...(houses === undefined ? {} : { houses, onUndecided }),
           })
         : bestPickOverField({
             cells: cellsOfTile(tile),
@@ -591,30 +717,14 @@ export function newGeoEventFor({
             heatAt,
             neighbours,
             ...(threshold === undefined ? {} : { threshold }),
+            ...(houses === undefined ? {} : { houses, onUndecided }),
           });
+    if (!isDecided) continue;
+    tilesSearched += 1;
     if (pick !== undefined) picks.push(pick);
   }
 
-  // ONE PICK PER SPOT, by a rule with no user in it. Ranked by heat, then by
-  // cell id for an exact tie, and kept only when no already-kept pick is the
-  // same spot — so the survivor of a merged pair is decided by the picks
-  // alone, never by where the user stood (a nearest-wins tie-break would have
-  // moved the marker with a ten-metre walk, which is the report this answers).
-  // Coverage still decides WHICH tiles were searched: a device that has not
-  // loaded the neighbour sees that tile's pick alone, and may therefore show
-  // the other cell of a shared plateau — a disagreement bounded by the
-  // caller's separation, about a spot that is the same place. See `GeoEvent`.
-  const kept: BestPick[] = [];
-  if (sameSpot === undefined) {
-    kept.push(...picks);
-  } else {
-    const ranked = [...picks].sort(byHeatThenCell);
-    for (const pick of ranked) {
-      if (!kept.some((winner) => sameSpot(winner.cell, pick.cell))) {
-        kept.push(pick);
-      }
-    }
-  }
+  const kept = onePerSpot(picks, sameSpot);
 
   // PLANAR, not great-circle. These are candidates inside adjacent tiles a
   // kilometre or so apart, so the only thing the distance decides is their
@@ -634,7 +744,30 @@ export function newGeoEventFor({
   // Ordering by `candidate` ranks tiles by a point the event is not at, so a
   // caller's "nearest event" would quote a distance to nothing.
   kept.sort((a, b) => distanceTo(a.position) - distanceTo(b.position));
-  return { eventTime, picks: kept, tilesSearched: tiles.length };
+  return { eventTime, picks: kept, tilesSearched };
+}
+
+function onePerSpot(
+  picks: readonly BestPick[],
+  sameSpot: ((a: string, b: string) => boolean) | undefined,
+): BestPick[] {
+  // ONE PICK PER SPOT, by a rule with no user in it. Ranked by heat, then by
+  // cell id for an exact tie, and kept only when no already-kept pick is the
+  // same spot — so the survivor of a merged pair is decided by the picks
+  // alone, never by where the user stood (a nearest-wins tie-break would move
+  // the marker with a ten-metre walk).
+  // Coverage still decides WHICH tiles were searched: a device that has not
+  // loaded the neighbour sees that tile's pick alone, and may therefore show
+  // the other cell of a shared plateau — a disagreement bounded by the
+  // caller's separation, about a spot that is the same place. See `GeoEvent`.
+  if (sameSpot === undefined) return [...picks];
+  const kept: BestPick[] = [];
+  for (const pick of [...picks].sort(byHeatThenCell)) {
+    if (!kept.some((winner) => sameSpot(winner.cell, pick.cell))) {
+      kept.push(pick);
+    }
+  }
+  return kept;
 }
 
 /** One peak found by an exhaustive scan, with the heat that ranked it. */
@@ -679,23 +812,16 @@ export function rankedPeaks({
   heatAt,
   neighbours,
   topN,
+  accepts,
 }: {
   cells: Iterable<string>;
   heatAt: (cell: string) => number | undefined;
   neighbours: (cell: string) => readonly string[];
   topN: number;
+  /** Asked of the best peaks only, one by one. Left out, all are accepted. */
+  accepts?: (peak: RankedPeak) => boolean;
 }): RankedPeak[] {
-  const scored: RankedPeak[] = [];
-  for (const cell of cells) {
-    const own = heatAt(cell);
-    if (own === undefined) continue;
-    let heat = own;
-    for (const around of neighbours(cell)) {
-      if (around === cell) continue;
-      heat += heatAt(around) ?? 0;
-    }
-    scored.push({ cell, heat });
-  }
+  const scored = scoredCells(cells, heatAt, neighbours);
 
   // Ties broken by cell id so the order is total and reproducible. Two chunks of
   // identical heat are common in sparse ground, and a result that depended on
@@ -707,11 +833,31 @@ export function rankedPeaks({
   for (const peak of scored) {
     if (picked.length >= topN) break;
     if (excluded.has(peak.cell)) continue;
+    if (accepts?.(peak) === false) continue;
     picked.push(peak);
     excluded.add(peak.cell);
     for (const around of neighbours(peak.cell)) excluded.add(around);
   }
   return picked;
+}
+
+function scoredCells(
+  cells: Iterable<string>,
+  heatAt: (cell: string) => number | undefined,
+  neighbours: (cell: string) => readonly string[],
+): RankedPeak[] {
+  const scored: RankedPeak[] = [];
+  for (const cell of cells) {
+    const own = heatAt(cell);
+    if (own === undefined) continue;
+    let heat = own;
+    for (const around of neighbours(cell)) {
+      if (around === cell) continue;
+      heat += heatAt(around) ?? 0;
+    }
+    scored.push({ cell, heat });
+  }
+  return scored;
 }
 
 /**
@@ -760,6 +906,8 @@ export function bestPickOverField({
   heatAt,
   neighbours,
   threshold = 1,
+  houses,
+  onUndecided,
 }: {
   cells: Iterable<string>;
   globalSeed: number;
@@ -768,13 +916,32 @@ export function bestPickOverField({
   heatAt: (cell: string) => number | undefined;
   neighbours: (cell: string) => readonly string[];
   threshold?: number;
+  /** As for `bestPickForTile`. */
+  houses?: EventHouses;
+  onUndecided?: () => void;
 }): BestPick | undefined {
+  const isWarm = (cell: string, heat: number): boolean =>
+    heat > neighbours(cell).length * threshold;
+  const passes = heatGate(heatAt, neighbours, threshold);
+  let isUndecided = false;
   const peaks = rankedPeaks({
     cells,
     heatAt,
     neighbours,
     topN: EXHAUSTIVE_SHORTLIST,
-  }).filter((peak) => peak.heat > neighbours(peak.cell).length * threshold);
+    accepts: ({ cell, heat }) => {
+      // Cold ground takes its place in the list and is dropped below, so that
+      // houses do not change which peaks are compared.
+      if (isUndecided || !isWarm(cell, heat)) return true;
+      const isAllowed = mayBeAt(cell, houses, passes);
+      if (isAllowed === undefined) isUndecided = true;
+      return isAllowed !== false;
+    },
+  }).filter(({ cell, heat }) => isWarm(cell, heat));
+  if (isUndecided) {
+    onUndecided?.();
+    return undefined;
+  }
 
   if (peaks.length === 0) return undefined;
 
