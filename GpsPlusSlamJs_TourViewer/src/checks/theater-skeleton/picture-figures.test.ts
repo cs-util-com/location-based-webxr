@@ -127,8 +127,8 @@ describe("a sheet that is opened", () => {
     expect(data[(6 * 16 + 1) * 4]).toBe(20);
   });
 
-  // Why: before sheets were saved, the page kept their skeletons under the
-  // file. These are hours of somebody's work.
+  // Why: a device can have a skeleton under the key of a file whose sheet is no
+  // character: hours of somebody's work, which nothing else would find.
   it("takes the skeleton over that was kept for its file", async () => {
     const { open, skeletons, skeletonOf } = page();
     keepSkeleton(KEY, corrected(), skeletons);

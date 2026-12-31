@@ -242,7 +242,7 @@ test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words",
     });
   const alone = await guessOf();
 
-  // Another sheet, by the older prompt.
+  // A sheet whose strike has a stance of its own.
   await openSheet(page, { lunge: true });
   await expect
     .poll(async () => /** @type {any} */ (await drawings()).own.strike.is, {
@@ -477,9 +477,9 @@ async function correctHand(page) {
   return hand();
 }
 
-/** Why this test matters: a sheet that was only opened used to be gone with the
- *  page. The character, its name and what a finger corrected have to be there
- *  again, and there has to be one of it. */
+/** Why this test matters: whoever opens a sheet and closes the page has the
+ *  pictures nowhere else. The character, its name and what a finger corrected
+ *  have to be there again, and there has to be one of it. */
 test("a sheet that is opened is a character, also after a reload", async ({
   page,
 }) => {
@@ -752,9 +752,9 @@ async function characterFile(page) {
   return readFileSync(await download.path());
 }
 
-/** Why this test matters: a character's own file given to the button for
- *  pictures lost its corrected skeleton without a word, and a missing name was
- *  not asked for. */
+/** Why this test matters: a character's own file that is cut like a sheet loses
+ *  its corrected skeleton without a word, and nobody is asked for a missing
+ *  name. */
 test("a character's file opened as a picture is imported", async ({ page }) => {
   // Several figures are made ready, each for seconds without a graphics card.
   test.slow();
@@ -832,8 +832,9 @@ test("a file of 16 drawings that lost its record asks for the name", async ({
   });
 });
 
-/** Why this test matters: an import sheet that is finished with lay over the
- *  character that came after it, and nothing behind it could be tapped. */
+/** Why this test matters: an import sheet that stays open when it is finished
+ *  with lies over the character that comes after it, and nothing behind it can
+ *  be tapped. */
 test("a refused import makes way for the next picture", async ({ page }) => {
   test.slow();
   await page.goto("/theater-skeleton.html");
@@ -853,8 +854,8 @@ test("a refused import makes way for the next picture", async ({ page }) => {
   await expect(page.locator("#name")).toBeFocused();
 });
 
-/** Why this test matters: of two files dropped at once the second took the words
- *  of the refusal away and left an empty sheet over the canvas. */
+/** Why this test matters: of two files dropped at once the second can take the
+ *  words of the refusal away and leave an empty sheet over the canvas. */
 test("a refused import before a good one is told, and no sheet stays", async ({
   page,
 }) => {
@@ -903,8 +904,8 @@ test("a question for a name stays when another picture comes", async ({
   });
 });
 
-/** Why this test matters: of several pictures the one that was not kept is
- *  named only once. Those words were gone when the next picture was there. */
+/** Why this test matters: of several pictures the one that is not kept is named
+ *  only once. Those words must not be gone when the next picture is there. */
 test("each picture that failed is named beside the one that was saved", async ({
   page,
 }) => {
@@ -944,9 +945,9 @@ async function removeListed(page, name) {
   await page.getByRole("button", { name: `More for ${name}` }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
 }
-/** Why this test matters: a character that was deleted while it was still
- *  being fetched came onto the canvas, and points were corrected on something
- *  that is gone a moment later. */
+/** Why this test matters: a character that is deleted while it is still being
+ *  fetched must not come onto the canvas: points would be corrected on
+ *  something that is gone a moment later. */
 test("a character deleted while it is fetched is not shown", async ({
   page,
 }) => {
@@ -1037,8 +1038,8 @@ const fullWith = (page, many) =>
   }, many);
 
 /** Why this test matters: whoever deletes a character to make room for a sheet
- *  taps "Save it again" at once. Until Undo is gone there is no room, so it was
- *  refused, and the next character deleted in vain. */
+ *  taps "Save it again" at once. Until Undo is gone there is no room: a save
+ *  that does not wait is refused, and the next character is deleted in vain. */
 test("saving again waits for the room of a deleted character", async ({
   page,
 }) => {
@@ -1078,7 +1079,8 @@ test("saving again waits for the room of a deleted character", async ({
 });
 
 /** Why this test matters: a pasted picture that is not saved is nowhere but on
- *  the canvas. Undo of an older delete put the deleted character there. */
+ *  the canvas. Undo of an older delete must not put the deleted character
+ *  there. */
 for (const state of ["not saved", "still being saved"]) {
   test(`Undo of a delete leaves a figure that is ${state}`, async ({
     page,
@@ -1115,8 +1117,8 @@ for (const state of ["not saved", "still being saved"]) {
   });
 }
 
-/** Why this test matters: a picture of one figure alone is never saved. Undo of
- *  an older delete took it off the canvas, and a pasted one was gone. */
+/** Why this test matters: a picture of one figure alone is never saved. If Undo
+ *  of an older delete takes it off the canvas, a pasted one is gone. */
 test("Undo of a delete leaves a figure that is alone", async ({ page }) => {
   test.slow();
   await page.goto("/theater-skeleton.html");
@@ -1137,8 +1139,8 @@ test("Undo of a delete leaves a figure that is alone", async ({ page }) => {
   await expect(figure).toHaveText("alone");
 });
 
-/** Why this test matters: the copies stand still during a save, and so did the
- *  one under a finger, while its name went on without it. */
+/** Why this test matters: the copies stand still during a save. One that a
+ *  finger drags has to follow all the same, or its name goes on without it. */
 test("a copy that is dragged during a save follows", async ({ page }) => {
   await page.goto("/theater-skeleton.html");
   await isReady(page);
@@ -1202,8 +1204,8 @@ for (const way of ["is tapped shows its ring", "gets a slider moved bends"]) {
   });
 }
 
-/** Why this test matters: the description of the old page has to be here, and
- *  whoever has no clipboard needs the text selected to copy it by hand. */
+/** Why this test matters: the description on the maker's page has to be here,
+ *  and whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({
   page,
 }) => {
@@ -1505,9 +1507,9 @@ for (const way of ["a picture that is refused", "the same one in the list"]) {
   });
 }
 
-/** Why this test matters: a new cut that is saved behind another figure took a
- *  quarter of a minute beside moving copies. Who sees no word of it closes the
- *  page, and the cut is gone. */
+/** Why this test matters: a new cut that is saved behind another figure takes
+ *  long, a quarter of a minute beside moving copies. Who sees no word of it
+ *  closes the page, and the cut is gone. */
 test("a new cut that is saved behind another figure is told, and nothing moves", async ({
   page,
 }) => {
@@ -1660,7 +1662,8 @@ const covered = (buttons) =>
   );
 
 /** Why this test matters: the reasons of a fault are long, and several can
- *  stand at once. They lay over the buttons of a sheet and over the slider. */
+ *  stand at once. They must not lie over the buttons of a sheet or over the
+ *  slider. */
 test("three long faults cover no button and no slider of a phone", async ({
   page,
 }) => {
@@ -1689,8 +1692,8 @@ test("three long faults cover no button and no slider of a phone", async ({
   expect(await covered(last)).toEqual([]);
 });
 
-/** Why this test matters: at a desk the copies stand beside the figure, and the
- *  names of its points lay over their faces. */
+/** Why this test matters: at a desk the copies stand beside the figure, where
+ *  the names of its points can lie over their faces. */
 test("in a wide window no name lies over a copy, and a touched point has its own", async ({
   page,
 }) => {
@@ -1723,8 +1726,9 @@ test("in a wide window no name lies over a copy, and a touched point has its own
   await expect(names).toHaveCount(15);
 });
 
-/** Why this test matters: a sheet that cannot be cut was the last thing asked
- *  for, so the figure stayed that had just been deleted. */
+/** Why this test matters: a sheet that cannot be cut can be the last thing
+ *  asked for. The figure that was just deleted must not stay on the canvas
+ *  because of it. */
 test("a broken picture does not keep a deleted character on the canvas", async ({
   page,
 }) => {
