@@ -1661,9 +1661,9 @@ test("no cut is changed while that of another figure is being saved", async ({
 });
 
 /** Why this test matters: a picture that is refused leaves the character on the
- *  canvas, idle, while its own cut is being saved. A second cut of it was lost
- *  behind words that read as if it were saved, and "Leave it out" said that the
- *  character is not on this device. */
+ *  canvas, idle, while its own cut is being saved. A second cut made then would
+ *  be dropped although it looks saved, and "Leave it out" would look for a
+ *  character that is about to be replaced. */
 test("no cut is changed while that of the same figure is being saved", async ({
   page,
 }) => {
