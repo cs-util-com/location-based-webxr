@@ -7595,6 +7595,89 @@ describe(
       },
     );
 
+    /** As {@link secondVisit}, of a tour that a Finish can write. */
+    async function secondVisitOfTour(yawDeg: number, northM: number) {
+      const a = authoring();
+      await openFinishableTour(a);
+      await a.mint();
+      await a.placePin("near", [2, 0, -1]);
+      a.endVisit();
+      tourManifestIs(a.ctx, "settled");
+      const stored = a.codes.inHand()!;
+      a.beginVisit();
+      a.setAccuracy(5);
+      a.setAlignment(yawAlignment(yawDeg, [northM, 400, 0]));
+      a.setWalk(walkOf(30, 30));
+      a.seeTheCode();
+      await flush();
+      return { a, stored };
+    }
+
+    // Why: a settle that waited for the question about older work moves the
+    // earlier pins with their code while the visit goes on. Not drawn again,
+    // they keep the old frame under their new place, and a finger takes hold
+    // of them off by the code's move. Swept, as that is the code's move.
+    it.each(
+      [0.5, 3, 10].flatMap((northM) => [
+        { northM, yawDeg: 0 },
+        { northM, yawDeg: 20 },
+      ]),
+    )(
+      "draws the earlier pins again when a settle that waited lands in the visit (code moved $northM m, $yawDeg degrees)",
+      async ({ northM, yawDeg }) => {
+        const { a, stored } = await secondVisitOfTour(yawDeg, northM);
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        vi.spyOn(a.ctx.session!, "readWholeArchive").mockRejectedValue(
+          new Error("offline"),
+        );
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        expectHeldWhereDrawn(a, "near");
+        const stood = a.inWorldGroup("near");
+        draftGate.release();
+        await flush();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        expectHeldWhereDrawn(a, "near");
+        // The room did not change: it stands where the creator saw it.
+        expect(a.inWorldGroup("near").distanceTo(stood)).toBeLessThan(0.05);
+      },
+    );
+
+    // Why: the tour has the settle when the scene is drawn again. An error of
+    // the drawing that counted as the settle's would tell the creator that
+    // nothing was corrected, leave the settle out of the recording, and stop
+    // the Finish.
+    it.each(["visit-end", "finish"] as const)(
+      "keeps the settle though drawing the pins it moved throws (%s)",
+      async (trigger) => {
+        const { a, stored } = await secondVisitOfTour(20, 3);
+        const errors = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => undefined);
+        const revision = a.ctx.tourDocument.revision();
+        let threw = 0;
+        a.drawing.fails = () => {
+          if (threw > 0 || a.ctx.tourDocument.revision() === revision) return;
+          threw += 1;
+          throw new Error("no scene");
+        };
+        if (trigger === "finish") a.dom.finishButton.click();
+        else a.endVisit();
+        if (trigger === "finish") await finished(a.ctx);
+        expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+        expect((a.ctx.saves?.newest() ?? null) !== null).toBe(
+          trigger === "finish",
+        );
+        expect(threw).toBe(1);
+        expect(errors).toHaveBeenCalled();
+        errors.mockRestore();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        expect(codePosition(a)).toMatchObject({ applied: true });
+        expect(a.dom.status.textContent).not.toMatch(/could not be corrected/);
+      },
+    );
+
     // Why: the Undo takes back the tour's last step. A change that waited
     // behind the settle lands after it, so an offer named after the code
     // would take that change back instead.

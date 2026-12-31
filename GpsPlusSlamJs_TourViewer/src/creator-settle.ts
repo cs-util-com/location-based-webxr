@@ -80,6 +80,7 @@ import type {
   DocumentChange,
   SettleBatch,
 } from "./creator-document.js";
+import { follow } from "./object-editing.js";
 import { correctionRefusedLine } from "./qr-author-mode.js";
 import type { TourViewerSeams } from "./seams.js";
 import { buildSummaryModel, codeLabel } from "./summary-model.js";
@@ -1353,6 +1354,15 @@ export function wireCreatorSettle(deps: {
       const target = settleUndoTarget(changes);
       if (target !== null) deps.offerUndo?.(target, visit);
     };
+    /** Draw what moved with the codes, once the document has it: an error of
+     *  the scene takes nothing of the settle back. */
+    const drawMoved = (): void => {
+      if (!movedWithCodes) return;
+      follow(() => {
+        deps.previews.sync();
+        placeEarlierObjects();
+      });
+    };
     // The state this step's undo leads to keeps every stored code, but for
     // a change an earlier settle of the visit made, made again after a
     // failed Finish: that is not this step's to take back.
@@ -1391,6 +1401,7 @@ export function wireCreatorSettle(deps: {
         // Not after a failed Finish: the visit settles again, and that
         // would reverse the Undo.
         if (visitSettles.get(visit) === record) offerSettle();
+        drawMoved();
       });
     } else {
       decided();
@@ -1400,10 +1411,7 @@ export function wireCreatorSettle(deps: {
     }
     noteUnlanded(taken);
     if (taken !== null && taken.held !== true) offerSettle();
-    if (movedWithCodes) {
-      deps.previews.sync();
-      placeEarlierObjects();
-    }
+    if (taken?.held !== true) drawMoved();
     logThis(taken?.held === true);
   }
 
