@@ -183,6 +183,8 @@ if (root !== null) {
     onPause: () => making?.run.pause(),
     onContinue: () => making?.run.goOn(),
     onEnough: () => making?.run.goodEnough(),
+    onSharpen: () => void making?.run.sharpen(),
+    onSwitch: () => making?.run.switchSplat(),
     onAr: () => {
       if (requestAr) void making?.run.startAr(requestAr);
     },

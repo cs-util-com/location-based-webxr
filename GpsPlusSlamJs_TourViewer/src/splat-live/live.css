@@ -66,6 +66,20 @@ a.main[hidden] {
   text-underline-offset: 3px;
   pointer-events: auto;
 }
+/* Two words, of which the one that is shown stands out. */
+.live-switch {
+  display: inline-flex;
+  gap: 12px;
+  text-decoration: none;
+}
+.live-switch[hidden] {
+  display: none;
+}
+.live-switch .on {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
 /* The line of the walk. */
 .walk-line {
   display: flex;

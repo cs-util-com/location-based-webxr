@@ -23,6 +23,8 @@ import {
   AR_PARTS,
   canReplace,
   canSave,
+  canSharpen,
+  canSwitch,
   type FileSizes,
   isOver,
   liveActions as A,
@@ -107,6 +109,8 @@ ${COVER_HTML}
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
+    <button class="live-other live-switch" data-ref="switch" type="button" hidden><span data-ref="sharper">Sharper</span><span data-ref="first">First</span></button>
+    <button class="live-other" data-ref="sharpen" type="button" hidden></button>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
     <button class="live-other" data-ref="instead" type="button" hidden></button>
     <button class="live-other" data-ref="other" type="button" hidden>Open another zip file</button>
@@ -160,6 +164,10 @@ export interface LivePageDeps {
   /** Goes on with the run of an earlier visit. */
   readonly onGoOn: () => void;
   readonly onEnough: () => void;
+  /** Goes on with the finished splat, to make it sharper. */
+  readonly onSharpen: () => void;
+  /** Shows the other one of the first splat and the sharper one. */
+  readonly onSwitch: () => void;
   /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
@@ -214,6 +222,9 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     second: ref<HTMLButtonElement>("second"),
     other: ref<HTMLButtonElement>("other"),
     now: ref<HTMLButtonElement>("now"),
+    sharpen: ref<HTMLButtonElement>("sharpen"),
+    switch: ref<HTMLButtonElement>("switch"),
+    ...{ sharper: ref("sharper"), first: ref("first") },
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
@@ -319,6 +330,32 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       if (its.does === "choose") els.file.click();
       else deps.onScan(its.does);
     });
+  /** Since when the way to a sharper splat is there: it comes up by itself, and
+   *  a tap meant for something else must not start minutes of work. */
+  let sharpenAt = -Infinity;
+  els.sharpen.addEventListener("click", () => {
+    if (performance.now() - sharpenAt >= OPENING_MS) deps.onSharpen();
+  });
+  els.switch.addEventListener("click", deps.onSwitch);
+  function renderSharper(s: LiveState): void {
+    const offers = canSharpen(s);
+    if (offers && els.sharpen.hidden) sharpenAt = performance.now();
+    els.sharpen.hidden = !offers;
+    if (offers)
+      setText(
+        els.sharpen,
+        `Make it sharper, about ${String(s.offer)} ${s.offer === 1 ? "minute" : "minutes"}`,
+      );
+    els.switch.hidden = !canSwitch(s);
+    const shows = s.sharper?.shows ?? "first";
+    const other = shows === "first" ? "sharper" : "first";
+    els.first.classList.toggle("on", shows === "first");
+    els.sharper.classList.toggle("on", shows === "sharper");
+    els.switch.setAttribute(
+      "aria-label",
+      `The ${shows} splat is shown. Show the ${other} one`,
+    );
+  }
   els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
@@ -505,7 +542,9 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     saved.render(s);
     els.panel.hidden = phaseOf(s) !== "view";
     els.log.hidden = false;
-    for (const name of ["knob", "now", "other", "rescan"] as const)
+    for (const name of [
+      ...(["knob", "now", "other", "rescan", "sharpen", "switch"] as const),
+    ])
       els[name].hidden = true;
     offerScan(els.instead, null);
     els.results.hidden = true;
@@ -539,6 +578,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       s.save === "saving" ||
       scan.busy === "opening" ||
       control?.main?.does === "save";
+    renderSharper(s);
     renderAr(s);
     renderControl(control, progressOf(s));
     say(besideScan(wordsOf(s), s, scan));

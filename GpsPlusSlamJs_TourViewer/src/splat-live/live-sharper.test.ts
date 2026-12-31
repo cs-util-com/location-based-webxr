@@ -1,0 +1,363 @@
+/**
+ * Why these tests matter: a finished splat is made sharper for many more
+ * minutes, and the page must never have less to give than that first splat.
+ * Here the page's whole way is walked, on a storage that works as the real one
+ * does and with a worker the test speaks for.
+ */
+import { describe, expect, it } from "vitest";
+
+import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
+import { keptBed } from "../test-support/kept-run-bed.js";
+import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
+import {
+  type LiveVisit,
+  saved,
+  settled,
+  STEPS,
+  visit,
+  type Visit,
+} from "../test-support/live-visit-bed.js";
+import { controlOf } from "./live-control.js";
+import { wordsOf } from "./live-words.js";
+import type { FromLive } from "./live-trainer.js";
+
+const ONE = "stretches/01.ply";
+/** The end of the longer plan of a run of `STEPS`. */
+const LONG = 2 * STEPS;
+
+/** A visit whose run is over, at 40 steps a second. */
+async function over(bed = keptBed(LIVE_DIR), how: Visit = {}) {
+  const v = await settled(visit(bed, how));
+  await v.open("walk.zip");
+  await v.splat(500);
+  await end(v, STEPS, 21);
+  return { bed, v };
+}
+/** The worker ends the run it has. */
+async function end(v: LiveVisit, step: number, heldOutDb: number) {
+  v.say({
+    ...{ type: "ended", ply: new Blob([`splat ${String(step)}`]) },
+    carry: { radius: 3, lastRefine: 6000 },
+    result: {
+      ...{ step, splats: 9, heldOutDb, atCameraDb: 25, photosUsed: 5 },
+      speed: { steps: STEPS, s: STEPS / 40, restedS: 0 },
+    },
+  } satisfies FromLive);
+  await idle();
+}
+const sharpen = async (v: LiveVisit): Promise<void> => {
+  await v.run.sharpen();
+  await idle();
+};
+const inPicture = async (v: LiveVisit) => v.shown.at(-1)?.text();
+const toSave = async (v: LiveVisit) => (await saved(v)).splats[ONE];
+const state = (v: LiveVisit) => v.store.getState();
+
+/** A browser in which the page died while it made the splat sharper. */
+async function died() {
+  const { bed, v } = await over();
+  await sharpen(v);
+  await v.splat(9000);
+  await v.dies();
+  return bed;
+}
+
+describe("making a finished splat sharper", () => {
+  // Why this test matters: the minutes are what the person decides by. They are
+  // the device's own speed, at the higher price of a step.
+  it("is offered with the minutes of this device", async () => {
+    const { v } = await over();
+    // 8,000 steps more, 1.9 times as long as at 40 a second.
+    expect(state(v).offer).toBe(Math.ceil((8000 * 1.9) / 40 / 60));
+  });
+
+  // Why this test matters: a run ended early has more steps to go, and the
+  // minutes must say so.
+  it("goes on from the step a run was ended at", async () => {
+    const v = await settled(visit(keptBed(LIVE_DIR)));
+    await v.open("walk.zip");
+    await v.splat(2000);
+    v.run.pause();
+    v.run.goodEnough();
+    await end(v, 2300, 19);
+    expect(state(v).offer).toBe(Math.ceil((13_700 * 1.9) / 40 / 60));
+    await sharpen(v);
+    expect(v.opens().at(-1)).toMatchObject({ resume: { step: 2300 } });
+  });
+
+  // Why this test matters: these are the values the gain was measured with.
+  it("hands the finished splat to the trainer with the longer plan", async () => {
+    const { v } = await over();
+    await sharpen(v);
+    const [was, now] = v.opens();
+    if (was?.type !== "open" || now?.type !== "open") throw new Error("no job");
+    expect(now).toMatchObject({ reuse: true, setup: was.setup });
+    expect(now.job).toEqual({ ...was.job, maxIters: LONG });
+    expect(now.photos).toHaveLength(was.photos.length);
+    // The next moving of splats is counted from here.
+    expect(now.resume).toMatchObject({
+      ...{ step: STEPS, radius: 3, lastRefine: STEPS },
+    });
+    expect(await now.resume?.ply.text()).toBe("splat 8000");
+    // A second worker, never beside the first one.
+    expect(v.workers.most).toBe(1);
+  });
+
+  // Why this test matters: it is a run like the first one: held, ended early,
+  // and renewed in the picture.
+  it("pauses, goes on and ends early as the first run does", async () => {
+    const { v } = await over();
+    await sharpen(v);
+    await v.splat(9000);
+    expect(await inPicture(v)).toBe("splat 9000");
+    expect(v.phase()).toBe("training");
+    v.run.pause();
+    expect(controlOf(state(v))).toMatchObject({
+      ...{ main: { does: "continue" }, second: { does: "enough" } },
+    });
+    v.run.goOn();
+    v.run.pause();
+    v.run.goodEnough();
+    expect(v.types().slice(-4)).toEqual(["pause", "pause", "pause", "finish"]);
+    await end(v, 9300, 22);
+    expect(state(v)).toMatchObject({
+      ...{ phase: "ended", sharper: { shows: "sharper" } },
+      kept: { step: 9300 },
+    });
+    // What is left of the plan is offered again.
+    expect(state(v).offer).toBe(Math.ceil((6700 * 1.9) / 40 / 60));
+  });
+
+  // Why this test matters: nothing judges for the person. Both are there, the
+  // picture shows the one that is saved, and the log has both scores.
+  it("ends with both splats, and saves the one that is shown", async () => {
+    const { v } = await over();
+    await sharpen(v);
+    await end(v, LONG, 20.5);
+    expect(await inPicture(v)).toBe("splat 16000");
+    expect(await toSave(v)).toBe("splat 16000");
+    expect(wordsOf(state(v)).line).toMatch(/sharper/);
+
+    v.run.switchSplat();
+    await idle();
+    expect(await inPicture(v)).toBe("splat 8000");
+    expect(await toSave(v)).toBe("splat 8000");
+    expect(state(v).kept?.result?.heldOutDb).toBe(21);
+    const files = await v.run.files();
+    expect(await files?.ply.text()).toBe("turned splat 8000");
+
+    v.run.switchSplat();
+    await idle();
+    expect(await inPicture(v)).toBe("splat 16000");
+    expect(await toSave(v)).toBe("splat 16000");
+    expect(v.log.text()).toMatch(/first.*21\.00 dB.*sharper.*20\.50 dB/);
+    // At the end of the longer plan there is nothing more to offer.
+    expect(state(v).offer).toBeNull();
+  });
+
+  // Why this test matters: the last picture of the longer run can arrive after
+  // the person went back to the first splat; it must not become what is saved.
+  it("keeps the choice when a late picture arrives", async () => {
+    const { v } = await over();
+    await sharpen(v);
+    // The last splat is still on its way into the picture.
+    v.say({
+      ...{ type: "splat", step: 15_000, ply: new Blob(["splat 15000"]) },
+      carry: { radius: 3, lastRefine: 0 },
+    });
+    const ends = end(v, LONG, 22);
+    v.run.switchSplat();
+    await ends;
+    expect(state(v)).toMatchObject({
+      ...{ kept: { step: STEPS }, sharper: { shows: "first" } },
+    });
+    expect(await toSave(v)).toBe("splat 8000");
+    expect(await inPicture(v)).toBe("splat 8000");
+  });
+
+  // Why this test matters: a longer run on this phone is slower for each step. Kept
+  // as the phone's pace it would make every later promise too long.
+  it("does not count as the pace of this device", async () => {
+    const paces: unknown[] = [];
+    let ms = 0;
+    const { v } = await over(undefined, {
+      ...{ now: () => ms },
+      pace: { read: () => null, write: (p) => void paces.push(p) },
+    });
+    const before = paces.length;
+    await sharpen(v);
+    v.say({ type: "step", step: 8001, from: 0, until: LONG });
+    ms += 900_000;
+    await end(v, LONG, 22);
+    expect(paces).toHaveLength(before);
+  });
+});
+
+describe("a longer run that goes wrong", () => {
+  // Why this test matters: a card that fails, no memory, no net: each must end
+  // with the first splat in the picture, ready to be saved.
+  it.each<[string, (v: LiveVisit) => unknown]>([
+    ["a card", (v) => v.say({ type: "failed", say: "It broke.", card: true })],
+    ["memory", (v) => v.say({ type: "failed", say: "Memory ran out." })],
+    ["a script", (v) => v.voices.at(-1)?.onerror?.({ message: "no net" })],
+  ])("shows the first splat again after %s failed", async (_, fails) => {
+    for (const later of [false, true]) {
+      const { v } = await over();
+      await sharpen(v);
+      if (later) await v.splat(9000);
+      fails(v);
+      await idle();
+      expect(v.phase()).toBe("ended");
+      expect(await inPicture(v)).toBe("splat 8000");
+      expect(controlOf(state(v))?.main).toMatchObject({ does: "save" });
+      expect(wordsOf(state(v))).toEqual({
+        head: "Making it sharper did not work",
+        line: "Here is your first splat again, as it was.",
+      });
+      expect(await toSave(v)).toBe("splat 8000");
+      expect(v.workers.now).toBe(0);
+      // What the longer run had to show can still be looked at.
+      expect(state(v).sharper === null).toBe(!later);
+    }
+  });
+
+  // Why this test matters: the card can be gone before anything trains.
+  it("shows the first splat again where the card is gone", async () => {
+    const card: GpuProbe = { kind: "ready" };
+    const { v } = await over(undefined, { gpu: card });
+    Object.assign(card, { kind: "no-adapter", detail: "" });
+    await sharpen(v);
+    expect(v.phase()).toBe("ended");
+    expect(v.opens()).toHaveLength(1);
+    expect(await inPicture(v)).toBe("splat 8000");
+    expect(await toSave(v)).toBe("splat 8000");
+  });
+
+  // Why this test matters: without the picture's memory nothing can be shown,
+  // but the first splat can still be saved.
+  it("can still save the first splat when the picture is lost", async () => {
+    const { v } = await over();
+    await sharpen(v);
+    await v.splat(9000);
+    v.run.pictureLost();
+    await idle();
+    expect(v.phase()).toBe("failed");
+    expect(await toSave(v)).toBe("splat 8000");
+  });
+});
+
+describe("a longer run after the page died", () => {
+  // Why this test matters: both ways must be there, and going on must be the
+  // same longer run, not a new one.
+  it("goes on where it stopped", async () => {
+    const back = await settled(visit(await died()));
+    expect(back.phase()).toBe("returned");
+    expect(await inPicture(back)).toBe("splat 9000");
+    expect(controlOf(state(back))).toMatchObject({
+      main: { does: "go-on" },
+      second: { does: "enough", text: "First splat" },
+    });
+    expect(back.sent).toEqual([]);
+    await back.run.resume();
+    await idle();
+    expect(back.opened()).toMatchObject({
+      ...{ reuse: true, job: { maxIters: LONG } },
+      resume: { step: 9000, lastRefine: 0 },
+    });
+    await end(back, LONG, 23);
+    expect(await toSave(back)).toBe("splat 16000");
+    back.run.switchSplat();
+    expect(await toSave(back)).toBe("splat 8000");
+  });
+
+  // Why this test matters: whoever takes the first splat has it at once,
+  // without the card, and it is what is saved.
+  it("gives the first splat at a tap, and does not ask again", async () => {
+    const bed = await died();
+    const back = await settled(visit(bed));
+    back.run.goodEnough();
+    await idle();
+    expect(back.phase()).toBe("ended");
+    expect(back.sent).toEqual([]);
+    expect(await inPicture(back)).toBe("splat 8000");
+    expect(await toSave(back)).toBe("splat 8000");
+    await back.dies();
+    const again = await settled(visit(bed));
+    expect(state(again)).toMatchObject({
+      ...{ phase: "ended", sharper: { shows: "sharper" } },
+    });
+    again.run.switchSplat();
+    expect(await toSave(again)).toBe("splat 8000");
+  });
+
+  // Why this test matters: a run that ended and was not saved has both splats
+  // at the next visit, and can still be made sharper there.
+  it("comes back over, with both splats or the offer", async () => {
+    const { bed, v } = await over();
+    await v.dies();
+    const back = await settled(visit(bed));
+    expect(state(back)).toMatchObject({ phase: "ended", sharper: null });
+    expect(state(back).offer).toBeGreaterThan(0);
+    await sharpen(back);
+    await end(back, LONG, 23);
+    await back.dies();
+    const again = await settled(visit(bed));
+    expect(await inPicture(again)).toBe("splat 16000");
+    again.run.switchSplat();
+    await idle();
+    expect(await inPicture(again)).toBe("splat 8000");
+  });
+
+  // Why this test matters: a longer splat that the device cannot show must not
+  // hide the first one.
+  it("shows the first splat where the longer one cannot be shown", async () => {
+    const bed = await died();
+    const back = await settled(visit(bed, { cannotShow: /9000/ }));
+    expect(back.phase()).toBe("ended");
+    expect(await inPicture(back)).toBe("splat 8000");
+    expect(await toSave(back)).toBe("splat 8000");
+  });
+});
+
+describe("after it was saved", () => {
+  // Why this test matters: the page still holds the photos, so it can go on;
+  // and then the first splat must be stored again beside the new one.
+  it("can still be made sharper, and is stored anew", async () => {
+    const { bed, v } = await over();
+    await saved(v);
+    v.run.saved();
+    await idle();
+    expect(await bed.keys()).toEqual([]);
+    expect(state(v).offer).toBeGreaterThan(0);
+    await sharpen(v);
+    await v.splat(9000);
+    await v.dies();
+    const back = await settled(visit(bed));
+    expect(back.phase()).toBe("returned");
+    back.run.goodEnough();
+    expect(await toSave(back)).toBe("splat 8000");
+  });
+
+  // Why this test matters: the photos of a run that came back lie in the
+  // storage that a save empties. A button there would lead nowhere.
+  it("is not offered where the photos went with the save", async () => {
+    const { bed, v } = await over();
+    await v.dies();
+    const back = await settled(visit(bed));
+    await saved(back);
+    back.run.saved();
+    await idle();
+    expect(state(back).offer).toBeNull();
+  });
+});
+
+// Why this test matters: the pieces of a long walk have let go of their
+// photos. A button that made only one of them sharper would promise too much.
+it("is not offered for a walk of several pieces", async () => {
+  const v = await settled(visit(keptBed(LIVE_DIR)));
+  await v.open("walk.zip", 48);
+  v.run.choose("all");
+  for (let i = 0; i < state(v).pieces; i++) await v.end();
+  expect(v.phase()).toBe("ended");
+  expect(state(v).offer).toBeNull();
+});

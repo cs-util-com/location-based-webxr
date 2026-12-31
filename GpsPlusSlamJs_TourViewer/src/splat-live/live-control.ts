@@ -74,6 +74,10 @@ const only = (m: Control["main"]): Control => ({
 });
 const waits = (wait: string): Control => ({ ...only(null), wait });
 
+/** Of the two splats, the one that is saved and exported. */
+const chosen = (s: LiveState): string =>
+  s.sharper === null ? "" : `the ${s.sharper.shows} one`;
+
 /** Ends the piece in progress; the note says what comes then. */
 function enough(s: LiveState): Control["second"] {
   if (s.between) return null;
@@ -147,7 +151,7 @@ function returned(s: LiveState): Control {
   const keep = only(
     s.between
       ? main("save", "save", "Save now")
-      : main("enough", "check", "Good enough"),
+      : main("enough", "check", s.sharper ? "First splat" : "Good enough"),
   );
   if (!canTrain(s)) return keep;
   if (s.stopped > 1)
@@ -158,7 +162,16 @@ function returned(s: LiveState): Control {
         ...{ text: "Go on", note: "tries again" },
       },
     };
-  return { ...only(main("go-on", "play", "Go on")), second: enough(s) };
+  return {
+    ...only(main("go-on", "play", "Go on")),
+    second:
+      s.sharper === null
+        ? enough(s)
+        : {
+            ...{ does: "enough", icon: "check" },
+            ...{ text: "First splat", note: "take that one" },
+          },
+  };
 }
 
 /** The run is over, with something to save. */
@@ -170,18 +183,24 @@ function whenOver(s: LiveState, nextScan: boolean): Control {
   if (file.status === "writing")
     return only(main(file.kind, "file", "Exporting", { busy: true }));
   if (file.status === "choosing") return choice(file);
+  const note = chosen(s);
+  const save = (icon: ControlIcon, text: string, strong = true) =>
+    main("save", icon, text, {
+      ...{ note, strong, label: note === "" ? text : `${text}, ${note}` },
+    });
   return {
     // The browser does not say whether the file really arrived.
     ...only(
       nextScan
         ? main("new-scan", "play", "Start the new scan")
         : s.save === "saved"
-          ? main("save", "check", "Save again", { strong: false })
-          : main("save", "save", s.save === "unproven" ? "Save again" : "Save"),
+          ? save("check", "Save again", false)
+          : save("save", s.save === "unproven" ? "Save again" : "Save"),
     ),
     second: {
       ...{ does: "export", icon: "file" },
-      ...{ text: "Export splat", note: "for an editor" },
+      text: "Export splat",
+      note: note === "" ? "for an editor" : `${note}, for an editor`,
     },
   };
 }

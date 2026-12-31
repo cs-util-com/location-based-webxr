@@ -48,6 +48,8 @@ function mounted(itsScan: ScanState = noScan) {
     onPause: vi.fn(() => void store.dispatch(A.paused())),
     onContinue: vi.fn(() => void store.dispatch(A.continued())),
     onEnough: vi.fn(() => void store.dispatch(A.goodEnough())),
+    onSharpen: vi.fn(() => void store.dispatch(A.sharpened({ until: 16_000 }))),
+    onSwitch: vi.fn(() => void store.dispatch(A.switched())),
     onAr: vi.fn(),
     onChoose: vi.fn((which: "all" | "first") => {
       store.dispatch(A.chosen(which));

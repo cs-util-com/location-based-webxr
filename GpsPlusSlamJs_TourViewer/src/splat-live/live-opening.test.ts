@@ -104,6 +104,7 @@ async function onPage(
     ...{ onAr() {}, onCopyLog() {}, onPause: v.run.pause },
     ...{ onContinue: v.run.goOn, onChoose: v.run.choose },
     ...{ onGoOn: () => void v.run.resume(), onEnough: v.run.goodEnough },
+    ...{ onSharpen: () => void v.run.sharpen(), onSwitch: v.run.switchSplat },
     onSave: () => Promise.resolve(true),
     onExportFiles: () => Promise.reject(new Error("not here")),
     onExport: () => Promise.resolve(true),
