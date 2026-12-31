@@ -429,8 +429,8 @@ function authoring(
     noAr?: boolean;
   } = {},
 ) {
-  /** Whether the AR session is up, as the controller reports it. */
-  /** `refusesEnd`: the browser refuses to end the session. */
+  /** Whether the AR session is up, as the controller reports it, and
+   *  (`refusesEnd`) whether the browser refuses to end it. */
   const device = { live: true, refusesEnd: false };
   /** Photo encodes held until the test lets them land (`hold`). */
   const encodes: { hold: boolean; fail: boolean; waiting: (() => void)[] } = {

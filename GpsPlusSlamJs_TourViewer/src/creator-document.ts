@@ -274,8 +274,9 @@ export interface CreatorDocument {
   /** An object moved: it keeps its station, in or out of the circle, or
    *  changes to `joinStation`, the creator's answer (`moved`). `placement`
    *  replaces its AR placement when given (a move in AR; null: it has none
-   *  from now on), else it is kept (a settle's re-pose). Null, nothing kept, for an id the document
-   *  lacks and a spot that station cannot carry. */
+   *  from now on), else it is kept (a settle's re-pose). Null, nothing
+   *  kept, for an id the document lacks and a spot that station cannot
+   *  carry. */
   move(
     object: TourObject,
     what: string,
