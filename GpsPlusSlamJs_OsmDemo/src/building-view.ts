@@ -44,6 +44,7 @@ import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
 import { NearView } from "./near-view.js";
+import { lookTrialsAtBoot } from "./look-trials.js";
 import { OpenWaterView, WATER_NEAR, type PlacedWater } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
@@ -646,6 +647,8 @@ export class BuildingView {
   private waterColour = 0x000000;
   /** The exact water near the camera; absent with painted water alone. */
   private readonly openWater: OpenWaterView | undefined;
+  /** Looks on trial (`watermirror=1`, `roofedge=1`); none without a key. */
+  private readonly lookTrials = lookTrialsAtBoot(window.location.search);
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
   /** The current field, so a mode switch and the ramp can re-read it. */
@@ -1952,6 +1955,12 @@ export class BuildingView {
 
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
+    this.lookTrials?.follow({
+      renderer: this.renderer,
+      target: this.controls.target,
+      city: this.group,
+      water: this.openWater?.material,
+    });
     this.surroundings?.follow({
       heightM: this.camera.position.y,
       neutral: this.landUse.neutral(),
@@ -3506,6 +3515,7 @@ export class BuildingView {
     this.forests?.dispose();
     this.forests = undefined;
     this.openWater?.dispose();
+    this.lookTrials?.dispose();
     this.near.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();

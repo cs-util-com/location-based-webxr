@@ -96,6 +96,11 @@ export class OpenWaterView {
     return this.object.visible && this.mesh.visible;
   }
 
+  /** The surface's material, for a look on trial to patch. */
+  get material(): THREE.Material {
+    return this.water.material;
+  }
+
   /** The waves' clock. */
   get seconds(): number {
     return this.time;
