@@ -612,6 +612,7 @@ div.start-line {
 .start-map .leaflet-control-zoom a {
   width: 44px;
   height: 44px;
+  background: #fff;
   color: #1b1b20;
   line-height: 44px;
 }

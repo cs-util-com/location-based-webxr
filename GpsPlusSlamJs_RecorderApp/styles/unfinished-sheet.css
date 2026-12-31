@@ -294,6 +294,12 @@
   background: var(--accent);
   color: #000;
 }
+/* The one main button is in the foot. */
+.uz .card .btn-primary {
+  border: 2px solid var(--accent);
+  background: transparent;
+  color: var(--text);
+}
 .uz .btn-outline {
   background: transparent;
   border: 2px solid var(--edge);

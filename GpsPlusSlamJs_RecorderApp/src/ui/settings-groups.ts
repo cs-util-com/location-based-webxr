@@ -333,7 +333,8 @@ function control(item: Item, reports: HTMLElement | null): HTMLElement[] {
     }
     case 'version': {
       const line = el('p', '', 'Version ');
-      const label = el('span');
+      // One tap selects it whole, for a bug report.
+      const label = el('span', 'select-all');
       label.id = 'build-version-label';
       line.append(label);
       return [line];

@@ -555,6 +555,41 @@ function bindOptionControls(): void {
   }
 }
 
+/** The page's own lines, found once: they are written after every step of a
+ *  slider. Rebuilt on every `initSettingsModal`. */
+let reasons: {
+  why: HTMLElement;
+  control: HTMLInputElement;
+  box: Element | null;
+}[] = [];
+let summaryLines: {
+  line: HTMLElement;
+  summary: (options: RecordingOptions) => string;
+}[] = [];
+
+function findLines(root: HTMLElement): void {
+  reasons = [...root.querySelectorAll<HTMLElement>('[data-why-for]')].flatMap(
+    (why) => {
+      const control = document.getElementById(why.dataset.whyFor ?? '');
+      return control === null
+        ? []
+        : [
+            {
+              why,
+              control: control as HTMLInputElement,
+              box: why.closest('.start-set'),
+            },
+          ];
+    }
+  );
+  summaryLines = Object.entries(GROUP_SUMMARIES).flatMap(([key, summary]) => {
+    const line = root.querySelector<HTMLElement>(
+      `[data-act="group:${key}"] div span`
+    );
+    return line === null ? [] : [{ line, summary }];
+  });
+}
+
 /** Push `options` into every bound control (values, labels, enabled states). */
 function populateForm(options: RecordingOptions): void {
   for (const control of boundControls) control.show(options);
@@ -601,17 +636,14 @@ const positionOf = (input: HTMLInputElement | HTMLSelectElement): string =>
 /** Everything on the page that follows from the controls: the reasons, the
  *  groups' summaries, the hint and the main button. */
 function refreshWords(): void {
-  if (!modal || !frame) return;
-  for (const why of modal.querySelectorAll<HTMLElement>('[data-why-for]')) {
-    const input = document.getElementById(why.dataset.whyFor ?? '');
-    const off = (input as HTMLInputElement | null)?.disabled === true;
-    why.hidden = !off;
-    why.closest('.start-set')?.classList.toggle('is-off', off);
+  if (!frame) return;
+  for (const { why, control, box } of reasons) {
+    why.hidden = !control.disabled;
+    box?.classList.toggle('is-off', control.disabled);
   }
   if (!workingOptions) return;
-  for (const [key, summary] of Object.entries(GROUP_SUMMARIES)) {
-    const line = modal.querySelector(`[data-act="group:${key}"] div span`);
-    if (line) line.textContent = summary(workingOptions);
+  for (const { line, summary } of summaryLines) {
+    say(line, summary(workingOptions));
   }
   const count = boundControls.filter(
     ({ input }) => positionOf(input) !== savedPositions.get(input)
@@ -702,6 +734,7 @@ export function initSettingsModal(
   }
 
   frame = renderPage(modal);
+  findLines(modal);
 
   // Option controls: one table drives lookup, listeners, bounds, labels and
   // enabled-state rules (see OPTION_BINDINGS above).

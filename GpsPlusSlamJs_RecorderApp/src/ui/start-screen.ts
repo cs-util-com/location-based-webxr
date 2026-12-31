@@ -226,6 +226,7 @@ export function mountStartScreen(deps: StartScreenDeps): StartScreen {
     if (page !== null) pages[page].draw();
     if (page === before) return;
     if (page !== null) {
+      onResize();
       const heading = pages[page].root.querySelector<HTMLElement>('h2');
       heading?.focus({ preventScroll: true });
     } else {
