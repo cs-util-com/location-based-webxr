@@ -7447,6 +7447,36 @@ describe(
       },
     );
 
+    // Why: a recording is read to find out what a visit did. A settle that
+    // waits and is then dropped changed no code, so the recording must not
+    // say that it was applied, and must say it once it lands.
+    it.each([true, false])(
+      "records a settle that waited as applied only once it landed (%s)",
+      async (lands) => {
+        const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        const count = () =>
+          a.dispatched.filter((x) => x.type === "tourAuthoring/settled").length;
+        const before = count();
+        a.endVisit();
+        await flush();
+        const last = () =>
+          a.dispatched.filter((x) => x.type === "tourAuthoring/settled").at(-1)
+            ?.payload;
+        expect(last()).toMatchObject({
+          waits: true,
+          codePosition: { decision: { kind: "replace" }, applied: false },
+          codePositions: [{ applied: false }],
+        });
+        draftGate[lands ? "release" : "drop"]();
+        await flush();
+        expect(count()).toBe(before + (lands ? 2 : 1));
+        expect(codePosition(a)?.applied).toBe(lands);
+        expect(Object.hasOwn(last() as object, "waits")).toBe(!lands);
+      },
+    );
+
     // Why: a failed Finish's settle and the visit's end are two steps. An
     // undo of the second leaves the code where the first put it, so an offer
     // of "the code's improvement" would promise what it does not do. With

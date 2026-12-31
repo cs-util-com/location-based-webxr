@@ -1306,6 +1306,20 @@ export function wireCreatorSettle(deps: {
       if (moved.length > 0) movedWithCodes = true;
       logged[i]?.movedWithCode.push(...moved);
     });
+    /** Record the settle; one that `waits` has applied nothing yet. */
+    const log = (waits: boolean): void => {
+      logSettle(
+        visit,
+        trigger,
+        record,
+        plan.objects,
+        levelOf(plan.level),
+        plan.levelAlignment,
+        levels,
+        waits ? logged.map((l) => ({ ...l, applied: false })) : logged,
+        waits,
+      );
+    };
     /** Offer the Undo of this settle's step, when it is the one an undo
      *  takes back now and changed a stored code automatically. */
     const offerSettle = (step: DocumentChange): void => {
@@ -1362,6 +1376,7 @@ export function wireCreatorSettle(deps: {
         if (!landed) return;
         decided(decisions.filter((d) => d.applied));
         writeLog();
+        log(false);
         offerSettle(taken);
       });
     } else {
@@ -1376,16 +1391,7 @@ export function wireCreatorSettle(deps: {
       deps.previews.sync();
       placeEarlierObjects();
     }
-    logSettle(
-      visit,
-      trigger,
-      record,
-      plan.objects,
-      levelOf(plan.level),
-      plan.levelAlignment,
-      levels,
-      logged,
-    );
+    log(taken?.held === true);
   }
 
   /** What the settle of `input` makes, its stored codes kept where they
@@ -2198,12 +2204,14 @@ export function wireCreatorSettle(deps: {
     codePositions: readonly NonNullable<
       Parameters<typeof visitSettled>[0]["codePosition"]
     >[] = [],
+    waits = false,
   ): void {
     // Every automatic code-spot decision since the last log.
     const codeSpots = spotsToLog;
     spotsToLog = [];
     arStore.dispatch(
       visitSettled({
+        ...(waits ? { waits: true as const } : {}),
         ...(codeSpots.length === 0 ? {} : { codeSpots }),
         ...(codePositions.length === 0
           ? {}

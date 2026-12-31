@@ -451,6 +451,8 @@ is applied as follows:
     settle's picks and of the visit log (`spots.excluded`);
   - U3 does not run for the code.
 
+A settle that waits for the draft question is logged with `waits: true` and
+every `applied` false, and once more, as applied, when it lands.
 Each decision is logged on `tourAuthoring/settled` as `codeSpots`, once
 (`spotsToLog`): what a Finish's settle that threw had decided goes into the log
 of the visit's next one, and what the one at the visit's end had decided
