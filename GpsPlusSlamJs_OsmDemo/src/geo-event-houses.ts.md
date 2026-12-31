@@ -36,5 +36,5 @@ for (const tile of houses.takeMissingTiles()) await fetchTile(tile);
 
 `geo-event-houses.test.ts`: the whole hexagon is scored, missing tiles are named
 once and dropped when a place has its answer. An event leaves a house, the map
-tiles that a house reaches into are fetched, and two players in one tile get the
-same quest or none.
+tiles that a house reaches into are fetched, one that does not load ends the
+search, and two players in one tile get the same quest or none.

@@ -213,7 +213,7 @@ const lean = await pipeline.update(at, "walkable", undefined, undefined, {
 `geo-event-houses.test.ts` covers the houses: an event moves out of a house that
 is built on its place, and the map tiles that such a house reaches into are
 fetched before the search answers. Two players at two ends of a tile get the
-same quest or none.
+same quest or none, and a tile that does not load ends the search.
 
 `demo-pipeline.test.ts` covers `chunkFor` — four positions where the two
 plausible computations diverge, plus a 1600-point sweep. The rest is covered

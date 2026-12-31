@@ -223,6 +223,58 @@ describe("a geo-event and the houses of the town", () => {
     expect(new Set(asked).size).toBe(asked.length);
   });
 
+  // Why this test matters: a phone loses its connection. A search that asks for
+  // the same tile again and again never ends, and one that goes on without it
+  // shows a quest that moves when the tile comes.
+  it("ends without a quest when the tile of a house does not load", async () => {
+    const asked: string[] = [];
+    const free = await search(
+      sourceOf(() => [PARK], asked),
+      AT,
+    );
+    const withoutHouse = new Set(asked);
+    const [place] = free.picks;
+    if (place === undefined) throw new Error("no event");
+    const { lat, lng } = place.position;
+    const house = square(2, [lat, lng], 0.004, { building: "yes" });
+
+    asked.length = 0;
+    const whole = sourceOf(() => [PARK, house], asked);
+    const refused: string[] = [];
+    // A search that would never end is stopped, so that it fails the test
+    // instead of hanging it.
+    const limit = new AbortController();
+    const pipeline = new DemoPipeline({
+      table: TABLE,
+      source: {
+        ...whole,
+        fetchTile: (tile, options) => {
+          if (withoutHouse.has(tile)) return whole.fetchTile(tile, options);
+          refused.push(tile);
+          if (refused.length > 20) limit.abort();
+          return Promise.reject(new Error("no connection"));
+        },
+      },
+    });
+    await pipeline.update(AT, "walkable");
+    const { event } = await pipeline.geoEvent(
+      AT,
+      "walkable",
+      TIME,
+      limit.signal,
+    );
+
+    expect(refused.length).toBeGreaterThan(0);
+    expect(new Set(refused).size).toBe(refused.length);
+    expect(new Set(asked).size).toBe(asked.length);
+    const centre = latLngToCell(AT.lat, AT.lng, EVENT_TILE_RES);
+    expect(
+      event.picks.filter(
+        ({ cell }) => cellToParent(cell, EVENT_TILE_RES) === centre,
+      ),
+    ).toEqual([]);
+  });
+
   // Why this test matters: two players in one tile have to see one quest. All
   // that both have scored is what the first ten climbs of the tile can reach. A
   // search that goes on after them walks over whatever this phone has seen.
