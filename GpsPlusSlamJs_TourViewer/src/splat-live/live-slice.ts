@@ -807,10 +807,7 @@ const isIdle = (s: LiveState): boolean =>
 
 /** Whether the longer run gave a better splat: a higher score on the held-out
  *  photos. Without both scores nobody can say so. */
-export function isBetter(
-  longer: RunResult | null,
-  first: RunResult | null,
-): boolean {
+function isBetter(longer: RunResult | null, first: RunResult | null): boolean {
   const [its, was] = [longer?.heldOutDb ?? null, first?.heldOutDb ?? null];
   return its !== null && was !== null && its > was;
 }

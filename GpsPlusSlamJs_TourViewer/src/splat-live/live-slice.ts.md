@@ -17,8 +17,7 @@ The live page's state and rules.
   `canStartNext(state)` (all of the run is in a file, so a scan of this phone may follow it),
   `unsaved(state)` (the splats that are in no file for sure, the shown one first),
   `showsAtReturn(first, sharper)` (which of two splats of an earlier visit comes into the picture: the longer run's
-  while it can go on, then one that alone is unsaved, else the better one),
-  `isBetter(longer, first)` (a higher score on the held-out photos; never without both scores),
+  while it can go on, then one that alone is unsaved, else the better one: a higher score on the held-out photos, never without both scores),
   `didNotPay(state)` (the longer run is over with a result and is not better),
   `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
   `canSharpen(state)` (the finished splat can be made sharper), `sharpensOnceSaved(state)` (it can be once the first
