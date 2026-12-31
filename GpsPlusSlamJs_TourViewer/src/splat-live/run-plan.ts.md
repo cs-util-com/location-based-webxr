@@ -21,7 +21,7 @@ Example: `plannedSteps("?trainer=phone&steps=1000", 1000) === 1000`.
 ## Invariants & assumptions
 
 - Every piece of a long walk makes the whole plan.
-- Measured on one indoor recording with one seed: the numbers are provisional.
+- Measured on one indoor recording with two seeds: the numbers are provisional.
 - **Why 15,000:** 27.35 dB on photos it never saw, against 26.22 with 8,000; the picture
   gets better until about 12,000. It is behind the shorter plan until about step 4,900,
   which the finish after "Good enough" makes up for. A phone (Adreno 8xx) trained 40
@@ -30,7 +30,7 @@ Example: `plannedSteps("?trainer=phone&steps=1000", 1000) === 1000`.
 - After splats were added the picture lost 1.8 dB at once and had it back after
   about 300 steps. A finish of 600 steps gave at most 0.16 dB more than one of 300.
 - **Why 30,000 when it is made sharper:** from the finished splat to step 30,000 gave
-  1.5 dB more on photos it never saw, in one room and with one seed, so provisional. A
+  1.5 dB more on photos it never saw, in one room and with two seeds, so provisional. A
   step cost 1.9 times as much there, because more splats are drawn.
 
 ## Tests
