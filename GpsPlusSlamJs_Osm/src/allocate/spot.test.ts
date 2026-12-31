@@ -281,6 +281,59 @@ describe("houses", () => {
     }
   });
 
+  // Why this test matters: an outline can lie to one side of the point it is
+  // drawn around. That point is what the app shows, and it can be behind a wall
+  // while the middle of the ground is in the street.
+  it("puts the point of a ground that lies to one side outside too", () => {
+    const shape = outlineShape([
+      { x: 0, y: -5 },
+      { x: 20, y: -5 },
+      { x: 20, y: 5 },
+      { x: 0, y: 5 },
+    ]);
+    const houses = houseFrom(4, "house");
+    for (const row of seeds) {
+      const spot = spotIn(
+        field,
+        kiosk,
+        { ...evenGround(), houses },
+        shape,
+        row,
+      );
+      expect(xOf(known(spot))).toBeLessThanOrEqual(4);
+    }
+  });
+
+  // Why this test matters: turned another way the same ground keeps its point
+  // out of the house. A try that gave up here would leave good ground empty.
+  it("tries the next direction when the point would be in a house", () => {
+    const shape = outlineShape([
+      { x: 0, y: -5 },
+      { x: 20, y: -5 },
+      { x: 20, y: 5 },
+      { x: 0, y: 5 },
+    ]);
+    // Every try is the same: one cell, its middle, and 180 degrees first.
+    const half = () => 0.5;
+    // The cells all count as outside, so that a try starts from the same one.
+    const spotWithWallAt = (metres: number) => {
+      const { isInHouse } = houseFrom(metres, "house");
+      const houses: HouseFacts = { groundAt: () => "outside", isInHouse };
+      return known(
+        spotIn(field, kiosk, { ...evenGround(), houses }, shape, half),
+      );
+    };
+    const free = spotWithWallAt(Infinity);
+    expect(free?.directionDeg).toBe(180);
+
+    // The point lies 10 m east of the middle, and the wall 5 m east of it.
+    const wall = (xOf(free) ?? 0) - 5;
+    const turned = spotWithWallAt(wall);
+    expect(turned).not.toBeNull();
+    expect(turned?.directionDeg).not.toBe(180);
+    expect(xOf(turned)).toBeLessThanOrEqual(wall);
+  });
+
   // Why this test matters: between large halls only a yard is left. Tries that
   // start in the halls would all be thrown away, and the yard stays empty.
   it("finds a small yard between houses", () => {

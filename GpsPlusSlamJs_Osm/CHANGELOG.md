@@ -105,7 +105,8 @@
   in a house whose area may be used, and names the map tiles it waits for. An
   area may be used when 70 % of its ground lie in one building. `findSpots`
   (`allocate`) and the geo-event search (`places`) take it as `houses` and use
-  such an area only where nothing fits outside. Left out, nothing changes.
+  such an area only where nothing fits outside. Neither the middle of a ground
+  nor the point of its place is in a house. Left out, nothing changes.
 - **`repackBeforeRender(scene)`** and `repackInstancesFor(root, camera)`
   (`three`): sort the trunk-form trees and the street furniture before three
   uploads their buffers. Without it a rebuild shows in the second frame, and a

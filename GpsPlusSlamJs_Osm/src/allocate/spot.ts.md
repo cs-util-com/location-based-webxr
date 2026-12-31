@@ -36,7 +36,10 @@ places never move a spot.
   numbers add up alike on every device. A cell that is allowed has one at least.
 - **Nothing is placed in a house.** A try starts from a cell that is outside,
   and the middle of the ground is outside as well: a small cell is 8 m wide and
-  can lie on both sides of a wall. The rest of the ground may reach over a wall.
+  can lie on both sides of a wall. So is the point of the place, `position`,
+  which an outline to one side of it keeps away from the middle. Where that point
+  is in a house the next direction is tried. The rest of the ground may reach
+  over a wall.
   To forbid that costs 6 to 8 % of the places from 12 m of ground on.
 - **A usable house is the last resort.** Only when nothing fits outside a second
   row of 80 tries starts from the cells in usable houses. Until then nobody asks
@@ -77,7 +80,7 @@ if (ratings.length === 0) spotIn(flat, kind, facts, circleShape(10), row);
 ## Tests
 
 `spot.test.ts`: pinned spots, whole on good ground and inside the margin
-(property), lots by the score, no middle in a
-house, usable houses last, no answer while a house is unknown, best ground first, each reason to find none, unknown cells, the
+(property), lots by the score, no middle and
+no point of a place in a house, usable houses last, no answer while a house is unknown, best ground first, each reason to find none, unknown cells, the
 limit of a slope, the order of factors, and the limit where rounding
 does not hide it.

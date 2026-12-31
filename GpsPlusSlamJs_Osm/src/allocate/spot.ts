@@ -176,7 +176,7 @@ export function spotIn(
     shape,
     startsAt: (i) => outside[i] === "outside",
     // Whatever comes after an unknown one would hang on it.
-    fits: (middle) => known(houses.isInHouse(middle)) !== true,
+    fits: (point) => known(houses.isInHouse(point)) !== true,
   });
   const spot = bestOf(field, kind, search, row);
   if (isUnknown) return undefined;
@@ -241,8 +241,8 @@ interface Rules {
   readonly shape: GroundShape;
   /** Which of the good cells a try may start from; left out, all of them. */
   readonly startsAt?: (index: number) => boolean;
-  /** The last word on the middle of a ground that lies on good cells. */
-  readonly fits?: (middle: LatLng) => boolean;
+  /** The last word on the middle of a ground and on the point of its place. */
+  readonly fits?: (point: LatLng) => boolean;
 }
 
 /**
@@ -297,7 +297,10 @@ function searchIn(
       if (hundredths === undefined) continue;
       // It is the same for every direction.
       if (fits?.(field.frame.toLatLng(at)) === false) return undefined;
-      return spotOf(field, { at, turned, hundredths });
+      const spot = spotOf(field, { at, turned, hundredths });
+      // The outline of an app can lie to one side of its point.
+      if (fits?.(spot.position) === false) continue;
+      return spot;
     }
     return undefined;
   };
