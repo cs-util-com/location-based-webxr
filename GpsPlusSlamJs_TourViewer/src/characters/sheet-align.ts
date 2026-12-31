@@ -18,22 +18,11 @@ import {
   scaledImage,
   type RgbaImage,
 } from "./rgba-image.js";
-import type { Cut } from "./sheet-cut.js";
+import {
+  cutImage,
+  type Cut,
+} from "gps-plus-slam-app-framework/utils/cut-background";
 import { SOLID, type FigureRun } from "./sheet-pieces.js";
-
-/** The cut as one RGBA picture (the cut colours, the cut alpha). */
-function cutImage(cut: Cut, w: number, h: number): RgbaImage {
-  const out = blankImage(w, h);
-  const od = out.data;
-  for (let i = 0, n = w * h; i < n; i++) {
-    const p = i * 4;
-    od[p] = cut.rgb[p]!;
-    od[p + 1] = cut.rgb[p + 1]!;
-    od[p + 2] = cut.rgb[p + 2]!;
-    od[p + 3] = cut.alpha[i]!;
-  }
-  return out;
-}
 
 /** Which pixels are pose `k`'s (0-15); without an owner map every pixel in
  *  the pose's columns is. */

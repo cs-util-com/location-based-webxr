@@ -5,7 +5,8 @@ import { CUT_SETTINGS } from "./cut-settings.js";
 import { blankImage } from "./rgba-image.js";
 import { alignFrames, composeSheet } from "./sheet-align.js";
 import { extents } from "./sheet-check.js";
-import { cutBackground, findFigures } from "./sheet-cut.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
+import { findFigures } from "./sheet-cut.js";
 import { syntheticSheet } from "./test-support/synthetic-sheet.js";
 
 const S = CUT_SETTINGS;
