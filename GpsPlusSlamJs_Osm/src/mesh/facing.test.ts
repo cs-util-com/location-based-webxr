@@ -62,14 +62,16 @@ describe("facingYaws", () => {
 
   it("turns away from the nearest wall when there is no path", () => {
     expect(bearing([house(2)])).toBe(180);
-    expect(bearing([house(2), path(4)])).toBe(0);
+    // A path past the house's corner, in sight of the bench.
+    const alley = line({ highway: "footway" }, [4, -50], [4, 1]);
+    expect(bearing([house(2), alley])).toBe(90);
   });
 
   it("lets a machine or board against a wall try the wall first", () => {
     const beside = [house(FACING_WALL_M - 0.5), path(4)];
     expect(bearing(beside, "amenity=vending_machine")).toBe(180);
     expect(bearing(beside, "tourism=information")).toBe(180);
-    expect(bearing(beside, "amenity=bench")).toBe(0);
+    expect(bearing(beside, "amenity=waste_basket")).toBe(0);
     // A step further out it stands free, and faces the path like the rest.
     const free = [house(FACING_WALL_M + 0.5), path(4)];
     expect(bearing(free, "amenity=vending_machine")).toBe(0);
@@ -116,6 +118,120 @@ describe("facingYaws", () => {
       expect(normalYaw(yaw)).toBeGreaterThanOrEqual(0);
       expect(normalYaw(yaw)).toBeLessThan(2 * Math.PI);
     }
+  });
+});
+
+/**
+ * WHY THESE MATTER. A bench by a fountain that looks at the path behind it, or
+ * into the wall in front of it, is what people notice first about the guess.
+ * `facing.ts.md` has the count behind each rule.
+ */
+describe("what a bench looks at", () => {
+  const point = (tags: Record<string, string>, x: number, y: number) =>
+    ({
+      type: "node",
+      id: id++,
+      tags,
+      position: frame.toLatLng({ x, y }),
+    }) satisfies OsmFeature;
+  const wall = (y: number, tags = { barrier: "wall" }) =>
+    line(tags, [-9, y], [9, y]);
+  const basin = (tags: Record<string, string>, y: number) =>
+    line(tags, [-2, y], [2, y], [2, y + 4], [-2, y + 4], [-2, y]);
+
+  it("faces a fountain or open water rather than the path", () => {
+    for (const seen of [
+      point({ amenity: "fountain" }, 0, 9),
+      basin({ amenity: "fountain" }, 6),
+      basin({ natural: "water" }, 6),
+      line({ waterway: "river" }, [-50, 8], [50, 8]),
+    ]) {
+      expect(bearing([seen, path(-2)])).toBe(0);
+    }
+    expect(bearing([point({ amenity: "fountain" }, 0, 11), path(-2)])).toBe(
+      180,
+    );
+    // A ditch is water nobody sits down to look at.
+    expect(bearing([line({ waterway: "ditch" }, [-9, 3], [9, 3])])).toBe(
+      undefined,
+    );
+  });
+
+  it("does not look for a fountain behind a wall or a house", () => {
+    const fountain = basin({ amenity: "fountain" }, 6);
+    expect(bearing([fountain, wall(3), path(-4)])).toBe(180);
+    expect(bearing([fountain, house(3), path(-4)])).toBe(180);
+  });
+
+  it("turns its back to a wall it stands against, whatever lies behind", () => {
+    expect(bearing([wall(1), path(2)])).toBe(180);
+    expect(bearing([wall(1, { barrier: "hedge" }), path(2)])).toBe(180);
+    expect(bearing([house(1)])).toBe(180);
+  });
+
+  it("is not pulled by a path behind a wall", () => {
+    // With another path in sight, that one; with none, away from the wall.
+    expect(bearing([wall(2), path(3), path(-6)])).toBe(180);
+    expect(bearing([wall(2), path(3)])).toBe(180);
+  });
+
+  it("sits between a wall and a basin with its face to the water", () => {
+    const place = [
+      basin({ amenity: "fountain" }, 4),
+      wall(-2, { barrier: "retaining_wall" }),
+      path(-3),
+    ];
+    expect(bearing(place)).toBe(0);
+  });
+
+  it("does not turn its back on a statue for the sake of the path", () => {
+    const statue = point({ historic: "memorial", memorial: "statue" }, 0, 3);
+    expect(bearing([statue, path(-2)])).toBe(0);
+    expect(bearing([statue])).toBe(0);
+    // Beside the bench it leaves the path alone, and so does a plaque.
+    const beside = point({ tourism: "artwork" }, 3, 0);
+    expect(bearing([beside, path(-2)])).toBe(180);
+    const plaque = point({ historic: "memorial", memorial: "plaque" }, 0, 3);
+    expect(bearing([plaque, path(-2)])).toBe(180);
+  });
+
+  it("turns so that a bin near it stands at its side", () => {
+    // WHY: of the bins within 3 m of a bench whose direction is mapped, 96 %
+    // stand beside it, so a bin tells where the sides are.
+    const items = (x: number, y: number) => [
+      { position: { x: 0, y: 0 }, kind: "amenity=bench" },
+      { position: { x, y }, kind: "amenity=waste_basket" },
+    ];
+    const turned = (x: number, y: number, features: OsmFeature[]) =>
+      Math.round(
+        (normalYaw(-facingYaws(items(x, y), features, frame)[0]!) * 180) /
+          Math.PI,
+      ) % 360;
+    // The path is north, the bin too: east or west, the nearer to the path.
+    expect(turned(0.5, 2, [path(4)])).toBe(284);
+    expect(turned(2, 0.5, [path(4)])).toBe(0);
+    expect(turned(0.5, 3.5, [path(4)])).toBe(0);
+    // What it looks at counts more than the bin, which can move.
+    const fountain = point({ amenity: "fountain" }, 0, 5);
+    expect(turned(0.5, 2, [fountain])).toBe(0);
+  });
+
+  it("leaves everything but a bench as it was", () => {
+    const place = [wall(1), path(4), point({ amenity: "fountain" }, 0, -3)];
+    expect(bearing(place, "amenity=waste_basket")).toBe(0);
+    expect(bearing(place, "historic=memorial")).toBe(0);
+  });
+
+  it("answers the same in any order of the features", () => {
+    const place = [
+      path(4),
+      path(-4),
+      wall(7),
+      point({ amenity: "fountain" }, 5, 5),
+      point({ amenity: "fountain" }, -5, 5),
+    ];
+    expect(bearing([...place].reverse())).toBe(bearing(place));
+    expect(bearing([path(-4), path(4)])).toBe(bearing([path(4), path(-4)]));
   });
 });
 
