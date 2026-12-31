@@ -12,73 +12,47 @@ Factory function that creates a folder manager instance with injected dependenci
 
 **Returned methods:**
 
-| Method                              | Description                                                                                                                                                                                                                                                                                                                                                                              |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `handleOpenFolder()`                | Opens folder picker, lists scenarios, populates UI. Behaves differently in recording vs replay mode. In recording mode it then **immediately starts the eager ref-point indexing pass** after `validateEnterButton`, so the pass never gates Enter AR.                                                                                                                                   |
-| `abortActiveIndexing()`             | Aborts a running eager indexing pass (safe no-op otherwise). Called on app teardown; implied by `reset()`.                                                                                                                                                                                                                                                                               |
-| `handleChooseSaveLocation()`        | Opens save-file picker for external ZIP export. Guards on `isExternalStorageSupported('save-file')`, the save picker only.                                                                                                                                                                                                                                                               |
-| `handleScenarioChange(name)`        | Sets current scenario in storage, loads & displays reference points. Auto-expands the optional folder-import section (via `setFolderImportExpanded`) with a recovery hint when the chosen scenario has zero OPFS ref points and no read folder is open; otherwise collapses it.                                                                                                          |
-| `loadAndDisplayRefPoints(handle)`   | Loads ref points, collapses sibling clusters in memory (`mergeSiblingRefPoints` - durable neighbor twins and legacy ids heal without file rewrites), flattens for 3D display, computes robust averaged GPS per ID, and dispatches to the store (H3 proximity, 3D visualizer, and - via `ui/ref-point-map-markers.ts` - the live minimap). Returns `{ refPointCount, observationCount }`. |
-| `getCurrentScenarioName()`          | Reads the current scenario name from `state.scenario.currentScenarioName`.                                                                                                                                                                                                                                                                                                               |
-| `setCurrentScenarioName(name)`      | Dispatches `scenario/setCurrentScenarioName` to update the recorder-app `scenario` slice.                                                                                                                                                                                                                                                                                                |
-| `getCachedOpfsScenarios()`          | Returns the cached OPFS scenario names array.                                                                                                                                                                                                                                                                                                                                            |
-| `setCachedOpfsScenarios(scenarios)` | Sets the cached OPFS scenarios.                                                                                                                                                                                                                                                                                                                                                          |
-| `reset()`                           | Aborts any active indexing pass, resets `currentScenarioName` and `cachedOpfsScenarios` to defaults.                                                                                                                                                                                                                                                                                     |
+- `handleOpenFolder()`: opens the folder dialog, so call it within the tap. It then reads the recordings (`deps.readRecordings`), adds the folder's scenarios to the known ones, and indexes the reference points. Nothing of it holds a recording up. On a device that cannot record it only reads the recordings. A cancelled dialog changes nothing; every other failure is `folderFailed` in the store with its reason.
+- `handleChooseSaveLocation()`: opens the save dialog for the zip. Chosen, cancelled or failed lands in `startScreen.saveFile`.
+- `handleScenarioChange(name)`: makes a scenario the current one and loads its reference points. When it is not in the browser's storage and a folder is open, its directory is created so that the points can be recovered into it.
+- `loadAndDisplayRefPoints(handle)`: loads reference points, collapses sibling clusters in memory (`mergeSiblingRefPoints`: durable neighbour twins and legacy ids heal without file rewrites), averages the GPS of each id, and dispatches them to the store. Returns `{ refPointCount, observationCount }`.
+- `getCurrentScenarioName()`, `setCurrentScenarioName(name)`: the `scenario` slice.
+- `getCachedOpfsScenarios()`, `setCachedOpfsScenarios(scenarios)`: the scenarios found in the browser's storage.
+- `abortActiveIndexing()`: aborts a running indexing pass; a no-op otherwise.
+- `reset()`: aborts a running pass and empties the scenario name and the cached scenarios.
 
 ### `FolderManagerDeps`
 
-Dependencies injected from `main.ts`:
+- `getStore()`, `showError(text)`, `updateStatus(text)`.
+- `readRecordings(folder)`: reads the folder's recordings into the store (`ui/older-recordings.ts`). It never rejects.
+- `onIndexingSettled?(outcome)`: the end of an indexing pass, for the toast. Its progress is in the store (`pointsImport`).
 
-- **Cross-module state:** `getIsReplayMode`, `setReplayZipScenariosCache`
-- **UI callbacks:** `showError`, `updateStatus`, `populateScenarios`, `setSaveLocationSelected`, `setFolderImportExpanded`, `validateEnterButton`, `populateReplayScenarios`, `updateFolderStatus`, `updateSaveStatus`
-- **Indexing pass callbacks:** `onIndexingProgress?({done,total})` - one event per ZIP (plus an initial `{0,total}`), drives the folder-import progress bar; `onIndexingSettled?(outcome)` - terminal `success | error | aborted` outcome (drives the bar's durable end state and the completion toast; the success variant carries `refPointsWritten`, `zipFilesScanned`, `zipFilesTotal`, `errors`)
-
-(The former optional `mapOverlay` dep was removed: its `addPriorMarkers` call always ran before the lazily created AR minimap existed. The minimap now renders ref points from the store via `ui/ref-point-map-markers.ts`, fed by the `setImportedRefPointEntries` dispatch below.)
-
-UI functions are injected (not imported directly) to respect the `storage/ → ui/` dependency boundary rule enforced by dependency-cruiser. This includes status display helpers (`updateFolderStatus`, `updateSaveStatus`) so the module has zero direct DOM access.
-
-**Only those two categories belong in `FolderManagerDeps`.** The folder/zip scan (`listScenariosFromFolder`, `extractScenarioNamesFromZips`, `discoverScenariosFromZipMetadata`) used to be injected as three more callbacks, and `SessionEntry` was duplicated here as a structural `SessionEntryLike` — both only because that scan lived in `ui/session-browser.ts` and the boundary rule blocked the import. It moved to [`storage/recording-discovery.ts`](recording-discovery.ts.md) on 2026-07-30, so the scan is now a plain import. Do not reintroduce a callback for something this module can import.
+UI functions are injected (not imported directly) to respect the `storage/ → ui/` dependency boundary rule enforced by dependency-cruiser. The module has no DOM access.
 
 ## Invariants & Assumptions
 
-- `handleOpenFolder` checks `getIsReplayMode()` to branch between recording-mode (list scenarios, then run the eager indexing pass) and replay-mode (discover zip metadata + populate replay UI; no indexing — the map browser owns that flow).
+- A device that cannot record needs neither a scenario nor reference points for a next recording, so neither is read there.
 - **Eager indexing pass:** `indexRefPointDefinitionsFromFolder` scans all ZIPs newest-first and groups definitions per scenario; each bucket is **gap-filled into its own scenario store** via the side-effect-free `getScenarioDirectoryHandle` (strict routing, no cross-scenario bleed). The gap-fill acceptance is first-accepted-wins over newest-first buckets: a definition is written only if its H3 cell is not covered by an existing entry or an earlier-accepted definition, exactly or as a `h3CellsMatch` gridDisk neighbor (`isCellCovered`; legacy non-H3 ids compare exactly). Existing entries are never modified; the newest recording wins a neighbor cluster.
-- **Single-flight:** a new folder pick (or `reset()`/`abortActiveIndexing()`) aborts the running pass (`AbortError` settles as `{status: 'aborted'}`, never as an error). The pass never throws — failures surface via `showError` + `onIndexingSettled({status: 'error'})`.
-- **Current-scenario refresh (early publish):** the active scenario's bucket is persisted FIRST and published immediately once durable, `loadAndDisplayRefPoints` re-run (store dispatch, map markers, status line) + `setFolderImportExpanded(false)`, without waiting for the other scenarios' buckets; the end-of-pass refresh only runs if the active scenario changed meanwhile. The "active scenario" is resolved robustly (`resolveActiveScenarioName`: `scenario.currentScenarioName` → `recording.sessionMetadata.contextTag` fallback); the fallback covers an empty scenario slice (each recording used to start on a fresh store with an empty one; the reset now keeps the slice).
+- **Single-flight:** a new folder pick (or `reset()`/`abortActiveIndexing()`) aborts the running pass (`AbortError` settles as `{status: 'aborted'}`, never as an error). The pass never throws - failures are in the store and in `onIndexingSettled({status: 'error'})`.
+- **Current-scenario refresh (early publish):** the active scenario's bucket is persisted FIRST and published immediately once durable, `loadAndDisplayRefPoints` re-run (store dispatch, map markers, status line), without waiting for the other scenarios' buckets; the end-of-pass refresh only runs if the active scenario changed meanwhile. The "active scenario" is resolved robustly (`resolveActiveScenarioName`: `scenario.currentScenarioName` → `recording.sessionMetadata.contextTag` fallback); the fallback covers an empty scenario slice (each recording used to start on a fresh store with an empty one; the reset now keeps the slice).
 - **Lazy safety net:** `loadAndDisplayRefPoints` still triggers recovery when a scenario's store is empty and a read folder is open — it runs the same indexing pass but persists **only the current scenario's bucket** (D4a; Slice 5b). It no-ops while an eager pass is live (no double-scan/double-write).
-- In recording mode, folder and zip scenario names are merged and deduplicated before populating the dropdown.
+- The scenarios of the browser's storage, of the folder and of its zips are merged without duplicates. The current scenario stays the current one.
 - `loadAndDisplayRefPoints` clears existing visualized ref points before displaying new ones.
 - **Ref-point import**: `loadAndDisplayRefPoints` dispatches `setImportedRefPointEntries` into the flat `refPoints` slice - the canonical store source for the H3 matcher. Each averaged ref point becomes a single `RefPointEntry` with `timestamp: 0` (sidecar entries are not live observations) and a synthesised `rawGpsPoint` carrying the averaged lat/lon and (optional) altitude. (The legacy `deps.setImportedRefPoints` double-write was removed.) Conflict rule: when an action-log replay (the action-loader translator) later appends `addRefPointEntry` rows for the same H3 cell, the new entries are appended after the sidecar entries; `selectKnownAnchorsByCell` keeps the first-non-null-`name` per cell, so the human-readable label from the sidecar wins for the `displayName` while live observations still contribute their own lat/lon snapshots to `state.refPoints.entries` for downstream consumers.
-- `handleChooseSaveLocation` is a no-op (with error toast) when `isExternalStorageSupported('save-file')` returns false; `handleOpenFolder` checks `'folder'`. Each needs only its own picker.
-- **Map-browser launch (Step 4C):** after a successful replay-mode scan, `handleOpenFolder` calls the optional `onReplayFolderScanned(folderHandle)` dep so the map-centric browser can build its coverage index and present itself as the primary replay selector. The call is awaited but its failure is caught and logged — a map-browser launch error must not abort the modal flow. It is **not** called in recording mode.
+- Each dialog needs only its own picker: `isExternalStorageSupported('save-file')` for the file, `'folder'` for the folder.
 
 ## Examples
 
 ```ts
 const folderManager = createFolderManager({
-  getIsReplayMode: () => replayHandlers.getIsReplayMode(),
-  setReplayZipScenariosCache: (c) =>
-    replayHandlers.setReplayZipScenariosCache(c),
+  getStore: () => store,
   showError,
   updateStatus,
-  populateScenarios,
-  setSaveLocationSelected,
-  validateEnterButton,
-  populateReplayScenarios,
-  updateFolderStatus(text) {
-    const el = document.getElementById('folder-status');
-    if (el) el.textContent = text;
-  },
-  updateSaveStatus(text) {
-    const el = document.getElementById('save-status');
-    if (el) el.textContent = text;
-  },
+  readRecordings: (folder) => olderRecordings.read(folder),
 });
-
 await folderManager.handleOpenFolder();
-folderManager.getCurrentScenarioName(); // → 'MyScenario'
 ```
 
 ## Tests
 
-- `storage/folder-manager.test.ts` — covering recording-mode folder open, replay-mode folder open, save location selection, scenario change, ref point loading with averaged GPS and map overlay forwarding, state accessors, reset, and the eager indexing pass (immediate start after Enter AR validation, per-scenario persistence, H3 gap-fill incl. neighbor skip and newest-wins, current-scenario refresh, single-flight abort, failure/abort outcomes, lazy-recovery no-op while active, strict-routing lazy recovery).
+- `folder-manager.test.ts`: opening a folder on a device with and without AR, both dialogs with their failures, a scenario change, loading and averaging reference points, reset, and the indexing pass (per scenario, gap fill, the newest wins, early refresh, single flight, failure and abort, the lazy recovery).

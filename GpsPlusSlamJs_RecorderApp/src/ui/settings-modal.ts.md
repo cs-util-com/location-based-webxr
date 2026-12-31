@@ -2,7 +2,7 @@
 
 ## Purpose
 
-UI component for the settings modal dialog. Allows users to configure recording options (depth sampling, image capture, occupancy, visualization, compass debug, QR, …) with sliders, checkboxes and selects.
+The settings page of the start screen. It configures recording options (depth sampling, image capture, occupancy, visualization, compass debug, QR, …) with sliders, checkboxes and selects.
 
 ## Architecture: declarative option↔DOM binding
 
@@ -20,29 +20,28 @@ A small engine consumes the table:
 - `populateForm(options)` shows the options in every bound control (values and labels).
 - `refreshControlStates()` re-evaluates every `enabledWhen` after any control event and after populate. Gating reads the **DOM state** of the controlling checkboxes (not the working copy) so it stays evaluable while the modal is hidden — pinned by the compass-gating tests.
 
-**Adding an option = one table entry + the HTML** (control + `${id}-value` label for sliders). Never hand-write a handler/populate pair. A typo'd id fails the binding-completeness test (see Tests) instead of shipping a dead control.
+**Adding an option = one table entry + its item in `settings-groups.ts`.** Never hand-write a handler/populate pair. A typo'd id fails the binding-completeness test (see Tests) instead of shipping a dead control.
 
 ## Public API
 
 ### Functions
 
-| Function                                 | Input               | Output                     | Description                                       |
-| ---------------------------------------- | ------------------- | -------------------------- | ------------------------------------------------- |
-| `initSettingsModal(callback?, clearCb?)` | `(options) => void` | `void`                     | Initializes modal, binds the table, wires buttons |
-| `showSettingsModal()`                    | -                   | `void`                     | Shows modal, loads current options                |
-| `hideSettingsModal()`                    | -                   | `void`                     | Hides modal, discards unsaved changes             |
-| `isSettingsModalVisible()`               | -                   | `boolean`                  | Check if modal is currently shown                 |
-| `getWorkingOptions()`                    | -                   | `RecordingOptions \| null` | Get current unsaved options (for testing)         |
-| `getOptionBindingIdsForTesting()`        | -                   | `{id, kind}[]`             | Table ids/kinds for the binding-completeness test |
+| Function                                           | Input               | Output                     | Description                                       |
+| -------------------------------------------------- | ------------------- | -------------------------- | ------------------------------------------------- |
+| `initSettingsModal(callback?, clearCb?, closeCb?)` | `(options) => void` | `void`                     | Initializes modal, binds the table, wires buttons |
+| `showSettingsModal()`                              | -                   | `void`                     | Shows modal, loads current options                |
+| `hideSettingsModal()`                              | -                   | `void`                     | Hides modal, discards unsaved changes             |
+| `isSettingsModalVisible()`                         | -                   | `boolean`                  | Check if modal is currently shown                 |
+| `getWorkingOptions()`                              | -                   | `RecordingOptions \| null` | Get current unsaved options (for testing)         |
+| `getOptionBindingIdsForTesting()`                  | -                   | `{id, kind}[]`             | Table ids/kinds for the binding-completeness test |
 
-> **Note:** HTML markup lives in `index.html`. Tests use `../test-utils/html-fixtures.ts` to load production HTML, ensuring tests always match the actual UI.
+> **Note:** `index.html` holds the empty page; `settings-groups.ts` builds the groups. Tests use `../test-utils/html-fixtures.ts` to load production HTML, ensuring tests always match the actual UI.
 
 ### UI Elements Expected
 
 | Element ID                                | Type     | Purpose                                                                                                                                                                                          |
 | ----------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `settings-modal`                          | div      | Modal container (should have `hidden` class)                                                                                                                                                     |
-| `btn-settings`                            | button   | Opens settings modal                                                                                                                                                                             |
 | `btn-settings-close`                      | button   | Closes modal without saving                                                                                                                                                                      |
 | `btn-settings-save`                       | button   | Saves and closes modal                                                                                                                                                                           |
 | `btn-settings-reset`                      | button   | Resets to defaults                                                                                                                                                                               |
@@ -122,8 +121,11 @@ A small engine consumes the table:
 
 ## Invariants & Assumptions
 
-- Modal starts with `hidden` class applied
-- Changes are only persisted on Save, not on close/backdrop click
+- The page starts hidden. The start screen opens and closes it: `closeCb` runs when the user leaves
+- Leaving drops unsaved changes. Clearing the reference point cache asks first
+- The line above the main button counts the unsaved changes; the button says "Save" then, else "Done"
+- It works on every device, also one without AR
+- Changes are only persisted on Save, not on leaving the page. "Reset to defaults" stores at once
 - Sliders are disabled when their parent toggle is unchecked (`enabledWhen` rules in `OPTION_BINDINGS`)
 - Slider min/max/step are applied ONCE at init from the validation constraints — one source of truth, so the UI can never offer a value the validator would clamp away
 - Slider inputs that parse non-finite are dropped (never written into the working copy); save-time validation remains the authoritative clamp
@@ -157,10 +159,8 @@ initSettingsModal((options) => {
   // Apply new options to capture systems
 });
 
-// Open modal (e.g., from a button click)
-document
-  .getElementById('btn-settings')
-  .addEventListener('click', showSettingsModal);
+// The start screen calls this when its settings page opens.
+showSettingsModal();
 ```
 
 ## Tests
@@ -168,12 +168,12 @@ document
 - `settings-modal.test.ts`: unit tests
   - Binding-table completeness: every `OPTION_BINDINGS` id resolves to the right element kind (checkbox/range/select) in production HTML, and every slider has its `${id}-value` label — a typo'd table id fails here instead of shipping a dead control
   - Production HTML validation: modal and button markup from `index.html`
-  - Modal visibility: show/hide behavior
+  - The page: show and hide, one group open at a time
   - Form population: checkboxes, sliders, selects (incl. legacy-field migrations)
   - Slider interactions: value updates + label formats on input, plus the touch-gesture trio (a vertical swipe over a slider changes nothing; a sideways drag and a short tap both do)
   - Gaussian splatting capture preset: the button sets the three image fields and nothing else when the move speed limit is at least its default (the rest of the working copy unchanged); a lower limit is raised to the default with the rest of the filter kept, a higher one is never lowered, and the restore button leaves the limit alone; the sliders and labels show the preset ("250 ms", "÷3"), the restore button sets the image defaults back (also straight from stored values, so quality is seen changing), both buttons follow the image switch (also when it is stored off), the hint names the cost and the raised limit, and Save stores the preset unchanged through validation
   - Gating: parent-toggle → sub-control disabling, incl. the compass rules
-  - Save/reset/close behavior (a click on the backdrop closes without saving, a click inside does not) and persistence round-trips
+  - Save/reset/close behavior, the question before clearing the cache and persistence round-trips
   - Build label population and graceful fallback when metadata is unavailable
 - `settings-modal.controls.test.ts`: table-driven tests over every control, checked against a list of the intended fields that is independent of `OPTION_BINDINGS`
   - Every input and select of the dialog is bound, and every bound control has a row in the list

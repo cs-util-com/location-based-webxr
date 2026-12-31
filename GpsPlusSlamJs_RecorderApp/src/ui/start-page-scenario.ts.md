@@ -1,0 +1,28 @@
+# `start-page-scenario.ts`
+
+## Purpose
+
+The page "Scenario and notes": choose the place a recording belongs to or name a new one, write a note, and get reference points back from older recordings.
+
+## Public API
+
+- `createScenarioPage(root, { store, useScenario, nameScenario })`: a `StartPageView`.
+  - `useScenario(name)` loads an existing scenario with its reference points.
+  - `nameScenario(name)` files the next recording under a new name.
+
+## Invariants & assumptions
+
+- Choices count only with "Use this". Back leaves everything as it was.
+- A new name is trimmed. An empty one keeps the button off, with the reason. One that exists already is taken as that scenario, so there are never two of one name.
+- The current scenario is always listed, also before it has a recording.
+
+## Example
+
+```ts
+createScenarioPage(root, { store, useScenario, nameScenario });
+```
+
+## Tests
+
+- `start-screen-mount.test.ts`: an existing and a new scenario, an empty and a known name, the notes, and reference points.
+- `playwright-tests/setup-modal.spec.js` in a browser.
