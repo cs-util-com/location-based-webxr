@@ -229,14 +229,49 @@ describe('createGroundFog', () => {
     fog.dispose();
   });
 
-  // WHY: a visitor who asked for less motion must not get drifting fog.
-  it('drifts with the frame, and stands for less motion', () => {
-    for (const still of [false, true]) {
-      const fog = createGroundFog('m4', { still });
-      fog.drift(5000);
-      expect(uniform(fog.near, 'fogTime')).toBe(still ? 0 : 5);
-      fog.dispose();
+  /** The drift after frames at these times, ms, in seconds. */
+  const driftedS = (times: readonly number[], still = false) => {
+    const fog = createGroundFog('m4', { still });
+    for (const atMs of times) fog.drift(atMs);
+    const seconds = uniform<number>(fog.near, 'fogTime');
+    expect(uniform(fog.globe, 'fogTime')).toBe(seconds);
+    fog.dispose();
+    return seconds;
+  };
+  const steady = (perSecond: number, seconds: number, from = 5000) =>
+    Array.from(
+      { length: perSecond * seconds + 1 },
+      (_, i) => from + (i * 1000) / perSecond
+    );
+
+  // WHY: the banks' speed is in metres a second, however often a page draws.
+  it('drifts with the clock at 10 and at 60 frames a second', () => {
+    for (const perSecond of [10, 60]) {
+      expect(driftedS(steady(perSecond, 4)), String(perSecond)).toBeCloseTo(4);
     }
+  });
+
+  // WHY THIS TEST MATTERS. A page may draw no frame for minutes. By its clock
+  // the banks would then stand kilometres away in the next one.
+  it('goes on from where it stood after a rest', () => {
+    const before = steady(60, 1);
+    const last = before.at(-1)!;
+    const step = driftedS([...before, last + 60_000]) - driftedS(before);
+    expect(step).toBeGreaterThan(0);
+    // A quarter of a second, but for rounding.
+    expect(step).toBeLessThan(0.2501);
+    // The first frame of a page that is open for long is no rest either.
+    expect(driftedS([3_600_000])).toBe(0);
+  });
+
+  it('never drifts back', () => {
+    // WHY: a clock that steps back would make every bank jump.
+    expect(driftedS([5000, 5100, 4000, 4100])).toBeCloseTo(0.2);
+  });
+
+  // WHY: a visitor who asked for less motion must not get drifting fog.
+  it('stands for less motion', () => {
+    expect(driftedS(steady(10, 4), true)).toBe(0);
   });
 
   // WHY: a wrong edge must not leave the city before it in the picture, and a
