@@ -42,6 +42,9 @@ test.describe("the ground's reach", () => {
 
 /**
  * The globe's own requests: its code and images. By path, so the dev server's and a build's names both match.
+ * The drawn city that every app shares lies in the globe's package too
+ * (`src/city/`) and is not the globe: the city alone needs it. Whatever that
+ * folder would load from the rest of the package counts as the globe.
  *
  * @param {import('@playwright/test').Page} page
  */
@@ -50,7 +53,11 @@ function watchGlobeRequests(page) {
   const seen = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (/world-globe|GpsPlusSlamJs_Globe|globe-assets/.test(pathname)) {
+    if (
+      /world-globe|GpsPlusSlamJs_Globe\/(?!src\/city\/)|globe-assets/.test(
+        pathname,
+      )
+    ) {
       seen.push(pathname);
     }
   });
