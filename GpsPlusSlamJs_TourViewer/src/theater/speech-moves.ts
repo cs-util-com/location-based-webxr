@@ -517,11 +517,11 @@ function leastOfCut(plan: Plan, one: Moving): number {
   if (cut === undefined || !isFirst) return -Infinity;
   const beginsS = hasHead(take, piece) ? at - HEAD_S : take.startS;
   // At its stop just enough is left, and after a move a rounding less. What is
-  // short by no more than that now may be so elsewhere, but no shorter than by
-  // the nanosecond of this comparison: with a wider tolerance each move would
-  // take a little more.
+  // short by no more than that now may be so elsewhere, but no shorter, or
+  // by a nanosecond in all: a tolerance on top of it would take a little more
+  // with each move.
   const lessS = Math.max(0, cut.startS + LEAST_S - beginsS);
-  const spareS = (lessS < ROUNDING_S ? lessS : 0) + 1e-9;
+  const spareS = Math.max(lessS < ROUNDING_S ? lessS : 0, 1e-9);
   const isEnough = (byS: number): boolean =>
     beginsS + byS >= cutFrom(plan, cut, byS) - spareS;
   // The one that is cut moves with this one or stays behind it, or its start
