@@ -253,6 +253,38 @@ describe("a scan and an earlier splat", () => {
     expect(await bed.keys()).toEqual(expect.arrayContaining(was));
   });
 
+  // Why: the copy takes seconds to read on a phone. A tap on "Go on" or "Save"
+  // meanwhile would keep the splat, and the scan would be dropped unsaid.
+  it.each([
+    ["came back", false],
+    ["could not be written to its file", true],
+  ])(
+    "offers nothing of a splat that %s while the scan opens",
+    async (_, over) => {
+      const bed = await withRun("old");
+      await handOver(bed, "one");
+      const p = await open(bed);
+      if (over) {
+        p.v.run.goodEnough();
+        await idle();
+        p.disk.full = true;
+        await p.tap("main");
+      }
+      expect(p.ref("main").textContent).toBe(over ? "Save again" : "Go on");
+      p.v.tab.holdOf = /write one\.json/;
+      const tapped = p.tap("instead");
+      await idle();
+      expect(p.waiting().busy).toBe("opening");
+      expect(p.live().phase).toBe(over ? "ended" : "returned");
+      expect(p.ref("main").textContent).toBe("One moment");
+      expect(p.ref("main").hasAttribute("disabled")).toBe(true);
+      expect(p.shows("second")).toBe(false);
+      p.v.tab.release();
+      await tapped;
+      expect(p.live()).toMatchObject({ phase: "preparing", scan: "one" });
+    },
+  );
+
   it("names the splat that goes where it cannot be shown", async () => {
     const bed = await withRun("old");
     await handOver(bed, "one");

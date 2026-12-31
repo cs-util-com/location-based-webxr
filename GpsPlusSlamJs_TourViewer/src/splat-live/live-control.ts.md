@@ -8,13 +8,16 @@ What the live page's one round control offers in each state.
 
 - `controlOf(state, nextScan?, opens?) -> Control | null` - `main` (the one main action, or null), `second`
   (the quieter one, for which the control opens) and `wait` (words in place of a
-  button). `nextScan`: a scan of this phone may follow now (`startsScan`), `opens`: it is on its way already, which keeps the button busy. Null hides the control. Never throws.
+  button). `nextScan`: a scan of this phone may follow now (`startsScan`), `opens`: one is on its way. Null hides the control. Never throws.
 
 Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 
 ## Invariants & assumptions
 
 - Nothing is offered while a chosen file is looked into: it may take the run's place.
+- While a scan opens (`opens`) beside a run that came back or is over, the button is busy and says
+  "One moment", whether that run is saved or let go: going on or saving would keep the run, and the
+  scan would be dropped.
 - At most one main action. Asking: Make all, and Only the first with its minutes beside it.
   Came back: Go on, and Good enough beside it; the other way
   round once it stopped twice in a row; Good enough alone where the card is refused.

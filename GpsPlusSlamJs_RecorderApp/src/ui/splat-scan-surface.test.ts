@@ -31,12 +31,15 @@ import {
   packagingSucceeded,
   stopReset,
   stopStepReached,
+  zipDelivered,
+  zipShared,
 } from '../state/session-export-slice';
 import { NO_DEPTH_LINE, START_LINE } from './splat-scan-lines';
 import {
   mountSplatScanSurface,
   NO_SPLAT_LINES,
   NOT_SAFE_LINE,
+  SHARED_LINE,
   type SplatScanSurface,
 } from './splat-scan-surface';
 
@@ -247,6 +250,22 @@ describe('mountSplatScanSurface', () => {
     expect(onward().classList.contains('hidden')).toBe(true);
     expect(reason().textContent).toBe(NOT_SAFE_LINE);
     // The next scan starts without it.
+    record();
+    expect(reason().hidden).toBe(true);
+  });
+
+  // Why: "Tap Share" after a share that worked reads as if it had failed. But
+  // a share proves nothing about the file, so the page only says how to go on.
+  it('says how to go on once the zip was shared', () => {
+    packed('ready');
+    // The zip is in the picked file, but not proven whole: nobody shared it.
+    store.dispatch(zipDelivered('s'));
+    expect(reason().textContent).toBe(NOT_SAFE_LINE);
+    store.dispatch(zipShared('s'));
+    expect(reason().textContent).toBe(SHARED_LINE);
+    expect(SHARED_LINE).toMatch(/splat page/);
+    expect(SHARED_LINE).not.toMatch(/safe|Tap Share/);
+    expect(onward().classList.contains('hidden')).toBe(true);
     record();
     expect(reason().hidden).toBe(true);
   });

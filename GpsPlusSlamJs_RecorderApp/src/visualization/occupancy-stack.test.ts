@@ -62,12 +62,17 @@ import { OccupancyGrid } from 'gps-plus-slam-app-framework/ar/occupancy-grid';
 import { OccupancyCubesVisualizer } from 'gps-plus-slam-app-framework/visualization/occupancy-cubes-visualizer';
 import { createOccluderSink } from 'gps-plus-slam-app-framework/visualization/occluder-sink';
 import { wireOccupancyGridSubscribers } from './wire-occupancy-grid-subscribers';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import { createRecorderStore } from '../state/recorder-store';
 import { wireOccupancyStack, type OccupancyStackDeps } from './occupancy-stack';
 
 const arWorldGroup = { name: 'arWorldGroup' } as unknown as never;
 const store = {
   getState: () => null,
 } as unknown as OccupancyStackDeps['store'];
+
+const liveStore = () =>
+  createRecorderStore({ storageBackend: new NullStorageBackend() });
 
 function occupancy(
   overrides: Partial<OccupancyStackDeps['occupancy']> = {}
@@ -236,6 +241,70 @@ describe('wireOccupancyStack', () => {
     expect(createOccluderSink).not.toHaveBeenCalled();
     expect(wirerOptions().occluder).toBeUndefined();
     expect(wirerOptions().grid).toBe(stack.grid);
+  });
+
+  // Why: the style in the options is part of every recording, so the lines
+  // must come without changing it, and with the source of their levels.
+  it('draws the view coverage in place of the debug style, only when asked', () => {
+    const deps = {
+      arWorldGroup,
+      store: liveStore(),
+      occupancy: occupancy({
+        persistentOcclusion: true,
+        occluderDebugStyle: 'wireframe',
+      }),
+      depthIntervalMs: 1000,
+      showCubes: false,
+    } as const;
+    const look = () => vi.mocked(createOccluderSink).mock.calls.at(-1)![1];
+
+    expect(wireOccupancyStack(deps).onCapture).toBeNull();
+    expect(look().debugStyle).toBe('wireframe');
+    expect(look()).not.toHaveProperty('cellLevel');
+
+    const stack = wireOccupancyStack({ ...deps, viewCoverage: true });
+    expect(look().debugStyle).toBe('view-coverage');
+    expect(look().cellLevel!(1)).toBe(0);
+    expect(stack.onCapture).toBeTypeOf('function');
+    expect(deps.occupancy.occluderDebugStyle).toBe('wireframe');
+    stack.dispose();
+    expect(calls.slice(-2)).toEqual(['unsubscribe', 'occluder.dispose']);
+  });
+
+  // Why: each new mesh of the lines costs the phone a pause on the main
+  // thread. Every depth sample still goes into the grid; only the mesh waits.
+  it.each([
+    [200, 1000],
+    [2500, 2500],
+  ])(
+    'with depth every %s ms, asks for new lines every %s ms',
+    (depth, mesh) => {
+      const deps = {
+        arWorldGroup,
+        store: liveStore(),
+        occupancy: occupancy({ persistentOcclusion: true }),
+        depthIntervalMs: depth,
+        showCubes: false,
+      } as const;
+      wireOccupancyStack({ ...deps, viewCoverage: true });
+      expect(wirerOptions().refreshIntervalMs).toBe(mesh);
+      wireOccupancyStack(deps);
+      expect(wirerOptions().refreshIntervalMs).toBe(depth);
+    }
+  );
+
+  // Without a surface there is nothing to draw the count on.
+  it('counts nothing without the persistent occluder', () => {
+    const stack = wireOccupancyStack({
+      arWorldGroup,
+      store,
+      occupancy: occupancy(),
+      depthIntervalMs: 1000,
+      showCubes: false,
+      viewCoverage: true,
+    });
+    expect(stack.onCapture).toBeNull();
+    expect(createOccluderSink).not.toHaveBeenCalled();
   });
 
   it('appends the log context to a grid-update failure', () => {

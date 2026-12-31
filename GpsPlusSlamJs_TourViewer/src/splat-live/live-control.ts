@@ -11,6 +11,7 @@ import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
   canSave,
   canTrain,
+  isOver,
   nextPiece,
   type LiveExport,
   type LiveState,
@@ -89,8 +90,8 @@ const saving = (): Control =>
   only(main("save", "save", "Saving", { busy: true }));
 
 /** Null where the page has nothing to offer and nothing to wait for.
- *  `nextScan`: a scan waits that may follow the run now; `opens`: it is on its
- *  way already. */
+ *  `nextScan`: a scan waits that may follow the run now; `opens`: one is on its
+ *  way, also in place of a splat that is in no file. */
 export function controlOf(
   s: LiveState,
   nextScan = false,
@@ -98,6 +99,9 @@ export function controlOf(
 ): Control | null {
   // The run may be about to give way to the file that is looked into.
   if (s.sorting) return null;
+  // Whatever is begun now would keep the run, and the scan would be dropped.
+  if (opens && (s.phase === "returned" || isOver(s)))
+    return only(main("new-scan", "play", "One moment", { busy: true }));
   switch (s.phase) {
     case "start":
     case "reading":
@@ -132,8 +136,6 @@ export function controlOf(
     case "ended":
     case "failed":
       if (!canSave(s)) return null;
-      if (nextScan && opens)
-        return only(main("new-scan", "play", "One moment", { busy: true }));
       return whenOver(s, nextScan);
   }
 }
