@@ -29,6 +29,7 @@ import {
   BESIDE_REACH_M,
   BIN_KIND,
   facingYaws,
+  FOUNTAIN_REACH_M,
   isHidden,
   isPath,
   isWaterOrFountain,
@@ -39,13 +40,6 @@ import {
 } from "./facing.js";
 import { stableRotationY } from "./stable-jitter.js";
 
-/**
- * How far around an object the map can change its place or direction, metres:
- * a bin asks for a rival bin (up to 6.6 m), that one for its bench (3 m), and
- * that for a fountain (12 m). With room to spare.
- */
-export const LAYOUT_REACH_M = 25;
-
 /** How far from the middle of a bench a bin beside it stands, metres. */
 const BESIDE_M = 1.2;
 /** How far before or behind that line it may stand, metres. */
@@ -54,6 +48,24 @@ const BENCH_DEPTH_M = 0.35;
 const WALL_CLEAR_M = 0.5;
 const PATH_CLEAR_M = 0.75;
 const OBJECT_CLEAR_M = 0.6;
+
+/**
+ * How far around an object the map can change its place or direction, whole
+ * metres: the legs of the longest chain, added up. A bin looks at the place it
+ * could take, that is wanted by a rival bin, which had a nearer place, but
+ * there it would stand before another bench, and that one looks at a fountain.
+ *
+ * NO ROOM TO SPARE: they come to 24.8 of 25 m. It grows with every reach, and
+ * so does what a caller that builds cell by cell has to load around a cell.
+ */
+export const LAYOUT_REACH_M = Math.ceil(
+  BESIDE_REACH_M + // to its new place
+    OBJECT_CLEAR_M + // to the place of the rival
+    BESIDE_REACH_M + // back to where the rival is mapped
+    BESIDE_REACH_M + // to the rival's nearer place
+    Math.hypot(BESIDE_REACH_M, BESIDE_M) + // to the bench it is before
+    FOUNTAIN_REACH_M,
+);
 
 export interface LayoutItem {
   readonly feature: OsmFeature & { readonly type: "node" };

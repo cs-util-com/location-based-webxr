@@ -21,7 +21,8 @@ Inside `mesh/`, but for the reach.
   - `Placed`: `{ position, at, isMoved, yaw }`; `at` is the position on the earth,
     for the height of the ground there.
 - `LAYOUT_REACH_M` (25): how far around an object the map can change its place or
-  direction. Exported from the package for a caller that builds cell by cell.
+  direction, the sum of the reaches along the longest chain (24.8 m) in whole metres.
+  Raising a reach raises it. Exported from the package for a caller that builds cell by cell.
 
 No error modes.
 
@@ -55,7 +56,8 @@ most of that is the bench that turns, not the bin that moves.
 
 ## Tests
 
-`furniture-layout.test.ts`: both sides, what stays, what is in the way, two bins for one
+`furniture-layout.test.ts`: both sides, what stays, what is in the way (beside
+the place and on the way to it), the reach, two bins for one
 place, both layers alike. `furniture-layout.property.test.ts`: mapped directions stay,
 only bins move, a moved bin is clear of walls and paths, the same in any order and with
 anything further off.

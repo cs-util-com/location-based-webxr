@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { featureKey, type OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
-import { layoutFurniture } from "./furniture-layout.js";
+import { LAYOUT_REACH_M, layoutFurniture } from "./furniture-layout.js";
 import { buildPoiMarkers } from "./poi.js";
 import { buildStreetFurniture, compassYawRad } from "./street-furniture.js";
 
@@ -58,6 +58,14 @@ const binsOf = (...features: OsmFeature[]): [number, number][] => {
 };
 
 describe("a bin by a bench", () => {
+  const inTheWay: Record<string, string>[] = [
+    { barrier: "wall" },
+    { building: "yes" },
+    { natural: "water" },
+    { amenity: "fountain" },
+    { highway: "footway" },
+  ];
+
   it("goes to the nearer side from the front, the back and the middle", () => {
     expect(binsOf(bench(), bin(0.4, 1.5))).toEqual([[1.2, 0.35]]);
     expect(binsOf(bench(), bin(-0.4, -1.5))).toEqual([[-1.2, -0.35]]);
@@ -86,15 +94,19 @@ describe("a bin by a bench", () => {
       line(tags, [0.9, -5], [0.9, 5]),
       line(tags, [-0.9, -5], [-0.9, 5]),
     ];
-    const inTheWay: Record<string, string>[] = [
-      { barrier: "wall" },
-      { building: "yes" },
-      { natural: "water" },
-      { amenity: "fountain" },
-      { highway: "footway" },
-    ];
     for (const tags of inTheWay) {
       expect(binsOf(bench(), ...across(tags), bin(0.2, 1))).toEqual([[0.2, 1]]);
+    }
+  });
+
+  it("does not go through a wall, water or a path to a place that is free", () => {
+    // WHY: here both places keep their distance from the line, so only the
+    // look at the way there can refuse them.
+    for (const tags of inTheWay) {
+      const between = line(tags, [-9, 1.2], [9, 1.2]);
+      expect(binsOf(bench(), between, bin(0.2, 2))).toEqual([[0.2, 2]]);
+      const beyond = line(tags, [-9, 2.8], [9, 2.8]);
+      expect(binsOf(bench(), beyond, bin(0.2, 2))).toEqual([[1.2, 0.35]]);
     }
   });
 
@@ -117,6 +129,15 @@ describe("a bin by a bench", () => {
     ];
     expect(binsOf(bench(), first, second)).toEqual(both);
     expect(binsOf(second, first, bench())).toEqual([...both].reverse());
+  });
+});
+
+describe("LAYOUT_REACH_M", () => {
+  it("is 25 m, which the reaches of the rules nearly use up", () => {
+    // WHY: a builder that goes cell by cell trusts a cell that knows this much
+    // around an object. The reaches add up to 24.8 m, so one raised by a
+    // little needs more; then this number and the builders have to follow.
+    expect(LAYOUT_REACH_M).toBe(25);
   });
 });
 
