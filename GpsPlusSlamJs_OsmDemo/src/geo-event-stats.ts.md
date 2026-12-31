@@ -9,7 +9,7 @@ The shape of a geo-event search's cost, and the one line that reports it.
 - `GeoEventStats` — plain data, so it crosses the worker boundary:
   - `reachCells`, `tilesFetched` — how much ground the search prepared.
   - `climbsStarted`, `heatLookups` — how much climbing it then did.
-  - `chunksPinnedPeak`, `pinnedOverCap` — the chunks it read, **for this search
+  - `chunksPinnedPeak`, `pinnedOverCap`: the chunks it read, **for this search
     only**.
   - `ensureMs`, `climbMs`: where the wall clock went. `climbMs` is the last search,
     over all tiles, without the scoring of its ground; all else is `ensureMs`.

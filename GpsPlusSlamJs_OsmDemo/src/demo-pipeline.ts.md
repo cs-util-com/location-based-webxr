@@ -29,9 +29,8 @@ path, with no DOM in it.
     loaded already.** Only the reach of the batches that are tried counts: a tile
     whose first ten places give a quest needs no map for the next ten. It is left
     out when a batch reaches missing map. Asking only for the centre of the tile
-    broke the promise the method's own docstring makes — that a
-    neighbour whose data is missing is skipped, because loading one costs
-    ~15–90 s. The ground a neighbour's climbs can reach extends
+    broke the promise that a neighbour whose data is missing is skipped, because
+    loading one costs 15 to 90 s. The ground a neighbour's climbs can reach extends
     `CLIMB_STEPS + 1` cells past each of its candidates, and its candidates are
     seeded across its whole bounding box: ~550 m past the centre, into fetch
     tiles nothing had checked. Measured at the demo's Manhattan default as six
