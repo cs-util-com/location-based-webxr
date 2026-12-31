@@ -8,7 +8,7 @@ What becomes of a mended drawing: it is left out of the character or taken in, a
 
 - `createMendingDesk(...) -> { opened, good, cuts, finish, isSaving, mark }`.
   - `opened(found)`: another figure is on the canvas. With a `source` its picture can be cut anew.
-  - `finish()`: saves the cut when it is another one than that of the character. Called whenever a sheet with these settings closes.
+  - `finish(room?)`: saves the cut, once `room` has settled, when it is another one than that of the character. Called whenever a sheet with these settings closes.
   - `mark(index, isOut)`: leaves a drawing out or takes it in. Never rejects; says what went wrong, and then nothing is changed.
   - `isSaving(libraryId)`: a new cut of it is on its way, which will take its place.
 
