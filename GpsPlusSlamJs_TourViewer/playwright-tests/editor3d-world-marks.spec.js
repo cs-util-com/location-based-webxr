@@ -284,6 +284,10 @@ test("an ambient sound's icon is drawn and seen from above over relief standing 
       return at?.groundM ?? null;
     })
     .toBeCloseTo(SQUARE_GROUND_M + RELIEF_ABOVE_STATIONS_M, 0);
+  // The page's note of the opened tour ("Opened ...") lies over the view's
+  // lower middle for some seconds, and so over a part of this icon: a
+  // screenshot shows the note, whatever is drawn under it.
+  await expect(page.locator(".toast")).toHaveCount(0, { timeout: 30_000 });
   await afterFrames(page, 4);
 
   // The icon's middle on the screen: the middle of the points a press
