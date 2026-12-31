@@ -27,10 +27,10 @@ const OVER_HIP = 0.03;
 const CLOTH = {
   /** So much of a leg's movement the cloth over it takes, the rest is that of
    *  the hips: with all of it, the cloth of both legs would cross. */
-  follows: 0.5,
-  /** Over this way, half over and half under where a leg comes out, it goes
-   *  over into the cloth. */
-  hem: 0.1,
+  follows: 0.6,
+  /** Over this way from where a leg comes out of the cloth on, it goes over
+   *  into its own movement. */
+  hem: 0.07,
   /** From one leg to the other the cloth goes over in so many times the way
    *  between them. */
   across: 1.7,
@@ -66,8 +66,9 @@ function clothIn(
     shareAt(x: number, y: number): readonly [moves: number, lies: number] {
       const over = y - outAt(x);
       const tip = smoothstep(between([x, 1 - y - below]), 0, CLOTH.tip);
+      // The edge of the cloth is all cloth: ragged, it would be torn apart.
       const above = (way: number): number =>
-        Math.max(tip, smoothstep(over, -way / 2, way / 2));
+        Math.max(tip, smoothstep(over, -way, 0));
       return [above(CLOTH.hem), above(LAYER.edge)];
     },
     /** Of the hips and of the upper and lower part of each leg. */
