@@ -51,13 +51,11 @@ describe('doesPointEnd', () => {
     }
   });
 
-  // Why: a person may insist on a shot from the same place. It repeats the
-  // ray before it, and would confirm a wrong one.
-  it('ends no good point on a ray that repeats a place, before the 5th', () => {
-    const quality = measurePoint(raysOnArc());
-    expect(
-      [3, 4, 5].map((count) => doesPointEnd(quality, count, false))
-    ).toEqual([false, false, true]);
+  // Why: whoever took one big step may shoot twice from there. The rays
+  // decide, not the place of the last one.
+  it('ends a good point also on a ray that repeats a place', () => {
+    const [first, , last] = raysOnArc();
+    expect(ends([first!, last!, last!])).toBe(true);
   });
 
   // Why: the 4th ray is the confirmation a hand that shakes more needs.

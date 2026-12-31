@@ -20,19 +20,13 @@ const WEAK_RAYS = 5;
 
 /**
  * Whether the point of these rays sets itself now. Rays that disagree or do
- * not meet never make a point.
- *
- * @param isOwnView whether the last ray came from a place of its own; one
- *   that repeats an earlier ray confirms nothing, so it ends no good point
+ * not meet never make a point. Where a ray came from is no condition of its
+ * own: the expected error already knows how little a repeated place adds.
  */
-export function doesPointEnd(
-  quality: PointQuality,
-  rayCount: number,
-  isOwnView = true
-): boolean {
+export function doesPointEnd(quality: PointQuality, rayCount: number): boolean {
   if (quality.state !== 'good' && quality.state !== 'weak') return false;
   if (rayCount >= WEAK_RAYS) return true;
-  if (quality.state === 'weak' || !isOwnView) return false;
+  if (quality.state === 'weak') return false;
   // A ray that is left out confirms nothing.
   return quality.used >= CONFIRMED_RAYS || quality.residualDeg <= CLOSE_DEG;
 }

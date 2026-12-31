@@ -76,58 +76,82 @@ describe('advise', () => {
       adviceAt(shoot(from(0)), from(1)),
       adviceAt(shoot(from(0)), from(26)),
       adviceAt(shoot(from(0), from(26)), from(27)),
-      adviceAt(shoot(from(0), from(26)), from(57)),
       adviceAt(shoot(from(0), from(25), from(60)), from(60)),
     ];
-    expect(steps.map((s) => [s.text, s.shutter.kind])).toEqual([
-      ['Aim at a corner or an edge', 'ready'],
-      ['Now step to the side', 'wait'],
-      ['Good place. Shoot the same spot', 'ready'],
-      ['Further to the side', 'wait'],
-      ['Good place. Shoot the same spot', 'ready'],
-      ['Aim at the next point', 'ready'],
+    expect(steps.map((s) => [s.text, s.shutter])).toEqual([
+      ['Aim at a corner or an edge', { kind: 'ready', label: 'First shot' }],
+      ['Step to the side and shoot again', { kind: 'ready', label: 'Shoot' }],
+      ['Step to the side and shoot again', { kind: 'ready', label: 'Shoot' }],
+      ['Shoot again, further to the side', { kind: 'ready', label: 'Shoot' }],
+      ['Aim at the next point', { kind: 'ready', label: 'First shot' }],
     ]);
     expect(steps[1]!.side).toBe('both');
     expect(steps[3]!.side).toBe('right');
   });
 
-  // Why: whoever took one big step stands where the second shot was. A third
-  // one from there would confirm a wrong aim instead of finding it.
-  it('asks for another place after two shots far apart', () => {
-    const two = shoot(from(0), from(60));
-    expect(adviceAt(two, from(60))).toMatchObject({
-      text: 'Now from another place',
-      shutter: { kind: 'wait' },
-      side: 'both',
-    });
-    expect(adviceAt(two, from(30)).shutter.kind).toBe('ready');
+  // Why: where the person stands is a hint and never a condition. A shutter
+  // that waits for an angle holds up who has no room to walk.
+  it('is ready to shoot from any place, and shows the error so far', () => {
+    const lists = [[0], [0, 0], [0, 12], [0, 60], [0, 9, 18], [0, 6, 12, 18]];
+    for (const places of lists) {
+      const shots = shoot(...places.map((deg) => from(deg)));
+      const { quality } = viewAfter(...shots).open!;
+      for (const here of [0, 1, 5, 30, 90]) {
+        const advice = adviceAt(shots, from(here));
+        expect(advice.shutter).toEqual({ kind: 'ready', label: 'Shoot' });
+        expect(advice.detail.startsWith('About ± ')).toBe(
+          quality.point !== null
+        );
+      }
+    }
   });
 
-  // Why: the shutter must not stay on "Shoot" once more shots are refused.
+  // Why: after one big step the shots reach far enough around, and "further
+  // to the side" would be wrong advice.
+  it('invites to another place after two shots far apart', () => {
+    expect(adviceAt(shoot(from(0), from(60)), from(60))).toMatchObject({
+      text: 'Shoot again from another place',
+      side: 'both',
+    });
+  });
+
+  // Why: from one place the shots agree and still say nothing about the
+  // distance. "Do not meet" would send the person looking for a bad aim.
+  it('says that all shots come from one place, up to the last one', () => {
+    const same = (count: number) =>
+      Array.from({ length: count }, (_, i) => from(i));
+    expect(adviceAt(shoot(...same(3)), from(2))).toMatchObject({
+      text: 'Step to the side and shoot again',
+      detail: 'All shots come from one place so far.',
+      shutter: { kind: 'ready' },
+      side: 'both',
+    });
+    expect(adviceAt(shoot(...same(6)), from(5))).toMatchObject({
+      text: 'All shots come from one place',
+      detail: 'Undo the last one, then step to the side.',
+      shutter: { kind: 'undo', label: 'Undo shot' },
+    });
+  });
+
+  // Why: the person has to learn that a shot missed, and what to do then.
   it('says what to do with shots that do not match', () => {
     const wrong = [0, 40, 20].map((deg, i) =>
       from(deg, i === 2 ? [0.9, 1.9, 0] : MARK)
     );
-    // From the same place again nobody can tell which shot missed.
-    const conflict = (deg: number) => adviceAt(shoot(...wrong), from(deg));
-    expect(conflict(20)).toMatchObject({
+    expect(adviceAt(shoot(...wrong), from(20))).toMatchObject({
       text: 'The shots do not match',
-      detail: 'Shoot the spot from another place, or undo.',
-      shutter: { kind: 'wait' },
-      side: 'both',
-    });
-    expect(conflict(70)).toMatchObject({
-      text: 'The shots do not match',
+      detail: 'Shoot again from another place, or undo.',
       shutter: { kind: 'ready' },
+      side: 'both',
     });
     const six = [
       ...wrong,
       ...[-30, 10, 55].map((d, i) => from(d, [i - 2, i, 0])),
     ];
     const open = six.map((ray) => rayFired({ ray, completesPoint: false }));
-    expect(adviceAt(open, from(20)).shutter).toEqual({
-      kind: 'undo',
-      label: 'Undo shot',
+    expect(adviceAt(open, from(20))).toMatchObject({
+      text: 'These shots do not meet',
+      shutter: { kind: 'undo', label: 'Undo shot' },
     });
   });
 
@@ -154,14 +178,13 @@ describe('advise', () => {
     const rays = [-30, 0, 30].map((deg, i) =>
       from(deg, i === 1 ? [0, 1.12, 0] : MARK)
     );
-    const advice = adviceAt(shoot(...rays), from(50));
-    expect(advice.text).toBe('Good. One more shot');
-    expect(advice.detail).toMatch(/^About ± \d+ cm\. /);
-    expect(advice.shutter.kind).toBe('ready');
-    // The place of the third shot would only repeat it.
-    const same = adviceAt(shoot(...rays), from(30));
-    expect(same.detail).toMatch(/another place/);
-    expect(same.shutter.kind).toBe('wait');
+    for (const here of [30, 50]) {
+      expect(adviceAt(shoot(...rays), from(here))).toMatchObject({
+        text: 'Good. One more shot',
+        detail: expect.stringMatching(/^About ± \d+ cm so far\.$/) as string,
+        shutter: { kind: 'ready', label: 'Last shot' },
+      });
+    }
   });
 
   it('waits while the view is lost', () => {

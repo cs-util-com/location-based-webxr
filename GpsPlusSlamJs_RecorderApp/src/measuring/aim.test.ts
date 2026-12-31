@@ -1,6 +1,6 @@
 /**
- * Why these tests matter: the ring, the arrow and "good place" are all a
- * person has to learn how to measure. Wrong, they teach the wrong thing.
+ * Why these tests matter: the ring and the arrow are all a person has to learn
+ * how to measure. Wrong, they teach the wrong thing.
  */
 import { describe, expect, it } from 'vitest';
 import type { Vector3 } from 'gps-plus-slam-app-framework/core';
@@ -46,68 +46,12 @@ describe('readAim', () => {
     expect(readAim(null, from(0)).side).toBeNull();
   });
 
-  // Why: "good place" is the moment to press; too early the shot is wasted,
-  // too late the person walks further than needed.
-  it('calls a place good as soon as a shot from it helps', () => {
-    const isGood = (rays: number[], deg: number, was = false) =>
-      readAim(shots(...rays), from(deg), was).isGoodPlace;
-    expect([24, 26].map((deg) => isGood([0], deg))).toEqual([false, true]);
-    expect([29, 31].map((deg) => isGood([-25, 0], deg))).toEqual([false, true]);
-    expect(isGood([0], 21, true)).toBe(true);
-    expect(isGood([0], 19, true)).toBe(false);
-    expect(readAim(null, from(0)).isGoodPlace).toBe(true);
-  });
-
-  // Why: a shot that repeats the one before it repeats its mistake as well,
-  // and then nothing disagrees. A place between two shots is a new view.
-  it('asks for a third view, also after one big step', () => {
-    const isGood = (deg: number) =>
-      readAim(shots(0, 60), from(deg)).isGoodPlace;
-    expect([60, 80, 40, 30, 86].map(isGood)).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-    ]);
-  });
-
-  // Why: a nearly full ring brings up "between the shots", so it has to begin
-  // exactly where a place between them counts.
-  it('is nearly full only when a place between two shots is good', () => {
-    for (const deg of [53, 56]) {
-      const two = shots(0, deg);
-      const isFull = readAim(two, from(deg)).locked >= NEARLY_FULL;
-      expect(isFull).toBe(readAim(two, from(deg / 2)).isGoodPlace);
-    }
-  });
-
-  // Why: with three shots a point is not always done, and in a narrow room
-  // nobody can walk further and further around it.
-  it('asks for less after the third shot', () => {
-    expect(readAim(shots(0, 10, 20), from(35)).isGoodPlace).toBe(true);
-  });
-
-  // Why: far away no angle is enough, so going closer has to count.
-  it('calls a closer place good when the spot is too far away', () => {
-    const far = [-35, 0, 35].map((deg) => {
-      const ray = from(deg);
-      return {
-        ...ray,
-        origin: ray.origin.map((v, i) => (i === 1 ? v : 8 * v)),
-      };
-    }) as unknown as AimRay[];
-    const quality = { ...measurePoint(far), state: 'weak' as const };
-    const open = {
-      rays: far,
-      quality: { ...quality, reason: 'large-error' as const },
-    } as Parameters<typeof readAim>[0];
-    const at = (part: number): AimRay => {
-      const { origin, direction } = far[1]!;
-      return { origin: [0, 1, origin[2] * part], direction };
-    };
-    expect(readAim(open, at(0.9)).isGoodPlace).toBe(false);
-    expect(readAim(open, at(0.7)).isGoodPlace).toBe(true);
+  // Why: a nearly full ring brings up "from another place", so it has to
+  // begin exactly where walking on stops being the best advice.
+  it('is nearly full once two shots reach far enough around', () => {
+    const locked = (deg: number) => readAim(shots(0, deg), from(deg)).locked;
+    expect(locked(54)).toBeLessThan(NEARLY_FULL);
+    expect(locked(56)).toBe(NEARLY_FULL);
   });
 
   // Why: a shot at another spot makes the point worse, so it must be noticed
@@ -118,10 +62,10 @@ describe('readAim', () => {
     expect(readAim(shots(-20, 0), aside).isOnSpot).toBe(false);
   });
 
-  // Why: without a view there is no place, and nothing may be recommended.
-  it('recommends nothing while the view is lost', () => {
+  // Why: without a view there is no place, and no way may be recommended.
+  it('recommends no way while the view is lost', () => {
     const lost = readAim(shots(0, 25), null);
-    expect(lost).toMatchObject({ side: 'both', isGoodPlace: false });
+    expect(lost).toMatchObject({ side: 'both', isOnSpot: true });
     expect(lost.live).toBe(lost.locked);
   });
 });
