@@ -12,6 +12,7 @@ import {
 import type { Heightfield } from "osm-h3";
 import type * as GlobeEditor from "gps-plus-slam-globe/editor";
 
+import type { CitySurroundings } from "./city-surroundings.js";
 import type { NightBase } from "./night-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { createWorldGlobe, type WorldParts } from "./world-globe.js";
@@ -228,7 +229,7 @@ const worldOf = (
   more: Partial<
     Pick<
       Parameters<typeof createWorldGlobe>[0],
-      "anchor" | "cloudsBefore" | "nightBase"
+      "anchor" | "cloudsBefore" | "nightBase" | "surroundings"
     >
   > = {},
 ) =>
@@ -388,6 +389,20 @@ describe("createWorldGlobe", () => {
     plain.frame(5000, true, 2);
     expect(air.skyGlow).toBeUndefined();
     plain.dispose();
+  });
+
+  // Why this test matters: the fog reads the land again when it is told of
+  // other heights, 36,864 of them. The globe's own tiles are pictures on a
+  // smooth ball: they bring none, and most tiles of a first load are theirs.
+  it("tells the fog of the relief's tiles, not of the globe's own", () => {
+    const { parts } = demo(60, () => undefined);
+    const landChanged = vi.fn();
+    const surroundings = { landChanged } as unknown as CitySurroundings;
+    const globe = worldOf(parts, false, { surroundings });
+    expect(heard.relief).toContain(landChanged);
+    expect(heard.globe).not.toContain(landChanged);
+    globe.dispose();
+    expect(heard).toEqual({ globe: [], relief: [] });
   });
 
   // Why this test matters: the clouds between the camera and the place thin

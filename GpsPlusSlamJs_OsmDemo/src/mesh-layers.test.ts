@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 import type { AreaTiles } from "osm-h3";
+import { LEAVES_BY_STRENGTH } from "./ground-base.js";
 
 import {
   AREA_LIFT_M,
@@ -305,6 +306,20 @@ describe("drawMeshLayers — what reaches the scene", () => {
     expect(stats.roads).toBe(2);
     expect(stats.poi).toBe(1);
     expect(stats.areas).toBe(1);
+  });
+});
+
+describe("the areas from far out", () => {
+  // Why this matters: without the mark they fade by their colour, which the
+  // area's shader brightens again, and stay as pale dots where no house is.
+  it("are marked to leave by their strength", () => {
+    const { objects } = drawMeshLayers(fullMesh());
+    const area = objects.find((o) => o.userData["regionId"] !== undefined);
+    const { material } = area as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.Material
+    >;
+    expect(material.userData[LEAVES_BY_STRENGTH]).toBe(true);
   });
 });
 
