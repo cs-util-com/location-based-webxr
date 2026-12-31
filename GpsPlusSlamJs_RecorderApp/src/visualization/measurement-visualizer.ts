@@ -25,7 +25,11 @@ import {
   createTextSprite,
   type TextSprite,
 } from 'gps-plus-slam-app-framework/visualization/text-sprite';
-import { formatArea, formatLength } from '../measuring/measure-format';
+import {
+  formatArea,
+  formatLength,
+  lengthWithError,
+} from '../measuring/measure-format';
 import type {
   MeasurementsView,
   MeasurementView,
@@ -186,7 +190,9 @@ export class MeasurementVisualizer {
 
   private addLength(s: SegmentView, spare: Label[]): void {
     this.addLabel(
-      `${s.isUncertain ? '? ' : ''}${formatLength(s.lengthM)}`,
+      s.isUncertain
+        ? `? ${formatLength(s.lengthM)}`
+        : lengthWithError(s.lengthM, s.errorM),
       meanOf([s.from, s.to]),
       s.isUncertain ? COLOR.uncertain : COLOR.line,
       spare

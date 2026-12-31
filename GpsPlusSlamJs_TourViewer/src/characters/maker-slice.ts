@@ -19,7 +19,6 @@ import {
 } from "@reduxjs/toolkit";
 
 import {
-  CUT_CHOICE_DEFAULTS,
   type BackdropId,
   type CutChoice,
   cutChoiceOf,
@@ -174,9 +173,6 @@ const makerSlice = createSlice({
     /** The sliders' values; one outside its range takes its default. */
     cutChanged(s, a: PayloadAction<CutChoice>) {
       s.draft.cut = cutChoiceOf(a.payload);
-    },
-    cutReset(s) {
-      s.draft.cut = { ...CUT_CHOICE_DEFAULTS };
     },
     /** Kept to `TEXT_MAX` characters, as a stored draft is read back. */
     named(s, a: PayloadAction<string>) {

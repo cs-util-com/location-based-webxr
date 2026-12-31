@@ -19,6 +19,7 @@ with it. Both places therefore refuse the same files with the same words.
   character; a picture that does not decode is "This picture could not be
   opened".
 - `IMPORT_MAX_BYTES` (32 MiB): `readCharacterFile` refuses a larger file by its size before reading it ("This file is too large to be a character"). An exchange file is at most 2048 x 3072 pixels, about 25 MB uncompressed.
+- `isOwnFile(file): Promise<boolean>`: whether a file is a character's own and not a new drawing: it has the record, or it lost that and is a picture of all 16 drawings as such a file has them (`isAsLargeAsAll`, then `standsAsCut` on the pixels: an image program can make a sheet of that size as well). Files of four and eight without a record are cut as the sheets that they are. A larger file than an import takes, and one that does not decode, is none. Never rejects for what is in the file.
 - `saveRequestOf(accepted)`: what the library is asked to save of it. Both places that import use it, so that neither forgets a part.
 - `afterImport(accepted, saved): string`: what is said behind the words about an import, `""` or `". <sentences>"`: the `note`, and "Its skeleton could not be kept on this device." when `saved.isSkeletonLost`.
 - `createImportFlow(deps): ImportFlow` - `(file: Blob) => Promise<AcceptedCharacter | null>` with `cancel()`, which settles an open name question with `null`, quietly (the page closed or moved on, so Import is never left disabled).
@@ -28,6 +29,7 @@ with it. Both places therefore refuse the same files with the same words.
   - `deps.askBox` - where the name is asked for when the file carries none
     ("Import it" / "Cancel"; an empty name shows "Give it a name first").
     Cancel toasts "Not imported".
+    Enter in the name is "Import it" and presses nothing else.
   - `deps.chooseAgain` - the refusal card's "Choose another file".
   - `deps.toast(message, error?)` - the place's own toast.
   - `deps.read` - the reader, `readCharacterFile` unless a test stands in.

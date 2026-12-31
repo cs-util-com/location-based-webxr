@@ -1,13 +1,16 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { madeSkeleton } from "../test-support/made-skeleton.js";
 import {
   CHARACTER_FORMAT,
   importedRecordOf,
+  leftOutOf,
   nameProblem,
   newLibraryId,
   nextGuideName,
   recordOf,
+  withDrawing,
 } from "./character-record.js";
 
 const GOOD = {
@@ -145,5 +148,80 @@ describe("character-record", () => {
       const r = importedRecordOf({ format: 1, name: "y".repeat(60) });
       expect(r.kind === "ok" && r.name.length).toBe(40);
     });
+  });
+});
+
+describe("a drawing that is left out", () => {
+  const whole = recordOf({
+    ...{ format: 1, libraryId: "c1", name: "Pip", autoName: false },
+    ...{ createdAtIso: "2026-11-10T08:00:00.000Z", steady: true },
+    ...{ describedAs: "", tool: "x" },
+    bottomRow: [1, 0.9, 0.8, 0.7],
+    actions: [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, null],
+  })!;
+
+  // Why: the size is what puts it back as tall as the figure. Without it the
+  // picture that is kept is of no use.
+  it("keeps its size, and comes back as it was", () => {
+    const out = withDrawing(whole, 5, true);
+    expect(out.bottomRow).toEqual([1, null, 0.8, 0.7]);
+    expect(leftOutOf(out)).toEqual([5]);
+    expect(recordOf(JSON.parse(JSON.stringify(out)))).toEqual(out);
+    expect(withDrawing(out, 5, false)).toEqual(whole);
+  });
+
+  // Why: a row of four `null` does not read, so readers would see a character
+  // that has no such row, and one of the pages would write it like that.
+  it("takes its row away when it was the last of it", () => {
+    let one = whole;
+    for (const i of [4, 5, 6, 7]) one = withDrawing(one, i, true);
+    expect(one).not.toHaveProperty("bottomRow");
+    expect(one.actions).toEqual(whole.actions);
+    expect(withDrawing(one, 6, false).bottomRow).toEqual([
+      ...[null, null, 0.8, null],
+    ]);
+    for (const i of [4, 5, 6, 7]) one = withDrawing(one, i, false);
+    expect(one).toEqual(whole);
+  });
+
+  // Why: a second tap must not lose the size, and the upper row is what makes
+  // it a character.
+  it("is refused where there is none, and nothing happens twice", () => {
+    const out = withDrawing(whole, 8, true);
+    expect(withDrawing(out, 8, true)).toBe(out);
+    expect(withDrawing(whole, 8, false)).toBe(whole);
+    for (const i of [0, 3, 15, 16, 4.5]) {
+      expect(() => withDrawing(whole, i, true)).toThrow("does not have");
+    }
+  });
+
+  // Why: any order of leaving out and taking in has to end where it began.
+  it("changes nothing else, in whatever order", () => {
+    const steps = fc.array(
+      fc.record({
+        index: fc.integer({ min: 4, max: 14 }),
+        isOut: fc.boolean(),
+      }),
+      { maxLength: 30 },
+    );
+    fc.assert(
+      fc.property(steps, (all) => {
+        const end = all.reduce(
+          (rec, { index, isOut }) => withDrawing(rec, index, isOut),
+          whole,
+        );
+        const last = new Map(all.map(({ index, isOut }) => [index, isOut]));
+        const out = [...last].flatMap(([index, isOut]) => (isOut ? index : []));
+        expect(leftOutOf(end)).toEqual(out.sort((a, b) => a - b));
+        const back = out.reduce((rec, i) => withDrawing(rec, i, false), end);
+        expect(back).toEqual(whole);
+      }),
+    );
+  });
+
+  // Why: a file does not have the picture of it.
+  it("is not taken from a file", () => {
+    const out = withDrawing(whole, 5, true);
+    expect(importedRecordOf(out)).not.toHaveProperty("leftOut");
   });
 });

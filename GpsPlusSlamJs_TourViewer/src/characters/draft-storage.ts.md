@@ -5,8 +5,8 @@
 ## Public API
 
 - `storedDraft()`: what is there, unchecked, for `draftOf`; `null` for nothing, a broken text or a browser that keeps nothing.
-- `keepDraft(draft)`: writes all of it. A write that fails is ignored.
-- `storedDescription()`, `keepDescription(text)`: only its description. All else of the draft stays; the mark that its prompt was copied goes with a change of the words.
+- `keepDraft(draft)`: writes all of it. Gives whether it was written; a failed write changes nothing.
+- `storedDescription()`, `keepDescription(text)`: only its description. All else of the draft stays; the mark that its prompt was copied goes with a change of the words. `keepDescription` gives whether the words are in the storage: a page that reads them back after a failed write would lose them.
 
 ## Invariants & assumptions
 

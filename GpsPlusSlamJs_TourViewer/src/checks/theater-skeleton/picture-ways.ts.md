@@ -6,7 +6,7 @@ The ways a picture comes to the page: a chosen file, the paste button, Ctrl+V, a
 
 ## Public API
 
-- `listenForPictures(document, { open, take, say })` listens for good. `open` gets what was meant as a picture, `take` a file from "Import a character file". Gives `chooseCharacter()`, which opens the choice of such a file.
+- `listenForPictures(document, { open, say })` listens for good. `open` gets whatever a person brings: pictures and the files of characters. Gives `chooseFile()`, which opens the choice of a file.
 - Throws when the page has no element that is needed.
 
 ## Invariants & assumptions

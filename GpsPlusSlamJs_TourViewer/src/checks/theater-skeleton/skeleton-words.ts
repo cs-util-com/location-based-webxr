@@ -41,6 +41,9 @@ const PARTS: Readonly<Record<string, readonly [name: string, use: string]>> = {
 };
 /** At a copy whose drawing its skeleton cannot bend. */
 export const OTHER_STANCE = "Another stance: shown as drawn";
+/** Its new cut takes its place in a moment. */
+export const beingSaved = (name: string): string =>
+  `${name} is being saved. Try it again in a moment.`;
 const GUESSED = "This one is only a guess. Please check it.";
 
 /** The figure's own right and left. */

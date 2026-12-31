@@ -238,6 +238,9 @@ export function theaterPhone(page: TheaterPage) {
         actionOf: vi.fn<SavedCharacters["actionOf"]>(() =>
           Promise.resolve(null),
         ),
+        leftOutOf: vi.fn<SavedCharacters["leftOutOf"]>(() =>
+          Promise.resolve(null),
+        ),
         paintFace: vi.fn<SavedCharacters["paintFace"]>(() => Promise.resolve()),
       },
       /** The figure that is shown large before AR. Its picture is 100 px high

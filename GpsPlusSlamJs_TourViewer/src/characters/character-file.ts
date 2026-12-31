@@ -34,7 +34,12 @@ export async function characterFile(
   const drawn = actionSizes(actions);
   const picture =
     bottom || drawn.actions
-      ? await stackRows(frames, bottom?.picture, drawn.actions && actions)
+      ? await stackRows(
+          frames,
+          bottom?.picture,
+          drawn.actions && actions,
+          bottom?.sizes,
+        )
       : frames;
   const bytes = exchangeBytes(
     new Uint8Array(await picture.arrayBuffer()),
