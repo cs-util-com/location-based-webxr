@@ -72,5 +72,5 @@ the slow load's line, counted from the first wait, and gone once the panels
 came or failed; the notice once, its words, its place and its button.
 `editor-shell.test.ts` ("panels that cannot be docked"): the shell's wiring.
 `playwright-tests/editor3d-docking.spec.js`: the notice inside the window
-at four sizes, the reload keeping typed and changed work, and the canvas
+at three sizes, the reload keeping typed and changed work, and the canvas
 and the map controls unmoved when the panels dock.
