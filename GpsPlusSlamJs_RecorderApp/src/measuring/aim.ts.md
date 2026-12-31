@@ -16,7 +16,7 @@ Tells how far around the spot the person has come and which way helps most: the 
 
 - **Turning on the spot does not count.** Angles are taken at the spot, between the places of the phone.
 - After one shot the spot is where the view now meets that shot. A mark below the crosshair is therefore only known once the person has moved a little.
-- **The needed angle is 55 degrees** until three shots tell more: with made-up rays and an aiming error of 0.3 degrees, three shots over 54 degrees end a point in 54 % of the tries at 2 m, 70 % at 3 m and 79 % at 5 m. Over 50 degrees they never do at 3 m, over 45 degrees neither at 2 nor at 5 m. With three shots or more it is solved from the error they reached.
+- **The needed angle is 55 degrees** until three shots tell more: with made-up rays and an aiming error of 0.3 degrees, three shots over 54 degrees end a point in 54 % of the tries at 2 m, 70 % at 3 m and 79 % at 5 m. Over 50 degrees they never do at 3 m, over 45 degrees neither at 2 nor at 5 m. With three shots or more it is solved from the error of their places (`placesErrorM`), so shots that scatter never empty the ring.
 - Rays and spot are in one frame with y up.
 
 ## Example

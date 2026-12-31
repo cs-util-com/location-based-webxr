@@ -189,8 +189,10 @@ function nextShot({ quality, rays }: OpenPointView, aim: Aim): Words {
   if (quality.state === 'good') {
     return {
       text: 'Good. One more shot',
-      detail: soFar,
+      // Shots from two places cannot show that one of them is wrong.
+      detail: `${capital(aboutError(quality.errorM))}. Best from another place.`,
       shutter: shoot('Last shot'),
+      side: 'both',
     };
   }
   if (!aim.isOnSpot) {

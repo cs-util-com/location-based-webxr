@@ -100,6 +100,9 @@ export interface MeasuredPoint {
   /** The expected error the worst way: about 95 % of points are closer.
    *  Larger when the rays miss the point by more than the assumed hand. */
   readonly errorM: number;
+  /** The same for rays of the assumed hand from these places, however far
+   *  these rays really miss: `good` and `weak` are judged by it. */
+  readonly placesErrorM: number;
   /** The variance of the point in the frame of its rays, in square metres.
    *  Read it with {@link errorAlongM}. */
   readonly covariance: Symmetric3;
@@ -129,7 +132,6 @@ interface Fit {
   readonly residualDeg: number;
   readonly agrees: boolean;
   readonly misfit: number;
-  /** The error rays of the assumed hand have from these places. */
   readonly placesErrorM: number;
   readonly errorM: number;
   readonly covariance: Symmetric3;
@@ -203,12 +205,14 @@ function judge(
   if (found.problem !== null) {
     return noPoint(found.problem, used, found.angleDeg);
   }
-  const { point, angleDeg, errorM, covariance, distanceM, residualDeg } = found;
+  const { point, angleDeg, errorM, placesErrorM } = found;
+  const { covariance, distanceM, residualDeg } = found;
   return {
     ...verdict(found, used, limits),
     point,
     angleDeg,
     errorM,
+    placesErrorM,
     covariance,
     distanceM,
     residualDeg,

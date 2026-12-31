@@ -173,7 +173,9 @@ describe('a point', () => {
     phone.shoot(A, 18);
     phone.shoot([A[0], A[1] + 0.6, A[2]], 9);
     expect(phone.text('text')).toBe('One shot missed the spot');
-    expect(phone.text('detail')).toMatch(/^About ± \d+ cm without it\.$/);
+    expect(phone.text('detail')).toMatch(
+      /^It does not count\. About ± \d+ cm so far\.$/
+    );
   });
 
   // Why: a double tap must neither confirm a shot with itself nor begin the

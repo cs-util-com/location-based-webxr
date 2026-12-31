@@ -184,8 +184,11 @@ describe('advise', () => {
     for (const here of [30, 50]) {
       expect(adviceAt(shoot(...rays), from(here))).toMatchObject({
         text: 'Good. One more shot',
-        detail: expect.stringMatching(/^About ± \d+ cm so far\.$/) as string,
+        detail: expect.stringMatching(
+          /^About ± \d+ cm\. Best from another place\.$/
+        ) as string,
         shutter: { kind: 'ready', label: 'Last shot' },
+        side: 'both',
       });
     }
   });

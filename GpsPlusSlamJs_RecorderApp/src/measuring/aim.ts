@@ -134,6 +134,7 @@ function neededAngleDeg(quality: PointQuality): number {
   if (quality.state === 'none' || quality.used < 3) return NEED_DEG;
   const { goodErrorM, goodErrorPart } = MEASURED_POINT_LIMITS;
   const limit = Math.max(goodErrorM, goodErrorPart * quality.distanceM);
-  const half = Math.sin(toRad(quality.angleDeg / 2)) * (quality.errorM / limit);
+  const half =
+    Math.sin(toRad(quality.angleDeg / 2)) * (quality.placesErrorM / limit);
   return Math.max(NEED_DEG / 2, 2 * toDeg(Math.asin(Math.min(1, half))));
 }

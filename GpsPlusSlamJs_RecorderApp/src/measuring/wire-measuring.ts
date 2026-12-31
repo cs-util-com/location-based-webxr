@@ -207,7 +207,7 @@ export function wireMeasuring({
     if (quality.badRay !== null) {
       say(
         'One shot missed the spot',
-        `${capital(aboutError(quality.errorM))} without it.`,
+        `It does not count. ${capital(aboutError(quality.errorM))} so far.`,
         2500
       );
     }

@@ -8,6 +8,7 @@ import {
   measurePoint,
   type AimRay,
 } from 'gps-plus-slam-app-framework/utils/measured-point';
+import { turnedBy } from 'gps-plus-slam-app-framework/test-utils/aim-rays';
 import { rayFrom } from '../test-utils/measuring-rays';
 import { NEARLY_FULL, readAim } from './aim';
 
@@ -52,6 +53,19 @@ describe('readAim', () => {
     const locked = (deg: number) => readAim(shots(0, deg), from(deg)).locked;
     expect(locked(54)).toBeLessThan(NEARLY_FULL);
     expect(locked(56)).toBe(NEARLY_FULL);
+  });
+
+  // Why: shots that scatter say nothing about how far the person came around;
+  // a ring that empties would send them walking for nothing.
+  it('stays nearly full when three shots from far around disagree', () => {
+    const high: AimRay = {
+      ...from(30),
+      direction: turnedBy(from(30).direction, 0, 2.5),
+    };
+    const rays = [from(0), high, from(60)];
+    const quality = measurePoint(rays);
+    expect(quality.state).toBe('conflict');
+    expect(readAim({ rays, quality }, from(60)).locked).toBe(NEARLY_FULL);
   });
 
   // Why: a shot at another spot makes the point worse, so it must be noticed
