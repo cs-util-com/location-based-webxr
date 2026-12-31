@@ -10,7 +10,7 @@
 import {
   annotatePoiHosts,
   buildAreaPlates,
-  buildCity,
+  buildCitySteps,
   buildPoiMarkers,
   buildStreetLights,
   chunkMeshes,
@@ -20,6 +20,7 @@ import {
   meshCentroidEnu,
   poiKind,
   poiModelFor,
+  runSteps,
   stablePoiScale,
   stableRotationY,
   withBridgeDecks,
@@ -32,6 +33,7 @@ import {
   type HostCandidate,
   type OsmFeature,
   type PoiMarker,
+  type Steps,
   type WaterPillar,
 } from "osm-h3";
 
@@ -82,6 +84,11 @@ export interface BuiltCityPart {
 
 /** Builds the scene geometry of `job.features` on `job.ground`. */
 export function buildCityPart(job: CityPartJob): BuiltCityPart {
+  return runSteps(cityPartSteps(job));
+}
+
+/** The same in steps, so that the worker can answer a tap in between. */
+export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
   const all = [...job.features];
   // ONE GROUND for the city, the areas and the markers, so what is mapped as
   // lying on a bridge lies on the deck that is drawn.
@@ -90,6 +97,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
     ...(job.bridgeWays ?? []),
     ...(job.streets ?? []),
   ]);
+  yield;
   // THE CITY (buildings, the barriers drawn with them, trees, roads) is the
   // library's `buildCity`, so the globe draws the same one. Barriers are
   // drawn because `nav/obstacles.ts` blocks agents with them: dodging
@@ -97,12 +105,13 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   const { skip, skipSquares } = job;
   const notDrawn: Skip = (key) =>
     skip?.(key) === true || skipSquares?.(key) === true;
-  const city = buildCity(all, ground, {
+  const city = yield* buildCitySteps(all, ground, {
     ...demoCityOptions(job.choices),
     skip: notDrawn,
     ...(job.streets === undefined ? {} : { streets: job.streets }),
   });
   const { volumes } = city;
+  yield;
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size
   // and an area's size is unbounded: one administrative boundary of 25 001
   // points took 2 657 ms of a 2 881 ms build. Buildings and roads are small.
@@ -111,6 +120,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
     skip === undefined
       ? knownPlates
       : knownPlates.filter((plate) => !skip(plate.feature));
+  yield;
   return {
     geometry: {
       buildings: city.buildings,

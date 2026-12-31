@@ -81,10 +81,10 @@ export interface TerrainArrival {
    * every single click, turning a fix for a rare stall into a permanent
    * regression. It was caught in review, before it shipped.
    *
-   * An update in flight is also, by construction, one that will build its mesh
-   * against the field this arrival just installed — it is either still waiting
-   * at the gate this arrival releases, or past it. So there is nothing to
-   * signal: the rebuild is already happening.
+   * An update still waiting at the gate this arrival releases builds its mesh
+   * against the new field. One whose build rests keeps the ground it began on,
+   * and the city builder counts one more owed cell for it, so the page asks
+   * again. Either way there is nothing to signal.
    */
   readonly updatesInFlight: number;
 }

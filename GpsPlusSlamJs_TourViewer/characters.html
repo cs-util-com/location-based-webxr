@@ -210,11 +210,7 @@
               <figcaption>The poses as they will be saved</figcaption>
             </figure>
           </div>
-          <p class="tip" id="backHint" role="status" hidden>
-            <b>Look at the back:</b> what your character holds seems to be in
-            the wrong hand. From behind it has to be on the other side. If it is
-            wrong, leave the back out, or ask for a new picture.
-          </p>
+          <p class="tip" id="backHint" role="status" hidden></p>
           <p class="small dim" id="bottomNote"></p>
           <details class="more" id="cutBox">
             <summary>Adjust the cut</summary>
@@ -234,65 +230,7 @@
                 first in the moving close-up; it stays in view while you change
                 a setting.
               </p>
-              <label class="rng"
-                ><span class="lbl"
-                  >Background tolerance <output id="oTol"></output></span
-                ><input type="range" id="rTol" min="8" max="80" step="1" /><span
-                  class="hint"
-                  >How far a dot may be from the background colour and still be
-                  cut away.</span
-                ></label
-              >
-              <label class="check-line"
-                ><input type="checkbox" id="cShadow" /> Remove a ground
-                shadow</label
-              >
-              <label class="rng" id="floorRow"
-                ><span class="lbl"
-                  >How light a shadow must be
-                  <output id="oFloor"></output></span
-                ><input
-                  type="range"
-                  id="rFloor"
-                  min="150"
-                  max="230"
-                  step="1"
-                /><span class="hint"
-                  >Lower takes darker grey shadows away too.</span
-                ></label
-              >
-              <label class="rng"
-                ><span class="lbl"
-                  >Clean small specks <output id="oSpeck"></output></span
-                ><input
-                  type="range"
-                  id="rSpeck"
-                  min="0"
-                  max="500"
-                  step="4"
-                /><span class="hint"
-                  >Loose bits smaller than this are removed.</span
-                ></label
-              >
-              <label class="rng"
-                ><span class="lbl"
-                  >Edge softness <output id="oEdge"></output></span
-                ><input
-                  type="range"
-                  id="rEdge"
-                  min="32"
-                  max="160"
-                  step="4"
-                /><span class="hint"
-                  >Higher gives a softer outline.</span
-                ></label
-              >
-              <p class="cut-status" id="cutStatus" aria-live="polite"></p>
-              <div>
-                <button class="btn small" id="cutReset" type="button">
-                  Back to the usual settings
-                </button>
-              </div>
+              <div class="cut-grid" id="cutControls"></div>
             </div>
           </details>
           <div class="talk-style" id="talkStyle"></div>

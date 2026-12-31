@@ -2,9 +2,8 @@
  * Decides which map cell of the city is built next, builds it, and says how
  * many the page still has to ask for.
  *
- * ONE CELL PER CALL, so the worker can answer something else in between and a
- * tap never waits for more than one cell, the repaint of the ground and the
- * squares at the cells' edges. What is due is read off the keys
+ * ONE CELL PER CALL, AND EACH CALL IN STEPS, so the worker can answer something
+ * else in between. What is due is read off the keys
  * of the parts the page draws, so a reply that was dropped on the way, a
  * changed file, better heights and another colour scheme all need no
  * bookkeeping of their own: the key differs, and the cell is owed again.
@@ -26,6 +25,7 @@ import {
   type LatLng,
   type OsmFeature,
   type OsmTileResult,
+  type Steps,
   type WaterPillar,
 } from "osm-h3";
 
@@ -48,7 +48,7 @@ import {
 import { buildCityNear } from "./city-near.js";
 import { buildCityWater, type CityWaterJob } from "./city-water.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
-import { buildCityPart, type CityPartJob } from "./city-part.js";
+import { cityPartSteps, type CityPartJob } from "./city-part.js";
 import { openSquares, roadsOver } from "./open-squares.js";
 import type {
   CityPlacement,
@@ -112,15 +112,15 @@ export interface CitySources {
   /** The frame at an origin, with the held heights. */
   ground(frameOrigin: LatLng): CityGround;
   /** Replaced by tests that need a build to fail. */
-  readonly build?: typeof buildCityPart;
+  readonly build?: typeof cityPartSteps;
   readonly paint?: typeof buildCityGroundTint;
   readonly fillWater?: typeof buildCityWater;
   readonly buildNear?: typeof buildCityNear;
-  /** Runs a step and keeps its time (`worker-times.ts`); absent times none. */
-  readonly timed?: <T>(
-    step: "cell" | "paint" | "water" | "near",
-    run: () => T,
-  ) => T;
+  /**
+   * Starts a step's clock and returns what stops it (`worker-times.ts`): a
+   * step that fails is never stopped. Absent times none.
+   */
+  readonly timed?: (step: "cell" | "paint" | "water" | "near") => () => void;
 }
 
 /** What the builder needs of the ground's water (`ground-level.ts`). */
@@ -134,13 +134,25 @@ export interface GroundWater {
 }
 
 export interface CityBuilder {
-  /** For a full pass: builds the cell under the user when it is due. */
-  forUpdate(request: CityRequest): CityUpdate;
+  /**
+   * What a full pass can say of the city before it builds anything: its cells,
+   * how many are owed, and the heights they stand on. A refresh starts here,
+   * so what failed before is tried again.
+   */
+  look(request: CityRequest): CityUpdate;
+  /**
+   * For a full pass: builds the cell under the user when it is due.
+   *
+   * IN STEPS, like `forNextCell`, and only one of all of them at a time: a
+   * caller that rests between two steps drops the build when it takes up
+   * another request.
+   */
+  forUpdate(request: CityRequest): Steps<CityUpdate>;
   /**
    * Builds the next owed cell, the user's first, then the nearest. Undefined
    * while a full pass runs.
    */
-  forNextCell(request: CityRequest): CityUpdate | undefined;
+  forNextCell(request: CityRequest): Steps<CityUpdate | undefined>;
 }
 
 interface Features {
@@ -170,6 +182,8 @@ const NOT_WANTED = "none";
 /** One look at the city: its cells in order, and each one's build key. */
 interface Plan {
   readonly request: CityRequest;
+  /** What of the world it was made from (`worldNow`). */
+  readonly world: string;
   readonly order: readonly string[];
   readonly failedCells: readonly string[];
   readonly window: Bounds;
@@ -239,11 +253,11 @@ function lineStamp(feature: OsmFeature): string {
 }
 
 export function createCityBuilder(sources: CitySources): CityBuilder {
-  const build = sources.build ?? buildCityPart;
+  const build = sources.build ?? cityPartSteps;
   const paint = sources.paint ?? buildCityGroundTint;
   const fillWater = sources.fillWater ?? buildCityWater;
   const buildNear = sources.buildNear ?? buildCityNear;
-  const timed = sources.timed ?? ((_step, run) => run());
+  const timed = sources.timed ?? (() => () => undefined);
   let order: readonly string[] = [];
   /**
    * Cells whose last build failed, each with what it was built from. WITHOUT
@@ -327,6 +341,14 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     return bridges.byCell;
   };
 
+  /** The held downloads, the heights, and whether more is on its way. */
+  const worldNow = (): string =>
+    JSON.stringify([
+      [...sources.held()].map(versionOf).sort(),
+      sources.gridStamp(),
+      isComplete(),
+    ]);
+
   const plan = (request: CityRequest): Plan => {
     const { position, frameOrigin, scheme, inventedRoofs, markings } = request;
     // BEFORE ANY KEY: the cell that just came may hold a river.
@@ -385,6 +407,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     );
     return {
       request,
+      world: worldNow(),
       order,
       failedCells,
       window,
@@ -424,7 +447,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   };
 
   /** Builds a part from `features`, without what the two predicates name. */
-  const buildPart = (
+  function* buildPart(
     planned: Plan,
     cell: string,
     buildKey: string,
@@ -432,9 +455,12 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       CityPartJob,
       "features" | "skip" | "skipSquares" | "bridgeWays" | "streets"
     >,
-  ): CityPart => {
+  ): Steps<CityPart> {
     const { request, window, area } = planned;
-    const { geometry, waterPillars = [] } = build({
+    // BEFORE THE FIRST STEP, together with the ground it builds on: other
+    // heights can come in a rest, and their zero is not this part's.
+    const placement = sources.placement(request.frameOrigin);
+    const { geometry, waterPillars = [] } = yield* build({
       ...job,
       ground: sources.ground(request.frameOrigin),
       clip: area.clip,
@@ -445,15 +471,15 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     return {
       cell,
       buildKey,
-      ...sources.placement(request.frameOrigin),
+      ...placement,
       colourScheme: request.scheme,
       inventedRoofs: request.inventedRoofs,
       markings: request.markings,
       ...geometry,
     };
-  };
+  }
 
-  const buildCell = (planned: Plan, cell: string): CityPart => {
+  const buildCell = (planned: Plan, cell: string): Steps<CityPart> => {
     const earlier = planned.order
       .slice(0, planned.order.indexOf(cell))
       .map(featuresOf);
@@ -487,10 +513,10 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
    * CELLS ARE OWED, unless the page has none: they would be built again with
    * every cell, and a move would take the old ones away under the old parts.
    */
-  const squaresOf = (
+  function* squaresOf(
     planned: Plan,
     owed: number,
-  ): Pick<CityUpdate, "squares" | "squaresFailed"> => {
+  ): Steps<Pick<CityUpdate, "squares" | "squaresFailed">> {
     const drawn = planned.request.drawn?.squares;
     if (owed > 0 && drawn !== undefined) return {};
     const squares = borderSquares(planned);
@@ -501,7 +527,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       firstOfEach(planned.order.map((cell) => featuresOf(cell).byKey.values())),
     );
     try {
-      const part = buildPart(planned, "squares", key, {
+      const part = yield* buildPart(planned, "squares", key, {
         features: [...squares.values(), ...roads],
         skip: (feature) => !squares.has(feature),
         bridgeWays: planned.order.flatMap((c) => featuresOf(c).atBridges),
@@ -514,20 +540,37 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
         squaresFailed: `building the squares failed: ${messageOf(error)}`,
       };
     }
-  };
+  }
 
-  /** What a reply says of the whole city once `owed` cells are left. */
-  const wholeCity = (planned: Plan, owed: number) => ({
+  /** The cells of the plan, for a reply after which `owed` are left. */
+  const cellsOf = (planned: Plan, owed: number) => ({
     cells: planned.order,
     // The page may have missed the reply that reported the failure.
     ...(planned.failedCells.length ? { failedCells: planned.failedCells } : {}),
     owed,
-    ...groundOf(planned),
-    ...squaresOf(planned, owed),
-    ...openWaterOf(planned, owed),
-    ...nearOf(planned, owed),
-    ...heightsOf(planned),
   });
+
+  /** What a reply says of the whole city once `owed` cells are left. */
+  function* wholeCity(planned: Plan, owed: number): Steps<CityUpdate> {
+    yield;
+    const ground = groundOf(planned);
+    yield;
+    const squares = yield* squaresOf(planned, owed);
+    yield;
+    const water = openWaterOf(planned, owed);
+    yield;
+    const near = nearOf(planned, owed);
+    // WHAT CAME IN A REST is in no plan yet, so the page has to ask once more.
+    const more = planned.world === worldNow() ? 0 : 1;
+    return {
+      ...cellsOf(planned, owed + more),
+      ...ground,
+      ...squares,
+      ...water,
+      ...near,
+      ...heightsOf(planned),
+    };
+  }
 
   /** The heights under this city when the page has others. */
   const heightsOf = ({ request }: Plan): Pick<CityUpdate, "heights"> => {
@@ -589,15 +632,15 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ]);
     if (request.drawn?.ground === key || failedPaint === key) return {};
     try {
-      const tint: GroundTint = timed("paint", () =>
-        paint(
-          firstOfEach(
-            reached.map((cell) => sources.resultOf(cell)?.features ?? []),
-          ),
-          sources.ground(request.frameOrigin),
-          demoCityOptions(choicesOf(request, window)),
+      const stop = timed("paint");
+      const tint: GroundTint = paint(
+        firstOfEach(
+          reached.map((cell) => sources.resultOf(cell)?.features ?? []),
         ),
+        sources.ground(request.frameOrigin),
+        demoCityOptions(choicesOf(request, window)),
       );
+      stop();
       failedPaint = undefined;
       return { ground: { key, frameOrigin: request.frameOrigin, tint } };
     } catch (error) {
@@ -667,16 +710,16 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     if (drawn === key || failedWhole.get(step) === key) return undefined;
     if (isEarly) earlyKeys.add(key);
     try {
-      const built = timed(step, () =>
-        ask.build({
-          features: firstOfEach(
-            reached.map((cell) => sources.resultOf(cell)?.features ?? []),
-          ),
-          ground: sources.ground(request.frameOrigin),
-          grid: sources.heightGrid(),
-          window,
-        }),
-      );
+      const stop = timed(step);
+      const built = ask.build({
+        features: firstOfEach(
+          reached.map((cell) => sources.resultOf(cell)?.features ?? []),
+        ),
+        ground: sources.ground(request.frameOrigin),
+        grid: sources.heightGrid(),
+        window,
+      });
+      stop();
       failedWhole.delete(step);
       return { answer: { key, ...placement, built } };
     } catch (error) {
@@ -730,16 +773,18 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   };
 
   /** Builds `cell` of the plan, and answers for the whole city. */
-  const answer = (planned: Plan, cell: string | undefined): CityUpdate => {
+  function* answer(planned: Plan, cell: string | undefined): Steps<CityUpdate> {
     const { request } = planned;
     if (cell === undefined) {
-      return wholeCity(planned, owedCells(planned).length);
+      return yield* wholeCity(planned, owedCells(planned).length);
     }
     try {
-      const part = timed("cell", () => buildCell(planned, cell));
+      const stop = timed("cell");
+      const part = yield* buildCell(planned, cell);
+      stop();
       return {
         part,
-        ...wholeCity(planned, owedCells(planned, cell).length),
+        ...(yield* wholeCity(planned, owedCells(planned, cell).length)),
       };
     } catch (error) {
       const { scheme, inventedRoofs, markings } = request;
@@ -757,28 +802,40 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const without = plan(request);
       return {
         failed: failure,
-        ...wholeCity(without, owedCells(without).length),
+        ...(yield* wholeCity(without, owedCells(without).length)),
       };
     }
+  }
+
+  const tryAllAgain = (): void => {
+    failed.clear();
+    failedPaint = undefined;
+    failedSquares = undefined;
+    failedWhole.clear();
   };
 
   return {
-    forUpdate(request) {
-      failed.clear();
-      failedPaint = undefined;
-      failedSquares = undefined;
-      failedWhole.clear();
+    look(request) {
+      tryAllAgain();
+      const planned = plan(request);
+      return {
+        ...cellsOf(planned, owedCells(planned).length),
+        ...heightsOf(planned),
+      };
+    },
+    *forUpdate(request) {
+      tryAllAgain();
       const planned = plan(request);
       const own = cellUnder(request.position);
-      return answer(
+      return yield* answer(
         planned,
         owedCells(planned).includes(own) ? own : undefined,
       );
     },
-    forNextCell(request) {
+    *forNextCell(request) {
       if (sources.updating()) return undefined;
       const planned = plan(request);
-      return answer(
+      return yield* answer(
         planned,
         userFirst(owedCells(planned), request.position)[0],
       );

@@ -31,6 +31,7 @@ function result(): SheetAnalysis {
     steadyFrames: frames,
     check: {} as SheetAnalysis["check"],
     mode: "white",
+    first: { x0: 1, x1: 2, y0: 0, y1: 7 },
     gaps: [1, 2, 3],
     size: { w: 10, h: 10 },
     specks: 0,

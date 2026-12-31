@@ -8,6 +8,8 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 
 ## Public API
 
+- `cityPartSteps(job): Steps<BuiltCityPart>`: the same as `buildCityPart` in
+  steps, which is what the worker runs.
 - `buildCityPart({ features, ground, clip, choices, skip?, skipSquares?,
 bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
   - `ground`: the frame and the heights everything stands on.

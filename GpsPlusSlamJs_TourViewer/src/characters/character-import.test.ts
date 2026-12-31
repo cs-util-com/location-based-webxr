@@ -118,6 +118,21 @@ describe("createImportFlow", () => {
     expect(s.errBox.querySelector("b, i")).toBeNull();
   });
 
+  // Why: the question goes away with that key, and what has the focus then,
+  // the button behind it, was pressed by the same key.
+  it("Enter in the name accepts it and does nothing else", async () => {
+    const s = setup(() => Promise.resolve(character("")));
+    const out = s.flow(picture());
+    await tick();
+    const input = s.askBox.querySelector<HTMLInputElement>("[data-name]")!;
+    const press = (key: string) =>
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    expect(input.dispatchEvent(press("G"))).toBe(true);
+    input.value = "Gerd";
+    expect(input.dispatchEvent(press("Enter"))).toBe(false);
+    expect((await out)?.name).toBe("Gerd");
+  });
+
   it("a named file is accepted at once", async () => {
     const s = setup(() => Promise.resolve(character("Rita")));
     expect((await s.flow(picture()))?.name).toBe("Rita");

@@ -2,6 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { CELL_TIMES_KEPT, WorkerTimesLog } from "./worker-times.js";
 
+/** Runs `run` between the start and the stop of a step's clock. */
+function timeStep<T>(
+  log: WorkerTimesLog,
+  step: Parameters<WorkerTimesLog["start"]>[0],
+  run: () => T,
+): T {
+  const stop = log.start(step);
+  const result = run();
+  stop();
+  return result;
+}
+
 /** A clock that only moves when a test lets time pass. */
 function clocked() {
   let at = 1000;
@@ -23,12 +35,12 @@ function clocked() {
 describe("WorkerTimesLog", () => {
   it("keeps every cell build in order and the last paint", () => {
     const { log, work } = clocked();
-    expect(log.time("cell", work(300, "a"))).toBe("a");
-    log.time("paint", work(40, undefined));
-    log.time("cell", work(120, "b"));
-    log.time("paint", work(55, undefined));
-    log.time("water", work(70, undefined));
-    log.time("near", work(90, undefined));
+    expect(timeStep(log, "cell", work(300, "a"))).toBe("a");
+    timeStep(log, "paint", work(40, undefined));
+    timeStep(log, "cell", work(120, "b"));
+    timeStep(log, "paint", work(55, undefined));
+    timeStep(log, "water", work(70, undefined));
+    timeStep(log, "near", work(90, undefined));
     expect(log.latest()).toEqual({
       cells: { built: 2, ms: [300, 120] },
       paintMs: 55,
@@ -42,13 +54,13 @@ describe("WorkerTimesLog", () => {
   // is on the screen, and swallowing the error would hide the failure.
   it("passes an error on and keeps no time for it", () => {
     const { log, work } = clocked();
-    log.time("paint", work(40, undefined));
+    timeStep(log, "paint", work(40, undefined));
     const broken = (): never => {
       work(7, undefined)();
       throw new Error("no roof");
     };
-    expect(() => log.time("cell", broken)).toThrow("no roof");
-    expect(() => log.time("paint", broken)).toThrow("no roof");
+    expect(() => timeStep(log, "cell", broken)).toThrow("no roof");
+    expect(() => timeStep(log, "paint", broken)).toThrow("no roof");
     expect(log.latest()).toEqual({
       cells: { built: 0, ms: [] },
       paintMs: 40,
@@ -69,7 +81,7 @@ describe("WorkerTimesLog", () => {
   it("keeps the newest cell times, and counts them all", () => {
     const { log, work } = clocked();
     const times = Array.from({ length: CELL_TIMES_KEPT + 3 }, (_, i) => i + 1);
-    for (const ms of times) log.time("cell", work(ms, undefined));
+    for (const ms of times) timeStep(log, "cell", work(ms, undefined));
     expect(log.latest().cells).toEqual({
       built: CELL_TIMES_KEPT + 3,
       ms: times.slice(3),
@@ -89,7 +101,7 @@ describe("WorkerTimesLog", () => {
   it("hands out a copy", () => {
     const { log, work } = clocked();
     const before = log.latest();
-    log.time("cell", work(10, undefined));
+    timeStep(log, "cell", work(10, undefined));
     expect(before.cells).toEqual({ built: 0, ms: [] });
   });
 });

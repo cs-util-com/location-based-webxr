@@ -4,7 +4,7 @@ import {
   createCharacterLibrary,
   UNFINISHED_AGE_MS,
 } from "./character-library.js";
-import { newLibraryId } from "./character-record.js";
+import { leftOutOf, newLibraryId } from "./character-record.js";
 import {
   keepSkeleton,
   keptSkeleton,
@@ -489,5 +489,219 @@ describe("a character's skeleton", () => {
     later(UNFINISHED_AGE_MS);
     await lib.tidy();
     expect([store.files.size, skeletons.all.size]).toEqual([0, 0]);
+  });
+});
+
+const ROW = { sizes: [1, 0.9, 0.8, 1], picture: png("lower") };
+const EIGHT = [1, 1, 0.7, null, 1, 1, 1, 1].map((size, i) =>
+  size === null ? null : { size, picture: png(`action ${i}`) },
+);
+const FULL = { ...SAVE, bottom: ROW, actions: EIGHT };
+
+describe("a drawing that is left out", () => {
+  const bytesOf = async ({ store }: ReturnType<typeof library>) =>
+    Object.fromEntries(
+      await Promise.all(
+        [...store.files]
+          .filter(([name]) => !name.endsWith("character.json"))
+          .map(async ([name, blob]) => [name, await blob.text()] as const),
+      ),
+    );
+
+  // Why: whoever leaves a drawing out by mistake gets it back, and that rests
+  // on nothing but the record having changed.
+  it("changes only the record, and comes back as it was", async () => {
+    const all = library();
+    const before = await all.lib.save(FULL);
+    const id = before.libraryId;
+    const pictures = await bytesOf(all);
+    all.store.writes.length = 0;
+    for (const index of [4, 5, 6, 7, 8])
+      await all.lib.leaveOut(id, index, true);
+    expect(new Set(all.store.writes)).toEqual(
+      new Set([`${id}/character.json`]),
+    );
+    expect(await bytesOf(all)).toEqual(pictures);
+    // As every reader sees it: one that has no such drawing.
+    expect(await all.lib.files(id)).not.toHaveProperty("bottom");
+    expect(await all.lib.action(id, 0)).toBeNull();
+    // Whoever opens the page anew finds them.
+    const again = createCharacterLibrary(all.store, undefined, all.skeletons);
+    expect(await again.leftOut(id, 5)).toEqual({
+      size: 0.9,
+      picture: ROW.picture,
+    });
+    expect(await again.leftOut(id, 8)).toEqual(EIGHT[0]);
+    expect(await again.leftOut(id, 9)).toBeNull();
+    for (const index of [8, 6, 4, 7, 5]) await again.leaveOut(id, index, false);
+    expect((await again.files(id)).record).toEqual(before);
+    expect((await again.files(id)).bottom).toEqual(ROW);
+    expect(await again.action(id, 0)).toEqual(EIGHT[0]);
+    expect(await bytesOf(all)).toEqual(pictures);
+  });
+
+  // Why: both read the record and write it back. Side by side the one that ends
+  // last would take the change of the other away.
+  it("goes along with a name that is given at the same moment", async () => {
+    const { lib } = library();
+    const { libraryId: id } = await lib.save(FULL);
+    await Promise.all([
+      lib.leaveOut(id, 4, true),
+      lib.rename(id, "Rita"),
+      lib.leaveOut(id, 8, true),
+    ]);
+    const { record } = await lib.files(id);
+    expect(record.name).toBe("Rita");
+    expect(leftOutOf(record)).toEqual([4, 8]);
+  });
+
+  // Why: a full device, or a character that is gone, must not end in silence or
+  // block what comes after it.
+  it("rejects when it is not written, and the next change is made", async () => {
+    const { store, lib } = library();
+    const before = await lib.save(FULL);
+    const id = before.libraryId;
+    store.failNextWriteOf("character.json");
+    await expect(lib.leaveOut(id, 4, true)).rejects.toThrow("no room");
+    expect((await lib.files(id)).record).toEqual(before);
+    await expect(lib.leaveOut(id, 0, true)).rejects.toThrow("does not have");
+    expect(leftOutOf(await lib.leaveOut(id, 4, true))).toEqual([4]);
+    await expect(lib.leaveOut("c0", 4, true)).rejects.toThrow("no longer");
+  });
+});
+
+describe("a new cut of a character", () => {
+  const NEW = {
+    ...{ ...FULL, name: "", describedAs: "", steady: true },
+    frames: png("new frames"),
+  };
+  async function withOld() {
+    const all = library();
+    const old = await all.lib.save({
+      ...{ ...FULL, name: "", skeleton: madeSkeleton() },
+    });
+    const other = await all.lib.save({ ...SAVE, name: "Other" });
+    const listed = async () => (await all.lib.list()).entries;
+    return { ...all, old, other, listed };
+  }
+
+  // Why: to the person it is the same character, so its name, whether that was
+  // given, its place in the list and its skeleton are those it had.
+  it("has the name, the time and the description of the old one, which goes", async () => {
+    const { lib, listed, old, other, skeletonOf } = await withOld();
+    const skeleton = { ...madeSkeleton(), held: {} };
+    const { libraryId } = await lib.save({
+      ...{ ...NEW, replaces: old.libraryId, skeleton },
+    });
+    expect(libraryId).not.toBe(old.libraryId);
+    expect(await listed()).toEqual([
+      other,
+      { ...old, libraryId, steady: true },
+    ]);
+    expect(await (await lib.files(libraryId)).frames.text()).toBe("new frames");
+    expect(skeletonOf(libraryId)).toEqual(skeleton);
+    expect(skeletonOf(old.libraryId)).toBeNull();
+  });
+
+  // Why: a name can be given while the pictures are written.
+  it("takes the name that the old one has when it is complete", async () => {
+    const { store, lib, listed, old } = await withOld();
+    const write = store.write.bind(store);
+    store.write = async (id, file, blob) => {
+      if (file === "image.png") {
+        store.write = write;
+        await lib.rename(old.libraryId, "Rita");
+      }
+      await write(id, file, blob);
+    };
+    const rec = await lib.save({ ...NEW, replaces: old.libraryId });
+    expect(rec).toMatchObject({ name: "Rita", autoName: false });
+    expect((await listed())[1]).toEqual(rec);
+  });
+
+  // Why: what was left out has its pictures cut anew as well, so it can still
+  // be taken in, and nobody has to leave it out once more.
+  it("still leaves out what was left out", async () => {
+    const { lib, old } = await withOld();
+    const { libraryId: id } = await lib.save({
+      ...{ ...NEW, replaces: old.libraryId, leftOut: [4, 8] },
+    });
+    const { record, bottom } = await lib.files(id);
+    expect(leftOutOf(record)).toEqual([4, 8]);
+    expect(bottom!.sizes).toEqual([null, 0.9, 0.8, 1]);
+    expect(await lib.action(id, 0)).toBeNull();
+    const back = await lib.leaveOut(id, 8, false);
+    expect(back.actions).toEqual([1, 1, 0.7, null, 1, 1, 1, 1]);
+  });
+
+  // Why: at no moment may the person be without the character. Both of them are
+  // there only between the last write and the removal.
+  it("leaves one character with its name and skeleton wherever the page closes", async () => {
+    const all = await withOld();
+    all.store.writes.length = 0;
+    await all.lib.save({ ...NEW, replaces: all.old.libraryId });
+    const names = all.store.writes.map((name) => name.split("/")[1]!);
+    expect(names).toHaveLength(11);
+    for (const file of names) {
+      const one = await withOld();
+      const { libraryId } = one.old;
+      await closedAt(one, file, {
+        ...{ ...NEW, replaces: libraryId, skeleton: madeSkeleton() },
+      });
+      expect(await one.listed()).toEqual([one.other, one.old]);
+      expect(one.skeletonOf(libraryId)).toEqual(madeSkeleton());
+      expect(await (await one.lib.files(libraryId)).frames.text()).toBe(
+        "frames",
+      );
+    }
+    const one = await withOld();
+    one.store.remove = () => new Promise(() => {});
+    void one.lib.save({
+      ...{ ...NEW, replaces: one.old.libraryId, skeleton: madeSkeleton() },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const [, ...both] = await one.listed();
+    expect(both.map(({ name }) => name)).toEqual(["Guide 1", "Guide 1"]);
+    for (const { libraryId } of both) {
+      expect(one.skeletonOf(libraryId)).toEqual(madeSkeleton());
+    }
+  });
+
+  // Why: a full device keeps the old cut, whole.
+  it("leaves the old one when any file of it cannot be written", async () => {
+    for (const file of ["frames.png", "action-8.png", "character.json"]) {
+      const one = await withOld();
+      const files = new Map(one.store.files);
+      one.store.failNextWriteOf(file);
+      await expect(
+        one.lib.save({ ...NEW, replaces: one.old.libraryId }),
+      ).rejects.toThrow("no room");
+      expect(one.store.files).toEqual(files);
+      expect(one.skeletonOf(one.old.libraryId)).toEqual(madeSkeleton());
+    }
+  });
+
+  // Why: whoever deletes a character while its new cut is saved wants neither.
+  it("is not made of one that was removed meanwhile", async () => {
+    const { store, lib, listed, old, other } = await withOld();
+    await lib.remove(old.libraryId);
+    await expect(lib.save({ ...NEW, replaces: old.libraryId })).rejects.toThrow(
+      "no longer on this device",
+    );
+    expect(await listed()).toEqual([other]);
+    expect(await store.ids()).toEqual([other.libraryId]);
+  });
+
+  // Why: two with one name would puzzle whoever is not told.
+  it("tells when the old one could not be removed", async () => {
+    const { store, lib, old, listed } = await withOld();
+    const remove = store.remove.bind(store);
+    store.remove = (id) =>
+      id === old.libraryId ? Promise.reject(new Error("in use")) : remove(id);
+    const rec = await lib.save({ ...NEW, replaces: old.libraryId });
+    expect(rec.isOldThere).toBe(true);
+    expect(await listed()).toHaveLength(3);
+    const [, , kept] = await listed();
+    expect(kept).not.toHaveProperty("isOldThere");
   });
 });

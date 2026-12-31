@@ -9,6 +9,8 @@ interface Choice<Found> {
   /** `tell`: what it is doing, in words. `null`: there is no figure, and the
    *  person knows it already. */
   readonly load: (tell: (words: string) => void) => Promise<Found | null>;
+  /** For a fault of it that is told in another way. */
+  readonly failed?: (words: string) => void;
   /** What became of it when another one was asked for meanwhile. Without them
    *  nobody has to know. */
   readonly late?: {
@@ -43,7 +45,11 @@ export function createFigureAsking<Found>(work: {
   let count = 0;
 
   /** Whether another one has to be shown instead. */
-  async function isLacking({ load, late }: Choice<Found>): Promise<boolean> {
+  async function isLacking({
+    load,
+    late,
+    failed = work.failed,
+  }: Choice<Found>): Promise<boolean> {
     const own = ++count;
     await work.asked();
     try {
@@ -59,7 +65,7 @@ export function createFigureAsking<Found>(work: {
       const words =
         (e instanceof Error ? e.message : "") ||
         "This figure could not be opened.";
-      (own === count ? work.failed : late?.failed)?.(words);
+      (own === count ? failed : late?.failed)?.(words);
       return own === count;
     }
   }

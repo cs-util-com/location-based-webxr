@@ -9,9 +9,9 @@ section (`perf=1` only).
 
 - `new BuildMemoryLog(readHeap)`, `readHeap` answering the thread's JS heap or
   undefined (`forest-perf.ts` `readHeapMemory`).
-  - `around(build)` runs `build`, returns what it returns, and when that holds a
-    part keeps the heap before and after it. A pass without one, or a build that
-    answers `undefined`, changes nothing.
+  - `start()` reads the heap and returns a function that takes what was built;
+    when that holds a part, the heap before and after it is kept. A pass without
+    one, or a build that answers `undefined`, changes nothing.
   - `replied(city)` takes the size of that reply, for the largest so far. A call
     of its own because it walks the whole reply: read the clock first.
   - `latest()` is the `MeshBuildMemory` of `protocol.ts`, undefined before the
@@ -21,8 +21,8 @@ section (`perf=1` only).
 
 ## Invariants & assumptions
 
-- The build is synchronous, so nothing else of the worker runs between the two
-  readings.
+- The build rests now and then ([`in-pieces.ts`](in-pieces.ts.md)), so what the
+  worker answered meanwhile lies between the two readings too.
 - **The readings miss the peak inside a build**, which is what can end a tab.
 - **Chrome offers `performance.memory` on the page only**, not in a worker
   (checked in Chromium 153), so there the heap figures are absent and the reply's
@@ -36,7 +36,9 @@ section (`perf=1` only).
 
 ```ts
 const log = new BuildMemoryLog(() => readHeapMemory(performance));
-const city = log.around(() => buildTheCity());
+const stop = log.start();
+const city = await buildTheCity();
+stop(city);
 log.replied(city);
 log.latest(); // { heapBefore?, heapAfter?, largestReplyBytes }
 ```

@@ -73,6 +73,7 @@ const arbInput = (n: fc.Arbitrary<number>): fc.Arbitrary<ClickTimingInput> =>
       workerTotalMs: n,
     }),
     roundTripMs: n,
+    stepDrawMs: n,
     drawMs: n,
   });
 
@@ -217,6 +218,7 @@ describe("the reconciliation identity holds for any inputs", () => {
             w.meshMs,
             w.prefetchMs,
             w.queueMs,
+            input.stepDrawMs,
             input.drawMs,
           ].some((value) => value < 0) ||
           // The two mini-residuals are clamped as well, so a producer whose own
@@ -254,6 +256,7 @@ describe("the reconciliation identity holds for any inputs", () => {
             queueMs: 0,
           },
           roundTripMs: 0,
+          stepDrawMs: 0,
           drawMs: 0,
         });
         expect(nothing.reconciles).toBe(false);

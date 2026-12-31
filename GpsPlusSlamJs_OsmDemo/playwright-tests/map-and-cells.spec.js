@@ -1384,6 +1384,86 @@ test.describe("the geo-event", () => {
 });
 
 test.describe("the cell layer toggle", () => {
+  test("builds the 3D grid again on heights that came during the houses' build", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The grid stands on the ground of the moment it is
+    // built, and it is built when the areas come. Better heights can come with
+    // the houses, seconds later: the city and the areas move to them, and a
+    // grid left behind hangs over the ground or lies under it until the next
+    // tap. The new heights are put into the worker's reply here, so that they
+    // come in the middle of a build every time.
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      /** @type {{ raise: boolean, field?: any, raised: number, gridsSince: number }} */
+      const state = { raise: false, raised: 0, gridsSince: 0 };
+      w.__late = state;
+      const stepped = new Set();
+      const Real = window.Worker;
+      // @ts-expect-error - deliberately replacing the constructor.
+      window.Worker = class extends Real {
+        constructor(url, options) {
+          super(url, options);
+          // Ahead of the page's own listener, which gets the same object.
+          this.addEventListener("message", ({ data }) => {
+            if (data.step?.snapshot !== undefined) stepped.add(data.id);
+            if (data.value?.field !== undefined) state.field = data.value.field;
+            // The reply of a pass whose areas have come: the houses.
+            if (!stepped.has(data.id) || data.value?.city === undefined) return;
+            state.gridsSince = 0;
+            if (!state.raise) return;
+            state.raised += 1;
+            data.value.city.heights = {
+              version: 1e6 + state.raised,
+              field: {
+                ...state.field,
+                heights: state.field.heights.map((h) => h + 40),
+              },
+            };
+          });
+        }
+
+        postMessage(message, transfer) {
+          if (message?.kind === "cellMesh") state.gridsSince += 1;
+          super.postMessage(message, transfer);
+        }
+      };
+    });
+    /** @param {boolean} raise */
+    const arm = (raise) =>
+      page.evaluate((on) => {
+        /** @type {any} */ (window).__late.raise = on;
+      }, raise);
+    const late = () =>
+      page.evaluate(() => {
+        const { raised, gridsSince } = /** @type {any} */ (window).__late;
+        return { raised, gridsSince };
+      });
+
+    await stubNetwork(page);
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    await enableCellLayer(page);
+    // The same ground: the grid built with the areas is still right.
+    expect(await late()).toEqual({ raised: 0, gridsSince: 0 });
+
+    await arm(true);
+    const category = page.locator("#category");
+    const other = await category
+      .locator("option:not(:checked)")
+      .first()
+      .getAttribute("value");
+    await category.selectOption(other);
+    // The houses come with the widest ring, the fifth pass: over ten seconds
+    // on a slow machine that draws without a graphics card.
+    await expect
+      .poll(async () => (await late()).raised, { timeout: 60_000 })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await late()).gridsSince, REPAINT)
+      .toBeGreaterThan(0);
+  });
+
   /**
    * WHY THIS TEST EXISTS (F58).
    *

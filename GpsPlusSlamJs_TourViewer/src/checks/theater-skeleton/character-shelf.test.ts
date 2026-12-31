@@ -154,6 +154,23 @@ describe("the room of a deleted character", () => {
     expect(over).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  // Why: a removal takes time. A save that begins with it still finds no room.
+  it("is waited for until the removal is over, not only begun", async () => {
+    const { over, files } = await waiting();
+    const remove = files.remove.bind(files);
+    let go!: () => void;
+    const held = new Promise<void>((done) => (go = done));
+    vi.spyOn(files, "remove").mockImplementation(async (id) => {
+      await held;
+      return remove(id);
+    });
+    await undoIsGone();
+    expect(over).not.toHaveBeenCalled();
+    go();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it("is not waited for any longer after Undo", async () => {
     const { over, undo } = await waiting();
     undo();

@@ -5,12 +5,15 @@ import { createForestHold, holdsForestTiles } from "./forest-hold.js";
 describe("holdsForestTiles", () => {
   // WHY THIS TEST MATTERS. A mesh build or a terrain load awaits tile loads
   // and the terrain gate; a forest tile run in those gaps would stretch the
-  // build the user waits for, so those two kinds hold the forest queue. The
+  // build the user waits for, so those two kinds hold the forest queue. So
+  // does the build of a neighbour cell, which rests for waiting messages: with
+  // the forests in its rests the last cell came a quarter later. The
   // terrain upgrade must not: it idles up to the DEM race's 45 s deadline
   // (and keeps waiting after an abort), and holding the queue that long
   // would leave the forests loading and time the DEM race as the forests'.
-  it("holds the tiles for a mesh build and a terrain load only", () => {
+  it("holds the tiles for the city builds and a terrain load only", () => {
     expect(holdsForestTiles("update")).toBe(true);
+    expect(holdsForestTiles("cityPart")).toBe(true);
     expect(holdsForestTiles("terrain")).toBe(true);
     expect(holdsForestTiles("terrainUpgrade")).toBe(false);
     expect(holdsForestTiles("forestTile")).toBe(false);
