@@ -125,7 +125,7 @@ A small engine consumes the table:
 - Leaving drops unsaved changes. Clearing the reference point cache asks first
 - The line above the main button counts the unsaved changes; the button says "Save" then, else "Done"
 - It works on every device, also one without AR
-- Changes are only persisted on Save, not on leaving the page. "Reset to defaults" stores at once
+- Changes are only persisted on Save, not on leaving the page. "Reset to defaults" stores at once. Both hand a copy of the new options to the callback
 - Sliders are disabled when their parent toggle is unchecked (`enabledWhen` rules in `OPTION_BINDINGS`)
 - Slider min/max/step are applied ONCE at init from the validation constraints — one source of truth, so the UI can never offer a value the validator would clamp away
 - Slider inputs that parse non-finite are dropped (never written into the working copy); save-time validation remains the authoritative clamp
@@ -173,7 +173,7 @@ showSettingsModal();
   - Slider interactions: value updates + label formats on input, plus the touch-gesture trio (a vertical swipe over a slider changes nothing; a sideways drag and a short tap both do)
   - Gaussian splatting capture preset: the button sets the three image fields and nothing else when the move speed limit is at least its default (the rest of the working copy unchanged); a lower limit is raised to the default with the rest of the filter kept, a higher one is never lowered, and the restore button leaves the limit alone; the sliders and labels show the preset ("250 ms", "÷3"), the restore button sets the image defaults back (also straight from stored values, so quality is seen changing), both buttons follow the image switch (also when it is stored off), the hint names the cost and the raised limit, and Save stores the preset unchanged through validation
   - Gating: parent-toggle → sub-control disabling, incl. the compass rules
-  - Save/reset/close behavior, the question before clearing the cache and persistence round-trips
+  - Save/reset/close behavior, that a reset hands the defaults to the callback, the question before clearing the cache and persistence round-trips
   - Build label population and graceful fallback when metadata is unavailable
 - `settings-modal.controls.test.ts`: table-driven tests over every control, checked against a list of the intended fields that is independent of `OPTION_BINDINGS`
   - Every input and select of the dialog is bound, and every bound control has a row in the list

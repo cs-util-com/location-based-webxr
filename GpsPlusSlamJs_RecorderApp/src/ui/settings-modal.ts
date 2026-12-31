@@ -857,6 +857,7 @@ function handleReset(): void {
   populateForm(workingOptions);
   // The defaults are stored at once, so nothing is unsaved after it.
   rememberSaved();
+  onOptionsChanged?.(structuredClone(workingOptions));
   log.debug('Settings reset to defaults');
 }
 

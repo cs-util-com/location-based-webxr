@@ -1928,6 +1928,20 @@ describe('settings-modal', () => {
       expect(depthEnabled.checked).toBe(true);
     });
 
+    // Why this test matters: the defaults are stored at once, so a recording
+    // started without another "Save" must use them too.
+    it('hands the defaults to the running page, as a copy', () => {
+      const changed = vi.fn<(options: RecordingOptions) => void>();
+      initSettingsModal(changed);
+      showSettingsModal();
+      document.getElementById('btn-settings-reset')?.click();
+      expect(changed).toHaveBeenCalledExactlyOnceWith(
+        DEFAULT_RECORDING_OPTIONS
+      );
+      changed.mock.lastCall![0].images.intervalMs = 1;
+      expect(getWorkingOptions()).toEqual(DEFAULT_RECORDING_OPTIONS);
+    });
+
     it('updates working options to defaults', () => {
       initSettingsModal();
       showSettingsModal();
