@@ -12,7 +12,9 @@ The shape of a geo-event search's cost, and the one line that reports it.
   - `chunksPinnedPeak`, `pinnedOverCap`: the chunks it read, **for this search
     only**.
   - `ensureMs`, `climbMs`: where the wall clock went. `climbMs` is the last search,
-    over all tiles, without the scoring of its ground; all else is `ensureMs`.
+    over all tiles, without the scoring before the climbs of each batch; all else is
+    `ensureMs`. Ground that is scored only for a house check, such as the area in a
+    hall, counts as `climbMs`.
 - `describeGeoEventStats(stats): string` — one line, phases first.
 
 ## Invariants & assumptions

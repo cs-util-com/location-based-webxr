@@ -69,9 +69,15 @@ export interface GeoEventStats {
    * would be worse than no figure at all.
    */
   readonly pinnedOverCap: number;
-  /** Scoring the ground, and searching the user's tile for its downloads, ms. */
+  /**
+   * Searching the user's tile for its downloads, and scoring the ground of the
+   * batches of both searches before their climbs, ms.
+   */
   readonly ensureMs: number;
-  /** The last search over all tiles without its scoring, rests included, ms. */
+  /**
+   * The last search over all tiles, rests included, ms. Only the scoring before
+   * the climbs of a batch is left out. What the house checks score is in it.
+   */
   readonly climbMs: number;
 }
 
