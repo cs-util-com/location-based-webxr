@@ -38,7 +38,7 @@ No error modes.
 - **Never more than 3 m.** Bins stand that close to their bench: of those within 3 m
   of a bench with a mapped direction 96 % are beside it, to 4 m 88 %, to 7 m 77 %.
 
-Over the 85 middle cells of 81 cities: 411 of 20,628 bins move, half of them less than
+Over the 85 middle cells of 81 cities: 410 of 20,628 bins move, half of them less than
 0.5 m, one in ten more than 2.1 m. Bins before or behind a bench went from 719 to 81;
 most of that is the bench that turns, not the bin that moves.
 

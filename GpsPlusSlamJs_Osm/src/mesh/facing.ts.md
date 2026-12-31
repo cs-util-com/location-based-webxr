@@ -16,10 +16,10 @@ Inside `mesh/` only.
   near enough. A model's front is its local north at yaw 0. The bins among the
   items tell where the sides of the benches are, so they belong in one call.
 - `normalYaw(yaw) -> number` - the same yaw in `[0, 2 pi)`.
-- `FACING_REACH_M` (10), `FACING_WALL_M` (1), `BENCH_WALL_M` (1.5),
+- `FACING_REACH_M` (10), `FOUNTAIN_REACH_M` (12), `FACING_WALL_M` (1), `BENCH_WALL_M` (1.5),
   `STATUE_REACH_M` (5), `BESIDE_REACH_M` (3).
-- For the layout: `nearSegments(items)(lines)` (the segments within reach of each
-  item), `linesOf`, `isHidden`, `isPath`, `isWaterToSee`, `vectorToSegment`.
+- For the layout: `nearSegments(items, reachM?)(lines)` (the segments within reach of each
+  item), `linesOf`, `isHidden`, `isPath`, `isWaterOrFountain`, `vectorToSegment`.
 
 No error modes.
 
@@ -28,7 +28,7 @@ No error modes.
 A bench takes the first that applies:
 
 1. Away from a wall, hedge, fence or house within 1.5 m: it stands against it.
-2. Towards the nearest fountain or open water within 10 m that it can see. Open
+2. Towards the nearest fountain within 12 m or open water within 10 m that it can see. Open
    water is an area, a coast, a river or a canal; no stream and no ditch.
 3. Towards the nearest path within 10 m that it can see. But when that turns its
    back on a statue within 5 m (artwork, monument or memorial, not one that lies
@@ -58,11 +58,12 @@ cities. Right means within 45 degrees; chance is 25 %. Berlin and Copenhagen hol
 a third of them; without those two every comparison below comes out the same way.
 
 - **All together:** the path alone is right for 67.6 % (opposite 16.2 %), these
-  rules for 73.7 % (opposite 13.5 %).
+  rules for 73.8 % (opposite 13.4 %).
 - **Where a rule and the path disagree** (more than 45 degrees apart), the share
   that faces the thing against the share that faces the path, by distance:
   - Fountain: 65 / 5 % within 3 m (20 benches), 69 / 27 % to 5 m (26), 86 / 10 %
-    to 8 m (21), 61 / 31 % to 12 m (36), 7 / 68 % to 15 m (28).
+    to 8 m (21), 61 / 31 % to 12 m (36), 7 / 68 % to 15 m (28). A reach of 8 to 15 m
+    changes the total by 0.2 points at most, and 12 to 13 m is the best.
   - Water: 64 / 25 % within 3 m (160), 72 / 14 % to 5 m (123), 60 / 29 % to 8 m
     (94), 44 / 35 % to 12 m (99). Streams and ditches: 1 of 21 faces them.
   - Artwork: 14 / 71 % within 3 m (14), 31 / 45 % to 5 m (29), 21 / 64 % to 8 m

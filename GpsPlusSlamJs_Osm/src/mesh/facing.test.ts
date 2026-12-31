@@ -148,9 +148,13 @@ describe("what a bench looks at", () => {
     ]) {
       expect(bearing([seen, path(-2)])).toBe(0);
     }
-    expect(bearing([point({ amenity: "fountain" }, 0, 11), path(-2)])).toBe(
-      180,
-    );
+    // As far as mapped benches look at one, and no further.
+    const away = (y: number) => point({ amenity: "fountain" }, 0, y);
+    expect(bearing([away(11.5), path(-2)])).toBe(0);
+    expect(bearing([away(12.5), path(-2)])).toBe(180);
+    // Not even right before a far fountain may a wall or a house stand.
+    expect(bearing([away(11.8), wall(11), path(-2)])).toBe(180);
+    expect(bearing([away(11.8), house(11), path(-2)])).toBe(180);
     // A ditch is water nobody sits down to look at.
     expect(bearing([line({ waterway: "ditch" }, [-9, 3], [9, 3])])).toBe(
       undefined,

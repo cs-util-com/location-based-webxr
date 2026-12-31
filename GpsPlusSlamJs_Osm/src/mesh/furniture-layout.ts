@@ -31,7 +31,7 @@ import {
   facingYaws,
   isHidden,
   isPath,
-  isWaterToSee,
+  isWaterOrFountain,
   linesOf,
   nearSegments,
   normalYaw,
@@ -42,7 +42,7 @@ import { stableRotationY } from "./stable-jitter.js";
 /**
  * How far around an object the map can change its place or direction, metres:
  * a bin asks for a rival bin (up to 6.6 m), that one for its bench (3 m), and
- * that for a path (10 m). With room to spare.
+ * that for a fountain (12 m). With room to spare.
  */
 export const LAYOUT_REACH_M = 25;
 
@@ -206,7 +206,7 @@ function freePlaces(
   const near = nearSegments(bins);
   const isInTheWay = (f: OsmFeature) =>
     f.type !== "node" &&
-    (isSolidBarrier(f) || isBuilding(f) || isWaterToSee(f));
+    (isSolidBarrier(f) || isBuilding(f) || isWaterOrFountain(f));
   const isObject = (f: OsmFeature) =>
     f.type === "node" && Object.keys(f.tags).length > 0 && !isBelowSurface(f);
   const walls = near(linesOf(features, isInTheWay, frame));

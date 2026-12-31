@@ -22,6 +22,8 @@ import { isRoad } from "./roads.js";
 
 /** What is further than this from an item says nothing, metres. */
 export const FACING_REACH_M = 10;
+/** But a fountain this close still draws the look of a bench, metres. */
+export const FOUNTAIN_REACH_M = 12;
 /** A machine or board this close to a house stands against it, metres. */
 export const FACING_WALL_M = 1;
 /** A bench this close to a wall, hedge, fence or house has it at its back. */
@@ -79,7 +81,11 @@ export function facingYaws(
   if (items.length === 0) return [];
   const near = nearSegments(items);
   const paths = near(linesOf(features, isPath, frame));
-  const houses = near(linesOf(features, isBuilding, frame));
+  // AS FAR AS A FOUNTAIN IS SEEN: a house may stand right before it.
+  const houses = nearSegments(
+    items,
+    FOUNTAIN_REACH_M,
+  )(linesOf(features, isBuilding, frame));
   const benches = items.filter(({ kind }) => kind === BENCH_KIND);
   const benchFronts = frontsOfBenches(benches, items, features, frame);
   let bench = 0;
@@ -111,7 +117,9 @@ function frontsOfBenches(
 ) {
   const near = nearSegments(benches);
   const isWall = (f: OsmFeature) => isSolidBarrier(f) && !isFountainArea(f);
-  const barriers = near(linesOf(features, isWall, frame));
+  const nearFountain = nearSegments(benches, FOUNTAIN_REACH_M);
+  const barriers = nearFountain(linesOf(features, isWall, frame));
+  const fountains = nearFountain(linesOf(features, isFountainToSee, frame));
   const waters = near(linesOf(features, isWaterToSee, frame));
   const statues = near(linesOf(features, isStatue, frame));
   const bins = near(
@@ -130,7 +138,7 @@ function frontsOfBenches(
     if (wall !== undefined && wall.d <= BENCH_WALL_M) return awayFrom(wall);
     const seen = (segments: readonly NearSegment[]) =>
       nearestLines(segments).find((to) => !isHidden(position, to, walls));
-    const water = seen(waters[i]!);
+    const water = seen([...waters[i]!, ...fountains[i]!]);
     if (water !== undefined) return water;
     const path = seen(paths);
     const statue = seen(statues[i]!);
@@ -196,9 +204,11 @@ export const isPath = (feature: OsmFeature): boolean =>
 
 const WIDE_WATERWAYS = new Set(["river", "canal"]);
 
-/** Water one sits down to look at: no stream, no ditch, no pool. */
-export function isWaterToSee({ type, tags }: OsmFeature): boolean {
-  if (tags["amenity"] === "fountain") return true;
+const isFountainToSee = ({ tags }: OsmFeature) =>
+  tags["amenity"] === "fountain";
+
+/** Open water one sits down to look at: no stream, no ditch, no pool. */
+function isWaterToSee({ type, tags }: OsmFeature): boolean {
   if (type === "node") return false;
   return (
     tags["natural"] === "water" ||
@@ -206,6 +216,10 @@ export function isWaterToSee({ type, tags }: OsmFeature): boolean {
     WIDE_WATERWAYS.has(tags["waterway"] ?? "")
   );
 }
+
+/** What nobody puts a bin into. */
+export const isWaterOrFountain = (feature: OsmFeature): boolean =>
+  isFountainToSee(feature) || isWaterToSee(feature);
 
 /** Values of `memorial` and `artwork_type` that lie flat on a wall or street. */
 const FLAT = new Set([
@@ -274,7 +288,7 @@ function geometryOf(feature: OsmFeature): readonly (readonly LatLng[])[] {
 const byDistance = (p: Nearest, q: Nearest) =>
   p.d - q.d || p.x - q.x || p.y - q.y;
 
-/** The nearest of the segments that is at least `minM` away. */
+/** The nearest of the segments, when it is at least `minM` away and in reach. */
 function nearestOf(
   segments: readonly NearSegment[],
   minM: number,
@@ -283,7 +297,9 @@ function nearestOf(
   for (const to of segments) {
     if (best === undefined || byDistance(to, best) < 0) best = to;
   }
-  return best !== undefined && best.d >= minM ? best : undefined;
+  return best !== undefined && best.d >= minM && best.d <= FACING_REACH_M
+    ? best
+    : undefined;
 }
 
 /**
@@ -309,8 +325,9 @@ function nearestLines(segments: readonly NearSegment[]): Nearest[] {
  */
 export function nearSegments(
   items: readonly { readonly position: EnuPoint }[],
+  reachM = FACING_REACH_M,
 ): (lines: Iterable<readonly EnuPoint[]>) => NearSegment[][] {
-  const cellOf = (metres: number) => Math.floor(metres / FACING_REACH_M);
+  const cellOf = (metres: number) => Math.floor(metres / reachM);
   // A number as the key: a string built per looked-up cell is most of the cost.
   const keyOf = (x: number, y: number) => x * 2 ** 26 + y;
   const cells = new Map<number, number[]>();
@@ -330,7 +347,7 @@ export function nearSegments(
     const offer = (line: readonly EnuPoint[], s: number, i: number) => {
       const [a, b] = [line[s - 1]!, line[s]!];
       const to = vectorToSegment(items[i]!.position, a, b);
-      if (to.d > FACING_REACH_M) return;
+      if (to.d > reachM) return;
       // ONCE, though a long segment runs through several cells of an item.
       const last = found[i]!.at(-1);
       if (last?.a === a && last.b === b) return;
