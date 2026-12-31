@@ -16,6 +16,7 @@ import {
   setText,
   whenChanged,
 } from "../../theater/page-elements";
+import type { Performer } from "../../theater/library-sheet";
 import { stageColoursOf } from "../../theater/stage-colours";
 import { createFingerTurn } from "./finger-turn";
 import { walkedRound, type CameraWay } from "./framing";
@@ -28,10 +29,11 @@ import {
   createTryOutStore,
   hintOf,
   isPhoneHead,
-  partnerOf,
+  besideShown,
   tryOutActions as did,
   VARIANTS,
   type Candidate,
+  type Drawing,
   type Variant,
 } from "./try-out-slice";
 import { standing, type Shown } from "./try-out-stage";
@@ -46,8 +48,21 @@ const FIRST_WAY: CameraWay = { yaw: 0, pitch: 0.18 };
  *  is to be seen, so it reaches to his chest. */
 const SMALL = { id: "builtin:squirrel", part: 0.65 } as const;
 
+const partOf = (id: string): number => (id === SMALL.id ? SMALL.part : 1);
+/** How long the skeletons are made in a frame. While they are waited for the
+ *  picture may stutter. */
+const MAKING_MS = { waited: 40, beside: 6 } as const;
+/** The two that are compared, as the address and the buttons name them. */
+const DRAWINGS: readonly Drawing[] = ["today", "skeleton"];
+
 const variantOf = (value: string | null): Variant =>
   VARIANTS.find((v) => v === value) ?? "a";
+
+/** The way over the stage of one of the two. */
+const placesOf = (role: "you" | "partner") => (t: number) => {
+  const { x, z, offset } = playAt(t)[role];
+  return { x, z, yaw: offset.yaw };
+};
 
 /** Starts the page in `doc`. `address` is read once and kept up to date. */
 export function startTryOut(
@@ -144,7 +159,7 @@ export function startTryOut(
     gestures.flush();
     const dt = Math.min(LONGEST_FRAME_S, (ms - (lastMs ?? ms)) / 1000);
     lastMs = ms;
-    const { shownId, variant, isTalking } = getState();
+    const { shownId, variant, isTalking, drawing, hasSkeletons } = getState();
     if (shownId === null) return;
     const second = ms / 1000;
     if (variant !== "c") {
@@ -162,27 +177,51 @@ export function startTryOut(
     const { you, partner } = playAt(playS);
     const shown = (id: string, role: Shown["role"]): Shown => ({
       ...{ id, role },
-      part: id === SMALL.id ? SMALL.part : 1,
+      part: partOf(id),
     });
-    const partnerId = partnerOf(shownId);
+    if (drawing !== null && !hasSkeletons) {
+      const isWaited = drawing === "skeleton";
+      const ms = isWaited ? MAKING_MS.waited : MAKING_MS.beside;
+      const isMade = stage.work(ms) && stage.has(besideShown(getState())!);
+      if (isMade) dispatch(did.skeletonsMade(true));
+      // It begins with what is to be looked at.
+      if (isMade && isWaited) {
+        playS = 0;
+        stage.jump();
+      }
+    }
+    const partnerId = besideShown(getState())!;
     const all = [
       shown(shownId, { ...you, isSpeaking: you.isSpeaking || isTalking }),
       ...(stage.has(partnerId) ? [shown(partnerId, partner)] : []),
     ];
-    stage.showPlay(all, dt, second, way);
+    stage.showPlay(
+      ...([all, dt, second, way] as const),
+      drawing === null ? undefined : { playS, isSeen: drawing === "skeleton" },
+    );
   }
 
   // ---- who is on the stage ----
 
-  async function bringOn(id: string): Promise<void> {
-    if (!stage.has(id)) stage.add(id, await device.performer(id));
+  async function bringOn(
+    id: string,
+    as: "you" | "partner",
+  ): Promise<Performer> {
+    const isCompared = getState().drawing !== null;
+    const performer = await device.performer(id);
+    const sheet = isCompared ? await device.acted(id) : null;
+    if (!stage.has(id)) {
+      stage.add(id, performer);
+      const way = { placeAt: placesOf(as), lengthS: PLAY_S, part: partOf(id) };
+      if (sheet) stage.act(id, sheet, way);
+    }
+    return performer;
   }
   const choose = whenChanged((id: string | null) => {
     if (id === null) return;
     void (async () => {
       try {
-        const performer = await device.performer(id);
-        if (!stage.has(id)) stage.add(id, performer);
+        const performer = await bringOn(id, "you");
         const hasNeck = performer.sure === "neck";
         dispatch(did.characterReady({ id, hasNeck }));
       } catch {
@@ -191,7 +230,8 @@ export function startTryOut(
     })();
   });
   const bringPartner = whenChanged((id: string | null) => {
-    if (id !== null) void bringOn(id);
+    if (id === null) return;
+    bringOn(id, "partner").catch(() => dispatch(did.partnerFailed(id)));
   });
   async function readCharacters(): Promise<void> {
     const wantedId = address.get("character");
@@ -246,9 +286,11 @@ export function startTryOut(
     }
   });
   const keepAddress = whenChanged(
-    ([variant, id]: readonly [Variant, string | null]) => {
-      address.set("v", variant);
-      if (id !== null) address.set("character", id);
+    ([way, id]: readonly [Variant | Drawing, string | null]) => {
+      const isCompared = way === "today" || way === "skeleton";
+      address.set(isCompared ? "play" : "v", way);
+      // The one to compare is the newest, also the next time.
+      if (id !== null && !isCompared) address.set("character", id);
       page.history.replaceState(null, "", `?${address.toString()}`);
     },
   );
@@ -270,6 +312,13 @@ export function startTryOut(
   for (const { variant, tab } of tabs) {
     tab.addEventListener("click", () => dispatch(did.variantChosen(variant)));
   }
+  const compared = DRAWINGS.map((drawing) => {
+    const button = $(`[data-drawing="${drawing}"]`);
+    button.addEventListener("click", () =>
+      dispatch(did.drawingChosen(drawing)),
+    );
+    return { drawing, button };
+  });
   const talk = $("#talk");
   talk.addEventListener("click", () => dispatch(did.talkToggled()));
 
@@ -278,6 +327,11 @@ export function startTryOut(
     doc.body.dataset["v"] = state.variant;
     for (const { variant, tab } of tabs) {
       tab.setAttribute("aria-pressed", String(variant === state.variant));
+    }
+    $("#drawn-as").hidden = state.drawing === null;
+    doc.body.classList.toggle("is-compared", state.drawing !== null);
+    for (const { drawing, button } of compared) {
+      button.setAttribute("aria-pressed", String(drawing === state.drawing));
     }
     talk.setAttribute("aria-pressed", String(state.isTalking));
     setText($("#talk span"), state.isTalking ? "Hush" : "Talk");
@@ -293,17 +347,20 @@ export function startTryOut(
     box.setAttribute("aria-busy", String(!isShown));
     drawFaces(candidatesOf(state));
     markFace(state.chosenId);
-    if (state.chosenId !== null) keepAddress([state.variant, state.chosenId]);
+    if (state.chosenId !== null) {
+      keepAddress([state.drawing ?? state.variant, state.chosenId]);
+    }
     enter(state.variant);
     choose(state.chosenId);
-    bringPartner(
-      state.variant === "c" && state.shownId !== null
-        ? partnerOf(state.shownId)
-        : null,
-    );
+    bringPartner(besideShown(state));
   }
   store.subscribe(render);
-  dispatch(did.variantChosen(variantOf(address.get("v"))));
+  const wanted = DRAWINGS.find((one) => one === address.get("play"));
+  dispatch(
+    wanted === undefined
+      ? did.variantChosen(variantOf(address.get("v")))
+      : did.drawingChosen(wanted),
+  );
   void readCharacters();
   page.requestAnimationFrame(frame);
 }

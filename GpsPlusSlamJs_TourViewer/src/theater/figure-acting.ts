@@ -7,7 +7,7 @@
  */
 
 import { MathUtils } from "three";
-import { AT_REST, type Moment } from "./figure-bend";
+import { AT_REST, bendFigure, strainOf, type Moment } from "./figure-bend";
 import {
   besides,
   followAt,
@@ -44,6 +44,9 @@ const BACK = Math.cos(degToRad(STEP_SEEN.to));
 const FREE = 0.6;
 /** Degrees between where a side is seen and where it is no longer. */
 export const SIDE_GAP = 15;
+/** The middle of where the back takes over: with that gap it is seen from 110
+ *  degrees on and until 95, as `figure-warp.ts` has it. */
+const BACK_FROM = 102.5;
 /** Up to this share the legs only get calmer; below it the drawing of a step
  *  goes back to how it was painted, with its legs apart. */
 const STEP_FROM = 0.2;
@@ -53,8 +56,11 @@ const WALKING = Object.freeze({
   ...{ most: 3.6, least: 0.07 },
   beside: { most: 5, least: 0.03 },
 });
+/** Between the moments that are looked at a lean presses the legs a little
+ *  more. */
+const SPARE = 0.5;
 /** Strides that are looked at, each a little later in its step. */
-const LOOKS = { count: 32, over: 11.3 } as const;
+const LOOKS = { count: 32, over: 11.3, tight: 6 } as const;
 
 /** What moves it, radians and parts of the height. `turn` and `neck` go to the
  *  picture's right, `roll` is that of the head itself. */
@@ -104,17 +110,19 @@ const ALL_CORNERS: readonly Held[] = Array.from({ length: 16 }, (_, n) => {
 });
 
 /** What such a head makes of a body that is turned by `turn`, as far as the
- *  figure bears it: all of it shrinks alike, by the `head` of `Follow`. */
-function headOf(held: Held, turn: number, { head: k }: Follow) {
+ *  figure bears it: the head by the `head` of `Follow`, and how far the body
+ *  leans, which presses the legs, by its `rest`. */
+function headOf(held: Held, turn: number, { head: k, rest }: Follow) {
   const headTurn = turn + held.neck * k;
   // A roll is seen as far as it goes across the line of sight, and so is the
   // nod of the body. `figure-bend.ts` sees to that of the head.
-  const lean = held.bodyNod * Math.sin(turn) - held.bodyRoll * Math.cos(turn);
+  const aside = held.bodyNod * Math.sin(turn) - held.bodyRoll * Math.cos(turn);
+  const lean = aside * rest;
   return {
     ...{ turn, headTurn, isActed: true as const },
     ...{ nod: held.nod * k, headUp: held.lag * k },
-    tilt: (-held.roll * Math.cos(headTurn) - lean) * k,
-    lean: lean * k,
+    tilt: -held.roll * Math.cos(headTurn) * k - lean,
+    lean,
     // The body decides which side is seen, or a head that looks back would show
     // its back over the front of the body.
     isAway: Math.cos(turn) < BACK,
@@ -168,7 +176,26 @@ function* ofWalk(
     isBorne(skin, momentOf(look, nothing), WALKING, out),
   );
   yield;
-  return yield* mostOf(skin, own, momentOf, out, { bearable: WALKING });
+  // Where they are nearest to it, every head has to be looked at.
+  const leastOf = new Map(
+    own.map((look) => {
+      bendFigure(skin, momentOf(look, nothing), out);
+      return [look, strainOf(skin, out).least];
+    }),
+  );
+  const tight = [...own]
+    .sort((a, b) => leastOf.get(a)! - leastOf.get(b)!)
+    .slice(0, LOOKS.tight)
+    .flatMap((look) => ALL_CORNERS.map((corner) => ({ ...look, corner })));
+  yield;
+  const { head, rest } = yield* mostOf(
+    skin,
+    [...tight, ...own],
+    momentOf,
+    out,
+    { bearable: WALKING },
+  );
+  return { head, rest: SPARE * rest };
 }
 
 /** Measures it, bit by bit as `measureLimits` does, whose `limits` have to know
@@ -237,7 +264,7 @@ export function sideSeen(
   gap = SIDE_GAP,
 ): SeenSide {
   const deg = MathUtils.radToDeg(Math.acos(clamp(Math.cos(turn), -1, 1)));
-  const isBack = deg > STEP_SEEN.to + (was === "back" ? -gap / 2 : gap / 2);
+  const isBack = deg > BACK_FROM + (was === "back" ? -gap / 2 : gap / 2);
   if (isBack) return "back";
   if (!isStep) return "front";
   const from = STEP_SEEN.from + (was === "front" ? gap / 2 : -gap / 2);

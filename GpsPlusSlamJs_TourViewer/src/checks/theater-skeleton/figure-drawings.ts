@@ -236,6 +236,8 @@ export function drawingsToSave({
 /** So many of the drawings say how a figure is cut out: a skeleton needs no
  *  more of them. */
 export const SHAPE_DRAWINGS = BACK + 1;
+/** With so many the one of a step is among them. */
+export const WALK_DRAWINGS = STEP + 1;
 
 /** The figure of a saved character with all of its drawings, or the first
  *  `most` of them. `leftOut`: those
