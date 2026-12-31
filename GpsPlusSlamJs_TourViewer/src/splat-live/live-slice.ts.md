@@ -16,7 +16,8 @@ The live page's state and rules.
   `canReplace(state)` (another recording may take the place of a run that came back),
   `canStartNext(state)` (all of the run is in a file, so a scan of this phone may follow it),
   `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
-  `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
+  `canSharpen(state)` (the finished splat can be made sharper), `canSwitch(state)` (the picture can
+  turn to the other one of two splats), `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
   through: whenever it can be saved and has a line).
 
 Example: `store.dispatch(liveActions.paused())`.
@@ -62,7 +63,18 @@ Example: `store.dispatch(liveActions.paused())`.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the
   finish.
 - `kept` is what can be saved of the piece in progress: it never becomes an older splat, start splats (step 0) are
-  none, and it has a `result` only at the end. A failure keeps it.
+  none, and it has a `result` only at the end. A failure keeps it. Once its piece is over a late
+  picture does not change it.
+- **Making a finished splat sharper:** `offer` is the minutes it would take, null where it cannot
+  be done; `sharpened` leads through the preparation again.
+  - `sharper` is null while there is one splat. Else `shows` says which of the two `kept`, `save`
+    and `enough` tell of, and `other` holds the same of the other one. **The first splat is always
+    one of the two, with its score.** While the longer run works it is `other`.
+  - The ring of that run counts from the first splat's step (`from`).
+  - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
+    what the longer run had shown stays as `other`. The next save, export or switch clears it.
+  - `switched` turns the picture's side, only while nothing is saved or exported.
+  - A longer run that came back is `returned` with both; Good enough takes the first splat there.
 - `export` is apart from `save`: exporting never counts as saved. While it prepares,
   offers or writes no save starts, and the other way round; a save, a newer splat and the
   end of the run close it. A kind can be chosen only while it is offered and there.
@@ -74,4 +86,5 @@ Example: `store.dispatch(liveActions.paused())`.
 ## Tests
 
 `live-slice.test.ts`, `live-slice.property.test.ts` (any order of events, of one piece and
-of several; the ring never falls), `live-of-scan.test.ts` (the run of a scan).
+of several; the ring never falls; the first splat is always one of the two), `sharper-states.test.ts`
+(each state of a longer run), `live-of-scan.test.ts` (the run of a scan).

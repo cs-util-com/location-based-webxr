@@ -18,6 +18,8 @@ None.
 - The line of the walk stands between the words and the control, in the same grid, so nothing in
   it can lie over another. Its button is filled only where it is the main one, so not beside the
   control of a run; held sideways it is under the words, beside the control.
+- The switch between two splats is two words in the card, the shown one underlined: quieter than the
+  control, as high a tap area as its neighbours.
 - A file's kind and size take the circle's whole room, so the icon goes.
 - Only the control, the line of the walk and "Open another zip file" take taps:
   the rest of the card lets them through to the picture.

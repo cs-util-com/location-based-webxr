@@ -8,6 +8,8 @@ The numbers of a run for the log.
 
 - `createRunNumbers()` - `gap(ms)` for each time between two pictures of the moving
   view, `renewed(step, ms)` for each renewal, `line(result)` for the run's last line.
+- `bothScores(first, sharper)` - the scores of the two splats side by side; "not measured" where
+  there is none.
 - `percentile(values, part)` - by nearest rank, null without values; the AR
   measurement uses it too.
 

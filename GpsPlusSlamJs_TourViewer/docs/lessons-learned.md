@@ -358,3 +358,8 @@ add after a surprise.
 
 - The browser encodes a PNG (`canvas.toBlob`) when it is idle. The skeleton canvas draws eleven moving copies in each frame, so each picture of a character waited for about a second: a sheet of 16 took 16 seconds to open and save, and 1.5 once the copies stood still meanwhile. The maker page, where nothing moves, never showed it.
 - Rule: hold the drawing while pictures are written, and measure code that moves to a page with an animation there again.
+
+## What a wait is for is read before it
+
+- A picture of the longer run was still on its way when that run failed. The page asked only after the wait whether a longer run is there; by then there was none, so the late picture passed for the first run's and took the place of its finished splat, which had a score. Tests that let one thing end before the next never showed it, a property test over any order of words did.
+- Rule: what an awaited result belongs to is read before the `await`, and the reducer refuses a late one of something that is over.

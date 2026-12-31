@@ -328,6 +328,19 @@ and "Good enough" ends it for good after 300 more steps. At the end there is "Sa
 (a splat package, above). A run of one splat that had to stop early
 still saves the newest one it showed; that file says that it has no score.
 
+- **"Make it sharper"** is a quiet button in the card once a splat is finished, also after "Good
+  enough", with its minutes at this device's own speed. It goes on to step 30,000 with the same
+  photos; in one room that gave 1.5 dB more on photos it never saw.
+  - **The first splat stays,** in memory and in the browser's storage, until one of the two is saved.
+    A crash, a failed card, a full storage or a reload never leave less than that one.
+  - It can be paused and ended early like the first run. After a reload the page offers to go on,
+    or the first splat. If it fails, the page says so and shows the first splat again.
+  - At the end a switch in the card turns the picture between "Sharper" and "First". "Save" and
+    "Export splat" take the one that is shown and say which. The page does not judge; the log has
+    both scores.
+  - It is not there for a walk of several splats, nor where the photos are gone: after the save of a splat
+    of an earlier visit.
+
 - **A long walk becomes several splats,** one for each piece of up to 90 m, made one after the
   other by themselves, each with its own whole training, photo positions and score.
   - Once the recording is read the page says how many, and how long they take, from what this

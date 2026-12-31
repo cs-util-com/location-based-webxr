@@ -33,7 +33,11 @@ What the live page says, from its state alone.
 - Where only the first of several is made, that is said while the photos are prepared, as
   training starts, at the end, and after a save or an export.
 - A time that rests on a guess is called one.
+- While a splat is made sharper the card says that the first one stays. With two splats it says
+  which one is in the picture, saved or exported, and never which one is better.
+- A longer run that failed is told in one sentence without its reason, which is in the log.
+- "As sharp as it gets" is said only where nothing more is offered.
 
 ## Tests
 
-`live-words.test.ts`; the export's words in `live-page.test.ts`.
+`live-words.test.ts`, `sharper-states.test.ts`; the export's words in `live-page.test.ts`.
