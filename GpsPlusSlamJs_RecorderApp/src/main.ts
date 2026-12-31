@@ -909,10 +909,17 @@ export async function resetForNewRecording(): Promise<void> {
   if (folderStillGranted) {
     store.dispatch(setImportedRefPointEntries([...importedEntries]));
   } else {
-    // Permission lost — clear imported ref points too since they came from that folder
+    // No folder, or its permission is lost: its points go.
     store.dispatch(setImportedRefPointEntries([]));
     olderRecordings.stop();
     store.dispatch(folderForgotten());
+  }
+
+  // The scenario's own points lie in the browser's storage, with those the
+  // recording that just ended added to them.
+  const scenario = folderManager.getCurrentScenarioName();
+  if (!splatScan && scenario) {
+    await folderManager.handleScenarioChange(scenario);
   }
 
   log.info(

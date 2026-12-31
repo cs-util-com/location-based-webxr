@@ -599,7 +599,10 @@ import {
   setRecordingOptionsForTesting,
 } from './main';
 import { startSession as storageStartSession } from './storage/scenario-storage';
-import { resetForNewSession } from './storage/scenario-storage';
+import {
+  resetForNewSession,
+  setCurrentScenario,
+} from './storage/scenario-storage';
 import {
   resetForNewRecording as resetExternalForNewRecording,
   hasReadFolderPermission,
@@ -2203,6 +2206,27 @@ describe('resetForNewRecording (soft reset)', () => {
     expect(startState().older.folder.status).toBe('none');
     // Imported ref points should be cleared since folder access is lost
     expect(getImportedRefPoints()).toHaveLength(0);
+  });
+
+  // Why this test matters: a scenario's points lie in the browser's storage,
+  // also when no folder was ever opened. Without reading them again the
+  // screen says "no reference points saved" after every recording.
+  it("shows the scenario's stored points again without a folder", async () => {
+    const { averageGpsPerRefPoint } =
+      await import('./storage/ref-point-loader');
+    vi.mocked(hasReadFolderPermission).mockResolvedValue(false);
+    vi.mocked(setCurrentScenario).mockResolvedValueOnce(
+      {} as FileSystemDirectoryHandle
+    );
+    vi.mocked(averageGpsPerRefPoint).mockReturnValueOnce([
+      { id: 'bench', name: 'bench', lat: 50, lon: 8 },
+    ]);
+    setCurrentScenarioName('Park');
+
+    await resetForNewRecording();
+
+    expect(setCurrentScenario).toHaveBeenCalledWith('Park');
+    expect(getImportedRefPoints()).toHaveLength(1);
   });
 
   // Why this test matters: The session name must be empty so a new name is

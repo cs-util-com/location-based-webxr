@@ -1461,6 +1461,37 @@ describe('createFolderManager', () => {
       expect(deps.showError).not.toHaveBeenCalled();
     });
 
+    // Why this test matters: a person who picked the wrong folder picks the
+    // right one at once. The wrong one, read later, must not end its import.
+    it('drops a folder that was replaced while its scenarios were read', async () => {
+      const wrong = { name: 'wrong' } as FileSystemDirectoryHandle;
+      const right = { name: 'right' } as FileSystemDirectoryHandle;
+      let scanned!: (names: string[]) => void;
+      vi.mocked(listScenariosFromFolder).mockImplementation((folder) =>
+        folder === wrong
+          ? new Promise((resolve) => (scanned = resolve))
+          : Promise.resolve([])
+      );
+      vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
+        indexResult([])
+      );
+      const { manager, start } = createFolderManagerWithDefaults();
+
+      vi.mocked(getReadFolderHandle).mockReturnValue(wrong);
+      const first = manager.handleOpenFolder();
+      await vi.waitFor(() =>
+        expect(listScenariosFromFolder).toHaveBeenCalledWith(wrong)
+      );
+      vi.mocked(getReadFolderHandle).mockReturnValue(right);
+      await manager.handleOpenFolder();
+      scanned(['Elsewhere']);
+      await first;
+
+      const read = vi.mocked(indexRefPointDefinitionsFromFolder).mock.calls;
+      expect(read.map(([folder]) => folder)).toEqual([right]);
+      expect(start().scenarios).not.toContain('Elsewhere');
+    });
+
     it('surfaces a non-abort failure on the screen and via the settled callback', async () => {
       vi.mocked(indexRefPointDefinitionsFromFolder).mockRejectedValue(
         new Error('boom')

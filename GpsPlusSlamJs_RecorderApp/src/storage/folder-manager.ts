@@ -202,6 +202,9 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
         listScenariosFromFolder(folderHandle),
         extractScenarioNamesFromZips(folderHandle),
       ]);
+      // Another folder was picked meanwhile: its import must not be replaced
+      // by this one's.
+      if (getReadFolderHandle() !== folderHandle) return await read;
       const allScenarios = [
         ...new Set([
           ...cachedOpfsScenarios,
