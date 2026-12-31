@@ -92,7 +92,7 @@
       "name": "U3 decision not logged when nothing settled",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "      if (logged.length > 0 || spots.logged.length > 0) {",
+      "from": "      if (logged.length > 0 || spotsToLog.length > 0) {",
       "to": "      if (false) {"
     },
     {

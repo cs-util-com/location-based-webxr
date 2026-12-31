@@ -9998,6 +9998,105 @@ describe(
       expect(a.dom.finishStatus.textContent).not.toMatch(/Code 2: /);
     });
 
+    /** A tour open with its draft on `store`, its code measured. */
+    async function draftedCode(store: DraftFileStore) {
+      const a = authoring({ store });
+      await openFinishableTour(a);
+      a.setup.presentDraftForTour("https://example.test/tour.zip");
+      await flush();
+      await a.mint();
+      return a;
+    }
+
+    /** The draft's visits as they log the code `id`, oldest first. */
+    const loggedVisits = async (store: DraftFileStore, id: string) =>
+      [...(await readDraft(store))!.visits]
+        .sort((x, y) => x.atMs - y.atMs)
+        .map((v) => v.codes.find((c) => c.levelId === id));
+
+    /** The Finish's result line, the tour saved. */
+    async function resultLine(a: ReturnType<typeof authoring>) {
+      a.device.live = false;
+      tourManifestIs(a.ctx, "settled");
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+      return a.dom.finishStatus.textContent ?? "";
+    }
+
+    // Why: the spot a code goes back to is saved before the settle's step.
+    // A Finish that then throws and the visit's end settle one visit: the
+    // creator must read of it once, and a replay find it once.
+    it("says and records an undo of a move once when the Finish's settle threw after it", async () => {
+      const store = memoryDraftStore();
+      const a = await draftedCode(store);
+      const { id } = a.codes.inHand()!;
+      a.endVisit();
+      const original = spotsOf(a).current;
+      await visitSeeing(a, 30);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [0, 400, 0]));
+      a.seeTheCode();
+      await a.placePin("this visit", [3, 0, -2]);
+      walkThrough(a, 0);
+      await failFinishSettle(a);
+      expect(spotsOf(a).current).toEqual(original);
+      expect((await loggedVisits(store, id)).at(-1)?.moved).toBe(true);
+      a.endVisit();
+      await flush();
+      expect((await loggedVisits(store, id)).at(-1)?.moved).toBe(true);
+      const undos = a
+        .settledLogs()
+        .flatMap(
+          ({ payload }) =>
+            (payload as { codeSpots?: { decision: { kind: string } }[] })
+              .codeSpots ?? [],
+        )
+        .filter((s) => s.decision.kind === "undo");
+      expect(undos).toHaveLength(1);
+      const line = await resultLine(a);
+      expect(line.match(/back at its earlier spot/g)).toHaveLength(1);
+    });
+
+    const there = new Matrix4().makeTranslation(20, 0, 0);
+    const SECOND = "https://gps.csutil.com/tour/?qr=second";
+
+    // Why: the strip's Undo takes back the change of one code. Another code
+    // that went back to its earlier spot by itself in the same visit stays
+    // there, and the result line has to say so still.
+    it("still says that a code went back by itself after the Undo of another code's change", async () => {
+      const store = memoryDraftStore();
+      const a = await draftedCode(store);
+      const first = a.codes.inHand()!.id;
+      a.endVisit();
+      await visitSeeing(a, 30);
+      const moved = a.codes.savedText(first);
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [0, 400, 0]));
+      await a.mint(there, SECOND, 10_000);
+      const second = a.codes.inHand()!.id;
+      a.endVisit();
+      const measured = a.codes.savedText(second);
+      // Sees the first code back at its old spot, and the second one 30 m off.
+      a.beginVisit();
+      a.setAlignment(yawAlignment(0, [0, 400, 0]));
+      a.seeTheCode();
+      a.seeTheCode(new Matrix4().makeTranslation(20, 0, -30), SECOND, 10_000);
+      await flush();
+      walkThrough(a, 0);
+      a.endVisit();
+      await flush();
+      expect(a.codes.savedText(first)).not.toBe(moved);
+      expect(a.codes.savedText(second)).not.toBe(measured);
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      a.dom.undoButton.click();
+      await flush();
+      expect(a.codes.savedText(second)).toBe(measured);
+      a.endVisit();
+      expect(await resultLine(a)).toMatch(/Code 1: .*back at its earlier spot/);
+    });
+
     // Why (M6 milestone review #4; D19, §7j #12): a real move leaves the
     // pins where they are, and is the visit log's boundary for the code.
     it("a move takes no pin along and marks the move in the visit log", async () => {

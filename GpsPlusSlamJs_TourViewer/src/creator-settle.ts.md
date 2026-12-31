@@ -59,7 +59,8 @@ the book, not only the one in hand.
     the visit's log entry, in the draft too, no longer names those codes
     as moved or saved. A code whose change an earlier settle of the visit
     made, before a failed Finish, keeps its place, its marks and its
-    result line.
+    result line, and so does a code the spot rule put back by itself: that
+    is outside the step the Undo takes.
   - `finishesWritten()` - how many Finishes wrote the tour since it
     opened (`afterFinish` counts them, `reset` clears): the strip's Undo
     compares it with the count at the offer to say that the next Finish
@@ -411,7 +412,8 @@ is applied as follows:
 
 - **undo:** the level is restored with `writeCodeSpots` before anything
   reads it. It is the visit log's boundary (`movedInVisit`), U3 does not
-  run, and the result screen says so (the `undo` outcome).
+  run, and the result screen says so (the `undo` outcome). It is said from
+  the save on: the save stands even when the settle throws after it.
 - **confirm:** the memory is written (the spot the move left becomes a
   copy), and U3 runs as usual.
 - **move:** handed to the keep-or-replace path as the creator's "Yes, it
@@ -423,8 +425,9 @@ is applied as follows:
     settle's picks and of the visit log (`spots.excluded`);
   - U3 does not run for the code.
 
-Each decision is logged on `tourAuthoring/settled` as `codeSpots`. A
-visit whose only change is an undo is logged too.
+Each decision is logged on `tourAuthoring/settled` as `codeSpots`, once
+(`spotsToLog`): what a settle that threw had decided goes into the log of
+the visit's next one. A visit whose only change is an undo is logged too.
 
 **A settle redone after a failed Finish** re-applies the decision it made
 (`spotDecisions`), never judging again against the level it already
