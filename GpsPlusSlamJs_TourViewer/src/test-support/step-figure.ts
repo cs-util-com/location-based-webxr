@@ -33,11 +33,17 @@ export function stepFigure({
   rear = 0,
   front = 0,
   skirt = 0,
+  joined = 0,
+  hasStaff = false,
 }: {
   readonly rear?: number;
   readonly front?: number;
   /** How far down it hangs over the legs, pixels. */
   readonly skirt?: number;
+  /** So high over the ground both feet are one, pixels. */
+  readonly joined?: number;
+  /** Upright through the front hand. */
+  readonly hasStaff?: boolean;
 } = {}): Pixels {
   const { w, h } = STEP_PICTURE;
   const { R, L } = DRAWN_ANKLES;
@@ -62,6 +68,8 @@ export function stepFigure({
       ],
       11,
     ),
+    ...(joined > 0 ? [rect(76, 394 - joined, 174, joined)] : []),
+    ...(hasStaff ? [rect(247, 60, 7, 250)] : []),
     limb([[134, 236], [116, 302], R], 15),
     limb([[170, 236], [196, 300], L], 15),
     foot(R, rear),

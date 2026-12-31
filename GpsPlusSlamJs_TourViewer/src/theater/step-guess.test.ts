@@ -46,6 +46,16 @@ it("lets the legs begin where they come out of a skirt", () => {
   expect(skirted! - bare!).toBeGreaterThan(0.03);
 });
 
+// Why: a staff that goes with the arm alone bends like cloth.
+it("keeps what the hand holds, as the drawing shows it", () => {
+  const { held } = skeletonOf(stepFigure({ hasStaff: true })).skeleton;
+  expect(held?.R).toBeUndefined();
+  const { end, tip } = held!.L!;
+  expect(Math.abs(end[0] - tip[0])).toBeLessThan(0.02);
+  expect(Math.abs(end[1] - tip[1])).toBeGreaterThan(0.45);
+  expect(skeletonOf(stepFigure()).skeleton.held).toEqual({});
+});
+
 // Why: then the picture from the front is used, which always works.
 describe("no walk is made of", () => {
   const flipped = ({ data, width, height }: Pixels): Pixels => ({
@@ -61,6 +71,10 @@ describe("no walk is made of", () => {
     { name: "a step to the left", pixels: flipped(stepFigure()) },
     { name: "a robe to the ground", pixels: stepFigure({ skirt: 170 }) },
     { name: "a robe to the ankles", pixels: stepFigure({ skirt: 108 }) },
+    {
+      name: "a robe over feet that are one on the ground",
+      pixels: stepFigure({ skirt: 92, joined: 24 }),
+    },
     {
       name: "an empty picture",
       pixels: { width: 9, height: 9, data: new Uint8ClampedArray(324) },

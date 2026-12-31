@@ -10,10 +10,12 @@ import {
   cellAt,
   depthOf,
   groundOf,
+  runsIn,
   spread,
   toCell,
   toSpot,
   type Ground,
+  type Run,
 } from "./figure-ground";
 import type { Pixels } from "./figure-picture";
 import type { FigureLayout } from "./figure-warp";
@@ -87,21 +89,6 @@ const FOOT = { least: 0.055, most: 0.12 };
 const HAND_BELOW = 0.12;
 
 const { clamp } = MathUtils;
-type Run = readonly [from: number, to: number];
-
-/** The solid stretches of a row, `[from, to)`. */
-function runsIn({ w, solid }: Ground, y: number): Run[] {
-  const runs: Run[] = [];
-  for (let x = 0, from = -1; x <= w; x++) {
-    const isOn = x < w && solid[y * w + x] === 1;
-    if (isOn && from < 0) from = x;
-    if (!isOn && from >= 0) {
-      runs.push([from, x]);
-      from = -1;
-    }
-  }
-  return runs;
-}
 const gap = ([from, to]: Run, x: number): number =>
   Math.max(0, from - x, x - to);
 /** The one next to `x`; an empty one there without any. */

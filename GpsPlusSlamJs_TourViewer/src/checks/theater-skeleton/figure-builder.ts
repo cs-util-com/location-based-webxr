@@ -64,12 +64,14 @@ export interface FigureBuilder {
   /** Goes on for about `ms`, or for as long as one mesh takes. Gives what is
    *  new, or `null`. */
   work(ms: number): BuiltFigure | null;
+  /** From now on it walks by that chance; measured anew if it is another. */
+  walkAs(seed: number): void;
   /** All that was wanted is made and measured. */
   readonly isDone: () => boolean;
 }
 
-/** The drawing of a step until it is measured for another strength: it steps no
- *  wilder than what it is known to bear. */
+/** The drawing of a step as it was `measured` last, until it is measured for
+ *  another strength: it steps no wilder than what it is known to bear. */
 function atStrength(step: StepLimits, strength: number): StepLimits {
   const { walker, follow } = step;
   const least = Math.min(1, walker.strength / strength);
@@ -85,8 +87,9 @@ export function createFigureBuilder(
   look: Pick<FigureLook, "uvOf" | "hasMouths">,
   onLimits: (limits: FigureLimits) => void,
   bent: readonly BentDrawing[] = [],
-  { step, ...walk }: Walks = { seed: 1 },
+  { step, ...given }: Walks = { seed: 1 },
 ): FigureBuilder {
+  let walk: OwnWalk = given;
   const bentGrounds = bent.map((one) => groundOf(one.pixels));
   const grounds: Record<"coarse" | "fine", Ground> = {
     coarse: groundOf(pixels, COARSE_ROWS),
@@ -107,6 +110,8 @@ export function createFigureBuilder(
   let measuring: Generator<undefined, FigureLimits> | null = null;
   /** The step comes before the bent ones. */
   let stepping: Generator<undefined, StepLimits> | null = null;
+  /** As it was measured: scaled from what was scaled already, it would step
+   *  shorter each time that the slider goes there and back. */
   let stepped: StepLimits | null = null;
   const own = new Map<PoseId, SkinGeometry>();
   /** The next of the bent ones, once the first drawing is measured. */
@@ -131,7 +136,7 @@ export function createFigureBuilder(
         limits &&
         createFigurePlayer(geometry.skin, skeleton.limbs, {
           ...{ strength, limits, hasMouths },
-          ...(stepped && { step: stepped }),
+          ...(stepped && { step: atStrength(stepped, strength) }),
         }),
     };
   }
@@ -172,6 +177,13 @@ export function createFigureBuilder(
     next++;
   }
 
+  /** Nothing that is under way counts any more. */
+  function beginAnew(): void {
+    measuring = making = stepping = null;
+    next = bent.length;
+    isNew = true;
+  }
+
   return {
     want(skeleton, strength, isMoving) {
       const isSame =
@@ -180,9 +192,12 @@ export function createFigureBuilder(
         wanted.isMoving === isMoving;
       if (isSame) return;
       wanted = { skeleton, strength, isMoving };
-      measuring = making = stepping = null;
-      next = bent.length;
-      isNew = true;
+      beginAnew();
+    },
+    walkAs(seed) {
+      if (seed === walk.seed) return;
+      walk = { ...walk, seed };
+      beginAnew();
     },
     work(ms) {
       if (wanted === null) return null;
@@ -195,7 +210,6 @@ export function createFigureBuilder(
         own.clear();
         if (walking && stepped && made?.skeleton === skeleton) {
           own.set("walking", walking);
-          stepped = atStrength(stepped, strength);
         } else stepped = null;
         if (made?.skeleton !== skeleton || made.isFine === isMoving) {
           const ground = isMoving ? grounds.coarse : grounds.fine;

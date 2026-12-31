@@ -5,7 +5,7 @@
  * taken in again. A back that reaches far above the head made the whole figure
  * smaller: when it goes, each corrected point has to stay on its pixel.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createCharacterLibrary,
   type SaveRequest,
@@ -21,9 +21,43 @@ import { carried, restIn } from "../../theater/carried-skeleton";
 import { pixelsOf } from "../../theater/library-sheet";
 import { createSavedCharacters } from "../../theater/saved-characters";
 import { spotsOf } from "../../theater/skeleton";
+import type * as Stance from "../../theater/stance";
+import type * as StepGuess from "../../theater/step-guess";
+import type * as BackCheck from "../../characters/back-check";
 import { drawingsToSave, figureOfSaved } from "./figure-drawings";
 
 installPixelCanvas({ scales: true });
+
+/** What a figure is made of, in its order; "rest" is where others had a turn. */
+const order: string[] = [];
+vi.mock("../../theater/stance", async (original) => {
+  const all = await original<typeof Stance>();
+  const stanceOf = (...given: Parameters<typeof all.stanceOf>) => {
+    order.push("stance");
+    setTimeout(() => order.push("rest"));
+    return all.stanceOf(...given);
+  };
+  return { ...all, stanceOf };
+});
+vi.mock("../../theater/step-guess", async (original) => {
+  const all = await original<typeof StepGuess>();
+  const seenStep = (...given: Parameters<typeof all.seenStep>) => {
+    order.push("step");
+    setTimeout(() => order.push("rest"));
+    return all.seenStep(...given);
+  };
+  return { ...all, seenStep };
+});
+vi.mock("../../characters/back-check", async (original) => {
+  const all = await original<typeof BackCheck>();
+  const isBackTheWrongWay = (
+    ...given: Parameters<typeof all.isBackTheWrongWay>
+  ) => {
+    order.push("back");
+    return all.isBackTheWrongWay(...given);
+  };
+  return { ...all, isBackTheWrongWay };
+});
 
 const BACK = 4;
 /** Someone with a head and shoulders, whose crown is at 300 and whose feet are
@@ -206,4 +240,13 @@ it("finds the drawing of a step, unless it is left out or shows none", async () 
   const standing = await savedWith(0);
   const none = await figureOfSaved(standing.saved, standing.libraryId);
   expect(none.drawings.step).toBeUndefined();
+});
+
+// Why: the step has a skeleton of its own to be guessed. In one go with all the
+// rest a slow phone stands still for seconds when a character is opened.
+it("guesses the step in a task of its own", async () => {
+  const { saved, libraryId } = await savedWith(0, stepping());
+  order.length = 0;
+  await figureOfSaved(saved, libraryId);
+  expect(order).toEqual(["stance", "rest", "step", "rest", "back"]);
 });

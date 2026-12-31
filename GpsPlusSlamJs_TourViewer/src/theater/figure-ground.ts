@@ -38,6 +38,23 @@ export function groundOf(
   return { w, h, solid };
 }
 
+/** A stretch of a row, in cells; `to` is the first one after it. */
+export type Run = readonly [from: number, to: number];
+
+/** All that is solid in row `y`, from left to right. */
+export function runsIn({ w, solid }: Ground, y: number): Run[] {
+  const runs: Run[] = [];
+  for (let x = 0, from = -1; x <= w; x++) {
+    const isOn = x < w && solid[y * w + x] === 1;
+    if (isOn && from < 0) from = x;
+    if (!isOn && from >= 0) {
+      runs.push([from, x]);
+      from = -1;
+    }
+  }
+  return runs;
+}
+
 const ASIDE = [1, -1, 0, 0, 1, -1, 1, -1];
 const DOWN = [0, 0, 1, -1, 1, 1, -1, -1];
 
