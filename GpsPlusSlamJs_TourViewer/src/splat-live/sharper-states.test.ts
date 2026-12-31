@@ -561,3 +561,15 @@ describe("each state of a splat that is made sharper", () => {
     );
   });
 });
+
+// Why this test matters: a run that broke off can still have a picture on its
+// way. It must not take the place of the first splat while that one is shown.
+it("keeps the first splat when a picture of the broken longer run comes late", () => {
+  const store = configureStore({ reducer: liveReducer });
+  for (const a of [...back(1, null), A.failed("why"), A.switched()])
+    store.dispatch(a);
+  const first = store.getState().kept;
+  store.dispatch(A.splatShown(9001));
+  expect(store.getState().sharper?.shows).toBe("first");
+  expect(store.getState().kept).toEqual(first);
+});
