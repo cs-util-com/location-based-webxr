@@ -3,7 +3,7 @@
 ## Purpose
 
 A character's list thumbnail and its "made today, 14:05" line, shared by the
-character maker's library (`maker-main.ts`) and the tour editor's Characters
+character maker's library (`../checks/theater-skeleton/library-panel.ts`) and the tour editor's Characters
 list (`../editor/characters-panel.ts`), so both lists show a character the
 same way.
 

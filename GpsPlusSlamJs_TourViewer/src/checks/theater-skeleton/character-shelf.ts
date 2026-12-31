@@ -7,7 +7,7 @@
 
 import type { CharacterLibrary } from "../../characters/character-library";
 import type { CharacterRecord } from "../../characters/character-record";
-import { offerUndo } from "../../characters/maker-ui";
+import { endOffer, offerUndo } from "../../characters/busy-and-undo";
 import { charactersActions } from "./characters-slice";
 
 type Action = ReturnType<
@@ -25,6 +25,8 @@ export interface CharacterShelf {
   /** Resolves when all that were deleted until now are off the device, or are
    *  to stay. Never rejects. */
   room(): Promise<void>;
+  /** The same, and no Undo is waited for: whatever was deleted goes now. */
+  settled(): Promise<void>;
 }
 
 export function createCharacterShelf({
@@ -71,6 +73,10 @@ export function createCharacterShelf({
   /** For each one that is deleted, until it is gone or stays. */
   const going = new Set<Promise<void>>();
 
+  const room = async (): Promise<void> => {
+    await Promise.all(going);
+  };
+
   return {
     refresh,
     async rename(id, name) {
@@ -100,8 +106,10 @@ export function createCharacterShelf({
         () => void takeAway(entry).then(over),
       );
     },
-    async room() {
-      await Promise.all(going);
+    room,
+    settled() {
+      endOffer(offers);
+      return room();
     },
   };
 }

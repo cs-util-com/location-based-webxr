@@ -11,6 +11,8 @@ export interface PageSheets {
   open(sheet: HTMLDialogElement): void;
   /** Closes all but `other`. */
   closeAll(other?: HTMLDialogElement): void;
+  /** Closes the uppermost one. Whether there was any. */
+  closeTop(): boolean;
   isAnyOpen(): boolean;
 }
 
@@ -42,6 +44,11 @@ export function createPageSheets(
       for (const sheet of [...opened].reverse()) {
         if (sheet !== other) sheet.close();
       }
+    },
+    closeTop() {
+      const top = opened.at(-1);
+      top?.close();
+      return top !== undefined;
     },
     isAnyOpen: () => opened.length > 0,
   };

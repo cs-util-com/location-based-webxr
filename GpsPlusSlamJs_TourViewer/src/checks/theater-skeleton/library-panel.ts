@@ -15,13 +15,14 @@ import {
   storedDescription,
 } from "../../characters/draft-storage";
 import {
+  IDEAS,
   PROMPT_COPIED,
   PROMPT_SELECTED,
   promptHtml,
   promptText,
   selectAllOf,
 } from "../../characters/maker-prompt";
-import { busy } from "../../characters/maker-ui";
+import { busy } from "../../characters/busy-and-undo";
 import {
   elementIn,
   setLine,
@@ -37,10 +38,17 @@ import {
 import type { PageSheets } from "./page-sheets";
 import { beingSaved } from "./skeleton-words";
 
+/** Shorter ones describe nobody. */
+const LEAST_WORDS = 3;
+const NO_WORDS =
+  "Write a few words about your character first. Any idea is fine.";
+
 export interface LibraryPanel {
   /** Puts what is known now into the sheets. */
   draw(state: CharactersState): void;
   openList(): void;
+  /** The description and the prompt for a new one. */
+  openNew(): void;
   /** Asks for the name of one of them. */
   askName(libraryId: string): void;
 }
@@ -166,6 +174,7 @@ export function createLibraryPanel(
 
   // ---- the list ----
   const list = elementIn(root, "#saved");
+  const count = elementIn(root, "#how-many");
   /** Nothing has the keyboard focus any more. */
   const isFocusLost = (): boolean => root.activeElement === root.body;
   const moreOf = (libraryId: string): HTMLElement | null =>
@@ -244,6 +253,7 @@ export function createLibraryPanel(
       readonly trouble: string;
       readonly made: readonly string[];
     }) => {
+      setText(count, "");
       if (why !== "") {
         fill([note(`The characters on this device could not be read: ${why}`)]);
       } else if (entries === null) {
@@ -251,6 +261,7 @@ export function createLibraryPanel(
       } else if (entries.length === 0) {
         fill([note("No characters are saved on this device yet.")]);
       } else {
+        setText(count, ` (${entries.length})`);
         fill(
           entries.map((entry) => rowOf(entry, made.includes(entry.libraryId))),
         );
@@ -271,16 +282,41 @@ export function createLibraryPanel(
   });
   /** Whether the storage has what was written here. */
   let isStored = true;
-  text.addEventListener("input", () => {
-    describe(charactersActions.described(text.value));
-    isStored = keepDescription(text.value);
-  });
-  button("#new-one").addEventListener("click", () => {
-    // It may have been written on the other page meanwhile.
+  const noWords = elementIn(root, "#no-words");
+  function write(words: string): void {
+    describe(charactersActions.described(words));
+    isStored = keepDescription(words);
+    setLine(noWords, "");
+  }
+  text.addEventListener("input", () => write(text.value));
+  function openNew(): void {
+    // It may have been written in another tab meanwhile.
     if (isStored) describe(charactersActions.described(storedDescription()));
+    setLine(noWords, "");
     sheets.open(sheet("#new"));
-  });
+  }
+  button("#new-one").addEventListener("click", openNew);
+  const ideas = elementIn<HTMLDetailsElement>(root, "#ideas");
+  elementIn(ideas, "div").append(
+    ...IDEAS.map((idea) => {
+      const row = root.createElement("button");
+      row.type = "button";
+      row.className = "deed";
+      row.textContent = idea;
+      row.addEventListener("click", () => {
+        write(idea);
+        ideas.open = false;
+        text.focus();
+      });
+      return row;
+    }),
+  );
   copy.addEventListener("click", () => {
+    if (text.value.trim().length < LEAST_WORDS) {
+      setLine(noWords, NO_WORDS);
+      text.focus();
+      return;
+    }
     const { clipboard } = navigator as Partial<Navigator>;
     void copyWithFeedback(
       copy,
@@ -308,6 +344,7 @@ export function createLibraryPanel(
       sheets.open(sheet("#who"));
       void shelf.refresh();
     },
+    openNew,
     askName,
   };
 }

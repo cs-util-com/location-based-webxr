@@ -28,7 +28,8 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   (`theater.html.md`);
   `theater-puppet.html`, a small figure led through the room like a puppet
   (`theater-puppet.html.md`);
-  `theater-skeleton.html`, a figure with its skeleton and its moving copies
+  `theater-skeleton.html`, the character maker, which the editor opens in a
+  dialog: a figure with its skeleton and its moving copies
   (`theater-skeleton.html.md`);
   `soft-cut.html`, a figure that goes over three cuts, to be judged by eye
   (`soft-cut.html.md`);
@@ -42,8 +43,8 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
   reachable at `/tour/edit.html` and linked from the setup page's "You
   already have a tour?" box and step 5 on a device without AR. And `legal.html`, which forwards to the
   site-wide legal page at `/legal/` (`legal.html.md`), at `/tour/legal.html`.
-  And `characters.html`, the character maker and the library of characters
-  on this device (`characters.html.md`), at `/tour/characters.html`.
+  And `characters.html`, which forwards to `theater-skeleton.html`
+  (`characters.html.md`), at `/tour/characters.html`.
   And the check pages `check.html` (the prototype-parity views, one per
   `?view=`: reading stand, reading sheet, then and now, travelling box,
   model views and character views; `check.html.md`) and `item-lab.html`,

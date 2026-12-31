@@ -12,7 +12,7 @@ import {
   CUTTING,
   NO_LINE,
 } from "./cut-controls.js";
-import { CUT_CHOICE_DEFAULTS, type CutChoice } from "./maker-draft.js";
+import { CUT_CHOICE_DEFAULTS, type CutChoice } from "./cut-settings.js";
 
 function controls() {
   const box = document.createElement("div");

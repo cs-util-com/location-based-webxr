@@ -24,5 +24,4 @@ await sleep(400);
 
 ## Used by
 
-- `characters/maker-main.ts`
 - `checks/feature-match/worker-spike.ts`

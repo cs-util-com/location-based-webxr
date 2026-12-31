@@ -9,7 +9,7 @@ import {
   pictureInClipboard,
   pictureInPaste,
 } from "../../characters/clipboard-picture";
-import { busy } from "../../characters/maker-ui";
+import { busy } from "../../characters/busy-and-undo";
 import { elementIn } from "../../theater/page-elements";
 import { pastedFile } from "./picture-figures";
 
@@ -30,23 +30,27 @@ export function listenForPictures(
 ): { readonly chooseFile: () => void } {
   const picked = elementIn<HTMLInputElement>(root, "#file");
   const chooseFile = (): void => picked.click();
-  elementIn(root, "#open-file").addEventListener("click", chooseFile);
+  for (const id of ["#open-file", "#open-made"]) {
+    elementIn(root, id).addEventListener("click", chooseFile);
+  }
   picked.addEventListener("change", () => {
     const file = picked.files?.[0];
     picked.value = "";
     if (file !== undefined) open([file]);
   });
 
-  const paste = elementIn<HTMLButtonElement>(root, "#paste");
-  paste.addEventListener("click", () => {
-    void busy(paste, "Reading the clipboard…", async () => {
+  for (const id of ["#paste", "#paste-made"]) {
+    const paste = elementIn<HTMLButtonElement>(root, id);
+    paste.addEventListener("click", () => void pasteBy(paste));
+  }
+  const pasteBy = (paste: HTMLButtonElement): Promise<void> =>
+    busy(paste, "Reading the clipboard…", async () => {
       try {
         open([pastedFile(await pictureInClipboard())]);
       } catch (e) {
         say(e instanceof Error ? e.message : String(e), true);
       }
     });
-  });
   root.addEventListener("paste", (event) => {
     const picture = pictureInPaste(event);
     if (picture === "for a field") return;
