@@ -7405,6 +7405,105 @@ describe(
       },
     );
 
+    // Why: the creator can take the code's improvement back only through the
+    // strip's Undo. A settle that waited for the question about older work
+    // must offer it once it lands, and one that was dropped must not: there
+    // is nothing to take back, or another step would go. Swept, as the offer
+    // rests on the code's change.
+    it.each(
+      [0.5, 3, 10].flatMap((northM) =>
+        [true, false].map((lands) => ({ northM, lands })),
+      ),
+    )(
+      "offers the Undo of a settle that waited only once it landed (code moved $northM m, lands: $lands)",
+      async ({ northM, lands }) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM,
+          walkM: 30,
+        });
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        a.endVisit();
+        await flush();
+        const label = () => a.dom.undoLabel.textContent;
+        expect(draftGate.waiting()).toBe(true);
+        expect(label(), "while it waits").toBe("Undo");
+        draftGate[lands ? "release" : "drop"]();
+        await flush();
+        a.beginVisit();
+        a.setup.renderAuthorReadout();
+        expect(label()).toBe(lands ? "Undo: the code's improvement" : "Undo");
+        expect(a.dom.undoButton.disabled).toBe(!lands);
+        if (!lands) return;
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.codes.savedText(stored.id)).toBe(stored.json);
+        expect(a.dom.objectList.lastModel?.note).toBe(
+          "Undone: the code's improvement - the code and everything that moved with it are back where they were.",
+        );
+      },
+    );
+
+    // Why: a failed Finish's settle and the visit's end are two steps. An
+    // undo of the second leaves the code where the first put it, so an offer
+    // of "the code's improvement" would promise what it does not do. With
+    // the question about older work open it is as without it.
+    it.each([true, false])(
+      "offers no Undo of the settle after a failed Finish (it waited: %s)",
+      async (waits) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+        });
+        await openFinishableTour(a);
+        const { draftGate } = a.ctx.store;
+        if (waits) draftGate.hold(() => undefined);
+        const read = vi
+          .spyOn(a.ctx.session!, "readWholeArchive")
+          .mockRejectedValue(new Error("offline"));
+        tourManifestIs(a.ctx, "settled");
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        read.mockRestore();
+        a.endVisit();
+        await flush();
+        expect(draftGate.waiting()).toBe(waits);
+        draftGate.release();
+        await flush();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        a.beginVisit();
+        a.setup.renderAuthorReadout();
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      },
+    );
+
+    // Why: the Undo takes back the tour's last step. A change that waited
+    // behind the settle lands after it, so an offer named after the code
+    // would take that change back instead.
+    it("offers no Undo of a settle that waited when a later change landed with it", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      const { draftGate } = a.ctx.store;
+      draftGate.hold(() => undefined);
+      a.endVisit();
+      await flush();
+      const far = a.ctx.tourDocument
+        .objects()
+        .find((o) => o.object.kind === "shortText")!.object;
+      a.ctx.tourDocument.edit(
+        { ...far, caption: "Gate" } as TourObject,
+        'the text of "Gate"',
+      );
+      draftGate.release();
+      await flush();
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      expect(a.dom.undoLabel.textContent).toBe("Undo");
+    });
+
     // Why: a settle that waits for the question about older work turns the
     // stations an improved code takes along when it lands, with a pin of the
     // visit that landed in one just before. That pin faces as its creator saw

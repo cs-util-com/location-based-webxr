@@ -74,6 +74,10 @@ the book, not only the one in hand.
   the step; no automatic change, no offer. A code-spot undo (the move
   back) is written by `saveLevel` before the settle's step, outside the
   history, so it is never offered.
+  A settle that waits for the draft question is offered once it lands, and
+  only as the last step (`isLastStep`): not when it is dropped, nor when a
+  later change landed with it. A code that another waiting settle changed
+  since the decision is not counted: the undo would lead there.
 - `withdrawUndo(visit)` (optional dep) - told when `unsettle` forgets
   `visit`'s settle: its offer goes (the re-settle re-applies it).
 

@@ -316,7 +316,7 @@ export interface CreatorDocument {
    *  back has no picture here (`picturesNeeded`). The step of a move in AR
    *  puts back the AR placement the move replaced, or none. */
   undo(): DocumentUndo;
-  /** Whether `change` (a placement, a move in AR, a delete, or an edit of an
+  /** Whether `change` (a placement, a move in AR, a delete, a settle, or an edit of an
    *  item or a station) is the step an {@link undo} takes back now: it landed as a step of the
    *  open tour, and nothing changed the tour since. */
   isLastStep(change: DocumentChange): boolean;
@@ -456,6 +456,20 @@ export function createCreatorDocument(
         then(selectTourDocument(landed.before as CreatorDocumentRoot));
       }
     });
+  }
+
+  /** Note the step `action` took, `before` it now or at its landing. */
+  function noteTaken(
+    taken: DocumentChange,
+    before: TourDocumentState,
+    action: UnknownAction,
+  ): DocumentChange {
+    if (taken.held !== true) noteStep(taken, before, state());
+    // Noted before whoever waits for `landed` hears of it.
+    void heldLanding(taken, (landedBefore) => {
+      noteStep(taken, landedBefore, tourDocumentReducer(landedBefore, action));
+    });
+    return taken;
   }
 
   /** The objects of `s`, each joined with the side tables. */
@@ -819,17 +833,7 @@ export function createCreatorDocument(
       }
       const before = state();
       const action = tourDocumentActions.deleted({ id, what });
-      const taken = change(action);
-      if (taken.held !== true) noteStep(taken, before, state());
-      // Noted before whoever waits for `landed` hears of it.
-      void heldLanding(taken, (landedBefore) => {
-        noteStep(
-          taken,
-          landedBefore,
-          tourDocumentReducer(landedBefore, action),
-        );
-      });
-      return taken;
+      return noteTaken(change(action), before, action);
     },
     moveStation(stationId, geo, what) {
       if (!state().stations.some((s) => s.id === stationId)) return null;
@@ -871,15 +875,14 @@ export function createCreatorDocument(
           if (committed) return null;
           committed = true;
           const before = state();
-          const taken = change(
-            tourDocumentActions.settleApplied({
-              changes,
-              codes: levels,
-              hand,
-              what,
-              ...(kept === undefined ? {} : { kept }),
-            }),
-          );
+          const action = tourDocumentActions.settleApplied({
+            changes,
+            codes: levels,
+            hand,
+            what,
+            ...(kept === undefined ? {} : { kept }),
+          });
+          const taken = noteTaken(change(action), before, action);
           if (taken.held !== true && state().revision === before.revision) {
             return null;
           }
