@@ -104,7 +104,10 @@ export function wireCreatorFinish(deps: {
   beforeStart?: () => void;
 }): CreatorFinish {
   const { ctx, arStore, dom } = deps;
-  /** See {@link CreatorFinish.noteAtEnd}. */
+  /** See {@link CreatorFinish.noteAtEnd}. Beside the store, as the note it
+   *  is compared with (`ctx.placementNote`) is: both are words of the one
+   *  readout, neither draft nor tour keeps them, and an action for each place
+   *  that says a note would be more code than this line. */
   let noteAtEnd: string | null = null;
   /** The open tour's entries a visitor never reads, kept for the tour and
    *  manifest it was computed for: the readout renders on every dispatch,
