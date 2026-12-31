@@ -12,7 +12,8 @@
   imports): `createGroundFog`, low fog over the land around a drawn city, in the
   valleys and in drifting banks, as a term in the haze's shader with one texture;
   `groundFogChoice` reads its switch (`m4`, `m2`, `off`). It shows only over land
-  whose heights are known. `AtmosphereHazeOptions.groundLayer` takes any
+  whose heights are known, and thins out from 7 to 14.5 km around the city's middle.
+  `AtmosphereHazeOptions.groundLayer` takes any
   `HazeGroundLayer`; without one the haze's shader is unchanged.
 
 ### Changed

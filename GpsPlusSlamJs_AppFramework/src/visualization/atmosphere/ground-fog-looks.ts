@@ -132,6 +132,13 @@ export type GroundFogQuality = 'full' | 'light';
 export const GROUND_FOG_STEPS: Readonly<Record<GroundFogQuality, number>> =
   Object.freeze({ full: 3, light: 1 });
 
+/**
+ * The fog thins out between these ways from the city's middle, metres. It ends
+ * inside the map of the land: beyond it no valley is known, and a fog without
+ * one is a flat pattern to the horizon.
+ */
+export const GROUND_FOG_ENDS = Object.freeze({ fromM: 7000, toM: 14_500 });
+
 /** Below this many scale heights the mean density is that of one height. */
 const LEVEL_SHARE = 1e-3;
 /**
@@ -186,6 +193,9 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
   vec3 seen = (fogFrom * vec4(eye + dir * way, 1.0)).xyz;
   float beyond = fogBeyond(seen.xz);
   if (beyond <= 0.0) return surface;
+  // A circle, so that the square of the land's map never shows.
+  float known = 1.0 - smoothstep(${glslFloat(GROUND_FOG_ENDS.fromM)}, ${glslFloat(GROUND_FOG_ENDS.toM)}, length(seen.xz - fogEdge.xy));
+  if (known <= 0.0) return surface;
   vec3 along = mat3(fogFrom) * dir;
   float slope = abs(along.y);
   float height = fogHeight(seen);
@@ -204,7 +214,7 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
   vec3 hazy = fogOver(surface, haze, clear);
   float high = fogAir.y;
   // A view that stays over the highest bank takes no step.
-  if (over - max(0.0, along.y) * run > 2.4 * high) return hazy;
+  if (over - max(0.0, along.y) * run > 2.4 * high) return mix(surface, hazy, known);
   run = min(run, 2.2 * high / max(slope, 0.004));
   // Banks of one size over a slower noise that drifts another way, so they
   // come and go. The slow one is read once: along a view it hardly changes.
@@ -237,6 +247,6 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
   }
   float keep = exp(-fogAir.x * depth * soft);
   vec3 tint = mix(vec3(0.86, 0.94, 1.02), vec3(1.34, 1.36, 1.38), smoothstep(-0.1, 0.45, bright / max(depth, 1e-3)));
-  return fogOver(hazy, mix(haze, fogLight * tint, 0.4 + 0.6 * clear), keep);
+  return mix(surface, fogOver(hazy, mix(haze, fogLight * tint, 0.4 + 0.6 * clear), keep), known);
 }`;
 }

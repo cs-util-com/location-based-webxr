@@ -23,7 +23,7 @@ const AROUND_CELLS = 10;
 /** The first map, and any other after it, comes in over this long, ms. */
 const COMES_IN_MS = 1500;
 /** The map follows its centre once that is this far away, metres. */
-const FOLLOWS_FROM_M = 2000;
+export const FOG_LAND_FOLLOWS_FROM_M = 2000;
 /** While other heights come in, the map is written this often, ms. */
 const WRITE_EVERY_MS = 125;
 /** Changed heights are read once no more came for this long, ms. */
@@ -239,7 +239,8 @@ export function createFogLand(
   const keepCentre = (place: Place) => {
     if (
       centre !== undefined &&
-      Math.hypot(place.x - centre.x, place.z - centre.z) <= FOLLOWS_FROM_M
+      Math.hypot(place.x - centre.x, place.z - centre.z) <=
+        FOG_LAND_FOLLOWS_FROM_M
     ) {
       return centre;
     }

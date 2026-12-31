@@ -21,6 +21,7 @@ from the heights the land is drawn with.
   - `share(atMs)`: 0 until heights are known, then up to 1 within 1.5 s.
 - `valleyFloor(heights, n, reach)`: the lowest land within `reach` cells, smoothed.
 - `FOG_LAND_HALF_M`: 20 000, half the map's width.
+- `FOG_LAND_FOLLOWS_FROM_M`: 2000, how far the map's centre may lie from the given one.
 
 ## Invariants and assumptions
 
