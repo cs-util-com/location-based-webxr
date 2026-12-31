@@ -6,11 +6,7 @@
  */
 import { expect, it, vi } from "vitest";
 
-import {
-  createTalkChoice,
-  talkWords,
-  type TalkChoice,
-} from "./talk-choice.js";
+import { createTalkChoice, talkWords, type TalkChoice } from "./talk-choice.js";
 
 const CHECK = { jitter: true, bodyDiff: 0.123 };
 

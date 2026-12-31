@@ -750,16 +750,19 @@ main > canvas[data-out] {
 #leave-out {
   margin-top: 8px;
 }
-#adjust > summary {
+#adjust > summary,
+#ideas > summary {
   display: flex;
   align-items: center;
   list-style: none;
 }
-#adjust > summary::after {
+#adjust > summary::after,
+#ideas > summary::after {
   content: "\25BE";
   margin-left: auto;
 }
-#adjust[open] > summary::after {
+#adjust[open] > summary::after,
+#ideas[open] > summary::after {
   content: "\25B4";
 }
 #cut-controls {
