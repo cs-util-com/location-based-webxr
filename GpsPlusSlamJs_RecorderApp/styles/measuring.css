@@ -518,6 +518,19 @@
   background: none;
 }
 
+/* On a narrow phone the pill and "Exit measuring" share one line: covered, a
+   press on "Finish line" would leave the mode. */
+@media (width < 400px) {
+  #measuring .ms-pill button {
+    min-width: 48px;
+    padding: 0 4px;
+  }
+  #measuring .ms-exit {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+}
+
 /* On its side the phone has no width to spare beside the instruction, so the
    pill stands on the shutter. */
 @media (orientation: landscape) and (height <= 560px) {

@@ -1,6 +1,7 @@
 /**
  * The controls of the measuring mode: crosshair and ring, one instruction,
- * the shutter with Undo and one quiet action, a card, and Exit.
+ * the shutter with Undo and one quiet action, a card, and
+ * "Exit measuring".
  *
  * Draws what it is given and reports presses; it knows no store.
  *

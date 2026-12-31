@@ -32,4 +32,4 @@ hud.render(model);
 
 ## Tests
 
-`measuring-hud.test.ts`: the pill beside the shutter. The rest through `wire-measuring.test.ts` and `main.measuring-wiring.test.ts`.
+`measuring-hud.test.ts`: the words of the way out, and the pill beside the shutter. The rest through `wire-measuring.test.ts` and `main.measuring-wiring.test.ts`.
