@@ -582,7 +582,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   what its hands hold, which stays stiff and moves with the hand,
   `theater/kept-skeleton.ts` keeps them, `theater/figure-skin.ts` lays one connected mesh over the picture,
   `theater/figure-bend.ts` bends it, `theater/figure-poses.ts` is the table of
-  movements, `theater/figure-player.ts` plays them as far as the figure bears
+  movements, `theater/figure-walk.ts` makes the walk from its feet with the rhythm
+  of `theater/figure-gait.ts`, `theater/step-guess.ts` and `theater/step-skin.ts`
+  make the sheet's drawing of a step walk where it is seen from the side, `theater/figure-player.ts` plays them as far as the figure bears
   it, and `theater/posed-figure.ts` draws it. The theater does not use them yet.
 - `theater/soft-cut.ts` lets a figure go over a cut in its recording unseen;
   `soft-cut.html` (`/tour/soft-cut.html`, linked from nothing) shows it, to be

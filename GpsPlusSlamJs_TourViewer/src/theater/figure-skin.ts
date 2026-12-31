@@ -70,6 +70,9 @@ export interface FigureSkin {
   }[];
   /** 1 for each triangle that goes over from a held thing into the rest. */
   readonly beside: Uint8Array;
+  /** 1 for each triangle that may fold but not tear, since a limb that passes
+   *  lies over it. Missing where nothing may. */
+  readonly seams?: Uint8Array;
   /** How far down its leg a point is, times its share of that leg. */
   readonly down: Readonly<Record<"legR" | "legL", Float32Array>>;
   /** From where it hangs over its bend to its end. */

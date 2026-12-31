@@ -5,6 +5,8 @@
  * Sidecar: `figure-poses.ts.md`.
  */
 
+import { WALK_SECONDS } from "./figure-gait";
+
 /** Degrees, unless something else is said. What is left out is as drawn. */
 export interface PoseKey {
   /** When, from 0 to 1 of the movement. After the last comes the first. */
@@ -46,7 +48,7 @@ export interface Pose {
   readonly id: string;
   readonly name: string;
   readonly seconds: number;
-  /** A limb that is held still in a walk does not take part. */
+  /** Its steps are made by `figure-walk.ts`, not by keys. */
   readonly isWalk?: true;
   /** `free` is the arm that holds something then, where one does. */
   readonly isByHolder?: true;
@@ -59,9 +61,6 @@ export interface Pose {
   };
   readonly keys: readonly PoseKey[];
 }
-
-/** One step with the one leg, then the same with the other. */
-const WALK_TURN = 48;
 
 /** Arms before the body and the knees a little apart; `breath` from 0 to 1. */
 const guarding = (at: number, breath: number): PoseKey => ({
@@ -76,30 +75,9 @@ export const POSES = [
   {
     id: "walking",
     name: "Walking",
-    seconds: 1.3,
+    seconds: WALK_SECONDS,
     isWalk: true,
-    keys: [
-      {
-        ...{ at: 0, turn: WALK_TURN, lean: 2 },
-        ...{ legR: { swing: [26, 0] }, legL: { swing: [-24, -6] } },
-        ...{ free: { swing: [-20, 0] }, other: { swing: [20, 12] } },
-      },
-      {
-        ...{ at: 0.25, turn: WALK_TURN, lean: 0 },
-        legR: { swing: [2, 0] },
-        legL: { swing: [8, -34], lift: 0.035 },
-      },
-      {
-        ...{ at: 0.5, turn: WALK_TURN, lean: 2 },
-        ...{ legR: { swing: [-24, -6] }, legL: { swing: [26, 0] } },
-        ...{ free: { swing: [20, 12] }, other: { swing: [-20, 0] } },
-      },
-      {
-        ...{ at: 0.75, turn: WALK_TURN, lean: 0 },
-        legR: { swing: [8, -34], lift: 0.035 },
-        legL: { swing: [2, 0] },
-      },
-    ],
+    keys: [{ at: 0 }],
   },
   {
     id: "talking",

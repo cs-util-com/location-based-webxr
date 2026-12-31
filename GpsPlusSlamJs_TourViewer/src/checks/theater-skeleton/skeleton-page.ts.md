@@ -18,6 +18,8 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - While a new cut is being saved, from the moment it is asked for until it is there or failed, no drawing and no way of talking can be opened, whichever figure is on the canvas: the page says whose cut it is. Only one is saved at a time, and one that is finished meanwhile would be lost.
 - A tap with a finger on the canvas sends no click: the sheet that it opens comes up under that finger, and the click would close it or press a button in it.
 - "Show the figure" goes as near as all names need, whatever of the copies is out of sight then.
+- `?show=` with the name of a movement (`copyAsked`) opens the page at that copy, for every figure that is shown then. "Show the figure" still goes to the figure.
+- The walk of a character has its key as seed, so it always walks its own way.
 - With a sheet that has a strike the first view shows its copy together with the figure, where the figure stays 112 pixels high or more and no arm of the three is cut off: on a phone held upright and on a desktop, not on a phone held sideways.
 - What went wrong with a file goes away by a tap on it.
 - Each word about a fault stays its nine seconds, whatever is said after it, and several stand below each other.

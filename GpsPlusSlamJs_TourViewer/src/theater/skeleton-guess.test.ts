@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
-import { drawn, oval, rect } from "../test-support/figure-pixels";
+import { drawn, oval, painted, rect } from "../test-support/figure-pixels";
 import { cutTo, pixelsOfDrawn } from "../test-support/shape-pixels";
 import { mageSkeleton } from "../test-support/set-skeletons";
 import { toLine } from "./figure-ground";
@@ -187,5 +187,94 @@ describe("the guessed skeleton", () => {
     );
     expect(isNear(at("handL"), [318, 152], 24)).toBe(true);
     expect(Object.keys(skeleton.held!)).toEqual(["L"]);
+  });
+
+  /** Someone stocky: a big head with large ears whose chin is before the chest,
+   *  pads that are wider than the shoulders, a cloth between the legs, a broad
+   *  blade over a guard in the right hand, and the left hand open. In one colour
+   *  when `isPlain`. */
+  function stocky(isPlain = false) {
+    const skin = [150, 175, 80] as const;
+    const cloth = isPlain ? skin : ([130, 80, 50] as const);
+    const steel = isPlain ? skin : ([170, 170, 175] as const);
+    return guessedIn(
+      painted(480, 440, [
+        // Legs, and the cloth that hangs between them.
+        [skin, bar([200, 290], [185, 400], 42)],
+        [skin, bar([280, 290], [295, 400], 42)],
+        [skin, oval(178, 418, 34, 14)],
+        [skin, oval(302, 418, 34, 14)],
+        [cloth, rect(178, 160, 124, 150)],
+        [cloth, bar([240, 300], [240, 345], 26)],
+        // The arm with the blade: pad, arm, blade, guard, handle, fist.
+        [skin, bar([180, 185], [158, 235], 36)],
+        [skin, bar([158, 235], [105, 260], 34)],
+        [steel, bar([82, 232], [50, 70], 26)],
+        [steel, bar([60, 240], [108, 230], 8)],
+        [cloth, bar([92, 260], [104, 315], 12)],
+        [skin, oval(95, 262, 23, 23)],
+        // The open hand: a sleeve, a palm, and long fingers.
+        [skin, bar([300, 185], [338, 215], 36)],
+        [cloth, bar([341, 220], [354, 246], 38)],
+        [skin, oval(360, 268, 18, 16)],
+        [skin, bar([366, 274], [376, 308], 20)],
+        [skin, bar([353, 276], [345, 300], 10)],
+        // Pads that reach up beside the chin.
+        [cloth, oval(172, 156, 42, 44)],
+        [cloth, oval(308, 156, 42, 44)],
+        // The head: ears, and a jaw that ends on the chest.
+        [skin, bar([125, 78], [355, 78], 22)],
+        [skin, bar([165, 90], [315, 90], 24)],
+        [skin, oval(240, 85, 56, 78)],
+      ]),
+    );
+  }
+
+  // Without this the ears made a jaw look like a neck: the neck sat on the
+  // nose, the shoulders beside the mouth, and the arms and hips hung from there.
+  it("finds the neck under a chin that is before the chest", () => {
+    const { at, skeleton } = stocky();
+    expect(isNear(at("neck"), [240, 162], 14)).toBe(true);
+    expect(isNear(at("shoulderR"), [176, 168], 17)).toBe(true);
+    expect(isNear(at("shoulderL"), [304, 168], 17)).toBe(true);
+    expect(isUnsure(skeleton, "neck")).toBe(false);
+  });
+
+  // A blade as broad as an arm was taken for the arm, and the hand was on it or
+  // on its guard: the wrist bent in the middle of the sword.
+  it("has the hand in the fist under the guard of a broad blade", () => {
+    const { at, skeleton } = stocky();
+    expect(isNear(at("handR"), [95, 262], 16)).toBe(true);
+    expect(isNear(at("elbowR"), [158, 232], 17)).toBe(true);
+    expect(skeleton.limbs.armR.swings).toBe(false);
+  });
+
+  // The same without any colour: the fist is found by the outline alone.
+  it("finds that fist in a plain outline too", () => {
+    expect(isNear(stocky(true).at("handR"), [95, 262], 16)).toBe(true);
+  });
+
+  // The far end of the arm is a finger, and a wrist there moves the palm like
+  // one more joint.
+  it("has the hand in the palm and not at the end of a finger", () => {
+    const { at } = stocky();
+    expect(isNear(at("handL"), [363, 278], 10)).toBe(true);
+    expect(isNear(at("elbowL"), [338, 216], 17)).toBe(true);
+  });
+
+  // The gap beside a cloth was taken for the place where the legs part: the
+  // hips were aside of the middle and too low or, with a wrong neck, too high.
+  it("has the hips under the belt over a cloth between the legs", () => {
+    const { at, skeleton } = stocky();
+    expect(isNear(at("hips"), [240, 278], 17)).toBe(true);
+    expect(isUnsure(skeleton, "hips")).toBe(true);
+  });
+
+  // A whole arm in the colour of the face is no patch of a hand: its middle is
+  // the elbow.
+  it("leaves the hand at the end of an arm that has the face's colour", () => {
+    const { at } = guessed("robot");
+    expect(isNear(at("handR"), [70, 545], 25)).toBe(true);
+    expect(isNear(at("handL"), [330, 545], 25)).toBe(true);
   });
 });

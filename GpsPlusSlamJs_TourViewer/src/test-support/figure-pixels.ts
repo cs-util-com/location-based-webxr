@@ -14,20 +14,35 @@ export const rect =
   (x, y) =>
     x >= left && x < left + w && y >= top && y < top + h;
 
-export function drawn(
+type Colour = readonly [red: number, green: number, blue: number];
+
+/** Each shape in its colour, a later one over those before it. */
+export function painted(
   width: number,
   height: number,
-  shapes: readonly Shape[],
+  layers: readonly (readonly [Colour, Shape])[],
 ): Pixels {
   const data = new Uint8ClampedArray(width * height * 4);
+  const fromTop = [...layers].reverse();
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (!shapes.some((has) => has(x, y))) continue;
-      data.set([200, 120, 60, 255], (y * width + x) * 4);
+      const layer = fromTop.find(([, has]) => has(x, y));
+      if (layer) data.set([...layer[0], 255], (y * width + x) * 4);
     }
   }
   return { data, width, height };
 }
+
+export const drawn = (
+  width: number,
+  height: number,
+  shapes: readonly Shape[],
+): Pixels =>
+  painted(
+    width,
+    height,
+    shapes.map((shape) => [[200, 120, 60], shape]),
+  );
 
 /** A person in a cell of the maker's shape: feet at 96 % of it and 92 % tall.
  *  `headPart` is the head's height as a part of the figure's, `wide` its width

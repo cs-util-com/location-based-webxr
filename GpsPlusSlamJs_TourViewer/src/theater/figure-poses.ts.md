@@ -13,7 +13,7 @@ What a figure does: for each movement the skeletons it goes through, in one tabl
 
 ## Invariants & assumptions
 
-- An arm either points somewhere (`to`: 0 down, 90 out to its own side, 180 up) or swings from how it is drawn (`swing`). Legs swing.
+- An arm either points somewhere (`to`: 0 down, 90 out to its own side, 180 up) or swings from how it is drawn (`swing`). Legs swing. The walk has no such keys: `figure-walk.ts` makes it from the feet (`isWalk`).
 - `free` is the arm that can be raised farther and holds nothing. All is written as if that were the right one; with the left one the movement is the other way round.
 - `isByHolder`: `free` is then the arm that holds something (`figure-player.ts` says which). The strike is made by it.
 - `own`: which drawing of the sheet the movement shows, and from when to when: the strike from where the arm begins to come down, cast and guard while the arms are up.
