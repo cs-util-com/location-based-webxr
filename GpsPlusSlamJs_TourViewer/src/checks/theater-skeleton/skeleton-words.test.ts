@@ -10,7 +10,7 @@ import { nameOf, panelOf, spokenNameOf } from "./skeleton-words";
 
 const effects = (swings: boolean, front: boolean): Effects =>
   Object.fromEntries(
-    LIMBS.map((limb) => [limb, { swings, front }]),
+    LIMBS.map((limb) => [limb, { swings, front, movesUnasked: false }]),
   ) as unknown as Effects;
 const knee = { is: "point", name: "kneeL" } as const;
 
@@ -65,6 +65,32 @@ describe("the settings of a limb", () => {
     expect(asked({ is: "point", name: "tipR" })).toEqual(["holds"]);
     expect(asked({ is: "point", name: "elbowR" })).toEqual(["swings", "front"]);
     expect(asked({ is: "limb", name: "legL" })).toEqual(["swings", "front"]);
+  });
+
+  // Why: "is held still" stood there as chosen beside an arm that swung, and
+  // could not be pressed, since it was chosen already.
+  it("show an arm that swings a little as neither, until a person says", () => {
+    const { limbs, ...rest } = madeSkeleton();
+    const now = (isHeldStill: boolean, movesUnasked: boolean) => {
+      const armR = {
+        ...{ swings: false, front: true },
+        ...(isHeldStill && { isHeldStill }),
+      };
+      const all = effects(true, false);
+      const own = { ...all, armR: { ...all.armR, movesUnasked } };
+      const walk = panelOf(
+        { is: "limb", name: "armR" },
+        { ...rest, limbs: { ...limbs, armR } },
+        own,
+      )!.choices.find((c) => c.setting === "swings")!;
+      return [walk.asks, ...walk.options.map((o) => o.isChosen)];
+    };
+    const plain = "When walking, this arm";
+    expect(now(false, true)).toEqual([
+      ...["When walking (now it swings a little), this arm", false, false],
+    ]);
+    expect(now(true, true)).toEqual([plain, false, true]);
+    expect(now(false, false)).toEqual([plain, false, true]);
   });
 
   it("say what is set", () => {

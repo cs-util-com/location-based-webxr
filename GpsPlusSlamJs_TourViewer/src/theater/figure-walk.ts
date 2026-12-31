@@ -268,10 +268,20 @@ export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
     const dot = fx * e[0] + fz * e[2];
     const pole = [fx - dot * e[0], -dot * e[1], fz - dot * e[2]];
     const size = Math.hypot(...pole) || 1;
-    const at = [0, 1, 2].map(
-      (j) => hip[j]! + e[j]! * along + (pole[j]! / size) * front,
-    ) as [number, number, number];
-    return [at[0] - e[1] * painted, at[1] + e[0] * painted, at[2]];
+    const [px, py, pz] = pole.map((v) => v / size) as unknown as Vec;
+    // Upright on both, and to the side where the knee was painted: only so the
+    // two ways add up to `bend`, and the leg keeps its length.
+    const [sx, sy, sz] = [
+      py * e[2] - pz * e[1],
+      pz * e[0] - px * e[2],
+      px * e[1] - py * e[0],
+    ];
+    const by = sy * e[0] - sx * e[1] < 0 ? -painted : painted;
+    return [
+      hip[0] + e[0] * along + px * front + sx * by,
+      hip[1] + e[1] * along + py * front + sy * by,
+      hip[2] + e[2] * along + pz * front + sz * by,
+    ];
   }
   const armOf = (name: Side, i: number): number => {
     const own =

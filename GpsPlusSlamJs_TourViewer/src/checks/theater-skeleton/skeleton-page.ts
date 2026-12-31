@@ -32,7 +32,11 @@ import { restIn, type Rest } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { seedOf } from "../../theater/figure-gait";
-import { isMovable, type FigurePlayer } from "../../theater/figure-player";
+import {
+  isMovable,
+  movesUnasked,
+  type FigurePlayer,
+} from "../../theater/figure-player";
 import {
   ACTS,
   POSES,
@@ -455,7 +459,11 @@ export function startSkeletonPage(root: Document): void {
         const effects = Object.fromEntries(
           LIMBS.map((limb) => [
             limb,
-            { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
+            {
+              swings: isMovable(limits, limb),
+              front: limits.overlaps[limb],
+              movesUnasked: movesUnasked(limits, limb),
+            },
           ]),
         ) as Effects;
         dispatch(pageActions.effectsFound(effects));
@@ -684,6 +692,8 @@ export function startSkeletonPage(root: Document): void {
       dispatch(pageActions.savingEnded({ key, saved }));
       if (getState().figure?.key === saved.key) {
         toSave = null;
+        // As after a reload.
+        builder?.walkAs(seedOf(saved.key));
         dispatch(pageActions.keepingTried(isSkeletonLost === undefined));
       }
       dispatch(charactersActions.saved(libraryId));
