@@ -135,6 +135,32 @@ function timedAlignment(t: Timed): TimedAlignment {
   };
 }
 
+/** `now` with the picks `then` settled a zip's items through: an event
+ *  `then` had keeps its pick, every later one goes through `end`. */
+export function picksHeldAt(
+  then: VisitAlignmentPicks,
+  now: VisitAlignmentPicks,
+  { alignment, alignmentInfo, gpsExtentM }: Omit<TimedAlignment, "atMs">,
+): VisitAlignmentPicks {
+  const end = { alignment, alignmentInfo, gpsExtentM };
+  const held = <T extends TimedAlignment>(t: T, was?: TimedAlignment | null) =>
+    was?.atMs === t.atMs ? { ...t, ...was } : { ...t, ...end };
+  const each = (
+    map?: ReadonlyMap<string, TimedAlignment>,
+    was?: ReadonlyMap<string, TimedAlignment>,
+  ) => new Map([...(map ?? [])].map(([id, t]) => [id, held(t, was?.get(id))]));
+  const sightingAs = (t: VisitAlignmentPicks["sightings"][number]) =>
+    then.sightings.find(
+      (s) => s.atMs === t.atMs && s.sighting.levelId === t.sighting.levelId,
+    );
+  return {
+    objects: each(now.objects, then.objects),
+    measurement: now.measurement && held(now.measurement, then.measurement),
+    measurements: each(now.measurements, then.measurements),
+    sightings: now.sightings.map((t) => held(t, sightingAs(t))),
+  };
+}
+
 export function createVisitAlignmentTracker(): VisitAlignmentTracker {
   let current: PickedAlignmentMoment = NO_ALIGNMENT;
   const objects = new Map<string, Timed>();

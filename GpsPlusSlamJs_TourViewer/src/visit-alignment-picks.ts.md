@@ -87,6 +87,10 @@ lives here.
     through one settles through it - while the code is decided from none of
     them (the 2026-10-08 field test, F2; owner decision D-F2). A sighting
     after the adoption is unmarked.
+- `picksHeldAt(then, now, end)` - `now`'s picks once a zip holds what was
+  settled through `then`: an event `then` had (the same id or code and the
+  same `atMs`) keeps the pick it had, every other goes through `end` (an
+  alignment with its quality). Walked distances stay `now`'s. Pure.
 
 ## Invariants & assumptions
 
@@ -151,6 +155,8 @@ picks.reset();
   their pick; each event
   stamped with the walked distance of its own moment; reset; copies; a property test against the search
   over the alignment history.
+  `picksHeldAt`: earlier picks kept, later events through the end, nothing
+  changed when nothing came since.
 - `visit-settle.test.ts` ("each object at its own moment") and
   `visit-settle.left-behind.test.ts` (the shipped path at three sweep
   cells, and the `SHIPPED` sweep columns).

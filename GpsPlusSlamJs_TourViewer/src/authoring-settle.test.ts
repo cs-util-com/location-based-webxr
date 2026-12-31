@@ -430,7 +430,8 @@ function authoring(
   } = {},
 ) {
   /** Whether the AR session is up, as the controller reports it. */
-  const device = { live: true };
+  /** `refusesEnd`: the browser refuses to end the session. */
+  const device = { live: true, refusesEnd: false };
   /** Photo encodes held until the test lets them land (`hold`). */
   const encodes: { hold: boolean; fail: boolean; waiting: (() => void)[] } = {
     hold: false,
@@ -599,6 +600,9 @@ function authoring(
       // A Finish ends the session: the entry's session end runs, as
       // `ar-entry.ts` onSessionEnd would.
       disable: () => {
+        if (device.refusesEnd) {
+          return Promise.reject(new Error("the session did not end"));
+        }
         if (device.live) endVisit();
         return Promise.resolve();
       },
@@ -2133,6 +2137,70 @@ describe(
       expect(logs[1]!.payload.usedAlignment).toEqual(end);
       expect(logs[1]!.payload.objects).toHaveLength(2);
     });
+
+    // Why: the zip holds the visit's code and items as the Finish settled
+    // them. An error after it leaves the visit running, and its end settles
+    // what came since. Measured anew through a later alignment, the code
+    // stood out of step with the items in the zip by the drift between the
+    // two. Everything the visit still settles goes through the Finish's own.
+    it.each([
+      [2, 0.5],
+      [4, 1.5],
+      [15, 6],
+      [30, 12],
+    ])(
+      "keeps a code measured in the visit beside the items of a zip written before an error (then turned %s degrees, moved %s m)",
+      async (turnDeg, shiftM) => {
+        const a = authoring();
+        await openFinishableTour(a);
+        await a.mint();
+        await a.placePin("Gate", [2, 0, -1]);
+        a.device.refusesEnd = true;
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        a.device.refusesEnd = false;
+        expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+        const pin = (caption: string) =>
+          a.ctx.tourDocument
+            .objects()
+            .map(({ object }) => object)
+            .find((o) => o.kind === "shortText" && o.caption === caption)!;
+        expect(a.ctx.tourDocument.entries(), "in the zip").toHaveLength(0);
+        const gate = pin("Gate");
+        const code = codeWorldOf(a.codes.inHand()!.json);
+
+        a.setAlignment(yawAlignment(turnDeg, [shiftM, 400.2, -shiftM]));
+        await a.placePin("Later", [3, 0, 1]);
+        const first = a.codes.inHand()!.id;
+        const eastM = 6;
+        await a.mint(
+          new Matrix4().makeTranslation(eastM, 0, 0),
+          "https://gps.csutil.com/tour/?qr=second",
+          10_000,
+        );
+        a.endVisit();
+        await flush();
+
+        const codes = a.codes.references();
+        const at = (which: (id: string) => boolean) =>
+          worldOf(codes.find((c) => which(c.levelId))!.geo!);
+        const stays = at((id) => id === first);
+        expect(stays.distanceTo(code), "the code stays").toBeLessThan(1e-3);
+        expect(
+          at((id) => id !== first)
+            .sub(stays)
+            .distanceTo(new Vector3(0, 0, eastM)),
+          "a code measured since stands beside it as in the room",
+        ).toBeLessThan(1e-2);
+        expect(pin("Gate").geo, "in the zip as it was").toEqual(gate.geo);
+        // Placed after the error: as far from the other pin as in the room.
+        const apart = worldOf(pin("Later").geo).sub(worldOf(gate.geo));
+        expect(
+          apart.distanceTo(new Vector3(1, 0, 2)),
+          "the later pin keeps its place beside the earlier one",
+        ).toBeLessThan(1e-2);
+      },
+    );
 
     it("in AR the Done is the one way out: the panel's Finish steps aside, and Done finishes only when a finish can start (polish round M3, Q-Done)", async () => {
       // Why: Exit AR and Finish did the same thing in two buttons (B6). In
@@ -9102,7 +9170,8 @@ describe(
     // Why: a Finish that wrote its zip ends the session, and the visit is
     // settled by then. An error between the two leaves the session running
     // with a settled visit: what the creator places next would keep the
-    // position of its tap for good, unsaid.
+    // position of its tap for good, unsaid. It is settled through what the
+    // zip's items went through, so the two stay as far apart as in the room.
     it("settles what is placed after a Finish whose session keeps running", async () => {
       const a = authoring({ oneStore: true });
       await openFinishableTour(a);
@@ -9117,15 +9186,12 @@ describe(
       expect(a.device.live).toBe(true);
       expect(a.dom.finishBlock.hidden).toBe(false);
       const written = itemsBy(a, "Gate");
+      a.setAlignment(yawAlignment(20, [15, 401, -8]));
       await a.placePin("Mill", [4, 0, 1]);
-      const end = yawAlignment(20, [15, 401, -8]);
-      a.setAlignment(end);
       a.endVisit();
       await flush();
       expect(
-        worldOf(itemsBy(a, "Mill")).distanceTo(
-          new Vector3(4, 0, 1).applyMatrix4(new Matrix4().fromArray(end)),
-        ),
+        worldOf(itemsBy(a, "Mill")).distanceTo(new Vector3(4, 400, 1)),
       ).toBeLessThan(1e-2);
       // What the zip has already stays as it was written.
       expect(itemsBy(a, "Gate")).toEqual(written);

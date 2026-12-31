@@ -111,6 +111,7 @@ import {
   type VisitAlignmentPicks,
   type VisitPlacement,
 } from "./visit-settle.js";
+import { picksHeldAt } from "./visit-alignment-picks.js";
 import { STATION_PREFIX, stationKey } from "./station-key.js";
 import {
   hasStationPoints,
@@ -147,6 +148,15 @@ interface VisitSettleRecord {
   readonly refused: CorrectionRefusal | null;
   /** The placements settled through it: what `settleLate` leaves alone. */
   readonly settled: Set<VisitPlacement>;
+}
+
+/** What a settle reads of its visit's alignment. */
+interface VisitView {
+  readonly visit: number;
+  readonly state: ReturnType<TourViewerStore["getState"]>;
+  readonly picks: VisitAlignmentPicks;
+  readonly gpsExtentM: number | undefined;
+  readonly alignmentInfo: MintAlignmentInfo;
 }
 
 /** One code's automatic code-spot result in a visit (M6 v5.1). */
@@ -314,8 +324,10 @@ export interface CreatorSettle {
    *  the document's own heading gets that one, whatever turned its station
    *  since. Never throws. */
   settleLate(visit: number, id: string, placed: QrGeoPose): void;
-  /** Forget the running visit's settle (a Finish that wrote nothing). */
-  unsettle(visit: number | null): void;
+  /** Forget the running visit's settle (a Finish that failed). With
+   *  `zipWritten` the visit still settles on through what it settled
+   *  through, whatever alignment comes after. */
+  unsettle(visit: number | null, zipWritten?: boolean): void;
   /** The refused correction's line as the live line's lead, or "". */
   refusalLead(): string;
   /** Re-judge the latest sighting's refusal, moving nothing. */
@@ -856,6 +868,27 @@ export function wireCreatorSettle(deps: {
     ctx.placementNote = note === "" ? text : `${text} ${note}`;
   }
 
+  /** What a zip of the running visit was settled through, when its Finish
+   *  failed after it: the visit settles on through that, so its codes and
+   *  items stay in step with the zip's. */
+  let zipView: VisitView | null = null;
+  /** What the last settle went through. */
+  let settledView: VisitView | null = null;
+
+  function viewOf(visit: number, state: VisitView["state"]): VisitView {
+    const picks = deps.alignmentPicks.picks();
+    if (zipView?.visit !== visit) {
+      const gpsExtentM = deps.alignmentPicks.gpsExtent();
+      const alignmentInfo = deps.alignmentInfo();
+      return { visit, state, picks, gpsExtentM, alignmentInfo };
+    }
+    const alignment = readAlignment(selectAlignmentMatrix(zipView.state));
+    return {
+      ...zipView,
+      picks: picksHeldAt(zipView.picks, picks, { ...zipView, alignment }),
+    };
+  }
+
   /** `settleVisit` for a visit that has no record yet; `logs` gets
    *  what writes the visit's log entry, to be called once the step is
    *  taken. */
@@ -867,20 +900,21 @@ export function wireCreatorSettle(deps: {
     // The picks see the alignment as it stands at the end (the fallback).
     deps.alignmentPicks.sync();
     const state = arStore.getState();
-    const visitAlignment = selectAlignmentMatrix(state);
-    const zero = selectZeroReference(state);
-    const allPicks = deps.alignmentPicks.picks();
+    const view = viewOf(visit, state);
+    const { picks: allPicks, alignmentInfo } = view;
+    const visitAlignment = selectAlignmentMatrix(view.state);
+    const zero = selectZeroReference(view.state);
     // The end alignment's extent: the D31 marker of a code re-minted
     // through it (R7 of D33).
-    const alignmentGpsExtentM = deps.alignmentPicks.gpsExtent();
-    const gpsAccuracyM = deps.alignmentInfo().gpsAccuracyM;
+    const alignmentGpsExtentM = view.gpsExtentM;
+    const { gpsAccuracyM } = alignmentInfo;
     const endQuality = {
       extentM: alignmentGpsExtentM ?? null,
       accuracyM: gpsAccuracyM ?? null,
     };
     // A visit whose alignment a stored code's votes still hold reads every
     // code through its own device fixes instead (`DeviceView`).
-    const device = deviceViewOf(state, zero, visitAlignment, endQuality);
+    const device = deviceViewOf(view.state, zero, visitAlignment, endQuality);
     // The automatic code spots (code book plan M6 v5.1) come FIRST: an undo
     // rewrites a code's level, which everything below reads.
     const spots = settleCodeSpots(
@@ -935,7 +969,7 @@ export function wireCreatorSettle(deps: {
         picks.sightings.filter((s) => s.sighting.levelId === code.id).at(-1)
           ?.sighting ??
         null;
-      const fit = deviceFitFor(device, code.id, picks, sighting);
+      const fit = deviceFitFor(device, code.id, picks, sighting, alignmentInfo);
       const plan = planCodePosition({
         visit,
         mintedLevel: code,
@@ -1062,7 +1096,8 @@ export function wireCreatorSettle(deps: {
     // without a fit they keep the vote-held frame, and a new code minted
     // through it claims no quality.
     const settleEnd = device?.fit?.alignment ?? visitAlignment;
-    const settlePicks = device === null ? picks : throughDevice(picks, device);
+    const settlePicks =
+      device === null ? picks : throughDevice(picks, device, alignmentInfo);
     const unclaimed = device !== null && device.fit === null;
     // The stations this visit started: they settle with its objects.
     const stations = stationsStartedIn(visit);
@@ -1075,9 +1110,7 @@ export function wireCreatorSettle(deps: {
       mintedLevel: level,
       measurement: remint ?? deps.codes.measurement(),
       sighting: inHandSighting,
-      alignmentInfo: unclaimed
-        ? withoutAccuracy(deps.alignmentInfo())
-        : deps.alignmentInfo(),
+      alignmentInfo: unclaimed ? withoutAccuracy(alignmentInfo) : alignmentInfo,
       alignmentGpsExtentM: unclaimed
         ? undefined
         : device?.fit
@@ -1200,6 +1233,7 @@ export function wireCreatorSettle(deps: {
       refused: choice.refused,
       settled: new Set(),
     };
+    settledView = view;
     visitSettles.set(visit, record);
     const logged = decisions.map((d) => ({
       levelId: d.plan.levelId,
@@ -1718,9 +1752,9 @@ export function wireCreatorSettle(deps: {
   function throughDevice(
     picks: VisitAlignmentPicks,
     device: DeviceView,
+    info: MintAlignmentInfo,
   ): VisitAlignmentPicks {
     const { fit } = device;
-    const info = deps.alignmentInfo();
     const extentM = device.quality.extentM ?? undefined;
     const viaFit = (t: TimedAlignment): TimedAlignment =>
       fit === null
@@ -1766,6 +1800,7 @@ export function wireCreatorSettle(deps: {
     levelId: string,
     picks: VisitAlignmentPicks,
     hand: CodeSighting | null,
+    alignmentInfo = deps.alignmentInfo(),
   ): NonNullable<CodePositionSettleInput["deviceFit"]> | null {
     if (device === null || device.fit === null) return null;
     const kept = codeFitSightings(picks.sightings, levelId);
@@ -1779,7 +1814,7 @@ export function wireCreatorSettle(deps: {
       : {
           alignment: device.fit.alignment,
           codeOdomPose: at.pose,
-          alignmentInfo: deps.alignmentInfo(),
+          alignmentInfo,
           quality: device.quality,
         };
   }
@@ -2202,8 +2237,12 @@ export function wireCreatorSettle(deps: {
 
   /** Forget the settle of `visit` if it is still the running visit, so
    *  its session end settles it again (with everything placed since). */
-  function unsettleRunningVisit(visit: number | null): void {
+  function unsettleRunningVisit(
+    visit: number | null,
+    zipWritten = false,
+  ): void {
     if (visit !== null && visit === ctx.arSessionGeneration) {
+      if (zipWritten && visitSettles.has(visit)) zipView = settledView;
       visitSettles.delete(visit);
       deps.withdrawUndo?.(visit);
     }
@@ -2296,6 +2335,7 @@ export function wireCreatorSettle(deps: {
     },
     reset: () => {
       codePositionOutcomes = [];
+      zipView = null;
       appliedCodes.clear();
       spotDecisions.clear();
       spotsToLog = [];

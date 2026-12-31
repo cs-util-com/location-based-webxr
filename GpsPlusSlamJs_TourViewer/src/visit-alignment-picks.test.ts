@@ -17,6 +17,7 @@ import { MATURE_GPS_EXTENT_M } from "gps-plus-slam-app-framework/state/alignment
 import {
   SIGHTING_SPACING_MS,
   createVisitAlignmentTracker,
+  picksHeldAt,
 } from "./visit-alignment-picks.js";
 import { stationKey } from "./station-key.js";
 import type { CodeSighting } from "./visit-settle.js";
@@ -423,6 +424,50 @@ describe("createVisitAlignmentTracker (property)", () => {
           }
         },
       ),
+    );
+  });
+});
+
+describe("picksHeldAt", () => {
+  // Why these tests matter: a zip already holds what was settled through the
+  // earlier picks. A later alignment reaching any of them, or anything that
+  // came after, would put codes and items out of step with that zip.
+  it("keeps every earlier pick and sends later events through the given end", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment(moment(1, 5));
+    t.notePlacement("early", 1_000);
+    t.notePlacement("moved", 1_100);
+    t.noteMeasurement(1_200, "a");
+    t.noteSighting(sighting("a", 0), 2_000);
+    const then = t.picks();
+    t.noteAlignment({ ...moment(2, 90), walkedM: 7 });
+    t.noteMove("moved", 9_000);
+    t.notePlacement("late", 9_100);
+    t.noteMeasurement(9_200, "b");
+    t.noteSighting(sighting("a", 1), 9_300);
+    const held = picksHeldAt(then, t.picks(), { alignment: matrix(3) });
+
+    const tags = (map: ReadonlyMap<string, { alignment: unknown }>) =>
+      Object.fromEntries(
+        [...map].map(([id, p]) => [id, tagOf(p.alignment as number[])]),
+      );
+    expect(tags(held.objects)).toEqual({ early: 1, moved: 3, late: 3 });
+    expect(tags(held.measurements!)).toEqual({ a: 1, b: 3 });
+    expect(tagOf(held.measurement?.alignment)).toBe(3);
+    expect(held.sightings.map((s) => tagOf(s.alignment))).toEqual([1, 3]);
+    // Which code event is nearest is still read from the walk.
+    expect(held.objects.get("late")?.walkedM).toBe(7);
+  });
+
+  it("changes nothing when nothing came since", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment(moment(1, 5));
+    t.notePlacement("pin", 1_000);
+    t.noteMeasurement(1_200, "a");
+    t.noteSighting(sighting("a", 0), 2_000);
+    const then = t.picks();
+    expect(picksHeldAt(then, t.picks(), { alignment: matrix(3) })).toEqual(
+      then,
     );
   });
 });
