@@ -54,7 +54,7 @@ the book, not only the one in hand.
     closed (its decisions go).
   - `settleUndone(visit)` - the AR strip's Undo took `visit`'s settle
     back (`creator-undo.ts`): that settle's per-code
-    outcomes (the result line), and applied decisions go,
+    outcomes (the result line) and applied decisions go,
     so the Finish's result does not report a change the creator took back;
     the visit's log entry, in the draft too, no longer names those codes
     as moved or saved. A code whose change an earlier settle of the visit
@@ -324,7 +324,9 @@ the book, not only the one in hand.
       visit log keeps the saved pose. A decision counts only once the
       document took the settle's step: a settle that threw before it moved
       nothing, so the next one decides anew and takes along what goes with
-      the code.
+      the code. A step that waits for the draft question counts, and marks
+      the visit log, once it lands: dropped by Restore, neither the result
+      line nor the log has the code changed.
     - **Per code (M5c).** Each decision folds into its own code's entry
       of the code list (`visitCodeList`'s `otherRemints`), is re-applied
       by a settle redone after a failed Finish (`appliedCodes`, by

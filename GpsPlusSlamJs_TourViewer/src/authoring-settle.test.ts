@@ -7215,6 +7215,80 @@ describe(
       },
     );
 
+    // Why: the settle waits while the question about older work is open, and
+    // Restore drops it. The result screen, the visit log and the file must
+    // then agree: none of them has the code improved.
+    it.each([
+      ["Restore", false],
+      ["Delete it", true],
+    ] as const)(
+      "says and logs that the code was improved only once its waiting settle lands (%s)",
+      async (answer, lands) => {
+        const store = memoryDraftStore();
+        const page = async (levels: { id: string; json: string }[]) => {
+          const a = authoring({ store });
+          await openFinishableTour(a, { levels });
+          setLevels(
+            a.ctx,
+            new Map(
+              levels.map((l) => [
+                l.id,
+                parseQrLevel(JSON.parse(l.json) as unknown),
+              ]),
+            ),
+          );
+          setLevelTexts(a.ctx, new Map(levels.map((l) => [l.id, l.json])));
+          a.setup.presentDraftForTour("https://example.test/tour.zip");
+          await flush();
+          return a;
+        };
+        const earlier = await page([]);
+        await earlier.mint();
+        await earlier.placePin("near", [2, 0, -1]);
+        earlier.endVisit();
+        await flush();
+        const stored = earlier.codes.inHand()!;
+
+        const a = await page([stored]);
+        a.beginVisit();
+        a.setAccuracy(5);
+        a.setAlignment(yawAlignment(20, [3, 400, 0]));
+        a.setWalk(walkOf(30, 30));
+        // A fresh page derives the code's id at the first look (a hash).
+        a.seeTheCode();
+        await qrCodeId(TEXT);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        a.seeTheCode(undefined, TEXT, 30_000);
+        await flush();
+        a.endVisit();
+        await flush();
+        expect(codePosition(a)?.decision).toEqual({ kind: "replace" });
+        expect(a.ctx.store.draftGate.waiting()).toBe(true);
+        const logged = async () =>
+          [...(await readDraft(store))!.visits]
+            .sort((x, y) => x.atMs - y.atMs)
+            .at(-1)!
+            .codes.find((c) => c.levelId === stored.id)!;
+        expect((await logged()).savedGeo, "while it waits").toBeUndefined();
+
+        (lands ? a.dom.draftDiscard : a.dom.draftRestore).click();
+        await flush();
+        await flush();
+        expect(a.ctx.store.draftGate.holding()).toBe(false);
+        const now = a.codes.savedText(stored.id) ?? stored.json;
+        expect(now === stored.json).toBe(!lands);
+        expect((await logged()).savedGeo).toEqual(
+          lands ? storedGeo(now) : undefined,
+        );
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+        expect(/improved/.test(a.dom.finishStatus.textContent ?? "")).toBe(
+          lands,
+        );
+      },
+    );
+
     // Why: an item placed far from every look at the code was settled by the
     // visit's own GPS. The code's move says nothing about it, so taking the
     // code back must not touch it.
@@ -10025,12 +10099,29 @@ describe(
       return a.dom.finishStatus.textContent ?? "";
     }
 
+    /** A visit's end whose settle throws before its step. */
+    function failEndSettle(a: ReturnType<typeof authoring>) {
+      const broken = vi
+        .spyOn(a.ctx.tourDocument, "settleBatch")
+        .mockImplementation(() => {
+          throw new Error("broken");
+        });
+      expect(() => {
+        a.endVisit();
+      }).toThrow("broken");
+      broken.mockRestore();
+      return Promise.resolve();
+    }
+
     // Why: a code logged as moved hides every earlier visit of it from the
     // summary. A settle that threw saved no new pose, so the code still
     // stands where those visits measured it.
-    it.each(["a Finish", "the visit's end"])(
+    it.each([
+      ["a Finish", failFinishSettle],
+      ["the visit's end", failEndSettle],
+    ] as const)(
       "logs no move when the settle of %s throws",
-      async (when) => {
+      async (_when, throwing) => {
         const store = memoryDraftStore();
         const a = await draftedCode(store);
         const code = a.codes.inHand()!;
@@ -10041,19 +10132,7 @@ describe(
         a.seeTheCode();
         await a.placePin("this visit", [3, 0, -2]);
         walkThrough(a, 30);
-        if (when === "a Finish") {
-          await failFinishSettle(a);
-        } else {
-          const broken = vi
-            .spyOn(a.ctx.tourDocument, "settleBatch")
-            .mockImplementation(() => {
-              throw new Error("broken");
-            });
-          expect(() => {
-            a.endVisit();
-          }).toThrow("broken");
-          broken.mockRestore();
-        }
+        await throwing(a);
         await flush();
         const stands = storedGeo(a.codes.savedText(code.id)!);
         const visits = await loggedVisits(store, code.id);
@@ -10074,7 +10153,9 @@ describe(
         ...files,
         put: (key, data) => {
           puts.push(
-            key.startsWith(visitKey("")) && String(data).includes('"moved"')
+            key.startsWith(visitKey("")) &&
+              typeof data === "string" &&
+              data.includes('"moved"')
               ? "moved"
               : key,
           );

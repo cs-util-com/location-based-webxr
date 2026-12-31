@@ -818,8 +818,8 @@ export function wireCreatorSettle(deps: {
     let logTaken = (): void => undefined;
     try {
       try {
-        settleOnce(visit, trigger, (log) => {
-          logTaken = log;
+        settleOnce(visit, trigger, (write) => {
+          logTaken = write;
         });
       } finally {
         // After the step, so it marks what the document has: after a throw
@@ -846,12 +846,13 @@ export function wireCreatorSettle(deps: {
     ctx.placementNote = note === "" ? text : `${text} ${note}`;
   }
 
-  /** `settleVisit` for a visit that has no record yet; `logs` gets the
-   *  visit's log entry, to be written once the step is taken. */
+  /** `settleVisit` for a visit that has no record yet; `logs` gets
+   *  what writes the visit's log entry, to be called once the step is
+   *  taken. */
   function settleOnce(
     visit: number,
     trigger: "visit-end" | "finish",
-    logs: (log: () => void) => void,
+    logs: (write: () => void) => void,
   ): void {
     // The picks see the alignment as it stands at the end (the fallback).
     deps.alignmentPicks.sync();
@@ -1164,17 +1165,16 @@ export function wireCreatorSettle(deps: {
         });
       }
     };
-    logs(
-      visitLogger(
-        visit,
-        state,
-        // The path through the fit its codes are logged through.
-        device?.fit?.alignment ?? choice?.alignment ?? null,
-        spots.excluded,
-        device,
-        picks,
-      ),
+    const writeLog = visitLogger(
+      visit,
+      state,
+      // The path through the fit its codes are logged through.
+      device?.fit?.alignment ?? choice?.alignment ?? null,
+      spots.excluded,
+      device,
+      picks,
     );
+    logs(writeLog);
     if (choice === null || zero === null) {
       decided();
       return;
@@ -1322,7 +1322,17 @@ export function wireCreatorSettle(deps: {
           })
         : undefined,
     );
-    decided();
+    if (taken?.held === true) {
+      // Waits for the draft question: it counts, and is logged, once it
+      // lands; dropped, it changed nothing.
+      void taken.landed?.then((landed) => {
+        if (!landed) return;
+        decided();
+        writeLog();
+      });
+    } else {
+      decided();
+    }
     for (const { placement } of input.placed) {
       if (placement !== undefined) record.settled.add(placement);
     }
