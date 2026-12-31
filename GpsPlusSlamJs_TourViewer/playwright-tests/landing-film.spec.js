@@ -359,8 +359,9 @@ test.describe("the hero film on a phone", () => {
 // all say the tour opens in the browser. Every caption must fit the room
 // the box keeps for it (three lines up to 480 px wide, two wider): the box
 // has a fixed height, so a longer one would be cut, not make room. Checked
-// in the system face and in a wide one, down to a 320 px phone: one test
-// per face, the page opened afresh at each size.
+// in a wide face, down to a 320 px phone, the page opened afresh at each
+// size. What fits in it fits in the narrower system face too, which is
+// looked at on the narrowest phone and the narrowest desktop film alone.
 const SCAN_VIEWPORTS = [
   { width: 320, height: 640 },
   { width: 390, height: 844 },
@@ -373,17 +374,21 @@ const SCAN_VIEWPORTS = [
   { width: 1159, height: 800 },
   { width: 1280, height: 600 },
 ];
+const SYSTEM_FACE_VIEWPORTS = SCAN_VIEWPORTS.filter(
+  ({ width }) => width === 320 || width === 1000,
+);
 for (const wide of [false, true]) {
+  const viewports = wide ? SCAN_VIEWPORTS : SYSTEM_FACE_VIEWPORTS;
   test.describe(`the scanning part${wide ? ", in a wide face" : ""}`, () => {
     test.use({ storageState: FIRST_VISIT });
 
-    test(`says the tour opens in the browser with no app, its chip inside the screen, every caption in its room, at ${SCAN_VIEWPORTS.map((v) => `${String(v.width)}x${String(v.height)}`).join(", ")}`, async ({
+    test(`says the tour opens in the browser with no app, its chip inside the screen, every caption in its room, at ${viewports.map((v) => `${String(v.width)}x${String(v.height)}`).join(", ")}`, async ({
       page,
     }) => {
       // Eight fresh opens of the film in one test.
       test.setTimeout(120_000);
       if (wide) await useWideFont(page);
-      for (const viewport of SCAN_VIEWPORTS) {
+      for (const viewport of viewports) {
         const size = `${String(viewport.width)}x${String(viewport.height)}`;
         await page.setViewportSize(viewport);
         const host = await openFilm(page);

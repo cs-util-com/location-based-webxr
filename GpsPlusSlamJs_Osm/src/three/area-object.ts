@@ -14,7 +14,7 @@
 
 import * as THREE from "three";
 
-import type { AreaTiles } from "../mesh/area-tiles.js";
+import { AREA_RIM_REACH_M, type AreaTiles } from "../mesh/area-tiles.js";
 import { insertAfterAnchor } from "./shader-anchor.js";
 
 const VERTEX_HEAD = `
@@ -43,6 +43,12 @@ float areaLine(float d, float m, float pixelM) {
  *
  * THE HUE AT FULL STRENGTH: the low end of a scale is too dark for a line.
  *
+ * THE OUTLINE STOPS SHORT OF THE REACH, where the distance to the edge stops
+ * counting: a pixel wider than that would make every point part of the line,
+ * and the area a filled disc.
+ *
+ * THE STRENGTH IT IS HANDED STAYS: a caller fades an area through its alpha.
+ *
  * Notes stand here, not in the text: a comment in it would be shipped.
  */
 const FRAGMENT_BODY = `
@@ -50,9 +56,10 @@ const FRAGMENT_BODY = `
   float pixelM = max(length(fwidth(vAreaPlace)) * 0.7, 1e-4);
   float tiles = areaLine(vAreaEdges.y, 0.1, pixelM)
     * mix(0.45, 0.075, smoothstep(0.25, 1.5, pixelM));
-  float wide = areaLine(vAreaEdges.x, 0.65, pixelM);
-  float bright = areaLine(vAreaEdges.x, 0.45, pixelM);
+  float wide = areaLine(vAreaEdges.x, 0.65, pixelM) * step(vAreaEdges.x, ${(AREA_RIM_REACH_M - 0.1).toFixed(1)});
+  float bright = areaLine(vAreaEdges.x, 0.45, pixelM) * step(vAreaEdges.x, ${(AREA_RIM_REACH_M - 0.1).toFixed(1)});
   float ink = max(tiles, wide * 0.9);
+  ink *= diffuseColor.a;
   if (ink < 0.004) discard;
   vec3 hue = diffuseColor.rgb;
   vec3 light = mix(hue / max(max(hue.r, hue.g), max(hue.b, 0.05)), vec3(1.0), 0.18);

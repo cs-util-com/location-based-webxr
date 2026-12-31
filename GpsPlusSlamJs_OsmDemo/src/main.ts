@@ -723,12 +723,16 @@ async function main(): Promise<void> {
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
-  // THE LAND AROUND THE CITY, two trials a link asks for (?cityhaze=,
-  // ?fartown=); without them nothing of it is built.
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  // THE FOG AROUND THE CITY (?cityhaze=m4|m2|off, m4 without the key).
   const aroundCity = surroundingsAtBoot(window.location.search);
   const surroundings =
-    aroundCity === undefined ? undefined : createCitySurroundings(aroundCity);
-  // THE STREETS AT NIGHT, a trial too (?streetlight=<strength>).
+    aroundCity === undefined
+      ? undefined
+      : createCitySurroundings(aroundCity, { still: reducedMotion });
+  // THE STREETS AT NIGHT, a trial (?streetlight=<strength>).
   const streetLight = streetLightAtBoot(window.location.search);
   const nightLights =
     streetLight === undefined ? undefined : createNightStreets(streetLight);
@@ -737,8 +741,7 @@ async function main(): Promise<void> {
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
   const waterLook = waterLookAtBoot(window.location.search, {
-    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
-      .matches,
+    reducedMotion,
   });
   const buildingView = new BuildingView({
     container: el("scene"),
