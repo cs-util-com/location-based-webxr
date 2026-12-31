@@ -32,7 +32,6 @@ import {
   type GroundTint,
   type HostCandidate,
   type OsmFeature,
-  type PoiMarker,
   type Steps,
   type WaterPillar,
 } from "osm-h3";
