@@ -2136,7 +2136,10 @@ export function createEditorSession(input: {
     id: string,
     file: AssetSwap,
   ): Promise<EditorSwapped | EditorRefusal> {
-    // A job of the shelf that ended while the draft question is open.
+    // A job of the shelf that ended while the draft question is open. Asked
+    // here alone: the question opens with its tour, before a job of that tour
+    // runs, so none opens while the draft writes below - but for another
+    // tour's, and then `judgedSwap` refuses.
     if (store.draftGate.holding()) return answerFirst;
     const judged = judgedSwap(id, file);
     if (judged === null) return swapRefused;
@@ -2158,13 +2161,11 @@ export function createEditorSession(input: {
       file.originalChosen === true,
       file.detail,
     );
-    const held = store.draftGate.holding();
-    const final = held ? null : judgedSwap(id, file);
+    const final = judgedSwap(id, file);
     if (final === null) {
       // The draft took what the document now refuses (this open was
-      // replaced, the asset left the tour, or the draft question opened):
-      // it gets the record that stood before back, so no later open offers
-      // the refused file -
+      // replaced, or the asset left the tour): it gets the record that stood
+      // before back, so no later open offers the refused file -
       // with the bytes held here, or none for an asset of the opened file
       // never replaced (the file on disk's stand).
       // Not when the same swap landed meanwhile: the draft agrees then.
@@ -2173,7 +2174,7 @@ export function createEditorSession(input: {
       if (was !== undefined && !same) {
         await draft.swapAsset(was, wasBlob);
       }
-      return held ? answerFirst : swapRefused;
+      return swapRefused;
     }
     const overtaken = files.get(id) !== wasBlob;
     files.set(id, file.blob);

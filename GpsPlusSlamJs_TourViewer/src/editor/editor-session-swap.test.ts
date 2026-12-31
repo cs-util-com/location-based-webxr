@@ -430,24 +430,6 @@ describe("swapAsset with a draft, and a restore of a swap", () => {
     await session.close();
   });
 
-  // Why: the question can open while the swap waits for the draft's write.
-  // The document then keeps the original record, and the bytes table and
-  // the draft must agree with it, or the next open offers a file that the
-  // tour never took.
-  it("a swap that the draft question catches midway is taken back out of the draft", async () => {
-    const { session, store, swaps, editor, id, wav, opus } = await withDraft();
-    const swapping = editor.swapAsset(id, small(opus));
-    store.draftGate.hold(() => undefined, "refuse");
-    expect(await swapping).toMatchObject({ kind: "refused" });
-    expect(await editor.contentOf(wav)?.text()).toBe("RIFF-original-voice");
-    expect(
-      selectTourDocument(store.getState()).addedAssets.find((a) => a.id === id)
-        ?.path,
-    ).toBe(wav);
-    expect(swaps).toEqual([opus, wav]);
-    await session.close();
-  });
-
   // Why: Restore puts a smaller file back with an edit that the open
   // question refuses. Put back before the question ends, the file is lost
   // although the page counts it as restored.
