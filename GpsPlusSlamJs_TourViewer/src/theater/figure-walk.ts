@@ -7,9 +7,9 @@
  */
 
 import { MathUtils } from "three";
+import { smoothstep } from "../smoothstep";
 import {
   drift,
-  eased,
   footfallAt,
   gaitAt,
   OWN,
@@ -421,7 +421,7 @@ export function bendWalk(
     bones[BONE[name] + 1] = (x, y, to) => {
       const [dx, dy] = [x - f[0], y - f[1]];
       const over = dy * pc - dx * ps;
-      const share = eased((FOOT.from - over) / FOOT.over);
+      const share = smoothstep(0, 1, (FOOT.from - over) / FOOT.over);
       shin(x, y, to);
       if (share === 0) return;
       const [px, py] = [dx * c[2], dy * c[2] * tall];

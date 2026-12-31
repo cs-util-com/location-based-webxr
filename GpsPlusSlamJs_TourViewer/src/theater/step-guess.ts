@@ -8,7 +8,14 @@
 
 import { lowerMedian } from "gps-plus-slam-app-framework/utils/median";
 import { MathUtils } from "three";
-import { groundOf, toCell, toSpot, type Ground } from "./figure-ground";
+import {
+  groundOf,
+  runsIn,
+  toCell,
+  toSpot,
+  type Ground,
+  type Run,
+} from "./figure-ground";
 import type { Pixels } from "./figure-picture";
 import type { StepFeet, PaintedFoot } from "./figure-walk";
 import { findHead } from "./head-finder";
@@ -52,21 +59,6 @@ const LEAST_STEP = 0.1;
 const NARROWER = 0.8;
 
 const { clamp, lerp } = MathUtils;
-type Run = readonly [from: number, to: number];
-
-function runsAt({ w, solid }: Ground, y: number): Run[] {
-  const runs: Run[] = [];
-  let from = -1;
-  for (let x = 0; x <= w; x++) {
-    const isOn = x < w && solid[y * w + x] === 1;
-    if (isOn && from < 0) from = x;
-    if (!isOn && from >= 0) {
-      runs.push([from, x]);
-      from = -1;
-    }
-  }
-  return runs;
-}
 const wide = ([from, to]: Run): number => to - from;
 const middle = ([from, to]: Run): number => (from + to) / 2;
 const isOver = (a: Run, b: Run): boolean => a[0] < b[1] && b[0] < a[1];
@@ -82,9 +74,9 @@ interface SeenLeg {
 function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
   const { h } = ground;
   let bottom = h - 1;
-  while (bottom > 0 && runsAt(ground, bottom).length === 0) bottom--;
+  while (bottom > 0 && runsIn(ground, bottom).length === 0) bottom--;
   const start = Math.round(bottom - LEG.sole * h);
-  const own = runsAt(ground, start)
+  const own = runsIn(ground, start)
     .filter((run) => wide(run) >= LEG.thin * h)
     .sort((a, b) => wide(b) - wide(a))
     .slice(0, 2)
@@ -95,7 +87,7 @@ function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
     const rows: Run[] = [];
     let now = from;
     for (let y = start + 1; y <= bottom; y++) {
-      const next = runsAt(ground, y)
+      const next = runsIn(ground, y)
         .filter((run) => isOver(run, now))
         .sort((p, q) => wide(q) - wide(p))[0];
       if (next === undefined) break;
@@ -108,7 +100,7 @@ function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
     const rows = [from];
     let [now, beside] = [from, other];
     for (let y = start - 1; y > bottom - LEG.highest * h; y--) {
-      const runs = runsAt(ground, y);
+      const runs = runsIn(ground, y);
       const next = runs.find((run) => isOver(run, now));
       const its = runs.find((run) => isOver(run, beside));
       if (next === undefined || next === its) break;
