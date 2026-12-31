@@ -24,8 +24,10 @@
  */
 
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
-import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
-import type { HazeGroundLayer } from "gps-plus-slam-app-framework/visualization/atmosphere/haze-ground-layer";
+import {
+  AtmosphereHaze,
+  type HazeGroundLayer,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
 import { checkedVeilRiseDeg } from "gps-plus-slam-app-framework/visualization/atmosphere/horizon-veil";
 import {

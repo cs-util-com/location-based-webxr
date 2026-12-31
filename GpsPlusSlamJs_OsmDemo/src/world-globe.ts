@@ -143,7 +143,7 @@ export interface WorldGlobeOptions {
   readonly coarsePointer: boolean;
   /** The base colour on the city's side; it follows the camera already. */
   readonly groundBase: GroundBase;
-  /** The haze and the town around the city, where the page tries them. */
+  /** The fog around the city, unless it is off. */
   readonly surroundings?: CitySurroundings | undefined;
   /** The base light at night, whose curve the land takes too, if any. */
   readonly nightBase?: NightBase | undefined;
@@ -385,6 +385,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       reliefGroup.removeFromParent();
     });
     const relief = mountGlobeRelief({ globe, relief: terrain, fill: true });
+    const land = createWorldRelief({ terrain, relief, anchor });
     undo.push(() => {
       relief.dispose();
     });
@@ -420,13 +421,14 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     // After every listener that gives a tile its material.
     const hole = createWorldHole();
-    const onTile = [
-      hole.onLoad,
-      options.surroundings?.onTile,
-      options.nightBase?.onTile,
-    ];
-    for (const tiles of [terrain.tiles, globe.tiles]) {
-      for (const listener of onTile) {
+    const onTile = [hole.onLoad, options.nightBase?.onTile];
+    // The heights come from the relief alone: the globe's own tiles bring none.
+    const onRelief = [...onTile, options.surroundings?.landChanged];
+    for (const [tiles, listeners] of [
+      [terrain.tiles, onRelief],
+      [globe.tiles, onTile],
+    ] as const) {
+      for (const listener of listeners) {
         if (listener === undefined) continue;
         tiles.addEventListener("load-model", listener);
         undo.push(() => {
@@ -474,16 +476,36 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     };
     /** The field whose heights the ground's water is drawn by. */
     let heightsOf: Heightfield | undefined;
+    /** The height over the sea that the fog's land was last measured from. */
+    let fogDatumM: number | undefined;
     /** One base colour on both sides of the edge, for this frame. */
     const followGround = () => {
       const { lat, lng } = anchor();
       groundBase.matchGlobe(globeLight({ lat, lng }));
       feedGlobeGround(base, groundBase, distanceM);
-      options.surroundings?.matchGlobe(groundBase, nearFromWorld);
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
         placer.moveTo(frameAt);
       }
+      const datumM = field?.datum ?? landM;
+      if (datumM !== fogDatumM) options.surroundings?.landChanged();
+      fogDatumM = datumM;
+      options.surroundings?.matchLand({
+        atMs: performance.now(),
+        nearFromWorld,
+        lift: groundBase.lift,
+        exposureRatio: demoExposure / globeExposure,
+        // Until then the land there is a smooth ball far below the hills.
+        landDrawn: relief.share() * land.fullShare(performance.now()),
+        height: (x, z) => {
+          const place = frameAt.toLatLng({ x, y: -z });
+          const heightAt = terrain.plugin.sampleCartographicElevation(
+            place.lat * DEG,
+            place.lng * DEG,
+          );
+          return heightAt === null ? undefined : heightAt - datumM;
+        },
+      });
       const { x, z } = parts.ground.position;
       const centre = frameAt.toLatLng({ x, y: -z });
       const around = Math.cos(centre.lat * DEG);
@@ -682,7 +704,6 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       }
     };
 
-    const land = createWorldRelief({ terrain, relief, anchor });
     // `frameCount` is there, but not in the library's types.
     const globeTiles = globe.tiles as typeof globe.tiles & {
       readonly frameCount: number;

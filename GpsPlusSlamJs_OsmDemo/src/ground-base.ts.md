@@ -25,7 +25,10 @@ without the globe never makes it.
     edge, by which its water is found.
   - `paintCity(city)`: lets every new material under `city` go over into the
     base with the painted map. Call it before every frame and before the haze
-    patches the materials; one that is known costs a set lookup.
+    patches the materials; one that is known costs a set lookup. A see-through
+    material with `userData[LEAVES_BY_STRENGTH] = true` leaves by its alpha in
+    place of its colour, by the same share: the areas, which are drawn in their
+    hue at full strength.
   - `matchGlobe(light)`: takes the light the globe gives level ground there, in
     the city's exposure, and sets `gain` to its ratio to the city's own, less
     what the city's side is lit up by itself.
@@ -38,6 +41,9 @@ without the globe never makes it.
   held one again when the city's metres count from a new origin.
 - `feedGlobeGround(surface, { near, sea, gain }, distanceM | undefined)`: the same numbers for
   the globe's surface uniforms, or the globe's own picture.
+- `flatGroundLight(scene, sky | undefined, into)`: overwrites `into` with the light a
+  flat, unshadowed, matte ground gives back per unit colour. It reads the scene's
+  direct children only: a light deeper in the scene does not count.
 
 No function throws. A patched material's `onBeforeCompile` does, naming the
 chunk (`insertAfterAnchor`), when three.js no longer has one of the four chunks
@@ -97,15 +103,11 @@ base.follow(camera.position.distanceTo(controls.target));
 base.follow(undefined); // the city's own ground again
 ```
 
-For a later patch on the lit ground, the define `GROUND_BASE` says that this one
-is there, and `groundBaseWater` is the water that its last `groundBaseHere`
-found, 0 to 1 (`city-surroundings.ts` reads both).
-
 ## Tests
 
 - `ground-base.test.ts`: street level with land use on, off, missing and with
   the height ramp; the order with the tint's patch; the water's narrow edge; the gain from the two
-  sides' light; the houses' patch, once per material and per instance; the same
+  sides' light; the houses' patch, once per material and per instance; an area's strength; the same
   base as the globe at 2, 5, 15 and 30 km; the missing picture, and the held one
   after a move of the origin; the wall after a jump to the street; the lit neutral; the ramp's
   light, read without a walk through the scene; the patch's code after each

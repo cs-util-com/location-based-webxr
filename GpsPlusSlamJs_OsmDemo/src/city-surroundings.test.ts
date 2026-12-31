@@ -4,21 +4,12 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 import {
-  CITY_HAZE,
   createCitySurroundings,
+  fogPerfSection,
   surroundingsAtBoot,
-  surroundingsShareAt,
+  type CitySurroundings,
 } from "./city-surroundings.js";
 import type { PlacedCity } from "./held-city.js";
-
-type Shader = THREE.WebGLProgramParametersWithUniforms;
-
-function compiled(material: THREE.Material): Shader {
-  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
-  const shader = { uniforms: {}, vertexShader, fragmentShader } as Shader;
-  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
-  return shader;
-}
 
 const CELL = latLngToCell(50.94, 6.95, 7);
 const [lat, lng] = cellToLatLng(CELL);
@@ -33,73 +24,68 @@ const city = (cells: readonly string[]) =>
     })),
   }) as unknown as PlacedCity;
 
-describe("surroundingsAtBoot", () => {
-  // WHY THIS TEST MATTERS. Both are trials: a page without the keys must build
-  // none of it, or every visitor pays for a look nobody has chosen.
-  it("is nothing without a key, and reads each strength alone", () => {
-    for (const search of ["", "?cityhaze=0", "?cityhaze=off&fartown=0"]) {
-      expect(surroundingsAtBoot(search), search).toBeUndefined();
-    }
-    expect(surroundingsAtBoot("?cityhaze=1")).toEqual({ haze: 1, town: 0 });
-    expect(surroundingsAtBoot("?fartown=0.5")).toEqual({ haze: 0, town: 0.5 });
-    expect(surroundingsAtBoot("?cityhaze=99&fartown=9")).toEqual({
-      haze: 4,
-      town: 1,
-    });
-  });
+/** Noon's light. */
+const light = () => ({
+  level: new THREE.Vector3(0.4, 0.4, 0.4),
+  sun: new THREE.Vector3(0.35, 0.35, 0.35),
+  sunUp: 0.9,
+  sunEast: 0,
 });
 
-describe("surroundingsShareAt", () => {
-  // WHY: from high up the satellite picture shows the real land; a haze or a
-  // made-up town over it would cover what is true.
-  it("is whole near the ground and nothing from high up", () => {
-    expect(surroundingsShareAt(2)).toBe(1);
-    expect(surroundingsShareAt(2500)).toBe(1);
-    expect(surroundingsShareAt(20_000)).toBe(0);
-    expect(surroundingsShareAt(6000)).toBeGreaterThan(0);
-    expect(surroundingsShareAt(6000)).toBeLessThan(1);
+/** Draws frames until the land is read and the fog is whole; its density. */
+function drawn(made: CitySurroundings, atMs = 0): number {
+  for (let i = 1; i <= 200; i++) {
+    made.follow({ heightM: 100, light });
+    made.matchLand({
+      nearFromWorld: new THREE.Matrix4(),
+      lift: new THREE.Vector3(1, 1, 1),
+      exposureRatio: 1,
+      height: () => 0,
+      landDrawn: 1,
+      atMs: atMs + i * 16,
+    });
+  }
+  return (made.near.uniforms["fogAir"]!.value as THREE.Vector3).x;
+}
+/** The edge map's middle (x, y) and half width (z). */
+const square = (made: CitySurroundings) =>
+  made.near.uniforms["fogEdge"]!.value as THREE.Vector3;
+
+describe("surroundingsAtBoot", () => {
+  // WHY THIS TEST MATTERS. The fog is part of the page: a link without the key
+  // has it, and one with a value that names no look must not lose it.
+  it("is m4 without a key, and reads m2 and off", () => {
+    for (const search of ["", "?cityhaze=m4", "?cityhaze=1", "?cityhaze=a"]) {
+      expect(surroundingsAtBoot(search), search).toBe("m4");
+    }
+    expect(surroundingsAtBoot("?lat=1&cityhaze=m2")).toBe("m2");
+    expect(surroundingsAtBoot("?cityhaze=off&lat=1")).toBeUndefined();
   });
 });
 
 describe("createCitySurroundings", () => {
-  // WHY THIS TEST MATTERS. The haze's limit is the loaded cells: with none it
+  // WHY THIS TEST MATTERS. The fog's limit is the loaded cells: with none it
   // must be off, or a page that is still loading stands in fog.
-  it("draws nothing until a cell is there, then a haze by its strength", () => {
-    const made = createCitySurroundings({ haze: 2, town: 0 });
-    const air = made.near.uniforms.atmLayerAir.value;
-    made.follow({ heightM: 100, neutral: 0x8fa870 });
-    expect(air.x).toBe(0);
+  it("draws nothing until a cell is there, then around it", () => {
+    const made = createCitySurroundings("m4");
+    expect(drawn(made)).toBe(0);
     made.setCity(city([CELL]), FRAME);
-    made.follow({ heightM: 100, neutral: 0x8fa870 });
-    expect(air.x).toBeCloseTo(2 * CITY_HAZE.densityPerM);
-    made.follow({ heightM: 50_000, neutral: 0x8fa870 });
-    expect(air.x).toBe(0);
+    expect(drawn(made)).toBeGreaterThan(0);
     // The cell is about 2.4 km wide and the map goes on around it.
-    const square = made.near.uniforms.atmLayerSquare.value;
-    expect(square.z).toBeGreaterThan(2500);
-    expect(square.z).toBeLessThan(3500);
-    // Both scenes of a frame show the same edge.
-    expect(made.globe.uniforms.atmLayerMap.value).toBe(
-      made.near.uniforms.atmLayerMap.value,
-    );
-    expect(made.globe.uniforms.atmLayerSquare.value).toEqual(square);
+    expect(square(made).z).toBeGreaterThan(2500);
+    expect(square(made).z).toBeLessThan(3500);
     made.setCity(city([]), FRAME);
-    made.follow({ heightM: 100, neutral: 0x8fa870 });
-    expect(air.x).toBe(0);
+    expect(drawn(made)).toBe(0);
     made.dispose();
   });
 
   // WHY: after a failed refresh, or with every layer off, no city stands there.
-  // The old edge would leave a haze and a town around an empty ground, and the
-  // same city must get both back.
+  // The old edge would leave a fog around an empty ground, and the same city
+  // must get it back.
   it("draws nothing after the city was cleared, until it is back", () => {
-    const made = createCitySurroundings({ haze: 1, town: 0 });
-    const air = made.near.uniforms.atmLayerAir.value;
+    const made = createCitySurroundings("m4");
     const parts = city([CELL]);
-    const follow = () => {
-      made.follow({ heightM: 100, neutral: 0 });
-      return air.x;
-    };
+    const follow = () => drawn(made);
     made.setCity(parts, FRAME);
     expect(follow()).toBeGreaterThan(0);
     made.clear();
@@ -118,9 +104,9 @@ describe("createCitySurroundings", () => {
     const signs = cellToBoundary(cell).map(([, lng]) => Math.sign(lng));
     expect(new Set(signs).size).toBe(2);
     for (const lng of [180, -180, 179.99, -179.99]) {
-      const made = createCitySurroundings({ haze: 1, town: 0 });
+      const made = createCitySurroundings("m4");
       made.setCity(city([cell]), enuFrameAt({ lat: at.lat, lng }));
-      const { x, y, z } = made.near.uniforms.atmLayerSquare.value;
+      const { x, y, z } = square(made);
       expect(z, String(lng)).toBeLessThan(3500);
       expect(Math.hypot(x, y), String(lng)).toBeLessThan(5000);
       made.dispose();
@@ -130,12 +116,8 @@ describe("createCitySurroundings", () => {
   // WHY: a city counted as drawn is not looked at again. After a failure the
   // edge of the city before would stay for as long as this one stands.
   it("tries a city again after its edge could not be made", () => {
-    const made = createCitySurroundings({ haze: 1, town: 0 });
-    const air = made.near.uniforms.atmLayerAir.value;
-    const follow = () => {
-      made.follow({ heightM: 100, neutral: 0 });
-      return air.x;
-    };
+    const made = createCitySurroundings("m4");
+    const follow = () => drawn(made);
     const parts = city([CELL]);
     const broken = {
       ...FRAME,
@@ -156,83 +138,58 @@ describe("createCitySurroundings", () => {
   // WHY: the border squares between cells are drawn as a part of their own,
   // under a name that is no map cell. Their outline is unknown.
   it("skips a part that is no map cell", () => {
-    const made = createCitySurroundings({ haze: 1, town: 0 });
+    const made = createCitySurroundings("m4");
     expect(() => made.setCity(city(["squares"]), FRAME)).not.toThrow();
-    made.follow({ heightM: 100, neutral: 0 });
-    expect(made.near.uniforms.atmLayerAir.value.x).toBe(0);
+    expect(drawn(made)).toBe(0);
     made.dispose();
   });
 
-  // WHY THIS TEST MATTERS. The town and the haze lie on land only: over the
-  // open sea both would draw a coast that is not there. The haze's own shader
-  // reads the land from the macro.
-  it("gives the ground and the globe's tiles their land and their town", () => {
-    const made = createCitySurroundings({ haze: 1, town: 1 });
-    const lit = new THREE.MeshStandardMaterial();
-    made.paintGround(lit);
-    const ground = compiled(lit).fragmentShader;
-    expect(ground).toContain("#define ATM_HAZE_LAND surroundLand");
-    expect(ground).toContain("groundBaseWater");
-
-    const tile = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      new THREE.MeshStandardMaterial(),
-    );
-    made.onTile({ scene: tile });
-    const once = tile.material.customProgramCacheKey();
-    made.onTile({ scene: tile });
-    expect(tile.material.customProgramCacheKey()).toBe(once);
-    const shader = compiled(tile.material);
-    expect(shader.fragmentShader).toContain("surroundLand = globeLand");
-    expect(shader.fragmentShader).not.toContain("groundBaseWater");
-    // The globe shows a colour in its own light: divided by the gain.
-    made.follow({ heightM: 100, neutral: 0xffffff });
-    made.matchGlobe(
-      { gain: new THREE.Vector3(2, 2, 4), lift: new THREE.Vector3(1, 1, 1) },
-      new THREE.Matrix4(),
-    );
-    const near = compiled(lit).uniforms["surroundTown"]!.value as THREE.Vector3;
-    const far = shader.uniforms["surroundTown"]!.value as THREE.Vector3;
-    expect(far.x).toBeCloseTo(near.x / 2);
-    expect(far.z).toBeCloseTo(near.z / 4);
+  // WHY: the frame's zero moves to another city. The heights read before are
+  // those of another country and would put its hills under this fog.
+  it("waits for new land at another place, not for a new cell", () => {
+    const made = createCitySurroundings("m4");
+    made.setCity(city([CELL]), FRAME);
+    drawn(made);
+    const one = () => {
+      made.follow({ heightM: 100, light });
+      made.matchLand({
+        nearFromWorld: new THREE.Matrix4(),
+        lift: new THREE.Vector3(1, 1, 1),
+        exposureRatio: 1,
+        height: () => 0,
+        landDrawn: 1,
+        atMs: 10_000,
+      });
+      return made.share();
+    };
+    made.setCity(city([CELL, CELL]), FRAME);
+    expect(one()).toBe(1);
+    made.setCity(city([CELL]), enuFrameAt({ lat: lat + 0.01, lng }));
+    expect(one()).toBe(0);
     made.dispose();
   });
+});
 
-  // WHY THIS TEST MATTERS. At a low sun the city's ground takes a part of the
-  // globe's stronger light on its own side. A town painted there without it
-  // would end in a dark line where the globe's tiles go on with it.
-  it("shows one town on both sides when the city's ground is lit up", () => {
-    const made = createCitySurroundings({ haze: 0, town: 1 });
-    const lit = new THREE.MeshStandardMaterial();
-    const tile = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      new THREE.MeshStandardMaterial(),
-    );
-    made.paintGround(lit);
-    made.onTile({ scene: tile });
-    const near = compiled(lit).uniforms["surroundTown"]!.value as THREE.Vector3;
-    const far = compiled(tile.material).uniforms["surroundTown"]!
-      .value as THREE.Vector3;
-    const own = 0.02;
-    for (const lift of [1, 1.5, 4]) {
-      const gain = 20;
-      const globeLight = own * gain * lift;
-      made.follow({ heightM: 2500, neutral: 0x8fa870 });
-      const plain = near.x;
-      const sides = {
-        gain: new THREE.Vector3().setScalar(gain),
-        lift: new THREE.Vector3().setScalar(lift),
-      };
-      made.matchGlobe(sides, new THREE.Matrix4());
-      // Twice in one frame must not light it up twice.
-      made.matchGlobe(sides, new THREE.Matrix4());
-      expect(near.x).toBeCloseTo(plain * lift, 9);
-      expect(far.x * globeLight).toBeCloseTo(near.x * own, 9);
-    }
-    // Without the globe the ground is the city's own again.
-    const lifted = near.x;
-    made.follow({ heightM: 2500, neutral: 0x8fa870 });
-    expect(near.x).toBeCloseTo(lifted / 4, 9);
+describe("fogPerfSection", () => {
+  // WHY THIS TEST MATTERS. A link without the key has the fog. A log of it
+  // that said nothing of it would be read as the page without.
+  it("names the look and how much of it is drawn, also for off", () => {
+    const made = createCitySurroundings("m4");
+    made.setCity(city([CELL]), FRAME);
+    expect(fogPerfSection(made)).toEqual({
+      lines: ["fog m4 · share 0 · never whole"],
+      json: { look: "m4", share: 0, wholeAtMs: null },
+    });
+    drawn(made, 5000);
+    const { json } = fogPerfSection(made);
+    expect(json).toMatchObject({ look: "m4", share: 1 });
+    const { wholeAtMs } = json as { wholeAtMs: number };
+    // The land is read, then it comes in over 1.5 s.
+    expect(wholeAtMs).toBeGreaterThan(6500);
+    expect(wholeAtMs).toBeLessThan(7500);
+    drawn(made, 20_000);
+    expect(fogPerfSection(made).json).toMatchObject({ wholeAtMs });
+    expect(fogPerfSection(undefined).json).toEqual({ look: "off" });
     made.dispose();
   });
 });

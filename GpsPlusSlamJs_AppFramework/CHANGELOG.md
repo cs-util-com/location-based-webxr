@@ -8,6 +8,16 @@
   that reports nothing itself, with their stack.
 - **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
   worker calls. It loads no error service.
+- **`visualization/atmosphere/ground-fog`** (deep import): `createGroundFog`, low
+  fog over the land around a drawn city, in the valleys and in drifting banks, as
+  a term in the haze's shader with one texture. It shows only over land whose
+  heights are known, and thins out from 7 to 14.5 km around the city's middle.
+  `AtmosphereHazeOptions.groundLayer` takes any
+  `HazeGroundLayer`; without one the haze's shader is unchanged.
+- **`visualization/atmosphere/ground-fog-looks`** (deep import): its looks;
+  `groundFogChoice` reads a switch (`m4`, `m2`, `off`).
+- **`visualization/atmosphere/ground-fog-maps`** (deep import): `FOG_EDGE_CELLS`,
+  the size of the map that `setEdge` takes.
 - **`utils/measured-point`** (deep import): `errorAlongM`, the expected error of
   a measured point in one direction, read from its new field `covariance`.
   `measurePoint` now raises both when the rays miss the point by more than the
@@ -18,6 +28,12 @@
 - **`initAR` logs an error when the session cannot start** (`ar/webxr-session`),
   before it rejects as before: a page that only shows the reason still has it in
   its error reports.
+
+### Removed
+
+- **Breaking: `visualization/atmosphere/haze-ground-layer`** is gone. Use
+  `createGroundFog` of `visualization/atmosphere/ground-fog`; the type
+  `HazeGroundLayer` is in `atmosphere-haze` now.
 
 ### Fixed
 
@@ -83,7 +99,7 @@
 - **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
   to a tour file, oldest first, at most 2000. Optional; a tour without it reads
   as before.
-- **`visualization/atmosphere/haze-ground-layer`** (deep import): a low haze over
+- **`visualization/atmosphere/haze-ground-layer`** (gone since): a low haze over
   the ground beyond an edge that a map of distances gives, for a drawn city that
   ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
   shader is unchanged.

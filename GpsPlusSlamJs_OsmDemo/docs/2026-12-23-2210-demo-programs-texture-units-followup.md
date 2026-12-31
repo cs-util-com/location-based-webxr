@@ -1,6 +1,9 @@
 # The demo's own programs are not counted against the texture units: follow-up
 
-**Status:** filed, not acted on.
+**Status:** the ground, the water and the houses are counted by
+`src/lit-program-units.test.ts`, with the scene's three textures added: 13, 12 and
+10 of 16. Open: the globe's tiles with the demo's own patches on them (the hole and
+the night's curve, both without a texture today), and a count in the browser.
 
 ## What is there
 
