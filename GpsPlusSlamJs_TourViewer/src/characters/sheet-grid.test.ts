@@ -6,7 +6,7 @@ import { CUT_SETTINGS } from "./cut-settings.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { analyzeSheet } from "./sheet-analyze.js";
 import { extents } from "./sheet-check.js";
-import { cutBackground } from "./sheet-cut.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
 import { sheetGrid } from "./sheet-grid.js";
 import {
   gridSheet,

@@ -14,7 +14,14 @@
 
 - Exactly one terminal state per step that started; later steps do not start after a failure.
 - A grid of 16 (`sheet-grid.ts`) is asked for first; a picture that is none goes the way of one row or two as if nobody had asked.
+- The background phase calls `cutBackground` from the framework's `utils/cut-background`.
 - Pure apart from the listener.
+
+## Example
+
+```ts
+const { frames } = analyzeSheet(image, settings);
+```
 
 ## Tests
 

@@ -1,7 +1,5 @@
 /**
- * The character-sheet cut, first half: the background goes (real alpha, or
- * a flat background flood-filled from the border so light pixels inside a
- * figure stay), then the poses are found (never by cutting at quarters):
+ * Find poses after the framework removes the background, never by quarters,
  * by the empty columns between them, or as separate shapes where their
  * columns overlap. Plain typed-array code: it runs in a Worker and in Node
  * tests alike.
@@ -9,10 +7,12 @@
  * @see sheet-cut.ts.md
  */
 
-import { lowerMedian } from "gps-plus-slam-app-framework/utils/median";
+import {
+  CutError as FrameworkCutError,
+  type BackgroundErrorCode,
+} from "gps-plus-slam-app-framework/utils/cut-background";
 
 import type { CutSettings } from "./cut-settings.js";
-import type { RgbaImage } from "./rgba-image.js";
 import {
   figureShapes,
   findPieces,
@@ -32,9 +32,7 @@ export type CutErrorCode =
   | "decode"
   | "too-big"
   | "too-small"
-  | "checkerboard"
-  | "busy"
-  | "empty"
+  | BackgroundErrorCode
   | "joined"
   | "extra"
   | "missing"
@@ -43,348 +41,13 @@ export type CutErrorCode =
   | "cell-crossed"
   | "cell-empty";
 
-/** A refusal with words for the author, and the step that refused. */
-export class CutError extends Error {
-  readonly phase: CutPhase;
-  readonly code: CutErrorCode;
-  readonly detail: Readonly<Record<string, unknown>>;
-  constructor(
-    phase: CutPhase,
-    code: CutErrorCode,
-    message: string,
-    detail: Readonly<Record<string, unknown>> = {},
-  ) {
-    super(message);
-    this.name = "CutError";
-    this.phase = phase;
-    this.code = code;
-    this.detail = detail;
-  }
-}
-
-/** The cut-out: one alpha per pixel, and the colours with the background
- *  taken out of the soft edge (no white halo). */
-export interface Cut {
-  readonly alpha: Uint8Array;
-  readonly rgb: Uint8ClampedArray;
-  readonly mode: "alpha" | "white";
-  /** The border's median colour (flat-background pictures only). */
-  readonly bg?: readonly [number, number, number];
-  /** Separate figure specks the island filter turned into background. */
-  readonly specks: number;
-}
-
-/** Share of every seventh pixel that is not opaque: over 1 % means the
- *  picture has real transparency. */
-function hasTransparency(d: Uint8ClampedArray): boolean {
-  let sampled = 0;
-  let transparent = 0;
-  for (let i = 3; i < d.length; i += 4 * 7) {
-    sampled++;
-    if (d[i]! < 250) {
-      transparent++;
-    }
-  }
-  return sampled > 0 && transparent / sampled > 0.01;
-}
-
-function checkForeground(fg: number, n: number): void {
-  if (fg / n < 0.005) {
-    throw new CutError(
-      "background",
-      "empty",
-      "No figure was found in this picture.",
-    );
-  }
-  if (fg / n > 0.85) {
-    throw new CutError(
-      "background",
-      "busy",
-      "The background could not be separated from the figures.",
-    );
-  }
-}
-
-function cutByAlpha(img: RgbaImage, s: CutSettings): Cut {
-  const d = img.data;
-  const n = img.width * img.height;
-  const alpha = new Uint8Array(n);
-  let fg = 0;
-  for (let i = 0; i < n; i++) {
-    const a = d[i * 4 + 3]!;
-    // A figure's alpha can top out just under 255 (253 in a real AI
-    // output): near-opaque snaps to opaque.
-    const v = a < s.alphaThr ? 0 : a >= 240 ? 255 : a;
-    alpha[i] = v;
-    if (v > 0) {
-      fg++;
-    }
-  }
-  checkForeground(fg, n);
-  return { alpha, rgb: new Uint8ClampedArray(d), mode: "alpha", specks: 0 };
-}
-
-/** Indices of every border pixel (each once). */
-function borderIndices(w: number, h: number): Int32Array {
-  const out: number[] = [];
-  for (let x = 0; x < w; x++) {
-    out.push(x, (h - 1) * w + x);
-  }
-  for (let y = 1; y < h - 1; y++) {
-    out.push(y * w, y * w + w - 1);
-  }
-  return Int32Array.from(out);
-}
-
-type Rgb = readonly [number, number, number];
-
-/** Largest channel distance of pixel `i` from `bg`. */
-function distance(d: Uint8ClampedArray, i: number, bg: Rgb): number {
-  const p = i * 4;
-  return Math.max(
-    Math.abs(d[p]! - bg[0]),
-    Math.abs(d[p + 1]! - bg[1]),
-    Math.abs(d[p + 2]! - bg[2]),
-  );
-}
-
-/** Refuses a border that is not one flat colour, naming a checkerboard
- *  painted as fake transparency when that is what it is. */
-function checkFlatBorder(
-  d: Uint8ClampedArray,
-  border: Int32Array,
-  bg: Rgb,
-  tol: number,
-): void {
-  const others: number[] = [];
-  for (const i of border) {
-    if (distance(d, i, bg) > tol) {
-      others.push(i);
-    }
-  }
-  const share = 1 - others.length / border.length;
-  if (share >= 0.7) {
-    return;
-  }
-  const lum = (i: number): number =>
-    0.3 * d[i * 4]! + 0.59 * d[i * 4 + 1]! + 0.11 * d[i * 4 + 2]!;
-  const otherLum = lowerMedian(others.map(lum));
-  const bgLum = 0.3 * bg[0] + 0.59 * bg[1] + 0.11 * bg[2];
-  if (others.length / border.length > 0.2 && otherLum > 140 && bgLum > 140) {
-    throw new CutError(
-      "background",
-      "checkerboard",
-      "The background is a grey and white checkerboard drawn into the picture, not real transparency.",
-    );
-  }
-  throw new CutError(
-    "background",
-    "busy",
-    "The background is not one flat colour, so the figures cannot be cut out.",
-    { share },
-  );
-}
-
-/** Flood fill from the border through every pixel `passes` accepts: what
- *  it reaches is background (1). Light pixels the fill cannot reach (eye
- *  whites, teeth inside a figure's outline) stay figure. */
-function floodBackground(
-  w: number,
-  h: number,
-  border: Int32Array,
-  passes: (i: number) => boolean,
-): Uint8Array {
-  const n = w * h;
-  const bgMask = new Uint8Array(n);
-  const queue = new Int32Array(n);
-  let head = 0;
-  let tail = 0;
-  const push = (i: number): void => {
-    if (bgMask[i] === 0 && passes(i)) {
-      bgMask[i] = 1;
-      queue[tail++] = i;
-    }
-  };
-  for (const i of border) {
-    push(i);
-  }
-  while (head < tail) {
-    const i = queue[head++]!;
-    const x = i % w;
-    if (x > 0) {
-      push(i - 1);
-    }
-    if (x < w - 1) {
-      push(i + 1);
-    }
-    if (i >= w) {
-      push(i - w);
-    }
-    if (i < n - w) {
-      push(i + w);
-    }
-  }
-  return bgMask;
-}
-
-function touchesBackground(bgMask: Uint8Array, i: number, w: number): boolean {
-  const x = i % w;
-  return (
-    (x > 0 && bgMask[i - 1] === 1) ||
-    (x < w - 1 && bgMask[i + 1] === 1) ||
-    (i >= w && bgMask[i - w] === 1) ||
-    (i + w < bgMask.length && bgMask[i + w] === 1)
-  );
-}
-
-/** Softens the cut edge: an edge pixel's alpha follows its distance from
- *  the background, and the background colour is taken out of it. */
-function softenEdge(
-  img: RgbaImage,
-  bgMask: Uint8Array,
-  alpha: Uint8Array,
-  rgb: Uint8ClampedArray,
-  bg: Rgb,
-  s: CutSettings,
-): void {
-  const d = img.data;
-  const tol = s.whiteTol;
-  for (let i = 0; i < alpha.length; i++) {
-    if (alpha[i] === 0 || !touchesBackground(bgMask, i, img.width)) {
-      continue;
-    }
-    const p = i * 4;
-    const a = Math.min(
-      1,
-      Math.max(0.08, (distance(d, i, bg) - tol * 0.5) / s.edgeSoft),
-    );
-    alpha[i] = Math.round(a * 255);
-    for (let c = 0; c < 3; c++) {
-      rgb[p + c] = (d[p + c]! - bg[c]! * (1 - a)) / a;
-    }
-  }
-}
-
-/** A light, colourless pixel: a soft ground shadow on a light background
- *  (every channel at least `shadowFloor`, channels within `shadowSpread`). */
-function shadowy(d: Uint8ClampedArray, i: number, s: CutSettings): boolean {
-  const p = i * 4;
-  const r = d[p]!;
-  const g = d[p + 1]!;
-  const b = d[p + 2]!;
-  const lo = Math.min(r, g, b);
-  return lo >= s.shadowFloor && Math.max(r, g, b) - lo <= s.shadowSpread;
-}
-
-/** Turns every separate figure piece (8-connected) of fewer than `min`
- *  pixels into background; returns how many pieces it removed. Pieces
- *  inside a figure (eye whites) belong to the figure's piece and stay. */
-function dropIslands(bgMask: Uint8Array, w: number, min: number): number {
-  if (min <= 0) {
-    return 0;
-  }
-  const n = bgMask.length;
-  const seen = new Uint8Array(n);
-  const stack = new Int32Array(n);
-  const piece: number[] = [];
-  let removed = 0;
-  for (let start = 0; start < n; start++) {
-    if (bgMask[start] === 1 || seen[start] === 1) {
-      continue;
-    }
-    piece.length = 0;
-    let top = 0;
-    stack[top++] = start;
-    seen[start] = 1;
-    while (top > 0) {
-      const i = stack[--top]!;
-      if (piece.length < min) {
-        piece.push(i);
-      }
-      const x = i % w;
-      for (let dy = -w; dy <= w; dy += w) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const j = i + dy + dx;
-          if (
-            j < 0 ||
-            j >= n ||
-            (dx === -1 && x === 0) ||
-            (dx === 1 && x === w - 1) ||
-            bgMask[j] === 1 ||
-            seen[j] === 1
-          ) {
-            continue;
-          }
-          seen[j] = 1;
-          stack[top++] = j;
-        }
-      }
-    }
-    if (piece.length < min) {
-      for (const i of piece) {
-        bgMask[i] = 1;
-      }
-      removed++;
-    }
-  }
-  return removed;
-}
-
-function cutFlat(img: RgbaImage, s: CutSettings, known?: Rgb): Cut {
-  const { width: w, height: h, data: d } = img;
-  const n = w * h;
-  const border = borderIndices(w, h);
-  const channel = (c: number): number[] =>
-    Array.from(border, (i) => d[i * 4 + c]!);
-  const bg: Rgb = known ?? [
-    lowerMedian(channel(0)),
-    lowerMedian(channel(1)),
-    lowerMedian(channel(2)),
-  ];
-  const tol = s.whiteTol;
-  if (known === undefined) {
-    checkFlatBorder(d, border, bg, tol);
-  }
-  const bgMask = floodBackground(
-    w,
-    h,
-    border,
-    (i) => distance(d, i, bg) <= tol || (s.shadowOn && shadowy(d, i, s)),
-  );
-  const specks = dropIslands(bgMask, w, s.islandMin);
-  const alpha = new Uint8Array(n);
-  let fg = 0;
-  for (let i = 0; i < n; i++) {
-    if (bgMask[i] === 0) {
-      alpha[i] = 255;
-      // A hole that the caller's picture has is no part of the figure.
-      if (known === undefined || d[i * 4 + 3]! >= s.alphaThr) {
-        fg++;
-      }
-    }
-  }
-  const rgb = new Uint8ClampedArray(d);
-  softenEdge(img, bgMask, alpha, rgb, bg, s);
-  checkForeground(fg, n);
-  return { alpha, rgb, mode: "white", bg, specks };
-}
-
-/** Cuts the background away: real transparency where the picture has it
- *  (colour under alpha 0 is ignored), else a flat background flood-filled
- *  from the border. Throws `CutError` for a busy background, a painted
- *  checkerboard, or nothing (or nearly everything) left as figure.
- *
- *  `known` is the background's colour where the caller has found it: then
- *  that is flood-filled, and neither the border nor the alpha is judged. */
-export function cutBackground(
-  img: RgbaImage,
-  s: CutSettings,
-  known?: readonly [number, number, number],
-): Cut {
-  return known === undefined && hasTransparency(img.data)
-    ? cutByAlpha(img, s)
-    : cutFlat(img, s, known);
-}
+/** One constructor keeps background refusals recognisable by the Worker. */
+export const CutError: new (
+  ...args: ConstructorParameters<
+    typeof FrameworkCutError<CutPhase, CutErrorCode>
+  >
+) => FrameworkCutError<CutPhase, CutErrorCode> = FrameworkCutError;
+export type CutError = FrameworkCutError<CutPhase, CutErrorCode>;
 
 export interface Figures {
   readonly runs: FigureRun[];
