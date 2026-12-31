@@ -877,10 +877,19 @@ export function wireCreatorSettle(deps: {
 
   function viewOf(visit: number, state: VisitView["state"]): VisitView {
     const picks = deps.alignmentPicks.picks();
-    if (zipView?.visit !== visit) {
+    const { moves } = state.odometryFrame;
+    if (
+      zipView?.visit !== visit ||
+      zipView.state.odometryFrame.moves !== moves
+    ) {
       const gpsExtentM = deps.alignmentPicks.gpsExtent();
       const alignmentInfo = deps.alignmentInfo();
-      return { visit, state, picks, gpsExtentM, alignmentInfo };
+      const now = { visit, state, picks, gpsExtentM, alignmentInfo };
+      // The zip's alignment says nothing of an odometry whose origin moved
+      // since: only what the zip has keeps it.
+      return zipView?.visit === visit
+        ? { ...now, picks: picksHeldAt(zipView.picks, picks, null) }
+        : now;
     }
     const alignment = readAlignment(selectAlignmentMatrix(zipView.state));
     return {
@@ -962,6 +971,9 @@ export function wireCreatorSettle(deps: {
       if (done !== undefined && done.visit === visit) {
         return { plan: done.plan, reapplied: true };
       }
+      // The zip has the visit's items already: a code moved now would leave
+      // them, or take them along from where they are right.
+      if (zipView?.visit === visit) return { plan: null, reapplied: false };
       // Undone, or seen at a second print: no keep-or-replace this visit.
       if (spots.skip.has(code.id)) return { plan: null, reapplied: false };
       const seen =

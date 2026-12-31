@@ -32,10 +32,11 @@ import {
 } from "gps-plus-slam-app-framework/state/alignment-maturity";
 
 import { stationKey } from "./station-key.js";
-import type {
-  CodeSighting,
-  TimedAlignment,
-  VisitAlignmentPicks,
+import {
+  CODE_EVENT_REACH_M,
+  type CodeSighting,
+  type TimedAlignment,
+  type VisitAlignmentPicks,
 } from "./visit-settle.js";
 
 /**
@@ -136,15 +137,30 @@ function timedAlignment(t: Timed): TimedAlignment {
 }
 
 /** `now` with the picks `then` settled a zip's items through: an event
- *  `then` had keeps its pick, every later one goes through `end`. */
+ *  `then` had keeps its pick, every later one goes through `end`. `end` is
+ *  null once the odometry's origin moved: later events keep their own pick,
+ *  and the earlier ones count as walked out of their reach, as no distance
+ *  is known across the move. */
 export function picksHeldAt(
   then: VisitAlignmentPicks,
   now: VisitAlignmentPicks,
-  { alignment, alignmentInfo, gpsExtentM }: Omit<TimedAlignment, "atMs">,
+  through: Omit<TimedAlignment, "atMs"> | null,
 ): VisitAlignmentPicks {
-  const end = { alignment, alignmentInfo, gpsExtentM };
-  const held = <T extends TimedAlignment>(t: T, was?: TimedAlignment | null) =>
-    was?.atMs === t.atMs ? { ...t, ...was } : { ...t, ...end };
+  const end = through && {
+    alignment: through.alignment,
+    alignmentInfo: through.alignmentInfo,
+    gpsExtentM: through.gpsExtentM,
+  };
+  const held = <T extends TimedAlignment>(
+    t: T,
+    was?: TimedAlignment | null,
+  ): T => {
+    if (was?.atMs !== t.atMs) return { ...t, ...end };
+    const { walkedM } = was;
+    return end !== null || walkedM === undefined
+      ? { ...t, ...was }
+      : { ...t, ...was, walkedM: walkedM - CODE_EVENT_REACH_M - 1 };
+  };
   const each = (
     map?: ReadonlyMap<string, TimedAlignment>,
     was?: ReadonlyMap<string, TimedAlignment>,

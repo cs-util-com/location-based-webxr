@@ -136,7 +136,12 @@ the book, not only the one in hand.
     store's state, its quality and the picks of then, `picksHeldAt`): a code measured in the visit stays where the zip's
     items were settled beside it, and items and codes added since join
     them. A better alignment after such a Finish is given up for that
-    visit. A Finish tapped on the page settles
+    visit, and no stored code gets a new keep-or-replace decision: moved
+    now, it would leave the zip's items or take them along from where they
+    are right. When the odometry's origin moved since the zip
+    (`odometryFrame.moves`), the zip's alignment says nothing of what came
+    after: that settles as in any visit, and only what the zip has keeps
+    its picks. A Finish tapped on the page settles
     nothing and records nothing: `arSessionGeneration` is bumped at the
     session END, so between visits it already names the NEXT visit, and
     marking that number is what once kept the next visit from settling.

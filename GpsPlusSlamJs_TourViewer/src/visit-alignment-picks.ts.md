@@ -90,7 +90,11 @@ lives here.
 - `picksHeldAt(then, now, end)` - `now`'s picks once a zip holds what was
   settled through `then`: an event `then` had (the same id or code and the
   same `atMs`) keeps the pick it had, every other goes through `end` (an
-  alignment with its quality). Walked distances stay `now`'s. Pure.
+  alignment with its quality), or keeps its own pick when `end` is null
+  (the odometry's origin moved since the zip). Walked distances stay `now`'s;
+  with a null `end` the earlier events' are set back by more than
+  `CODE_EVENT_REACH_M`, so no later item is placed beside a code through a
+  sighting from before the move. Pure.
 
 ## Invariants & assumptions
 

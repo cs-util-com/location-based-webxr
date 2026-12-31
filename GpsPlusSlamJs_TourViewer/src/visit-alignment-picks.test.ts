@@ -20,7 +20,7 @@ import {
   picksHeldAt,
 } from "./visit-alignment-picks.js";
 import { stationKey } from "./station-key.js";
-import type { CodeSighting } from "./visit-settle.js";
+import { CODE_EVENT_REACH_M, type CodeSighting } from "./visit-settle.js";
 
 const ZERO = { lat: 47.5, lon: 8.7 };
 
@@ -457,6 +457,25 @@ describe("picksHeldAt", () => {
     expect(held.sightings.map((s) => tagOf(s.alignment))).toEqual([1, 3]);
     // Which code event is nearest is still read from the walk.
     expect(held.objects.get("late")?.walkedM).toBe(7);
+  });
+
+  // Why this test matters: after a tracking reset the zip's alignment says
+  // nothing about where a later event was, and a code event from before it is
+  // no neighbour of a later item, however little was walked between them.
+  it("leaves later events their own pick without an end", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment({ ...moment(1, 5), walkedM: 3 });
+    t.notePlacement("early", 1_000);
+    t.noteMeasurement(1_200, "a");
+    const then = t.picks();
+    t.noteAlignment({ ...moment(2, 90), walkedM: 4 });
+    t.notePlacement("late", 9_000);
+    const { objects, measurement } = picksHeldAt(then, t.picks(), null);
+    expect(objects.get("late")?.walkedM).toBe(4);
+    expect(4 - measurement!.walkedM!).toBeGreaterThan(CODE_EVENT_REACH_M);
+    expect(objects.get("early")?.walkedM).toBe(measurement?.walkedM);
+    expect(tagOf(objects.get("early")?.alignment)).toBe(1);
+    expect(tagOf(objects.get("late")?.alignment)).toBe(2);
   });
 
   it("changes nothing when nothing came since", () => {

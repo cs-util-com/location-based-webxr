@@ -53,6 +53,7 @@ import type {
   QrDetectionEvent,
   QrTrackingControllerConfig,
 } from "gps-plus-slam-app-framework/ar/qr/qr-tracking-controller";
+import { originReset } from "gps-plus-slam-app-framework/state";
 import { MIN_ALIGNMENT_SAMPLES } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import { parseQrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import {
@@ -788,6 +789,10 @@ function authoring(
     tapPhoto,
     world,
     setAlignment,
+    /** The runtime moves the odometry's origin, as after lost tracking. */
+    resetTracking: (): void => {
+      real.dispatch(originReset(null));
+    },
     /** The zero arrives (or goes): a store dispatch, as the first fix's. */
     setZero: (zero: { lat: number; lon: number } | null): void => {
       gps.zero = zero;
@@ -7760,6 +7765,42 @@ describe(
       return { a, stored };
     }
 
+    // Why: the zip has the visit's items where its Finish settled them. A
+    // stored code first scanned after it, judged through that alignment, was
+    // moved by the alignment's error, and took those items along.
+    it.each([1, 3, 8])(
+      "leaves a stored code first scanned after a failed Finish, and the pin beside it, where the zip has them (alignment %s m off)",
+      async (offM) => {
+        const a = authoring();
+        await openFinishableTour(a);
+        await a.mint();
+        a.endVisit();
+        tourManifestIs(a.ctx, "settled");
+        const stored = a.codes.inHand()!;
+        a.beginVisit();
+        a.setAccuracy(5);
+        a.setAlignment(yawAlignment(0, [offM, 400, 0]));
+        a.setWalk(walkOf(30, 30));
+        await a.placePin("near", [2, 0, -1]);
+        a.device.refusesEnd = true;
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        a.device.refusesEnd = false;
+        expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+        expect(a.ctx.tourDocument.entries(), "in the zip").toHaveLength(0);
+        const near = itemsBy(a, "near");
+
+        a.setAlignment(yawAlignment(0, [0, 400, 0]));
+        a.seeTheCode();
+        await flush();
+        a.endVisit();
+        await flush();
+
+        expect(a.codes.savedText(stored.id) ?? stored.json).toBe(stored.json);
+        expect(itemsBy(a, "near")).toEqual(near);
+      },
+    );
+
     // Why: a settle that waited for the question about older work moves the
     // earlier pins with their code while the visit goes on. Not drawn again,
     // they keep the old frame under their new place, and a finger takes hold
@@ -9275,6 +9316,51 @@ describe(
       // What the zip has already stays as it was written.
       expect(itemsBy(a, "Gate")).toEqual(written);
     });
+
+    // Why: a tracking reset gives the odometry a new origin. The alignment the
+    // zip's items went through says nothing about it: a pin placed since,
+    // settled through it, stood off by the whole reset.
+    it.each([
+      [0, 2],
+      [30, 10],
+      [170, 40],
+    ])(
+      "settles a pin placed after a failed Finish and a tracking reset through the new origin's alignment (turned %s degrees, moved %s m)",
+      async (turnDeg, shiftM) => {
+        const a = authoring();
+        await openFinishableTour(a);
+        await a.mint();
+        await a.placePin("Gate", [2, 0, -1]);
+        a.device.refusesEnd = true;
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        a.device.refusesEnd = false;
+        expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+        expect(a.ctx.tourDocument.entries(), "in the zip").toHaveLength(0);
+        const gate = itemsBy(a, "Gate");
+        const code = a.codes.inHand()!.json;
+
+        a.resetTracking();
+        const recovered = yawAlignment(turnDeg, [shiftM, 400, -shiftM]);
+        a.setAlignment(recovered);
+        await a.placePin("Mill", [30, 0, 4]);
+        a.endVisit();
+        await flush();
+
+        expect(
+          worldOf(itemsBy(a, "Mill")).distanceTo(
+            new Vector3(30, 0, 4).applyMatrix4(
+              new Matrix4().fromArray(recovered),
+            ),
+          ),
+        ).toBeLessThan(1e-2);
+        expect(itemsBy(a, "Gate"), "in the zip as it was").toEqual(gate);
+        expect(
+          codeWorldOf(a.codes.inHand()!.json).distanceTo(codeWorldOf(code)),
+          "the code stays beside it",
+        ).toBeLessThan(1e-3);
+      },
+    );
 
     // Why these tests matter: a settle that throws leaves the visit's items
     // where the first metres of GPS put them, metres off. Unsaid, the
