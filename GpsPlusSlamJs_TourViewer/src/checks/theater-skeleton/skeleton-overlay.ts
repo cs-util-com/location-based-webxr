@@ -185,29 +185,40 @@ export function createSkeletonOverlay(
     element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${then}`;
   };
 
+  /** The name under the drawing at place `i`. */
+  function newCaption(i: number): HTMLButtonElement {
+    const caption = page.createElement("button");
+    caption.type = "button";
+    caption.className = "caption drawing-name";
+    caption.setAttribute("aria-haspopup", "dialog");
+    caption.addEventListener("click", ({ detail }) => {
+      if (detail === 0) onDrawing(pictures[i]!.drawing.index);
+    });
+    return caption;
+  }
+
   return {
     show(drawings) {
-      for (const { drawing, caption } of pictures) {
+      const before = pictures;
+      for (const { drawing, caption } of before.slice(drawings.length)) {
         drawing.picture.remove();
         caption.remove();
       }
-      pictures = drawings.map((drawing) => {
-        const caption = page.createElement("button");
-        caption.type = "button";
-        caption.className = "caption drawing-name";
+      // The names stay in the page: the keyboard focus is at one of them, or
+      // comes back to it when the sheet of its drawing closes.
+      pictures = drawings.map((drawing, i) => {
+        const old = before[i];
+        old?.drawing.picture.replaceWith(drawing.picture);
+        const caption = old?.caption ?? newCaption(i);
         caption.textContent = drawing.name;
-        caption.setAttribute("aria-haspopup", "dialog");
-        caption.addEventListener("click", ({ detail }) => {
-          if (detail === 0) onDrawing(drawing.index);
-        });
         return { drawing, caption };
       });
-      host.prepend(
-        ...pictures.flatMap(({ drawing, caption }) => [
-          drawing.picture,
-          caption,
-        ]),
-      );
+      const added = pictures
+        .slice(before.length)
+        .flatMap(({ drawing, caption }) => [drawing.picture, caption]);
+      const last = before.at(-1)?.caption;
+      if (last) last.after(...added);
+      else host.prepend(...added);
     },
     draw({ state, free, places, aside, below, isHeld, checks }) {
       const { skeleton, figure, view, size, selected } = state;

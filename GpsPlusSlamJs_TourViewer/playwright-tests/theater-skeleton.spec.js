@@ -1369,6 +1369,40 @@ test("a new cut keeps the name, a corrected point and Undo", async ({
   );
 });
 
+/** Why this test matters: without a mouse the way back from the start of the
+ *  page is seventeen steps, after each drawing that is looked at. */
+test("the keyboard is at the drawing again when its sheet closes", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const caption = page.locator(".drawing-name", { hasText: /^back$/ });
+  const panel = page.locator("#drawing");
+  await caption.focus();
+  await caption.press("Enter");
+  await panel.getByRole("button", { name: "Leave it out" }).press("Enter");
+  await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(caption).toBeFocused();
+
+  await caption.press("Enter");
+  await panel.getByText("Adjust the cut").press("Enter");
+  await panel.locator("#rEdge").fill("60");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Saved with the new cut: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await expect(caption).toBeFocused();
+});
+
 /** Opens a sheet and moves a slider of its cut, which is not saved yet: the
  *  sheet with the slider is still open. `name`: what the character is called
  *  then. @param {Page} page */
