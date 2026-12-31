@@ -56,6 +56,8 @@ export interface RunSource {
 export interface RunStart {
   /** The recording's file name. */
   readonly name: string;
+  /** The scan of this phone it was made from; missing for a chosen file. */
+  readonly scan?: string;
   readonly setup: LiveSetup;
   readonly job: WindowJob;
   readonly bend?: LensBend;
@@ -215,6 +217,7 @@ const isStretch = shaped<StretchSummary>({
 
 const isStart = shaped<StartText>({
   name: isText,
+  scan: isOptional(isText),
   setup: shaped<LiveSetup>({
     switches: shaped<LiveSwitches>({
       discs: isFlag,

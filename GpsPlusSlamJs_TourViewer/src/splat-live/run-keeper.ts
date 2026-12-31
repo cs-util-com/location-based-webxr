@@ -92,8 +92,9 @@ export interface RunKeeper {
   splat(splat: KeptSplat, now?: "now"): void;
   /** Stores every splat that is not yet. */
   flush(): void;
-  /** The run was saved as a file: it goes from here for good. */
-  saved(): Promise<void>;
+  /** The run was saved as a file: it goes from here for good, after `first`,
+   *  whatever came of that. */
+  saved(first?: () => Promise<void>): Promise<void>;
 }
 
 const errorText = (err: unknown): string =>
@@ -193,10 +194,13 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
       }
     });
 
-  async function take(): Promise<CheckedDraftFileStore | "held" | "none"> {
+  async function take(): Promise<
+    CheckedDraftFileStore | "held" | "none" | "unanswered"
+  > {
     if (taken !== null) return taken.store;
     const got = await takeJob(nav, LOCK, RUN_NAMESPACE);
-    if (got.kind !== "taken") return got.kind === "held" ? "held" : "none";
+    if (got.kind !== "taken")
+      return got.kind === "unavailable" ? "none" : got.kind;
     taken = got;
     return got.store;
   }
@@ -210,6 +214,8 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     const store = await take();
     if (store === "held") return { kind: "held" };
     if (store === "none") return { kind: "unavailable" };
+    // Another tab may have a run: nobody can tell.
+    if (store === "unanswered") return { kind: "unreadable" };
     // What a crash left half done goes, before anything new is written.
     await sweep(store);
     const found = await findRun(store, onRun);
@@ -484,10 +490,13 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     flush() {
       if (run !== null && unstored(run).length > 0) ask();
     },
-    async saved() {
+    async saved(first) {
       const r = run;
       run = current = null;
       await queued(undefined, async () => {
+        await inTime(first?.() ?? Promise.resolve()).catch((err: unknown) =>
+          log(`the scan could not be let go: ${errorText(err)}`),
+        );
         const gone =
           taken === null || r === null || (await removeRun(taken.store, r.id));
         if (gone && taken !== null && r !== null)

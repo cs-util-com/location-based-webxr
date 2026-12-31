@@ -15,6 +15,7 @@ and prevents accidental page exits during recording.
 | `initModalNavigation(onClose)` | Function  | Legacy API — modal-only (creates local store)                                                                    |
 | `pushScreenState(screen)`      | Function  | Push history + dispatch `navigateTo`                                                                             |
 | `replaceScreenState(screen)`   | Function  | Replace history + dispatch `navigateTo`                                                                          |
+| `leaveFor(address)`            | Function  | Go to another page in place of all history steps of this one                                                     |
 | `getCurrentScreen()`           | Function  | Read `currentScreen` from Redux store                                                                            |
 | `pushModalState()`             | Function  | Push modal history entry (idempotent)                                                                            |
 | `popModalState()`              | Function  | Pop modal history entry (no-op if not pushed)                                                                    |
@@ -34,6 +35,12 @@ and prevents accidental page exits during recording.
   landing in the microsecond window between `popModalState()` and its popstate
   delivery is swallowed — one ignored back press, benign. The guard is cleared
   by `destroyNavigation()` so it cannot leak across re-initialization.
+- **`leaveFor` leaves nothing of this page behind:** the browser's own list
+  of steps (`window.navigation`) says how many of them belong to this document,
+  also after a reload. It goes back that far, which the guard above hides from
+  the screens, and then replaces the first step, so back from the next page
+  leads to where the person was before. Without that list, and when the step
+  back is not reported within a second, the current step is replaced.
 - Popstate handler prioritizes modal close over screen navigation.
 - **Back during recording delegates and does NOT re-push.** The handler calls
   `onBackDuringRecording()` fire-and-forget; that callback owns showing the
@@ -103,6 +110,8 @@ console.log(getCurrentScreen()); // 'ar'
   - Bug 9 regression: store getter resolves current store after replacement
   - F4 regression: the self-induced popstate after `popModalState()` is
     swallowed (one-shot), user-back paths and re-init are unaffected
+  - Leaving for another page: the steps back, the guard, a browser without the
+    list, a step that is never reported
 - `ref-point-picker.test.ts` — integration: the picker pushes on show and pops
   on confirm/cancel/suggestion-click, and a simulated back cancels it with
   `null`.

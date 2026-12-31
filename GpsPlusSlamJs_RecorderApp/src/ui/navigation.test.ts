@@ -26,6 +26,7 @@ import {
   replaceScreenState,
   getCurrentScreen,
   initNavigation,
+  leaveFor,
   type NavigationCallbacks,
   type NavigationStore,
 } from './navigation';
@@ -762,5 +763,66 @@ describe('Screen Navigation (Phase 2)', () => {
       expect(directStore.getState().routing.currentScreen).toBe('ar');
       expect(getCurrentScreen()).toBe('ar');
     });
+  });
+});
+
+/**
+ * Why these tests matter: back from the next page must lead to where the
+ * person came from. Left with this page's own steps in the history, it would
+ * open the recorder again; and the step back that avoids this must not look
+ * like a back gesture, which resets the finished scan.
+ */
+describe('leaveFor', () => {
+  const steps = (...own: boolean[]) => ({
+    currentEntry: { index: own.length },
+    entries: () => [...own, true].map((sameDocument) => ({ sameDocument })),
+  });
+  const callbacks = {
+    onCloseModal: vi.fn(),
+    onBackToSetup: vi.fn(),
+    onBackFromSummary: vi.fn(),
+    onBackDuringRecording: vi.fn(),
+  };
+  const replace = vi.fn();
+  let go: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    go = vi.spyOn(history, 'go').mockImplementation(() => {});
+    initNavigation(callbacks, createTestStore());
+    pushScreenState('recording');
+    replaceScreenState('summary');
+  });
+  afterEach(() => {
+    destroyNavigation();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('goes to the first step of this page, then replaces that one', () => {
+    leaveFor('/next/', { steps: steps(false, true, true), replace });
+    expect(go).toHaveBeenCalledExactlyOnceWith(-2);
+    expect(replace).not.toHaveBeenCalled();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/next/');
+    expect(callbacks.onBackFromSummary).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['this page has one step', steps(false)],
+    ['it is the first page of the tab', steps()],
+    ['the browser does not tell the steps', undefined],
+  ])('replaces the page at once when %s', (_what, list) => {
+    leaveFor('/next/', { steps: list, replace });
+    expect(go).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/next/');
+  });
+
+  it('leaves also when the step back is never reported, and once only', () => {
+    vi.useFakeTimers();
+    leaveFor('/next/', { steps: steps(true), replace });
+    vi.advanceTimersByTime(5000);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(replace).toHaveBeenCalledOnce();
   });
 });

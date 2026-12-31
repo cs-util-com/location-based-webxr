@@ -84,6 +84,16 @@ vi.mock('./recording/perf-sample-sources', () => ({
   createBatteryReader: () => () => null,
   wirePerfSampleFrames: () => () => {},
 }));
+const { clearBroken } = vi.hoisted(() => ({
+  clearBroken: vi.fn(() => Promise.resolve()),
+}));
+vi.mock(
+  'gps-plus-slam-app-framework/storage/scan-handover',
+  async (original) => ({
+    ...(await original<object>()),
+    clearBrokenHandOvers: clearBroken,
+  })
+);
 vi.mock('./ui/hud');
 vi.mock('./ui/toast');
 vi.mock('./ui/confirm-dialog');
@@ -262,6 +272,8 @@ describe('?for=splat', () => {
     expect(deps.getRecordingOptions()).toEqual(expected);
     expect(deps.quietGps).toBe(true);
     expect(deps.startPhotoPositions).toBeUndefined();
+    expect(deps.handOverScan).toBeTypeOf('function');
+    expect(clearBroken).toHaveBeenCalledOnce();
     expect(scenario.set).toHaveBeenLastCalledWith('Splat scans');
     expect(hud.populateScenarios).toHaveBeenLastCalledWith([]);
     expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBe('Done');
@@ -351,6 +363,9 @@ describe('any other address', () => {
         visualization: { frameTiles: true },
       });
       expect(deps.quietGps).toBe(false);
+      // It writes nothing for the splat page, and does not look there.
+      expect(deps.handOverScan).toBeUndefined();
+      expect(clearBroken).not.toHaveBeenCalled();
       expect(scenario.set).not.toHaveBeenCalled();
       expect(hud.populateScenarios).toHaveBeenLastCalledWith(['Park']);
       expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();

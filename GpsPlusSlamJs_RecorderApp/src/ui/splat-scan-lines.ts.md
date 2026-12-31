@@ -36,3 +36,4 @@ setInterval(() => show(lines.tick(performance.now())), 250);
 ## Tests
 
 - `splat-scan-lines.test.ts`: the start line once and for about 12 s, the order of the lines, too fast and its end, no blame before the first photo or after a loss, the end without depth and the cases that must not end it.
+- `splat-scan-lines.property.test.ts`: in any order of ticks, photos, phases and sleep: one end at most, none with depth or before 15 s of tracking, no blame before the first photo or while tracking is lost.

@@ -7,10 +7,13 @@ takes the picture. It also walks through the finished pieces of a run.
 
 ## Public API
 
-- `createLiveOpening(deps) -> { choose(file), play(), slideTo(metres), again(), leave(),
+- `createLiveOpening(deps) -> { choose(file, its?), play(), slideTo(metres), again(), leave(),
 dispose() }`.
   - `choose(file)` does nothing where no file can be opened now (`canOpen`). Never rejects for a
     bad file: the store has the refusal, or the viewer's state the trouble.
+    - `its` says that the file is a scan of this phone. It may also follow a run that is saved
+      whole, or one whose save is unproven (`canTakeScan`). `its.may()` is asked once everything is loaded and the second look for an earlier
+      run is over; false leaves the scan unopened.
   - `play()` and `slideTo(metres)` are the line of the walk's; both lead back to the walk.
   - `again()` makes a lost picture anew at the same place.
   - `leave()` goes back to the start page or the run, or from the pieces of a run to its own picture;
