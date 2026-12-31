@@ -147,6 +147,8 @@ function memoryLibrary(initial: CharacterRecord[] = []) {
       });
     }),
     action: vi.fn(),
+    leaveOut: vi.fn(),
+    leftOut: vi.fn(),
     tidy: vi.fn(),
   };
   return {

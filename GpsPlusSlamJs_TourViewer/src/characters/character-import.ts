@@ -13,9 +13,12 @@ import {
   checkSheetPixels,
   ImportRefusal,
   inspectExchange,
+  isAsLargeAsAll,
+  isCharacterFile,
   type InspectedExchange,
   posesOf,
   SHEET_H,
+  standsAsCut,
 } from "./character-exchange.js";
 import type { Skeleton } from "../theater/skeleton.js";
 import type {
@@ -150,6 +153,19 @@ export async function readCharacterFile(
     ...(actions && { actions }),
     ...(info.skeleton && { skeleton: info.skeleton }),
   };
+}
+
+/** Whether `file` is a character's own and not a new drawing: it has the record,
+ *  or it lost that and shows all 16 drawings where such a file has them. The cut
+ *  would take three rows of those for one of tall figures. Files of four and
+ *  eight without a record are cut as what they are. */
+export async function isOwnFile(file: Blob): Promise<boolean> {
+  if (file.size > IMPORT_MAX_BYTES) return false;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (isCharacterFile(bytes)) return true;
+  if (!isAsLargeAsAll(bytes)) return false;
+  const img = await decoded(bytes).catch(() => null);
+  return img !== null && standsAsCut(rowsOf(img, 3)[0]!);
 }
 
 /** What the library is asked to save of an accepted file. Both places that
@@ -291,7 +307,10 @@ export function createImportFlow(deps: ImportFlowDeps): ImportFlow {
       pendingAsk = done;
       child(askBox, "[data-keep]").addEventListener("click", keep);
       input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") keep();
+        if (e.key !== "Enter") return;
+        // The question goes, and the key would press what has the focus then.
+        e.preventDefault();
+        keep();
       });
       child(askBox, "[data-cancel]").addEventListener("click", () => {
         done(null);

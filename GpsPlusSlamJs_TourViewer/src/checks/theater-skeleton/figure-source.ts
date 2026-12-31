@@ -7,6 +7,8 @@
  */
 
 import type { SaveRequest } from "../../characters/character-library";
+import type { SheetAnalysis } from "../../characters/sheet-analyze";
+import type { Rest } from "../../theater/carried-skeleton";
 import { characterOf } from "../../theater/characters";
 import type { FoundHead } from "../../theater/head-finder";
 import {
@@ -30,10 +32,24 @@ export interface FoundFigure {
   readonly sure: FoundHead["sure"];
   /** Those of its sheet; none for one that is no sheet. */
   readonly drawings?: FigureDrawings;
+  /** A picture of one figure, which is never saved: the page alone has it. */
+  readonly isAlone?: true;
   /** Its id in the library, for a character of this device. */
   readonly libraryId?: string;
   /** The skeleton it comes with; missing: the one that is kept under `key`. */
   readonly skeleton?: Skeleton | null;
+  /** The picture it was cut from just now, which can be cut in another way. */
+  readonly source?: {
+    readonly file: File;
+    readonly cut: SheetAnalysis;
+  };
+  /** The figure that this one is a new cut of. */
+  readonly replaces?: {
+    readonly key: string;
+    readonly isStillThere: boolean;
+    /** Where that one stood, in the pictures of this one. */
+    readonly rest: Rest;
+  };
   /** Said once it is there. */
   readonly news?: string;
   /** For one that should be in the library and could not be saved. */

@@ -3,7 +3,7 @@
  * another figure meanwhile must not have it replaced, or see the fault of one
  * they no longer want.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFigureAsking } from "./figure-asking";
 
 let told: string[] = [];
@@ -149,5 +149,26 @@ describe("at the start", () => {
     slow.refuse(new Error("broken"));
     await start;
     expect(told).toEqual(["asked", "asked", "show jester"]);
+  });
+});
+
+describe("a choice that has words of its own for a fault", () => {
+  /** Why this test matters: a new cut that cannot be saved is no fault of the
+   *  figure on the canvas, which is still there. While it is the last thing
+   *  that was asked for its own words are told, and else those for later. */
+  it("tells them, unless something else was asked for meanwhile", async () => {
+    const [failed, late] = [vi.fn(), vi.fn()];
+    const figures = asking();
+    const choice = {
+      ...fault("no room"),
+      failed,
+      late: { found: () => {}, failed: late },
+    };
+    await figures.ask(choice);
+    expect(failed).toHaveBeenCalledExactlyOnceWith("no room");
+    await Promise.all([figures.ask(choice), figures.ask(now("king"))]);
+    expect(late).toHaveBeenCalledExactlyOnceWith("no room");
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(told.filter((one) => one.startsWith("failed"))).toEqual([]);
   });
 });

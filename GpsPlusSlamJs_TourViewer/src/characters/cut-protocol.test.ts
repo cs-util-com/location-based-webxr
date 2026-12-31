@@ -11,6 +11,7 @@ function result(): SheetAnalysis {
     steadyFrames: [frames[0]!, blankImage(4, 8), blankImage(4, 8), frames[3]!],
     check: {} as SheetAnalysis["check"],
     mode: "white",
+    first: { x0: 1, x1: 2, y0: 0, y1: 7 },
     gaps: [1, 2, 3],
     size: { w: 10, h: 10 },
     specks: 2,
@@ -71,6 +72,13 @@ describe("answerOf", () => {
     expect(answerOf({ type: "done", job: 8, result: mixed })).toMatchObject({
       type: "failed",
     });
+    // Points of a skeleton would go nowhere with a place that is no number.
+    for (const first of [undefined, { x0: 0, x1: 4, y0: NaN, y1: 7 }]) {
+      const nowhere = { ...result(), first };
+      expect(answerOf({ type: "done", job: 9, result: nowhere })).toMatchObject(
+        { type: "failed" },
+      );
+    }
     // A speck count that is no count is a result that does not read.
     const noCount = { ...result(), specks: -1 };
     expect(answerOf({ type: "done", job: 9, result: noCount })).toMatchObject({

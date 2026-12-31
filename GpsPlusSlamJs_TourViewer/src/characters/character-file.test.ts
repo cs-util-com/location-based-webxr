@@ -9,12 +9,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { madeSkeleton } from "../test-support/made-skeleton.js";
 import { memoryStorage } from "../test-support/memory-storage.js";
 import { characterFile, giveCharacterFile } from "./character-file.js";
-import { inspectExchange } from "./character-exchange.js";
+import { inspectExchange, TEXT_KEY } from "./character-exchange.js";
 import { createCharacterLibrary } from "./character-library.js";
 import { canvasOf, pngOf } from "./maker-preview.js";
+import { readChunks, readTextChunk } from "./png-text.js";
 import { blankImage } from "./rgba-image.js";
 import { memoryLibraryStore } from "./test-support/memory-library-store.js";
-import { installPixelCanvas } from "./test-support/pixel-canvas.js";
+import {
+  installPixelCanvas,
+  pixelsOfPng,
+} from "./test-support/pixel-canvas.js";
 
 installPixelCanvas();
 
@@ -63,6 +67,38 @@ describe("the file of a character", () => {
     expect(info.bottom?.sizes).toEqual([1, null, 0.8, 1]);
     expect(info.actions?.filter((size) => size !== null)).toEqual([0.9, 0.9]);
     expect(info.skeleton).toEqual(madeSkeleton());
+  });
+
+  // Why: what somebody left out must not go to others, neither to be seen in
+  // the picture nor to be taken in again.
+  it("has nothing of a drawing that was left out", async () => {
+    const library = createCharacterLibrary(
+      ...[memoryLibraryStore(), undefined, memoryStorage()],
+    );
+    const drawn = (w: number) => {
+      const img = blankImage(w, w / (w > 512 ? 2 : 1));
+      img.data.fill(255);
+      return pngOf(canvasOf(img));
+    };
+    const action = { size: 1, picture: await drawn(512) };
+    const { libraryId } = await library.save({
+      ...{ name: "Pip", steady: true, describedAs: "" },
+      ...{ frames: await drawn(2048), image: action.picture },
+      bottom: { sizes: [1, 1, 1, 1], picture: await drawn(2048) },
+      actions: Array<typeof action>(8).fill(action),
+    });
+    for (const index of [5, 9]) await library.leaveOut(libraryId, index, true);
+    const { file } = await characterFile(library, libraryId);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const { data, width } = pixelsOfPng(bytes);
+    const alphaAt = (x: number, y: number) => data[(y * width + x) * 4 + 3];
+    const lower = [0, 1, 2, 3].map((i) => alphaAt(512 * i + 511, 1500));
+    expect(lower).toEqual([255, 0, 255, 255]);
+    const below = [0, 1, 2, 3].map((i) => alphaAt(512 * i, 2100));
+    expect(below).toEqual([255, 0, 255, 255]);
+    const text = readTextChunk(readChunks(bytes), TEXT_KEY)!;
+    expect(JSON.parse(text)).toMatchObject({ bottomRow: [1, null, 1, 1] });
+    expect(text).not.toContain("leftOut");
   });
 
   it("is downloaded, and how to send it is said", async () => {

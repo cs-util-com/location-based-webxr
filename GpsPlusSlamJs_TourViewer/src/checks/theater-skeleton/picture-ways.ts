@@ -16,33 +16,26 @@ import { pastedFile } from "./picture-figures";
 const holdsFiles = ({ dataTransfer }: DragEvent): boolean =>
   dataTransfer?.types.includes("Files") ?? false;
 
-/** `open` takes whatever a person means as a picture, `take` a file that is
- *  meant to be a character. */
+/** `open` takes whatever a person brings: a picture, or the file of a
+ *  character. */
 export function listenForPictures(
   root: Document,
   {
     open,
-    take,
     say,
   }: {
     readonly open: (files: readonly File[]) => void;
-    readonly take: (file: File) => void;
     readonly say: (words: string, isError?: boolean) => void;
   },
-): { readonly chooseCharacter: () => void } {
-  function chooser(button: string, input: string, use: (file: File) => void) {
-    const picked = elementIn<HTMLInputElement>(root, input);
-    const choose = (): void => picked.click();
-    elementIn(root, button).addEventListener("click", choose);
-    picked.addEventListener("change", () => {
-      const file = picked.files?.[0];
-      picked.value = "";
-      if (file !== undefined) use(file);
-    });
-    return choose;
-  }
-  chooser("#open-file", "#file", (file) => open([file]));
-  const chooseCharacter = chooser("#import", "#character-file", take);
+): { readonly chooseFile: () => void } {
+  const picked = elementIn<HTMLInputElement>(root, "#file");
+  const chooseFile = (): void => picked.click();
+  elementIn(root, "#open-file").addEventListener("click", chooseFile);
+  picked.addEventListener("change", () => {
+    const file = picked.files?.[0];
+    picked.value = "";
+    if (file !== undefined) open([file]);
+  });
 
   const paste = elementIn<HTMLButtonElement>(root, "#paste");
   paste.addEventListener("click", () => {
@@ -78,5 +71,5 @@ export function listenForPictures(
     const files = Array.from(event.dataTransfer?.files ?? []);
     if (files.length > 0) open(files);
   });
-  return { chooseCharacter };
+  return { chooseFile };
 }
