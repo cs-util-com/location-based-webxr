@@ -30,6 +30,7 @@ import {
   liveActions as A,
   type LiveState,
   progressOf,
+  wasCutShort,
 } from "./live-slice.js";
 import {
   earlierLine,
@@ -351,7 +352,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (offers)
       setText(
         els.sharpen,
-        `Make it sharper, about ${String(s.offer)} ${s.offer === 1 ? "minute" : "minutes"}`,
+        `Make it sharper, ${wasCutShort(s) ? "at least" : "about"} ${String(s.offer)} ${s.offer === 1 ? "minute" : "minutes"}`,
       );
     els.switch.hidden = !canSwitch(s);
     const shows = s.sharper?.shows ?? "first";

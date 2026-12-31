@@ -35,4 +35,8 @@ it("says how long the longer run takes from where the splat is", () => {
   expect(minutes(5000)).toBeCloseTo(14.7, 1);
   expect(minutes(30_000)).toBe(0);
   expect(minutes(30_500)).toBe(0);
+  // The picture is renewed as often as before: 15,000 steps at 4 ms more.
+  expect(sharpenMs(RUN_STEPS, 15_000, 20, 4)).toBeCloseTo(
+    sharpenMs(RUN_STEPS, 15_000, 20) + 60_000,
+  );
 });

@@ -10,8 +10,9 @@ How long a live run trains, in one place.
   `SETTLE_STEPS` - how long the picture is worse after splats were added.
 - `longerPlan(planned)` - the plan of a finished run that is made sharper, twice as long;
   `REUSE` - how often, how many and until when splats are moved in it.
-- `sharpenMs(planned, at, stepMs)` - how long that takes from step `at` on, ms: `stepMs` is what
-  a step of the first run took, and one of the longer run costs 1.9 times as much. 0 at its end.
+- `sharpenMs(planned, at, stepMs, renewMs)` - how long that takes from step `at` on, ms: `stepMs` is what
+  a step of the first run took, and one of the longer run costs 1.9 times as much; `renewMs` is what
+  the renewals of the picture took for each step, and stays as it was. 0 at its end.
 - `plannedSteps(search, phoneSteps) -> number` - `RUN_STEPS`, or the number in the
   address where `trainer=phone` takes it. Never throws.
 

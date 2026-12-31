@@ -329,7 +329,7 @@ and "Good enough" ends it for good after 300 more steps. At the end there is "Sa
 still saves the newest one it showed; that file says that it has no score.
 
 - **"Make it sharper"** is a quiet button in the card once a splat is finished, also after "Good
-  enough", with its minutes at this device's own speed. It goes on to step 30,000 with the same
+  enough" (then "at least" so many), with its minutes at this device's own speed. It goes on to step 30,000 with the same
   photos; in one room that gave 1.5 dB more on photos it never saw.
   - **The first splat stays,** in memory and in the browser's storage, until both splats are saved.
     Saving one of them lets go of nothing: the page says that the other one is still here, and shows

@@ -56,7 +56,7 @@ import type { LiveSwitches } from "./live-switches.js";
 import type { FromLive, LiveSetup, RunCarry, ToLive } from "./live-trainer.js";
 import type { LiveView } from "./live-view.js";
 import type { RunKeeper } from "./run-keeper.js";
-import { longerPlan, sharpenMs } from "./run-plan.js";
+import { longerPlan, REUSE, sharpenMs } from "./run-plan.js";
 import { within } from "../splat-viewer/time-limit.js";
 import { nextTimeLeft, NO_TIME, type TimeLeft } from "./time-left.js";
 import {
@@ -302,11 +302,17 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     return work;
   }
   let left: TimeLeft = NO_TIME;
-  function readTime(ms: number, done: number): void {
+  /** `least`: minutes that it takes for sure. */
+  function readTime(ms: number, done: number, least = 0): void {
     left = nextTimeLeft(left, { ms, done });
-    if (left.minutes !== store.getState().minutes)
-      store.dispatch(A.minutesLeft(left.minutes));
+    const minutes = left.minutes && Math.max(left.minutes, least);
+    if (minutes !== store.getState().minutes)
+      store.dispatch(A.minutesLeft(minutes));
   }
+  /** While splats are moved the steps get slower, so the longer run takes no
+   *  less than its plan's price. */
+  const leastMinutes = ({ step, until }: { step: number; until: number }) =>
+    isLonger() && step < REUSE.until * until ? minutesOf(longerMs(step)) : 0;
   /** Of the piece in progress. */
   let source: RunSource | null = null;
 
@@ -365,18 +371,22 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     log: (line) => log.line(line),
   });
 
+  /** What the longer run takes from step `at` on, ms, by the first one's speed.
+   *  This device's pace has the renewals in it already. */
+  function longerMs(at: number): number {
+    if (onePiece === null) return 0;
+    const { speed } = firstSplat?.result ?? {};
+    const isKnown =
+      speed !== undefined && speed.steps >= FEWEST_STEPS && speed.s > 0;
+    const [stepMs, renewMs] = isKnown
+      ? [speed.s, speed.renewedS ?? 0].map((s) => (1000 * s) / speed.steps)
+      : [paceNow().stepMs];
+    return sharpenMs(onePiece.job.maxIters, at, stepMs ?? 0, renewMs);
+  }
   /** Tells the page in how many minutes the splat can be made sharper. */
   function offerSharper(): void {
     const at = longerSplat ?? firstSplat;
-    const { speed } = firstSplat?.result ?? {};
-    const stepMs =
-      speed !== undefined && speed.steps >= FEWEST_STEPS && speed.s > 0
-        ? (1000 * speed.s) / speed.steps
-        : paceNow().stepMs;
-    const ms =
-      onePiece === null || at === null || deps.switches.besideAr
-        ? 0
-        : sharpenMs(onePiece.job.maxIters, at.step, stepMs);
+    const ms = at === null || deps.switches.besideAr ? 0 : longerMs(at.step);
     // A run stored by an older page let go of its photos when it was over.
     const has = onePiece !== null && onePiece.photos.length > 1 && ms > 0;
     store.dispatch(A.sharpenOffered(has ? minutesOf(ms) : null));
@@ -547,7 +557,11 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
           store.getState().phase === "training" &&
           !deps.switches.besideAr
         )
-          readTime(worked(), message.step / message.until);
+          readTime(
+            worked(),
+            message.step / message.until,
+            leastMinutes(message),
+          );
         return;
       case "splat": {
         if (inAr()) {

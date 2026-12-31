@@ -22,7 +22,8 @@ The training loop of a run.
   for the view to rest; that wait does not count as time it takes.
 - No renewal within 300 steps after `tend` said that splats were added.
 - `deps.until()` is asked again for every batch: the end may come closer.
-- Renewals and rests do not count in the steps a second at rest.
+- Renewals and rests do not count in the steps a second at rest. `renewedS` is what the renewals took,
+  without a look round in them.
 - `tend` runs between two batches: the one place that may add, move or remove
   splats.
 

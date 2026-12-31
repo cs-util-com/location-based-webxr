@@ -763,13 +763,16 @@ export function nextPiece(
 export const canTrain = (s: Pick<LiveState, "gpu">): boolean =>
   s.gpu !== "no-webgpu" && s.gpu !== "no-adapter";
 
+/** What is known of the first splat; without a sharper one it is the only one. */
+const firstOf = (s: LiveState): Pick<LiveState, "save" | "enough"> =>
+  s.sharper === null || s.sharper.shows === "first" ? s : s.sharper.other;
 /** Whether the first splat outlives a page that dies: it is in a file, or
  *  stored. */
-function isFirstSafe(s: LiveState): boolean {
-  const { shows, other } = s.sharper ?? { shows: "first", other: null };
-  const save = shows === "first" || other === null ? s.save : other.save;
-  return save === "saved" || (s.stored && !s.unkept);
-}
+const isFirstSafe = (s: LiveState): boolean =>
+  firstOf(s).save === "saved" || (s.stored && !s.unkept);
+/** Whether the first run was ended by hand: its later steps, the slower ones,
+ *  were never measured. */
+export const wasCutShort = (s: LiveState): boolean => firstOf(s).enough;
 const couldSharpen = (s: LiveState): boolean =>
   s.phase === "ended" && s.offer !== null && canTrain(s);
 /** Whether the finished splat can be made sharper now: only with a first one

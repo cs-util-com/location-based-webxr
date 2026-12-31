@@ -236,6 +236,17 @@ describe("a finished splat that can be made sharper", () => {
     expect(p.onSharpen).toHaveBeenCalledOnce();
     expect(p.shows("sharpen")).toBe(false);
     expect(over(1).el("sharpen").textContent).toMatch(/about 1 minute$/);
+    // A run ended early was measured before its slowest steps.
+    const early = mounted();
+    early.train();
+    early.store.dispatch(A.keptChanged(true));
+    early.store.dispatch(A.paused());
+    early.store.dispatch(A.goodEnough());
+    early.store.dispatch(A.ended(result));
+    early.store.dispatch(A.sharpenOffered(9));
+    expect(early.el("sharpen").textContent).toBe(
+      "Make it sharper, at least 9 minutes",
+    );
   });
 
   // Why this test matters: the longer run ends by itself while a thumb is on

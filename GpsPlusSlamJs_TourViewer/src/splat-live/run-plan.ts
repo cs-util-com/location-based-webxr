@@ -25,12 +25,15 @@ export const REUSE = { every: 1000, share: 0.2, until: 0.75 } as const;
 /** What a step costs then, against one of the first run. */
 const REUSE_COST = 1.9;
 /** So long the longer run takes from step `at` on, ms, where a step of the
- *  first run took `stepMs`; 0 where nothing is left of it. */
+ *  first run took `stepMs` and the renewals of the picture `renewMs` for each
+ *  step; 0 where nothing is left of it. */
 export const sharpenMs = (
   planned: number,
   at: number,
   stepMs: number,
-): number => Math.max(0, longerPlan(planned) - at) * REUSE_COST * stepMs;
+  renewMs = 0,
+): number =>
+  Math.max(0, longerPlan(planned) - at) * (REUSE_COST * stepMs + renewMs);
 
 /** The steps the address asks for with a phone's settings (`phoneSteps`,
  *  as `phoneValuesFrom` reads them), else the plan's. */

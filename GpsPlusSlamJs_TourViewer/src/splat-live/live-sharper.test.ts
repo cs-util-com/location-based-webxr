@@ -27,21 +27,26 @@ const ONE = "stretches/01.ply";
 const LONG = 2 * STEPS;
 
 /** A visit whose run is over, at 40 steps a second. */
-async function over(bed = keptBed(LIVE_DIR), how: Visit = {}) {
+async function over(bed = keptBed(LIVE_DIR), how: Visit = {}, renewedS = 0) {
   const v = await settled(visit(bed, how));
   await v.open("walk.zip");
   await v.splat(500);
-  await end(v, STEPS, 21);
+  await end(v, STEPS, 21, renewedS);
   return { bed, v };
 }
 /** The worker ends the run it has. */
-async function end(v: LiveVisit, step: number, heldOutDb: number | null) {
+async function end(
+  v: LiveVisit,
+  step: number,
+  heldOutDb: number | null,
+  renewedS = 0,
+) {
   v.say({
     ...{ type: "ended", ply: new Blob([`splat ${String(step)}`]) },
     carry: { radius: 3, lastRefine: 6000 },
     result: {
       ...{ step, splats: 9, heldOutDb, atCameraDb: 25, photosUsed: 5 },
-      speed: { steps: STEPS, s: STEPS / 40, restedS: 0 },
+      speed: { steps: STEPS, s: STEPS / 40, restedS: 0, renewedS },
     },
   } satisfies FromLive);
   await idle();
@@ -79,6 +84,42 @@ describe("making a finished splat sharper", () => {
     const { v } = await over();
     // 8,000 steps more, 1.9 times as long as at 40 a second.
     expect(state(v).offer).toBe(Math.ceil((8000 * 1.9) / 40 / 60));
+  });
+
+  // Why this test matters: the picture is renewed in the longer run as in the
+  // first one. Left out, the promise is short by up to a quarter, also after a
+  // reload.
+  it("counts in what the renewals of the picture took", async () => {
+    const { bed, v } = await over(undefined, {}, 160);
+    // 8,000 steps more: 1.9 times 25 ms and 20 ms of renewals each.
+    const minutes = Math.ceil((8000 * (1.9 * 25 + 20)) / 60_000);
+    expect(state(v).offer).toBe(minutes);
+    await v.dies();
+    expect(state(await settled(visit(bed))).offer).toBe(minutes);
+  });
+
+  // Why this test matters: moving splats makes the later steps slower than the
+  // ones the speed was read from. A countdown that begins too low and then
+  // stands still looks like a page that hangs.
+  it("never counts below the plan's own price while splats are moved", async () => {
+    let ms = 0;
+    const { v } = await over(undefined, { now: () => ms });
+    await sharpen(v);
+    // Four times as fast as the plan has it.
+    const at = (step: number) => {
+      v.say({ type: "step", step, from: 0, until: LONG });
+      return state(v).minutes;
+    };
+    let step = STEPS;
+    for (; step < 11_800; step += 200) {
+      const minutes = at(step);
+      ms += 2500;
+      const price = Math.ceil(((LONG - step) * 1.9 * 25) / 60_000);
+      if (minutes !== null) expect(minutes).toBeGreaterThanOrEqual(price);
+    }
+    expect(state(v).minutes).toBe(4);
+    // No splats are moved from here on: the speed is what counts.
+    expect(at(12_000)).toBe(1);
   });
 
   // Why this test matters: a run ended early has more steps to go, and the

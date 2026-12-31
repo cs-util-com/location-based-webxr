@@ -22,7 +22,7 @@ The live page's state and rules.
   `didNotPay(state)` (the longer run is over with a result and is not better),
   `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
   `canSharpen(state)` (the finished splat can be made sharper), `sharpensOnceSaved(state)` (it can be once the first
-  splat is saved), `canSwitch(state)` (the picture can
+  splat is saved), `wasCutShort(state)` (the first run was ended by hand), `canSwitch(state)` (the picture can
   turn to the other one of two splats), `canOpen(state)` (a file can be chosen now), `canWalk(state)` (what is finished can be walked
   through: whenever it can be saved and has a line).
 

@@ -151,7 +151,7 @@ test("a finished splat is made sharper, over a reload, and both are saved", asyn
   await tap(page, /^Good enough/);
   await expect(words).toHaveText("Your splat is ready", { timeout: 30_000 });
 
-  await tap(page, /^Make it sharper, about \d+ minutes?$/);
+  await tap(page, /^Make it sharper, at least \d+ minutes?$/);
   await expect(words).toHaveText("Getting sharper by itself");
   await expect.poll(() => logOf(page)).toContain("the splat of step 8500");
   expect(await stored(page)).toEqual(["ply", "ply", "record", "start"]);

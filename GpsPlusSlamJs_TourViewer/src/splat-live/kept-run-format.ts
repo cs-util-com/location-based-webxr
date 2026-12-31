@@ -171,6 +171,7 @@ const SPLAT = {
         steps: isNumber,
         s: isNumber,
         restedS: isNumber,
+        renewedS: isOptional(isNumber),
       }),
     }),
   ),

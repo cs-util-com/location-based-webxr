@@ -65,7 +65,8 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   fewer splats than the walk has pieces ("Only the first", or a piece that was left out). Without a `keeper` nothing is stored.
 - **`sharpen()` goes on with a finished splat** in a plan twice as long (`run-plan.ts`), with the
   same photos and positions, in a new worker. It is offered with its minutes at the first run's own
-  speed.
+  speed, the renewals of the picture counted in. While splats are still moved the countdown never
+  goes below that price: the steps get slower on the way.
   - **The first splat is kept as its finished file,** in memory and on the disk (`run-keeper.ts`),
     never as a second trainer: 248 bytes a splat, so 62 MB for 250,000. The longer run's newest
     splat is held in the same way, so there are three such files at most while it works, with the
