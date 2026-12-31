@@ -306,7 +306,7 @@ describe("a finished splat that can be made sharper", () => {
   it("turns between the two, and says which one is saved", async () => {
     const p = both();
     expect(p.words()).toBe(
-      "This is your sharper splat / Compare the two. Save keeps the sharper one.",
+      "This is your sharper splat / This is as sharp as it gets. Compare the two. Save keeps the sharper one.",
     );
     expect(p.control()).toEqual({
       ...{ main: "Save, the sharper one", wait: null },

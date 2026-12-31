@@ -18,7 +18,7 @@ import {
   type Visit,
 } from "../test-support/live-visit-bed.js";
 import { controlOf } from "./live-control.js";
-import { liveActions as A } from "./live-slice.js";
+import { canSharpen, liveActions as A } from "./live-slice.js";
 import { wordsOf } from "./live-words.js";
 import type { FromLive } from "./live-trainer.js";
 
@@ -671,6 +671,20 @@ describe("after it was saved", () => {
   });
 });
 
+// Why this test matters: that address measures AR beside a run that trains. The
+// longer run would take the card from it, and its minutes would be wrong.
+it("is not offered while AR is measured", async () => {
+  const bed = keptBed(LIVE_DIR);
+  const { v } = await over(bed, { search: "?beside=ar" });
+  expect(v.phase()).toBe("ended");
+  expect(state(v).offer).toBeNull();
+  expect(canSharpen(state(v))).toBe(false);
+  await v.dies();
+  const back = await settled(visit(bed, { search: "?beside=ar" }));
+  expect(back.phase()).toBe("ended");
+  expect(state(back).offer).toBeNull();
+});
+
 // Why this test matters: the pieces of a long walk have let go of their
 // photos. A button that made only one of them sharper would promise too much.
 it("is not offered for a walk of several pieces", async () => {
@@ -680,4 +694,7 @@ it("is not offered for a walk of several pieces", async () => {
   for (let i = 0; i < state(v).pieces; i++) await v.end();
   expect(v.phase()).toBe("ended");
   expect(state(v).offer).toBeNull();
+  expect(wordsOf(state(v)).line).toMatch(
+    / Only a single splat can be made sharper so far\.$/,
+  );
 });

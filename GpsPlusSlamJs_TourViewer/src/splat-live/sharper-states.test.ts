@@ -157,7 +157,7 @@ describe("each state of a splat that is made sharper", () => {
     [
       ...(["over, no photos", [...over, sharpenOffered(null)]] as const),
       "save | Export splat | -",
-      ...(["Your splat is ready", /as sharp as it gets/] as const),
+      ...(["Your splat is ready", /^Save it to keep it\.$/] as const),
     ],
     [
       ...(["over, no card", [...over, A.probed("no-adapter")]] as const),

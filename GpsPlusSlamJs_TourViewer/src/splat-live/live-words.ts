@@ -269,13 +269,7 @@ export function wordsOf(s: LiveState): Words {
           : null) ??
         words(
           "Your splat is ready",
-          orPart(
-            s,
-            s.enough || s.offer !== null
-              ? joined("Save it to keep it.", onceSaved(s))
-              : "This is as sharp as it gets. Save it to keep it.",
-            PART,
-          ),
+          orPart(s, joined("Save it to keep it.", onceSaved(s)), PART),
         )
       );
     case "failed": {
@@ -361,6 +355,18 @@ function neverSaved(s: LiveState): string {
   return `Your ${other} splat is saved, this one is not.`;
 }
 
+/** Of the longer plan's own end: that nothing more is offered. Any other reason
+ *  for that has nothing to do with the splat. */
+const asSharp = (s: LiveState): string =>
+  s.sharper?.shows === "sharper" &&
+  s.offer === null &&
+  !s.enough &&
+  !s.unseen &&
+  (s.kept?.result ?? null) !== null &&
+  !didNotPay(s)
+    ? "This is as sharp as it gets."
+    : "";
+
 /** The end of a longer run: which splat the picture shows. */
 function ofTwo(s: LiveState): Words {
   const isFirst = s.sharper?.shows === "first";
@@ -369,7 +375,8 @@ function ofTwo(s: LiveState): Words {
     orPart(
       s,
       joined(
-        ...[howItWent(s), toCompare(s), saveKeeps(s), neverSaved(s)],
+        ...[asSharp(s), howItWent(s), toCompare(s)],
+        ...[saveKeeps(s), neverSaved(s)],
         ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
       ),
       PART,
@@ -391,6 +398,8 @@ function asks({ pieces, ask }: LiveState): Words {
   );
 }
 
+const SINGLE = "Only a single splat can be made sharper so far.";
+
 /** The end of a run of several pieces. */
 function allReady(s: LiveState): Words {
   const [n, all] = [s.finished.length, s.goal];
@@ -399,7 +408,7 @@ function allReady(s: LiveState): Words {
     n === all
       ? `Your ${String(n)} splats are ready`
       : `${String(n)} of ${String(all)} splats ${n === 1 ? "is" : "are"} ready`,
-    joined(lacks(s), "Save puts all of it into one file.", never),
+    joined(lacks(s), "Save puts all of it into one file.", never, SINGLE),
   );
 }
 

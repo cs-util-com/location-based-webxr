@@ -45,7 +45,9 @@ What the live page says, from its state alone.
 - A longer run that failed is told in one sentence without its reason, which is in the log; of a run that came
   back also that another recording takes its place. Where the picture is lost with both splats there, the card says
   that both can still be saved, and which one Save keeps.
-- "As sharp as it gets" is said only where nothing more is offered.
+- "As sharp as it gets" is said only of a sharper splat whose longer plan came to its own end; not where
+  it is only not offered (the photos are gone, AR is measured), nor where it did not score better.
+- At the end of a walk of several pieces one sentence says that only a single splat can be made sharper so far.
 
 ## Tests
 

@@ -344,7 +344,7 @@ still saves the newest one it showed; that file says that it has no score.
     turn the picture to either. "Save" and "Export splat" take the one that is shown and say which.
     The log has both scores.
   - It is not there while the first splat could neither be stored nor was saved: the page then says that it comes
-    with the save. Nor for a walk of several splats, nor where the photos are gone: after the save of a splat
+    with the save. Nor for a walk of several splats (the page says so), nor where the photos are gone: after the save of a splat
     of an earlier visit.
 
 - **A long walk becomes several splats,** one for each piece of up to 90 m, made one after the
