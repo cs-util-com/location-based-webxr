@@ -45,6 +45,14 @@ import {
  */
 const AFTER_ANNOUNCE = { timeout: 8_000 };
 
+/**
+ * The same after opening the page: the wait then holds the page's whole start
+ * too, which took over 8 s on a busy machine without a graphics card. The data is
+ * held back meanwhile, so the overlay cannot come and go unseen, and a longer
+ * wait hides nothing.
+ */
+const AFTER_START = { timeout: 30_000 };
+
 test.describe("the loading channels", () => {
   test("opening the page announces its own cold start", async ({ page }) => {
     // Reported after using the app, 2026-09-22: "the LOADING OPENSTREETMAP DATA
@@ -65,7 +73,7 @@ test.describe("the loading channels", () => {
     await page.goto(AT_FIXTURE);
 
     const overlay = page.locator("#loading-overlay");
-    await expect(overlay).toBeVisible(AFTER_ANNOUNCE);
+    await expect(overlay).toBeVisible(AFTER_START);
     await expect(overlay).toContainText("Loading", AFTER_ANNOUNCE);
 
     counts.releaseOverpass();
