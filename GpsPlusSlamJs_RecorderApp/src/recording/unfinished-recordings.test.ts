@@ -729,6 +729,31 @@ describe('releaseUnfinished', () => {
     await expect(scenario.getDirectoryHandle(S1)).rejects.toThrow();
   });
 
+  // Why this test matters: a page that ended while it wrote leaves the
+  // browser's unfinished file behind. No zip holds it, so counting it here
+  // refused a complete zip as "grown" on every scan.
+  it('releases a folder whose only extra file is an unfinished write', async () => {
+    const { scenario, deps } = await world();
+    const session = await addSession(scenario, S1);
+    const zip = {
+      kind: 'matched-zip',
+      identity: 'same',
+      filesChecked: 2,
+      filesFound: 2,
+    } as const;
+
+    session.setStoredContent('note.json', '{}');
+    expect(await releaseUnfinished(ref1, zip, deps)).toEqual({
+      kind: 'refused',
+      reason: 'grown',
+    });
+    await session.removeEntry('note.json');
+    session.setStoredContent('note.json.crswap', '{}');
+    expect(await releaseUnfinished(ref1, zip, deps)).toEqual({
+      kind: 'released',
+    });
+  });
+
   // Why this test matters: endMarkerOnly permits releasing when filesFound is
   // filesChecked - 1 ONLY if the folder's highest-numbered action is the bare
   // recording/endSession marker; it must never excuse missing two files,

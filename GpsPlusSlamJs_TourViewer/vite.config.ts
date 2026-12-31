@@ -41,6 +41,15 @@ export default defineConfig({
     // `localhost` can resolve to IPv6 `::1` while Playwright probes IPv4.
     host: true,
   },
+  // Found only while a page already works, these make the dev server reload
+  // it, in the middle of a run of the splat page. No part of the build.
+  optimizeDeps: {
+    include: [
+      "@adobe/spz",
+      "three/addons/libs/stats.module.js",
+      "gps-plus-slam-app-framework > gps-plus-slam-js/photo-poses-worker",
+    ],
+  },
   // The build stamp a troubleshooting recording's session.json carries
   // (commit, versions, build time), read by the framework's
   // `utils/build-info`. The same block as the Recorder's.

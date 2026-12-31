@@ -477,8 +477,7 @@ export async function checkAllPermissions(
 }
 
 /**
- * The mandatory-set gate, written once (quality-review C-2 — the 8-clause
- * boolean used to be spelled out twice and could drift): each permission the
+ * The mandatory-set gate, the one place that decides it: each permission the
  * caller insists on must be supported AND granted. Orientation is deliberately
  * not one that can be named.
  */

@@ -37,6 +37,7 @@ const action = fc.oneof(
   fc.constantFrom(
     ...[A.paused(), A.continued(), A.goodEnough(), A.failed("why")],
     ...[A.saveChanged("saving"), A.saveChanged("saved"), A.splatShown(0)],
+    A.saveChanged("unproven"),
     ...[A.exportOpened(), A.exportOffered({ spz: 2e6, ply: 2e7 })],
     ...[A.exportOffered({ spz: null, ply: 2e7 }), A.exportClosed()],
     ...[A.exportChosen("spz"), A.exportChosen("ply"), A.exportEnded("done")],

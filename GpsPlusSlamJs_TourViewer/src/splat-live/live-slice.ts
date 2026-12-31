@@ -50,6 +50,9 @@ export type LiveExport =
     };
 
 export interface LiveState {
+  /** The scan of this phone the run is made from, by its id; null for a file
+   *  the person chose. */
+  readonly scan: string | null;
   /** What the person has open. While it is a saved splat, the run is as it
    *  was and waits; what the saved one does is in the viewer's state. */
   readonly open: "run" | "saved";
@@ -97,12 +100,14 @@ export interface LiveState {
     | "failed";
   /** What an earlier visit left, as the start page tells it: nothing it knows
    *  of, a look that still runs, a splat on its way into the picture, or why
-   *  there is none. `left`: it was there, and another recording was opened. */
+   *  there is none. `left`: it was there, and another recording was opened.
+   *  `held`: another tab makes a splat. */
   readonly earlier:
     | "none"
     | "looking"
     | "opening"
     | "left"
+    | "held"
     | "not-shown"
     | "newer"
     | "unreadable"
@@ -166,12 +171,14 @@ export interface LiveState {
   } | null;
   /** Why it stopped for good. */
   readonly failure: string | null;
-  readonly save: "idle" | "saving" | "saved" | "failed";
+  /** `unproven`: the chosen file could not be written, and what the download
+   *  in its place came to is not known. */
+  readonly save: "idle" | "saving" | "saved" | "unproven" | "failed";
   readonly export: LiveExport;
 }
 
 const initialLiveState: LiveState = {
-  ...{ open: "run", sorting: false },
+  ...{ scan: null, open: "run", sorting: false },
   ...{ walk: null, walks: false, walkFailed: false },
   ar: { status: "off", early: false, part: 0, left: 0, since: 0, results: [] },
   phase: "start",
@@ -260,9 +267,10 @@ const liveSlice = createSlice({
     scanAsked(s, a: PayloadAction<boolean>) {
       s.scans = a.payload ? "here" : "elsewhere";
     },
-    /** A file was chosen or dropped. */
-    sortingStarted(s) {
-      if (!canOpen(s)) return;
+    /** A file was chosen or dropped; `scan`: it is one of this phone, which
+     *  may also follow a run that is saved. */
+    sortingStarted(s, a: PayloadAction<"scan" | undefined>) {
+      if (!canOpen(s) && (a.payload !== "scan" || !canTakeScan(s))) return;
       s.sorting = true;
       s.refusal = null;
     },
@@ -276,7 +284,7 @@ const liveSlice = createSlice({
     turnedAway(s, a: PayloadAction<Refusal>) {
       if (!s.sorting) return;
       s.sorting = false;
-      refuse(s, a.payload);
+      s.refusal = { ...a.payload, body: [...a.payload.body] };
     },
     /** What is finished has a line of this many metres, or none. */
     walkOffered(s, { payload: lengthM }: PayloadAction<number | null>) {
@@ -312,6 +320,7 @@ const liveSlice = createSlice({
         over: RunOver;
         result: RunResult | null;
         stopped: number;
+        scan?: string | undefined;
         pieces?: number | undefined;
         /** Without them it is a run of one piece. */
         goal?: number;
@@ -323,6 +332,7 @@ const liveSlice = createSlice({
     ) {
       if (s.phase !== "start" || s.earlier !== "opening") return;
       const { step, until, over, result, stopped } = a.payload;
+      s.scan = a.payload.scan ?? null;
       s.step = step;
       s.earlier = "none";
       s.shows = "splat";
@@ -356,19 +366,22 @@ const liveSlice = createSlice({
       s.unkept = !a.payload;
       s.stored ||= a.payload;
     },
-    /** A recording was chosen. */
-    opening(s) {
+    /** A recording was chosen, or a scan of this phone. */
+    opening(s, a: PayloadAction<{ scan?: string | undefined } | undefined>) {
+      const scan = a.payload?.scan ?? null;
       // Until it is known whether a splat was left here, nothing may take its
       // place unseen.
       if (s.earlier === "looking" || s.earlier === "opening") return;
-      if (canReplace(s)) {
+      const follows = scan !== null && canStartNext(s);
+      if (follows || (scan === null ? canReplace(s) : canLetGo(s))) {
         const { gpu, scans, ar } = s;
         Object.assign(s, {
           ...{ ...initialLiveState, gpu, scans, ar },
-          earlier: "left",
+          earlier: follows ? "none" : "left",
         });
       }
       if (s.phase !== "start") return;
+      s.scan = scan;
       s.phase = "reading";
       s.refusal = null;
       s.read = 0;
@@ -587,13 +600,17 @@ function afterPiece(s: Draft): void {
 function refuse(
   s: {
     phase: LiveState["phase"];
+    scan: LiveState["scan"];
     refusal: Refusal | null;
     readonly back: LiveState["back"];
   },
   refusal: Refusal,
 ): void {
   // A splat that came back needs no such card to be looked at and saved.
-  if (s.back === null) s.phase = "start";
+  if (s.back === null) {
+    s.phase = "start";
+    s.scan = null;
+  }
   s.refusal = refusal;
 }
 
@@ -622,8 +639,35 @@ export const canReplace = (
   (s.phase === "returned" && s.save !== "saving") ||
   (s.phase === "ended" &&
     s.back === "over" &&
-    (s.save === "idle" || s.save === "failed") &&
+    s.save !== "saving" &&
+    s.save !== "saved" &&
     !busyExport(s));
+
+/** Whether a scan of this phone may take the place of the run at a tap that
+ *  says so, though the splat may be in no file: also of one of this visit once
+ *  its save came to nothing certain. */
+export const canLetGo = (
+  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
+): boolean =>
+  canReplace(s) || (isOver(s) && s.save === "unproven" && !busyExport(s));
+
+/** Whether a scan of this phone may follow the run: once all of it is in a
+ *  file. */
+export const canStartNext = (
+  s: Pick<
+    LiveState,
+    "phase" | "save" | "export" | "goal" | "finished" | "leftOut"
+  >,
+): boolean =>
+  isOver(s) &&
+  s.save === "saved" &&
+  !busyExport(s) &&
+  // The pieces that a failure kept from being made can still be.
+  (s.phase === "ended" || s.goal === 1 || nextPiece(s) === null);
+
+/** Whether a scan of this phone may be opened beside the run. */
+export const canTakeScan = (s: LiveState): boolean =>
+  canStartNext(s) || canLetGo(s);
 
 /** Whether a file can be chosen now: not beside a run, nor before it is known
  *  what an earlier visit left. */

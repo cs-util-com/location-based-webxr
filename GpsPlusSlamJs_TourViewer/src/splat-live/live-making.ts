@@ -25,10 +25,7 @@ import {
   readSplatInputs,
 } from "../splat-trainer/recording-reader.js";
 import type { RunLog } from "../splat-trainer/run-log.js";
-import {
-  packageFileName,
-  splatFileName,
-} from "../splat-trainer/save-package.js";
+import { splatFileName } from "../splat-trainer/save-package.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import {
   phoneValuesFrom,
@@ -56,6 +53,7 @@ import {
 } from "./live-view.js";
 import { createRunKeeper } from "./run-keeper.js";
 import { plannedSteps } from "./run-plan.js";
+import { saveRun, type SaveOutcome } from "./save-run.js";
 import { joinedOf, spzOf } from "./spz-spawn.js";
 import { paceStore } from "./walk-time.js";
 
@@ -95,6 +93,8 @@ export interface LiveMakingDeps {
   readonly probe: () => Promise<GpuProbe>;
   readonly colours: () => StageColours;
   readonly calm: () => boolean;
+  /** The splat of this scan is whole in a file (`live-scan.ts`). */
+  readonly scanDone: (scan: string) => Promise<void>;
 }
 
 export interface LiveMaking {
@@ -103,7 +103,7 @@ export interface LiveMaking {
   /** Back to where the first photo was taken. */
   home(): void;
   /** The three of the page's own (`live-page.ts`). */
-  save(): Promise<boolean>;
+  save(): Promise<SaveOutcome>;
   exportFiles(): Promise<FileSizes>;
   exportAs(kind: SplatFileKind): Promise<boolean>;
 }
@@ -149,7 +149,7 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
           type: "module",
         }),
       ) as unknown as LiveWorker,
-    probe: deps.probe,
+    ...{ probe: deps.probe, scanDone: deps.scanDone },
     read: (file, onProgress) => readSplatInputs(file, { onProgress }),
     takeIn: (file) => inMemory(file),
     readPhotos: readRecordingPhotos,
@@ -210,27 +210,7 @@ export function startMaking(deps: LiveMakingDeps): LiveMaking {
     run,
     repaint: () => view?.repaint(),
     home: () => view?.home(),
-    save: async () => {
-      const zip = await run.pack();
-      if (zip === null) throw new Error("nothing to save");
-      let failed = false;
-      const done = await downloadBlob(
-        zip,
-        packageFileName(run.name()),
-        ZIP_FILE_TYPE,
-        () => {
-          failed = true;
-        },
-      );
-      if (done) {
-        log.line(`saved ${(zip.size / 1e6).toFixed(1)} MB`);
-        // Then it went to the downloads, where it can fail unseen: what is
-        // stored stays.
-        if (failed) log.line("the chosen file could not be written");
-        else run.saved();
-      }
-      return done;
-    },
+    save: () => saveRun(run, log),
     exportFiles: async () => {
       const files = await run.files();
       if (files === null) throw new Error("nothing to export");

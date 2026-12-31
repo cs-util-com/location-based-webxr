@@ -88,7 +88,7 @@ describe('pending-export-marks (properties)', () => {
             sizeReadBack: bytes,
             filesInZip: 1,
           } as const;
-          recordingWrittenToFile(ref, proof);
+          void recordingWrittenToFile(ref, proof);
           await Promise.resolve();
           expect(mockDisable).toHaveBeenCalledTimes(2);
           expect(mockRelease).toHaveBeenCalledWith(ref, proof);

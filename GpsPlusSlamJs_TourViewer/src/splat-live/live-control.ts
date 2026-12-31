@@ -27,6 +27,7 @@ export type ControlAction =
   | "save"
   | "ar"
   | "export"
+  | "new-scan"
   | SplatFileKind;
 export type ControlIcon =
   "pause" | "play" | "save" | "check" | "camera" | "file";
@@ -87,8 +88,14 @@ function enough(s: LiveState): Control["second"] {
 const saving = (): Control =>
   only(main("save", "save", "Saving", { busy: true }));
 
-/** Null where the page has nothing to offer and nothing to wait for. */
-export function controlOf(s: LiveState): Control | null {
+/** Null where the page has nothing to offer and nothing to wait for.
+ *  `nextScan`: a scan waits that may follow the run now; `opens`: it is on its
+ *  way already. */
+export function controlOf(
+  s: LiveState,
+  nextScan = false,
+  opens = false,
+): Control | null {
   // The run may be about to give way to the file that is looked into.
   if (s.sorting) return null;
   switch (s.phase) {
@@ -125,7 +132,9 @@ export function controlOf(s: LiveState): Control | null {
     case "ended":
     case "failed":
       if (!canSave(s)) return null;
-      return whenOver(s);
+      if (nextScan && opens)
+        return only(main("new-scan", "play", "One moment", { busy: true }));
+      return whenOver(s, nextScan);
   }
 }
 
@@ -151,7 +160,7 @@ function returned(s: LiveState): Control {
 }
 
 /** The run is over, with something to save. */
-function whenOver(s: LiveState): Control {
+function whenOver(s: LiveState, nextScan: boolean): Control {
   const { export: file } = s;
   if (s.save === "saving") return saving();
   if (file.status === "preparing")
@@ -162,9 +171,11 @@ function whenOver(s: LiveState): Control {
   return {
     // The browser does not say whether the file really arrived.
     ...only(
-      s.save === "saved"
-        ? main("save", "check", "Save again", { strong: false })
-        : main("save", "save", "Save"),
+      nextScan
+        ? main("new-scan", "play", "Start the new scan")
+        : s.save === "saved"
+          ? main("save", "check", "Save again", { strong: false })
+          : main("save", "save", s.save === "unproven" ? "Save again" : "Save"),
     ),
     second: {
       ...{ does: "export", icon: "file" },

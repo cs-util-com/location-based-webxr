@@ -11,9 +11,6 @@ import {
   type RecordingOptions,
 } from './recording-options';
 
-/** The scenario every scan for a splat is recorded under. */
-export const SPLAT_SCAN_SCENARIO = 'Splat scans';
-
 /**
  * What a scan for a splat cannot do without. The location is asked for and
  * recorded when it is there, but a splat is made without it.

@@ -112,6 +112,9 @@ export interface LiveRunDeps extends Pick<
   /** Keeps the run in the browser while it goes on; absent, nothing of it
    *  is stored, and nothing comes back. */
   readonly keeper?: RunKeeper;
+  /** A splat of this scan is whole in a file: the browser's copy of the scan
+   *  is needed no more. */
+  readonly scanDone?: (scan: string) => Promise<void>;
   /** The times this device took before; absent, every walk begins with a
    *  guess. */
   readonly pace?: PaceStore;
@@ -119,7 +122,11 @@ export interface LiveRunDeps extends Pick<
 }
 
 export interface LiveRun {
-  open(file: Blob & { readonly name?: string }): Promise<void>;
+  /** `scan`: the scan of this phone the file is of. */
+  open(file: Blob & { readonly name?: string }, scan?: string): Promise<void>;
+  /** Looks once more for a run of an earlier visit where another tab had one, or
+   *  there was none; nothing beside a run. */
+  lookAgain(): Promise<void>;
   /** The recording's file name, also of a run that came back. */
   name(): string;
   /** A walk of several pieces was read: which are made. */
@@ -219,6 +226,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
   let keeping = false;
   /** The zip made last was one from the pause. */
   let packedPart = false;
+  /** It has a splat of each piece of the walk. */
+  let packedWalk = false;
   const stop = new AbortController();
   let worker: LiveWorker | null = null;
   /** The worker has a piece to train. */
@@ -553,6 +562,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     switch (found.kind) {
       case "found":
         break;
+      case "held":
       case "newer":
       case "unreadable":
       case "damaged":
@@ -594,6 +604,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     store.dispatch(
       A.cameBack({
         ...{ step, until, over, result, stopped, pieces: start.pieces },
+        scan: start.scan,
         ...{ goal: plan.length, piece: part.number },
         ...{ finished: [...finished.keys()], leftOut: [...missing.keys()] },
       }),
@@ -823,7 +834,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     view?.dispose();
     view = null;
     kept = source = walk = making = standsAt = begins = null;
-    keeping = false;
+    keeping = lost = false;
+    stubborn = 0;
     setupThen = null;
     steps = settings.maxIterations;
     plan = [];
@@ -863,9 +875,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
 
   async function open(
     chosen: Blob & { readonly name?: string },
+    scan?: string,
   ): Promise<void> {
     const was = store.getState().phase;
-    store.dispatch(A.opening());
+    store.dispatch(A.opening({ scan }));
     if (store.getState().phase !== "reading") return;
     if (was !== "start") clear();
     recording = chosen.name ?? recording;
@@ -995,8 +1008,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       stretch: summaryOf(planned),
       ...{ positions, file: positionsFile, poses },
     };
+    const { scan } = store.getState();
     const start: RunStart = {
       ...{ name: recording, ...message, source, plan, pieces: pieces.length },
+      ...(scan === null ? {} : { scan }),
       setup: setupThen ?? setup,
     };
     train(start);
@@ -1033,6 +1048,12 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     name: () => recording,
     choose,
     resume,
+    async lookAgain() {
+      const { phase, earlier, sorting } = store.getState();
+      if (keeper === undefined || phase !== "start") return;
+      if ((earlier === "held" || earlier === "none") && !sorting)
+        await comeBack(keeper);
+    },
     pause() {
       asked(A.paused(), { type: "pause", paused: true }, "paused");
       if (store.getState().phase === "paused") keeper?.flush();
@@ -1057,7 +1078,13 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     },
     saved() {
       // What is stored is still needed for the pieces that are to come.
-      if (!packedPart) void keeper?.saved();
+      if (packedPart) return;
+      const { scan } = store.getState();
+      // The rest of the walk can be made only from the scan.
+      const done = packedWalk ? scan : null;
+      void keeper?.saved(async () => {
+        if (done !== null) await deps.scanDone?.(done);
+      });
     },
     async startAr(request) {
       if (!deps.switches.besideAr || inAr()) return;
@@ -1082,6 +1109,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const all = savable();
       if (!canSave(s) || !all.some(isMade)) return null;
       packedPart = !isOver(s) || (s.goal > 1 && nextPiece(s) !== null);
+      packedWalk = all.filter(isMade).length >= s.pieces;
       return files.pack(all, () => log.text());
     },
     files() {
