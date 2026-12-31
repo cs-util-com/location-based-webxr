@@ -47,9 +47,10 @@ arrival itself. On the ring the user is looking at, nothing prompts it.
     regression traded for a rare stall, and it is what the first draft of the
     plan would have shipped; the cold review caught it.
 - **`updatesInFlight > 0` means "somebody else is already rebuilding".** An
-  update in flight is, by construction, one that will build against the field
-  this arrival just installed: it is either still waiting at the gate this
-  arrival releases, or already past it.
+  update still waiting at the gate this arrival releases builds against the new
+  field. One whose build rests keeps the ground it began on; the city builder
+  then counts one more owed cell, so the page asks again, and `publishPass`
+  sends the areas on the new heights.
 - **The record carries NO datum, unlike `GateCentre`.** The gate asks "is this
   the same field", for which the datum is part of the identity. This module asks
   "is the mesh standing on the newest field for this place". AR entry re-samples
@@ -75,7 +76,7 @@ arrival itself. On the ring the user is looking at, nothing prompts it.
 
 - [`held-terrain.ts`](./held-terrain.ts.md) holds the grid, its stamp and the
   record, and calls this function. `demo-worker.ts` calls its
-  `meshBuilt(position)` right after the city build, and maintains `updatesInFlight` at the **dispatch
+  `meshBuilt(position)` right before the city build, and maintains `updatesInFlight` at the **dispatch
   layer** (`if (kind === "update")` around the existing `.finally`) so an
   aborted or throwing handler still releases the count.
 - The `terrain` and `terrainUpgrade` handlers ask `meshOutdated(...)` after the new

@@ -123,7 +123,15 @@ export interface ClickTimingInput {
   readonly worker: WorkerStageTimings;
   /** Page-side wall clock around `worker.call`. */
   readonly roundTripMs: number;
-  /** Page-side wall clock around the mesh hand-over and the dispatch. */
+  /**
+   * Page-side wall clock around drawing the steps that came ahead of the
+   * reply. Inside `roundTripMs`, and while the worker goes on.
+   */
+  readonly stepDrawMs: number;
+  /**
+   * Page-side wall clock around the mesh hand-over and the dispatch, for the
+   * reply only.
+   */
   readonly drawMs: number;
 }
 
@@ -146,6 +154,9 @@ interface ClickStage {
   readonly share: number;
   /**
    * Whether this stage adds to the total the residual is measured against.
+   *
+   * **False for `step-draw`** too: the page draws a step inside the round trip,
+   * beside the worker's own stages.
    *
    * **False for the per-tile split of stages 1–2**, and that is the whole point
    * of the flag. Those six are SUMS over tiles, and the loop fetches two
@@ -272,7 +283,7 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
   // preventing. The sub-splits of stages 1–2 are the noise, and they drop.
   //
   // THE FOURTH ELEMENT IS `counted`, and only the per-tile split of stages 1–2
-  // sets it false. Those six are sums over tiles that now overlap in time, so
+  // and `step-draw` set it false. Those six are sums over tiles that now overlap in time, so
   // they are the right answer to "where did a tile's time go" and the wrong
   // answer to "how long did the loop take". `fetch-loop` carries the loop's
   // critical path and is what the total uses. On a single-tile pass the two are
@@ -299,6 +310,7 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
     ["prefetch-queue", w.prefetchMs, false, true],
     ["queue", queueMs, true, true],
     ["boundary", boundaryMs, true, true],
+    ["step-draw", input.stepDrawMs, false, false],
     ["draw", input.drawMs, true, true],
   ];
 

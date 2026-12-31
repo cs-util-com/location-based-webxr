@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { OsmFeature } from "../model/osm-feature.js";
 import { FOUR_LOOKS } from "../test-utils/rule-looks.js";
-import { buildBuildings } from "./buildings.js";
+import { buildBuildingsSteps } from "./buildings.js";
 import { buildCity, MAX_CITY_LOOKS, type CityOptions } from "./city.js";
 import {
   DEFAULT_CITY_COLOUR_SCHEME,
@@ -14,7 +14,7 @@ import type * as BuildingsModule from "./buildings.js";
 // The real building pass, counted: "geometry once" below.
 vi.mock("./buildings.js", async (importOriginal) => {
   const actual: typeof BuildingsModule = await importOriginal();
-  return { ...actual, buildBuildings: vi.fn(actual.buildBuildings) };
+  return { ...actual, buildBuildingsSteps: vi.fn(actual.buildBuildingsSteps) };
 });
 
 /**
@@ -120,7 +120,7 @@ describe("buildCity looks: geometry once", () => {
   // per look would still pass every colour test and only show as a slower
   // build, inside the bench's run-to-run noise; this counts the pass.
   it("runs the building pass once for four looks, as for one scheme", () => {
-    const pass = vi.mocked(buildBuildings);
+    const pass = vi.mocked(buildBuildingsSteps);
     pass.mockClear();
     build({});
     expect(pass).toHaveBeenCalledTimes(1);

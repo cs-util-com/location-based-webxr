@@ -21,6 +21,9 @@ of being copied. Its own module so the list is testable without a worker.
 - Anything else (terrain, init, explain, a `cityPart` reply without either, a forest
   reply without a tile): `[]`.
 
+`transferablesOfStep(step) -> Transferable[]`: the areas' buffers of a step that
+goes out ahead of the reply; none for a step of the snapshot alone.
+
 ## Invariants & assumptions
 
 - Only buffers the worker does not keep are listed: transferring detaches them.

@@ -7,6 +7,7 @@
  * @see sheet-analyze.ts.md
  */
 
+import type { SheetBox } from "../theater/carried-skeleton.js";
 import type { CutSettings } from "./cut-settings.js";
 import type { RgbaImage } from "./rgba-image.js";
 import { isBackTheWrongWay } from "./back-check.js";
@@ -50,6 +51,9 @@ export interface SheetAnalysis {
   readonly steadyFrames: readonly RgbaImage[];
   readonly check: FrameCheck;
   readonly mode: "alpha" | "white";
+  /** Where the first drawing is in the picture: with another cut of it the
+   *  same spot of the figure can be found again. */
+  readonly first: SheetBox;
   readonly gaps: readonly number[];
   readonly size: { readonly w: number; readonly h: number };
   /** Loose specks the island filter cleaned away (0 for a transparent
@@ -163,6 +167,7 @@ export function analyzeSheet(
       (actions ? `, 8 of ${s.cellW} x ${s.cellW}` : ""),
   );
   const { bottom, actions } = aligned;
+  const { x0, x1, y0, y1 } = found.runs[0]!;
   const check = phase(
     "check",
     listener,
@@ -174,6 +179,7 @@ export function analyzeSheet(
     steadyFrames: steadyBody(aligned.frames, check, s),
     check,
     mode: cut.mode,
+    first: { x0, x1, y0, y1 },
     gaps: found.gaps,
     size: { w, h },
     specks: cut.specks,

@@ -47,6 +47,12 @@ target }`.
 - `WorkerReply` - `{ id, ok: true, value } | { id, ok: false, message, failedBuild?, stack? }`;
   `failedBuild` (`MeshBuildChoices`) is set only for a failed city build,
   `stack` whenever the worker's error had one.
+- `WorkerStep` - `{ id, step }`: a part of a running call's answer that is ready
+  before the reply; it settles nothing. `isWorkerStep(value)` guards it and
+  refuses a reply. Only `update` has steps: `UpdateStep`, the `snapshot` for the
+  flat map, the `scene` (areas, outlines, cells, heights) for the 3D view, or
+  both, each at most once. `UpdateResult.slabs` and `underground` are absent
+  when a step brought them. `WorkerStepOf<K>` is the step type of a call kind.
 - `CityBuildFailure` - `cell`, `message`, `stack?`, `failedBuild`. Part of the
   reply, so the pass still carries its snapshot and the page keeps the map.
 - `TransferableMesh.fallbackBuildings` - the buildings not drawn as built

@@ -4,6 +4,14 @@ import type { HeapMemory } from "../forest-perf.js";
 import { BuildMemoryLog, bufferBytes } from "./build-memory.js";
 import type { CityUpdate } from "./protocol.js";
 
+/** Runs `build` between the two heap readings. */
+function around(log: BuildMemoryLog, build: () => CityUpdate): CityUpdate {
+  const stop = log.start();
+  const city = build();
+  stop(city);
+  return city;
+}
+
 const heap = (usedBytes: number): HeapMemory => ({
   usedBytes,
   totalBytes: usedBytes * 2,
@@ -57,10 +65,10 @@ describe("BuildMemoryLog", () => {
       return built(bytes);
     };
     expect(log.latest()).toBeUndefined();
-    const city = log.around(build(50));
+    const city = around(log, build(50));
     expect(city).toEqual(built(50));
     log.replied(city);
-    log.replied(log.around(build(10)));
+    log.replied(around(log, build(10)));
     expect(log.latest()).toEqual({
       heapBefore: heap(150),
       heapAfter: heap(160),
@@ -72,11 +80,11 @@ describe("BuildMemoryLog", () => {
   // the figures of the build the log is about.
   it("leaves the figures alone when nothing was built", () => {
     const log = new BuildMemoryLog(() => heap(1));
-    log.replied(log.around(() => nothingBuilt));
+    log.replied(around(log, () => nothingBuilt));
     expect(log.latest()).toBeUndefined();
-    log.replied(log.around(() => built(5)));
+    log.replied(around(log, () => built(5)));
     const after = log.latest();
-    log.replied(log.around(() => nothingBuilt));
+    log.replied(around(log, () => nothingBuilt));
     expect(log.latest()).toEqual(after);
   });
 
@@ -84,15 +92,15 @@ describe("BuildMemoryLog", () => {
   // the one figure left and must not be lost with it.
   it("keeps the reply's size where the browser offers no heap", () => {
     const log = new BuildMemoryLog(() => undefined);
-    log.replied(log.around(() => built(5)));
+    log.replied(around(log, () => built(5)));
     expect(log.latest()).toEqual({ largestReplyBytes: 5 });
   });
 
-  // WHY: sizing a reply walks all of it. Inside `around` that walk counted
+  // WHY: sizing a reply walks all of it. Inside the build that walk counted
   // as build time in the worker's timing line whenever the log was on.
   it("sizes nothing while the build is being timed", () => {
     const log = new BuildMemoryLog(() => undefined);
-    const city = log.around(() => built(5));
+    const city = around(log, () => built(5));
     expect(log.latest()).toEqual({ largestReplyBytes: 0 });
     log.replied(city);
     expect(log.latest()).toEqual({ largestReplyBytes: 5 });

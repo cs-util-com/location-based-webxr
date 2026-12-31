@@ -4,6 +4,18 @@ import { describe, expect, it } from "vitest";
 import type { TerrainLoadTimes, WorkerStepTimes } from "./protocol.js";
 import { CELL_TIMES_KEPT, WorkerTimesLog } from "./worker-times.js";
 
+/** Runs `run` between the start and the stop of a step's clock. */
+function timeStep<T>(
+  log: WorkerTimesLog,
+  step: Parameters<WorkerTimesLog["start"]>[0],
+  run: () => T,
+): T {
+  const stop = log.start(step);
+  const result = run();
+  stop();
+  return result;
+}
+
 type Step =
   | {
       readonly kind: "cell" | "paint";
@@ -77,7 +89,7 @@ describe("WorkerTimesLog properties", () => {
                 if (s.fails) throw new Error("failed step");
               };
               try {
-                log.time(s.kind, run);
+                timeStep(log, s.kind, run);
               } catch {
                 // A failed step is the caller's; the log must not keep it.
               }

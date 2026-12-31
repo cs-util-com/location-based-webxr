@@ -221,9 +221,11 @@ export async function makeCharacter(maker, page, name) {
  *  the sword; `free` and `sword` turn an arm of theirs outwards, degrees. With
  *  `lunge` the strike is a lunge, the cast has both arms up and the guard the
  *  sword before the body. `isOut`: the sword of the cast reaches out of its
- *  cell. Transparent. Runs in the page; the PNG as base64.
+ *  cell. Transparent, or with `isPale` on white, and the light grey blade has
+ *  no ink line: the first cut takes it for a shadow. Runs in the page; the PNG
+ *  as base64.
  *  @param {{free?: number, sword?: number, lunge?: boolean, isOut?: boolean,
- *  size?: number}} how */
+ *  isPale?: boolean, size?: number}} how */
 export function drawGuardSheet(how = {}) {
   const cell = 512;
   const c = document.createElement("canvas");
@@ -231,6 +233,10 @@ export function drawGuardSheet(how = {}) {
   c.height = 4 * cell;
   const x = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
   x.lineCap = x.lineJoin = "round";
+  if (how.isPale) {
+    x.fillStyle = "#ffffff";
+    x.fillRect(0, 0, c.width, c.height);
+  }
   /** @param {string} fill @param {number} line @param {() => void} trace */
   const inked = (fill, line, trace) => {
     x.beginPath();
@@ -264,7 +270,7 @@ export function drawGuardSheet(how = {}) {
    *  @param {boolean} hasSword @param {number} long */
   const arm = (hasSword, long = 130) => {
     if (hasSword) {
-      inked("#c9d2dc", 4, () => {
+      inked("#c9d2dc", how.isPale ? 0 : 4, () => {
         x.moveTo(44, 108);
         x.lineTo(58, 100);
         x.lineTo(58 + long * 0.62, 100 + long * 0.78);

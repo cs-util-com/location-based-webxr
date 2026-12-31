@@ -9,6 +9,7 @@ import {
   cityGround,
   enuFrameAt,
   featureKey,
+  runSteps,
   TERRAIN_EXTENT_M,
   type LatLng,
   type OsmFeature,
@@ -24,6 +25,7 @@ import {
   type CityRequest,
   type CitySources,
 } from "./city-builder.js";
+import type { buildCityPart } from "./city-part.js";
 import { createRingCells, leaveBehind } from "./ring-cells.js";
 
 type Tags = Readonly<Record<string, string>>;
@@ -109,7 +111,8 @@ export const keysOf = (file: OsmTileResult): Set<string> =>
   new Set(file.features.map(featureKey));
 
 export interface CityWorldOptions {
-  readonly build?: CitySources["build"];
+  /** The build of a part, without rests. */
+  readonly build?: typeof buildCityPart;
   readonly paint?: CitySources["paint"];
   readonly timed?: CitySources["timed"];
   readonly fillWater?: CitySources["fillWater"];
@@ -175,14 +178,27 @@ export function cityWorld({
     groundReachM: () => groundReachM,
     placement: (frameOrigin) => ({ frameOrigin, referenceHeightM: 0 }),
     ground,
-    ...(build === undefined ? {} : { build }),
+    ...(build === undefined
+      ? {}
+      : {
+          *build(job) {
+            yield;
+            return build(job);
+          },
+        }),
     ...(paint === undefined ? {} : { paint }),
     ...(timed === undefined ? {} : { timed }),
     ...(fillWater === undefined ? {} : { fillWater }),
     ...(buildNear === undefined ? {} : { buildNear }),
     ...(complete === undefined ? {} : { complete }),
   };
-  const builder = createCityBuilder(sources);
+  const inSteps = createCityBuilder(sources);
+  /** The builder without its rests, for the tests that are not about them. */
+  const builder = {
+    look: (of: CityRequest) => inSteps.look(of),
+    forUpdate: (of: CityRequest) => runSteps(inSteps.forUpdate(of)),
+    forNextCell: (of: CityRequest) => runSteps(inSteps.forNextCell(of)),
+  };
 
   const request = (): CityRequest => ({
     position,
@@ -201,6 +217,7 @@ export function cityWorld({
     /** The real ring; undefined with `ring: false`. */
     ring: cells,
     builder,
+    inSteps,
     /** The build window and the drawn ground the city must be built with. */
     extent() {
       const area = buildArea(position, groundReachM);

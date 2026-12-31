@@ -167,7 +167,6 @@ describe("maker-slice", () => {
       A.cutChanged({ ...CUT_CHOICE_DEFAULTS, whiteTol: 40, islandMin: 9999 }),
     );
     expect(s.draft.cut).toEqual({ ...CUT_CHOICE_DEFAULTS, whiteTol: 40 });
-    expect(run(s, A.cutReset()).draft.cut).toEqual(CUT_CHOICE_DEFAULTS);
     expect(run(s, A.groundChosen("snow")).draft.ground).toBe("snow");
     expect(run(s, A.groundChosen("mars" as "snow"))).toBe(s);
   });

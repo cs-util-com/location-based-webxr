@@ -46,7 +46,11 @@ describe("the description of the unfinished character", () => {
     storage.setItem(KEY, "{");
     expect(storedDescription(storage)).toBe("");
     expect(storedDescription(null)).toBe("");
+    // Whoever writes has to know, to go on with the words that it has.
+    expect(keepDescription("a", storage)).toBe(true);
     storage.isFull = true;
-    expect(() => keepDescription("a", storage)).not.toThrow();
+    expect(keepDescription("a", storage)).toBe(true);
+    expect(keepDescription("b", storage)).toBe(false);
+    expect(keepDescription("a", null)).toBe(false);
   });
 });
