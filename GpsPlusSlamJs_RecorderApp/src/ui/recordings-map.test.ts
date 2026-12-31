@@ -116,6 +116,18 @@ describe('the map of the recordings', () => {
     expect(lines()).toBe(0);
   });
 
+  // Why this test matters: the circles say how far each position can be
+  // trusted; one without an accuracy must not get an invented one.
+  it('draws the accuracy of the positions that have one', () => {
+    const lines = () =>
+      box.querySelectorAll('.leaflet-overlay-pane path').length;
+    const at = { lat: 10, lng: 10 };
+    map.showWay([at, at]);
+    const bare = lines();
+    map.showWay([{ ...at, accuracy: 5 }, { ...at, accuracy: 0 }, at]);
+    expect(lines()).toBe(bare + 1);
+  });
+
   it('is null where no map can be made', () => {
     expect(createRecordingsMap(box, onPlace)).toBeNull();
   });

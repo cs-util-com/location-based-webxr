@@ -5,6 +5,7 @@ import {
   arFailed,
   arOpening,
   folderFailed,
+  folderForgotten,
   folderRead,
   folderReading,
   initialStartScreenState,
@@ -155,6 +156,18 @@ describe('the opened folder', () => {
       ignoreLoopClosures: true,
       folder: { status: 'reading', name: 'B', reason: '' },
     });
+  });
+
+  // Why this test matters: without the permission its zips cannot be read, so
+  // a list that stayed would offer replays that fail.
+  it('is gone with its recordings once the permission is', () => {
+    const { older } = after(
+      folderReading('Walks'),
+      recordingRead(tour(0)),
+      folderRead(),
+      folderForgotten()
+    );
+    expect(older).toEqual(initialStartScreenState.older);
   });
 
   it('keeps what was read when reading fails', () => {

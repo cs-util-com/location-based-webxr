@@ -34,7 +34,10 @@ const { liveStore, replayStore, controller, wired } = vi.hoisted(() => {
   const wired: {
     navigationStore?: () => unknown;
     menu?: { isRecording: () => boolean };
-    start?: { replay: (id: number) => Promise<void> };
+    start?: {
+      replay: (id: number) => Promise<void>;
+      actions: { enterAr: () => Promise<void> };
+    };
     wheel?: { store: unknown };
     sunCheck?: { store: unknown };
   } = {};
@@ -57,7 +60,7 @@ vi.mock('./replay/replay-mode', () => ({
 // The start screen's own drawing has its tests; here it hands back what a tap
 // on "Replay" does.
 vi.mock('./ui/start-screen-mount', () => ({
-  mountStart: vi.fn((deps: { replay: (id: number) => Promise<void> }) => {
+  mountStart: vi.fn((deps: NonNullable<typeof wired.start>) => {
     wired.start = deps;
     return null;
   }),
@@ -222,7 +225,7 @@ vi.mock('./state/recording-options', () => ({
 import { checkAllPermissions } from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import { stopGpsWatch } from 'gps-plus-slam-app-framework/sensors/gps';
 import { initReplayUI } from './ui/replay-ui';
-import { showError, updateStatus } from './ui/hud';
+import { hideSetupModal, showError, updateStatus } from './ui/hud';
 import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import {
   initialStartScreenState,
@@ -390,6 +393,9 @@ describe('main.ts replay mode wiring', () => {
       await expect(main.handleEnterARForTesting()).rejects.toThrow(
         'Loading the recording.'
       );
+      // Refused, so the start screen stays with the reason.
+      await wired.start!.actions.enterAr();
+      expect(hideSetupModal).not.toHaveBeenCalled();
       await main.handleStartTapForTesting();
       expect(showError).toHaveBeenLastCalledWith('Loading the recording.');
       expect(initAR).not.toHaveBeenCalled();
@@ -412,6 +418,11 @@ describe('main.ts replay mode wiring', () => {
       await wired.start!.replay(9);
       expect(controller.play).toHaveBeenCalledTimes(1);
       expect(start.replay).toBe('none');
+
+      entryOf.mockReturnValue(null);
+      await wired.start!.replay(10);
+      expect(start.replay).toBe('none');
+      expect(start.problem).toContain('no longer there');
     }
   );
 });

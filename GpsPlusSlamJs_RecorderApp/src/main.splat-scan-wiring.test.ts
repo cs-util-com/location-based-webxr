@@ -14,7 +14,12 @@ import type * as recorderStoreModule from './state/recorder-store';
 import type { ArSessionResources } from './ar/ar-session-resources';
 import type { RecorderStore } from './state/recorder-store';
 import { setCurrentScenarioName } from './state/scenario-slice';
-import { selectStartScreen } from './state/start-screen-slice';
+import {
+  permissionsRead,
+  saveFileSettled,
+  scanBegun,
+  selectStartScreen,
+} from './state/start-screen-slice';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
 import {
   DEFAULT_RECORDING_OPTIONS,
@@ -325,6 +330,40 @@ describe('?for=splat', () => {
     const image = photo(1);
     callbacks().imageCapture!.onCaptured(image);
     expect(onCapture.mock.calls).toEqual([[image]]);
+  });
+
+  // Why: the start screen covers the camera picture; it may go only once AR
+  // is there, or a phone without a session shows a black page.
+  it('takes the start screen away only once AR is open', async () => {
+    const page = new DOMParser().parseFromString(
+      loadFullIndexHtml(),
+      'text/html'
+    );
+    document.body.append(page.getElementById('setup-modal')!);
+    const { hud } = await open('?for=splat');
+    const store = harness.store as RecorderStore;
+    const yes = { supported: true, granted: true };
+    store.dispatch(
+      permissionsRead({
+        webxr: yes,
+        camera: yes,
+        geolocation: yes,
+        orientation: yes,
+        fileSystem: yes,
+        allMandatoryReady: true,
+      })
+    );
+    store.dispatch(scanBegun());
+    store.dispatch(saveFileSettled({ status: 'chosen', name: 'a.zip' }));
+    let opened!: () => void;
+    harness.initAR.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (opened = resolve))
+    );
+    document.getElementById('start-go')!.click();
+    await vi.waitFor(() => expect(opened).toBeDefined());
+    expect(hud.hideSetupModal).not.toHaveBeenCalled();
+    opened();
+    await vi.waitFor(() => expect(hud.hideSetupModal).toHaveBeenCalledOnce());
   });
 
   // Why: these two are facts with a line of their own; the recorder's error

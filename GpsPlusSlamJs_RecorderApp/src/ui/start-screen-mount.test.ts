@@ -348,6 +348,18 @@ describe('the pages', () => {
     expect(hideSettings).toHaveBeenCalledTimes(1);
   });
 
+  // Why this test matters: on a wide screen a page is a panel over a dimmed
+  // list. A tap beside it closes it as Back does; one inside must not.
+  it('close with a tap beside them, not with one inside', () => {
+    mount();
+    store.dispatch(startPageOpened('settings'));
+    get('#settings-modal').click();
+    expect(openPages()).toEqual(['settings-modal']);
+    get('#start-page').click();
+    expect(openPages()).toEqual([]);
+    expect(hideSettings).toHaveBeenCalledTimes(1);
+  });
+
   // Why this test matters: Escape answers the question on top, and a page
   // that closed with it would drop what is being decided.
   it('stay open while a question over them takes the key', () => {
@@ -432,6 +444,7 @@ describe('the page "Scenario and notes"', () => {
     pick('New scenario');
     expect(use().disabled).toBe(true);
     const name = get<HTMLInputElement>('#start-scenario-name');
+    expect(document.activeElement).toBe(name);
     name.value = ' Pier ';
     name.dispatchEvent(new Event('input'));
     expect(use().disabled).toBe(false);
@@ -513,6 +526,29 @@ describe('the page "Scenario and notes"', () => {
     const { actions } = open();
     get('#start-scenario [data-act="open-folder"]').click();
     expect(actions.openFolder).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: a scenario that has its points needs nothing back,
+  // and for one that is not loaded yet nobody knows.
+  it('does not offer it with points there, or for another scenario', () => {
+    open();
+    const offer = () =>
+      get('#start-scenario [data-act="open-folder"]').parentElement!;
+    expect(offer().hidden).toBe(false);
+    pick('mill');
+    expect(offer().hidden).toBe(true);
+    pick('Default Scenario');
+    expect(offer().hidden).toBe(false);
+    store.dispatch(
+      setImportedRefPointEntries([
+        {
+          id: 'a',
+          timestamp: 0,
+          rawGpsPoint: { id: 'a', latitude: 1, longitude: 2, timestamp: 0 },
+        },
+      ])
+    );
+    expect(offer().hidden).toBe(true);
   });
 });
 
@@ -687,6 +723,10 @@ describe('the page "Older recordings"', () => {
     expect(words()).toContain('Reading reference points, 1 of 2 recordings');
     store.dispatch(pointsImportMoved({ kind: 'done', points: 3, zips: 2 }));
     expect(words()).toContain('3 reference points read from 2 recordings');
+    store.dispatch(pointsImportMoved({ kind: 'done', points: 0, zips: 1 }));
+    expect(words()).toContain(
+      'Reference points are up to date, 1 recording read'
+    );
     store.dispatch(pointsImportMoved({ kind: 'failed', reason: 'broken' }));
     expect(words()).toContain('Reference points could not be read: broken');
   });
