@@ -847,13 +847,14 @@ export function stationsGoneSinceOpen(state: TourDocumentState): string[] {
   );
   const listed = new Set<string>();
   for (const file of filesToOpen(state)) {
-    const imageAssets = imageAssetIds(file);
+    // Read once a station is missing: every edit asks, and mostly none is.
+    let imageAssets: ReadonlySet<string> | undefined;
     for (const station of file.stations) {
       if (carried.has(station.id)) continue;
       if (
         state.deletedStations.includes(station.id) ||
         tourFreeBlocks(station).length === 0 ||
-        keepsItself(station, imageAssets)
+        keepsItself(station, (imageAssets ??= imageAssetIds(file)))
       ) {
         listed.add(station.id);
       }

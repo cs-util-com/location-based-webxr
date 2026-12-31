@@ -21,6 +21,7 @@ import {
   documentObjects,
   initialTourDocumentState,
   manifestToWrite,
+  stationsGoneSinceOpen,
   tourDocumentActions as act,
   tourDocumentReducer as reduce,
   type StationFrame,
@@ -611,4 +612,38 @@ describe("the draft keeps the stations whole", () => {
     ).toEqual(moved);
     expect(restored.framesRecorded).toBe(false);
   });
+});
+
+// Why: every edit asks for the stations gone, against every file of the
+// tour so far, and mostly none is. Reading each file's pictures all the same
+// made an edit slower with each save, and nothing else shows it.
+it("reads an earlier file's picture ids only once a station of it is missing", () => {
+  let reads = 0;
+  const counted = (): TourManifest =>
+    Object.defineProperty({ ...OPENED }, "assets", {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return OPENED.assets;
+      },
+    });
+  const later = (state: TourDocumentState): TourDocumentState => ({
+    ...state,
+    writtenBefore: [counted(), counted()],
+  });
+  expect(stationsGoneSinceOpen(later(open()))).toEqual([]);
+  expect(reads).toBe(0);
+  // A station that no delete names is judged by its own work, which a card
+  // image may be: then each file's pictures are read.
+  const state = open();
+  const without = {
+    ...OPENED,
+    stations: OPENED.stations.filter((s) => s.id !== "story"),
+  };
+  const dropped = {
+    ...state,
+    written: without,
+    stations: state.stations.filter((s) => s.id !== "story"),
+  };
+  expect(stationsGoneSinceOpen(later(dropped))).toEqual(["story"]);
 });

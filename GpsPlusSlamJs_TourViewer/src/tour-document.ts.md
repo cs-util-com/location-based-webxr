@@ -782,7 +782,8 @@ hosted` for a Finish, `hosted` for the draft), `levelsInFile(state)` (that
   order the stations otherwise (a reorder, a copy inserted mid-tour);
   and the stations of any of them the next write no longer carries,
   except one a write dropped as an emptied automatic station (bare,
-  holding items in every file that carries it, no delete of it pending):
+  holding items in every file that carries it, no delete of it pending;
+  a file's picture ids are read only for a station that is missing):
   it follows its items, as it does while their deletes are unwritten, so
   the offer never calls it "a station deleted".
 - `sameBeyondPose(a, b)` - two frames alike in every field but `geo`, by
