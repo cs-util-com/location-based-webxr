@@ -20,11 +20,12 @@ import {
 /** @template T @param {Page} page @param {(probe: any) => T} what */
 const ask = (page, what) =>
   page.evaluate(`(${what.toString()})(/** @type {any} */ (window).__skeleton)`);
-/** @param {Page} page */
+/** All copies are made and nothing is on its way. A slow device needs up to half
+ *  a minute for that. @param {Page} page */
 async function isReady(page) {
   await page.waitForFunction(() => "__skeleton" in window);
   await expect
-    .poll(() => ask(page, (p) => p.isReady()), { timeout: 20_000 })
+    .poll(() => ask(page, (p) => p.isReady()), { timeout: 60_000 })
     .toBe(true);
 }
 
@@ -448,6 +449,33 @@ async function holdWrites(page) {
 const release = (page) =>
   page.evaluate(() => /** @type {any} */ (window).release());
 
+/** No new cut of a picture that was cut already is made until `releaseCuts` is
+ *  called, so that one that is being saved lets other pictures pass.
+ *  @param {Page} page */
+async function holdCuts(page) {
+  await page.evaluate(() => {
+    const { prototype } = Worker;
+    const post = prototype.postMessage;
+    /** @type {(() => void)[]} */
+    const held = [];
+    prototype.postMessage = function (
+      /** @type {any} */ data,
+      /** @type {any[]} */ ...rest
+    ) {
+      const send = () => post.call(this, data, ...rest);
+      if (data?.type === "cut" && data.picture === undefined) held.push(send);
+      else send();
+    };
+    /** @type {any} */ (window).releaseCuts = () => {
+      prototype.postMessage = post;
+      for (const send of held) send();
+    };
+  });
+}
+/** @param {Page} page */
+const releaseCuts = (page) =>
+  page.evaluate(() => /** @type {any} */ (window).releaseCuts());
+
 /** The names in the list, with the list left open. @param {Page} page */
 async function listed(page) {
   await page.locator("#figure").click();
@@ -552,7 +580,9 @@ test("a save that fails can be repeated, with what was corrected", async ({
 
   await release(page);
   await again.click();
-  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
   await expect(page.locator("#figure")).toBeFocused();
   await expect(card).toBeHidden();
   await page.reload();
@@ -597,7 +627,9 @@ for (const way of ["by its button", "by opening its file again"]) {
       await expect(page.locator("#figure")).toHaveText("King");
       await isReady(page);
       await release(page);
-      await expect(page.getByText("Saved on this device:")).toBeVisible();
+      await expect(page.getByText("Saved on this device:")).toBeVisible({
+        timeout: 20_000,
+      });
     } else {
       await page.locator("#file").setInputFiles(file);
       await expect(page.locator("#status")).toHaveText("Saving…", {
@@ -612,7 +644,9 @@ for (const way of ["by its button", "by opening its file again"]) {
       corrected = await hand();
       expect(corrected).not.toEqual(guessed);
       await release(page);
-      await expect(page.getByText("Saved on this device:")).toBeVisible();
+      await expect(page.getByText("Saved on this device:")).toBeVisible({
+        timeout: 20_000,
+      });
       await isReady(page);
       expect(await hand()).toEqual(corrected);
       await page.mouse.up();
@@ -692,7 +726,9 @@ test("a deleted character comes back with Undo, and goes without it", async ({
   await expect(page.locator("#figure")).toHaveText("King");
   await page.locator("#offers").getByRole("button", { name: "Undo" }).click();
   await expect(rows).toHaveText(["Guide 1"]);
-  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
   await isReady(page);
   expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
     corrected,
@@ -985,27 +1021,28 @@ test("a character deleted while it is fetched is not shown", async ({
 });
 
 /** Undo stays, and with it all else that lasts six seconds, until `lapse` is
- *  called. @param {Page} page */
-const holdUndo = (page) =>
-  page.evaluate(() => {
-    const all = /** @type {any} */ (window);
-    const { setTimeout: set, clearTimeout: clear } = window;
-    const held = new Map();
-    all.setTimeout = (/** @type {any} */ run, /** @type {number} */ ms) => {
-      const id = set(ms === 6000 ? () => {} : run, ms);
-      if (ms === 6000) held.set(id, run);
-      return id;
-    };
-    all.clearTimeout = (/** @type {number} */ id) => {
-      held.delete(id);
-      clear(id);
-    };
-    all.lapse = () => {
-      const due = [...held.values()];
-      held.clear();
-      for (const run of due) run();
-    };
-  });
+ *  called. Runs in the page. */
+function holdLong() {
+  const all = /** @type {any} */ (window);
+  const { setTimeout: set, clearTimeout: clear } = window;
+  const held = new Map();
+  all.setTimeout = (/** @type {any} */ run, /** @type {number} */ ms) => {
+    const id = set(ms === 6000 ? () => {} : run, ms);
+    if (ms === 6000) held.set(id, run);
+    return id;
+  };
+  all.clearTimeout = (/** @type {number} */ id) => {
+    held.delete(id);
+    clear(id);
+  };
+  all.lapse = () => {
+    const due = [...held.values()];
+    held.clear();
+    for (const run of due) run();
+  };
+}
+/** @param {Page} page */
+const holdUndo = (page) => page.evaluate(holdLong);
 const undoOf = (/** @type {Page} */ page) =>
   page.locator("#offers").getByRole("button", { name: "Undo" });
 
@@ -1230,12 +1267,17 @@ test("a new character: the kept description, and the prompt by hand", async ({
   await expect(page.locator("#desc")).toHaveValue("a guard with a bell");
 });
 
-/** Taps a drawing of the sheet, which opens it.
- *  @param {Page} page @param {number} index */
-async function openDrawing(page, index) {
+/** @param {Page} page */
+async function showAll(page) {
   const all = page.getByRole("button", { name: "Show everything" });
-  // It is there only while something is out of sight.
+  // It is there only while something is out of sight, and gone in the very
+  // frame that draws all of it.
   if (await all.isVisible()) await all.click();
+  await expect(all).toBeHidden();
+}
+/** Taps a drawing of the sheet. @param {Page} page @param {number} index */
+async function tapDrawing(page, index) {
+  await showAll(page);
   const { x, y } = /** @type {any} */ (
     await page.evaluate(
       (i) => /** @type {any} */ (window).__skeleton.drawingAt(i),
@@ -1243,6 +1285,10 @@ async function openDrawing(page, index) {
     )
   );
   await page.mouse.click(x, y);
+}
+/** The same, which opens it. @param {Page} page @param {number} index */
+async function openDrawing(page, index) {
+  await tapDrawing(page, index);
   const panel = page.locator("#drawing");
   await expect(panel).toBeVisible();
   return panel;
@@ -1278,7 +1324,7 @@ test("a back is left out, and taken in again after a reload", async ({
   const panel = await openDrawing(page, 4);
   await expect(panel.locator("h2")).toHaveText("back");
   await panel.getByRole("button", { name: "Leave it out" }).click();
-  await expect(panel.locator("#is-out")).toBeVisible();
+  await expect(panel.locator("#is-out")).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
   await panel.getByRole("button", { name: "Close" }).click();
   const caption = page.locator(".drawing-name", { hasText: /^back$/ });
@@ -1293,9 +1339,9 @@ test("a back is left out, and taken in again after a reload", async ({
   );
   await openDrawing(page, 4);
   await panel.getByRole("button", { name: "Take it in again" }).click();
-  await expect(
-    panel.getByRole("button", { name: "Leave it out" }),
-  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Leave it out" })).toBeVisible(
+    { timeout: 20_000 },
+  );
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(caption).toHaveAttribute("data-note", "");
 
@@ -1389,7 +1435,9 @@ test("the keyboard is at the drawing again when its sheet closes", async ({
   await caption.focus();
   await caption.press("Enter");
   await panel.getByRole("button", { name: "Leave it out" }).press("Enter");
-  await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused({
+    timeout: 20_000,
+  });
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(caption).toBeFocused();
@@ -1547,6 +1595,161 @@ test("a new cut that is saved behind another figure is told, and nothing moves",
   });
   await expect(status).toBeHidden();
   await expect.poll(isMoving).toBe(true);
+});
+
+/** Moves the slider of the open sheet and closes it. The new cut is asked for
+ *  and not made: `holdCuts`. @param {Page} page */
+async function closeWithHeldCut(page) {
+  await holdCuts(page);
+  const panel = page.locator("#drawing");
+  await panel.locator("#rEdge").fill("80");
+  await panel.getByRole("button", { name: "Close" }).click();
+}
+const BEING_SAVED = "Guide 1 is being saved. Try it again in a moment.";
+/** Neither the canvas nor the keyboard opens a drawing now, and the page says
+ *  why. @param {Page} page */
+async function opensNoDrawing(page) {
+  const words = page.getByText(BEING_SAVED);
+  await tapDrawing(page, 0);
+  await expect(words).toBeVisible();
+  await page.locator(".drawing-name").first().press("Enter");
+  await expect(page.locator("#drawing")).toBeHidden();
+}
+
+/** Why this test matters: a new cut that is finished while another one is being
+ *  saved would be dropped, although its sheet says that it is saved when that
+ *  closes. So nothing of a cut can be changed until then, also on another
+ *  figure, and the page says so. */
+test("no cut is changed while that of another figure is being saved", async ({
+  page,
+}) => {
+  test.slow();
+  await movedCut(page);
+  await closeWithHeldCut(page);
+  await openSheet(page, {});
+  await expect(page.locator("#figure")).toHaveText("Guide 2", {
+    timeout: 20_000,
+  });
+  const status = page.locator("#status");
+  await expect(status).toHaveText("Saving the new cut of Guide 1…");
+  await isReady(page);
+  await opensNoDrawing(page);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "How it talks" }).click();
+  await expect(page.locator("#talk")).toBeHidden();
+  await expect(page.locator("#menu").getByText(BEING_SAVED)).toBeVisible();
+  await page.locator("#menu .close").click();
+
+  // It counts until the last file is written.
+  await holdWrites(page);
+  await releaseCuts(page);
+  await opensNoDrawing(page);
+  await release(page);
+  await expect(page.getByText("Saved with the new cut: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(status).toBeHidden();
+  const panel = await openDrawing(page, 0);
+  await panel.getByText("Adjust the cut").click();
+  await panel.locator("#rEdge").fill("60");
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("Saved with the new cut: Guide 2")).toBeVisible({
+    timeout: 20_000,
+  });
+});
+
+/** Why this test matters: a picture that is refused leaves the character on the
+ *  canvas, idle, while its own cut is being saved. A second cut of it was lost
+ *  behind words that read as if it were saved, and "Leave it out" said that the
+ *  character is not on this device. */
+test("no cut is changed while that of the same figure is being saved", async ({
+  page,
+}) => {
+  test.slow();
+  await movedCut(page);
+  const idOf = () => ask(page, (p) => p.state().figure.libraryId);
+  const first = await idOf();
+  const broken = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  await closeWithHeldCut(page);
+  await holdWrites(page);
+  await drop(page, [{ name: "broken.png", b64: broken }]);
+  await expect(page.locator("#status")).toHaveText(
+    "Saving the new cut of Guide 1…",
+    { timeout: 20_000 },
+  );
+  await opensNoDrawing(page);
+  await releaseCuts(page);
+  await opensNoDrawing(page);
+  await release(page);
+  await expect.poll(idOf, { timeout: 20_000 }).not.toBe(first);
+  await isReady(page);
+  // The very next try does what it says.
+  const panel = await openDrawing(page, 4);
+  await panel.getByRole("button", { name: "Leave it out" }).click();
+  await expect(panel.locator("#is-out")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Nothing was changed")).toHaveCount(0);
+});
+
+/** Why this test matters: a note about a full disk goes away after some seconds.
+ *  Whoever still looks at the character needs the button for another try, also
+ *  when a picture was refused in between. */
+test("a new cut that fails behind a refused picture can be saved again", async ({
+  page,
+}) => {
+  test.slow();
+  await movedCut(page);
+  const broken = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  await closeWithHeldCut(page);
+  await refuseWrites(page);
+  await drop(page, [{ name: "broken.png", b64: broken }]);
+  await expect(page.locator("#status")).toHaveText(
+    "Saving the new cut of Guide 1…",
+    { timeout: 20_000 },
+  );
+  await releaseCuts(page);
+  await expect(page.locator("#unsaved p")).toHaveText(
+    "The new cut of Guide 1 is not saved: disk full",
+    { timeout: 20_000 },
+  );
+  // What was refused is told as well.
+  await expect(page.locator("#status.bad")).toHaveText(/^broken\.png/);
+  await release(page);
+  await page.getByRole("button", { name: "Save it again" }).click();
+  await expect(page.getByText("Saved with the new cut: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator("#unsaved")).toBeHidden();
+});
+
+/** Why this test matters: a name is given while a cut waits for room on the
+ *  disk. Words with the old one are about somebody who is not in the list. */
+test("what is said of a new cut has the name of now", async ({ page }) => {
+  test.slow();
+  const close = await movedCut(page);
+  await refuseWrites(page);
+  await close.click();
+  const line = page.locator("#unsaved p");
+  await expect(line).toHaveText(
+    "The new cut of Guide 1 is not saved: disk full",
+    { timeout: 20_000 },
+  );
+  await release(page);
+  await page.getByRole("button", { name: "Give it a name" }).click();
+  await page.locator("#name").fill("Gerd");
+  await page.locator("#name").press("Enter");
+  await expect(line).toHaveText("The new cut of Gerd is not saved: disk full");
+  await holdWrites(page);
+  await page.getByRole("button", { name: "Save it again" }).click();
+  await page.locator("#figure").click();
+  await page.locator("#built-in button").first().click();
+  await expect(page.locator("#status")).toHaveText(
+    "Saving the new cut of Gerd…",
+    { timeout: 20_000 },
+  );
+  await release(page);
+  await expect(page.getByText("Saved with the new cut: Gerd")).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 /** Where the right hand is from the belt of the guard, in heights of its
@@ -1797,9 +2000,8 @@ test.describe("with a finger", () => {
     await sheetOfEight(page, { width: 360, height: 640 });
     const panel = page.locator("#drawing");
     const close = panel.getByRole("button", { name: "Close" });
-    const all = page.getByRole("button", { name: "Show everything" });
     for (const index of [0, 1, 2, 3, 4, 5, 6, 7]) {
-      if (await all.isVisible()) await all.click();
+      await showAll(page);
       await tap(page, await drawingAt(page, index));
       // A click of that tap comes before this one, which needs an open sheet.
       await close.tap({ timeout: 3000 });
@@ -1816,8 +2018,7 @@ test.describe("with a finger", () => {
     await sheetOfEight(page, { width: 1024, height: 768 });
     const panel = page.locator("#drawing");
     const close = panel.getByRole("button", { name: "Close" });
-    const all = page.getByRole("button", { name: "Show everything" });
-    if (await all.isVisible()) await all.click();
+    await showAll(page);
     await tap(page, await drawingAt(page, 5));
     const deed = panel.getByRole("button", { name: "Leave it out" });
     const box = /** @type {any} */ (await deed.boundingBox());
@@ -1863,8 +2064,7 @@ test.describe("with a finger", () => {
         touchPoints: at.map(({ x, y }, id) => ({ x, y, id })),
       });
     const selected = () => ask(page, (p) => p.state().selected);
-    const all = page.getByRole("button", { name: "Show everything" });
-    if (await all.isVisible()) await all.click();
+    await showAll(page);
     await page.getByRole("button", { name: "Show the figure" }).click();
 
     const hand = /** @type {any} */ (
@@ -1881,7 +2081,7 @@ test.describe("with a finger", () => {
       .toBeCloseTo(hand.y - 40, 0);
     expect(await ask(page, (p) => p.state().past.length)).toBe(1);
 
-    await all.click();
+    await showAll(page);
     const copy = /** @type {any} */ (
       await ask(page, (p) => p.copyAt("turning"))
     );
@@ -1900,5 +2100,36 @@ test.describe("with a finger", () => {
     await touch("touchEnd");
     await expect.poll(px).toBeCloseTo(before * 2, 0);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  /** Why this test matters: "Saved on this device" stands over the canvas for
+   *  six seconds, and how high depends on the font. Whoever taps a copy that is
+   *  seen beside or behind it must not wonder why nothing happens. */
+  test("a tap goes through a short note to the copy behind it", async ({
+    page,
+  }) => {
+    test.slow();
+    await page.addInitScript(holdLong);
+    await sheetOfEight(page, { width: 360, height: 640 });
+    await showAll(page);
+    const note = page.getByText("Saved on this device: Guide 1");
+    const { x, y, width, height } = /** @type {any} */ (
+      await note.boundingBox()
+    );
+    const middle = { x: x + width / 2, y: y + height / 2 };
+    const copy = /** @type {any} */ (
+      await ask(page, (p) => p.copyAt("turning"))
+    );
+    const ground = { x: 20, y: 80 };
+    await drag(page, ground, {
+      x: ground.x + middle.x - copy.x,
+      y: ground.y + middle.y - copy.y,
+    });
+    await page.mouse.up();
+    await tap(page, middle);
+    await expect
+      .poll(() => ask(page, (p) => p.state().selected))
+      .toEqual({ is: "copy", id: "turning" });
+    await expect(note).toBeVisible();
   });
 });

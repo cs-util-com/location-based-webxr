@@ -84,6 +84,7 @@ function deskWith(source = { file: FILE, cut: analysis("first") }) {
     ...{ storage: null, ownSkeleton: () => null },
     spawnCutter: () => ({ cut, close }),
     ...{ redraw, taken, onRecord: vi.fn() },
+    nameOf: () => "Gerd",
     say: (words) => void said.push(words),
   });
   show(found("old", { source }));
@@ -255,7 +256,7 @@ describe("a sheet that is closed", () => {
     expect(state().figure!.libraryId).toBe("king");
     // The first picture is still being cut.
     expect(close).not.toHaveBeenCalled();
-    expect(all.mending().saving).toEqual({ libraryId: "old", name: "Rita" });
+    expect(all.mending().saving).toEqual({ libraryId: "old", name: "Gerd" });
     isCut(analysis("late"));
     await quiet();
     expect(recut).toHaveBeenCalledTimes(1);
@@ -282,6 +283,62 @@ describe("a sheet that is closed", () => {
         replaces: REPLACES,
       }),
     );
+  });
+});
+
+// Why: a note about a full disk goes away. As long as the character is on the
+// canvas the cut is still at hand, and only the page can offer another try.
+describe("a new cut that fails behind another figure", () => {
+  const failing = () => {
+    const all = deskWith();
+    all.recut.mockRejectedValueOnce(new Error("no room"));
+    all.move(soft(60));
+    all.desk.finish();
+    return all;
+  };
+
+  it("can be saved again when nothing came of the other one", async () => {
+    const { desk, asking, state, said, recut } = failing();
+    void asking.ask({ load: () => Promise.reject(new Error("broken")) });
+    await quiet();
+    expect(state()).toMatchObject({
+      ...{ figure: { libraryId: "old" }, isBusy: false, trouble: "broken" },
+      unsaved: { reason: "no room", isCut: true },
+    });
+    expect(said).toEqual(["The new cut of Gerd was not saved: no room"]);
+    desk.finish();
+    await quiet();
+    expect(recut).toHaveBeenCalledTimes(2);
+    expect(state().figure!.libraryId).toBe("new");
+  });
+
+  it("leaves the other one on its way, which then is no unsaved one", async () => {
+    const { asking, state } = failing();
+    let come!: (figure: FoundFigure) => void;
+    void asking.ask({ load: () => new Promise((done) => (come = done)) });
+    await quiet();
+    expect(state()).toMatchObject({
+      ...{ isBusy: true, unsaved: { isCut: true } },
+    });
+    come(found("king"));
+    await quiet();
+    expect(state()).toMatchObject({
+      ...{ figure: { libraryId: "king" }, isBusy: false, unsaved: null },
+    });
+  });
+
+  it("is only told when the other one is on the canvas", async () => {
+    const all = deskWith();
+    let fail!: (why: Error) => void;
+    all.recut.mockReturnValueOnce(new Promise((_, no) => (fail = no)));
+    all.move(soft(60));
+    all.desk.finish();
+    void all.asking.ask({ load: () => Promise.resolve(found("king")) });
+    await quiet();
+    fail(new Error("no room"));
+    await quiet();
+    expect(all.said).toEqual(["The new cut of Gerd was not saved: no room"]);
+    expect(all.state().unsaved).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
 ## Public API
 
 - `createPictureFigures({ cutter, library, storage, accept, say, saved?, figureOf?, savedFigureOf?, alone? })` gives:
-  - `open(file)`: a `FigureChoice` for whatever a person opens. A character's file (`isOwnFile`) is imported, also one of 16 drawings that lost its record, everything else goes to the cut.
+  - `open(file)`: a `FigureChoice` for whatever a person opens. A character's file (`isOwnFile`) is imported, also one of 16 drawings that lost its record; everything else goes to the cut.
   - `keep(key, skeleton)`: keeps the skeleton of a figure, `null` for the guess, and says whether the browser did. The page keeps all of them this way, so that a save under way hears of each.
   - `saveAgain(key, request, skeleton, room?)`: saves what could not be saved, once `room` has resolved. Other pictures do not wait for that. Rejects as the library's `save` does.
   - `leaveOut({ libraryId, skeleton, index, isOut })`: writes into the record that a drawing is left out or taken in, and gives the record and the figure as it is then (`null` where only the mark changes).
@@ -26,7 +26,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
 - The skeleton that is kept under the file's key goes over with the save, before the one inside of the file. It leaves its old place only once the library has it.
 - What is corrected from a failed save on goes with the character that the next try makes, however that is started, also the way back to the guess and also what the small storage had no room for. Then it is forgotten here: the next character of the same file begins anew. When there is no room for it, the record says `isSkeletonLost` and it stays under the file's key.
 - A save that fails gives the figure with `unsaved`: its request and the reason. Nothing of it is in the library, so the next try leaves one character. Where the browser keeps none at all, nobody is asked to open the file again.
-- A character's file without its record cannot be told from a drawing and is cut as one.
+- A character's file of four or eight drawings that lost its record cannot be told from a drawing and is cut as one. One of 16 is known by its size and by where its first row stands, and is imported.
 - `leaveOut` and `recut` wait for their turn as pictures do. Both carry the skeleton over by the crown, the feet and the middle of the resting drawing when the edge of the figure moves: only the mouths and the back make that edge. A new cut can also give the resting drawing itself another edge, so `recut` goes by where the old edge was in the sheet.
 - `leaveOut` writes the record first, then the skeleton. All pictures stay.
 - `recut` takes the name, the time and what is left out from the old character, writes the skeleton with the new one, and removes the old one last. A skeleton that found no room beside the old one is written once more after that. When that cannot be removed both are there, and the words say so. A drawing that was left out and is not found by the new cut is gone.

@@ -53,6 +53,7 @@ export function createMendingDesk({
   redraw,
   onRecord,
   taken,
+  nameOf,
   say,
 }: {
   readonly state: () => SkeletonPageState;
@@ -74,6 +75,10 @@ export function createMendingDesk({
   /** A new cut was saved while another figure was asked for. The one that it
    *  replaced may be on the canvas all the same. */
   readonly taken: (found: FoundFigure) => void;
+  /** What a character is called now. */
+  readonly nameOf: (
+    figure: Pick<CharacterRecord, "libraryId" | "name">,
+  ) => string;
   readonly say: (words: string, isError?: boolean) => void;
 }): MendingDesk {
   let count = 0;
@@ -94,6 +99,7 @@ export function createMendingDesk({
     const { figure } = state();
     const { picture } = mending();
     const libraryId = figure?.libraryId;
+    // While one is being saved no other can be made: the page opens no sheet.
     if (saving !== null || cuts === null || picture === null) return;
     if (libraryId === undefined) return;
     if (!isOther(picture, picture.saved)) {
@@ -102,7 +108,7 @@ export function createMendingDesk({
     }
     const own = cuts;
     const { talk, saved } = picture;
-    const { name } = figure!;
+    const name = nameOf({ libraryId, name: figure!.name });
     dispatch(mendingActions.cutSaving({ libraryId, name }));
     const over = asking.ask({
       async load(tell) {
@@ -129,14 +135,23 @@ export function createMendingDesk({
         onRecord({ libraryId: found.libraryId! }, true);
         return found;
       },
-      failed: (reason) => dispatch(pageActions.cutNotSaved(reason)),
+      failed(reason) {
+        dispatch(pageActions.figureFailed(""));
+        dispatch(pageActions.cutNotSaved(reason));
+      },
       late: {
         found(one) {
           taken(one);
           say(one.news!);
         },
-        failed: (reason) =>
-          say(`The new cut of ${name} was not saved: ${reason}`, true),
+        failed(reason) {
+          // Nothing may come of the other figure, and then it can be tried
+          // again.
+          if (state().figure?.libraryId === libraryId) {
+            dispatch(pageActions.cutNotSaved(reason));
+          }
+          say(`The new cut of ${name} was not saved: ${reason}`, true);
+        },
       },
     });
     saving = over.finally(() => {

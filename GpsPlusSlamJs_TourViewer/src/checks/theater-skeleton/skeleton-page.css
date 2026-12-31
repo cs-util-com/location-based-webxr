@@ -624,6 +624,11 @@ dialog > #notes {
   overflow-wrap: anywhere;
   pointer-events: auto;
 }
+/* Words alone, with nothing to press or to scroll: whoever taps means what is
+   behind them. In a sheet that would be its ground, which closes it. */
+:not(dialog) > #notes > .toast:not(.bad) {
+  pointer-events: none;
+}
 #notes .toast.bad {
   background: var(--state-warn);
   color: var(--ink-on-danger);

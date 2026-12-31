@@ -80,6 +80,7 @@ export function createDrawingPanel(
     cutMoved,
     talkChosen,
     left,
+    isFree,
   }: {
     readonly sheets: PageSheets;
     /** `null`: it was closed. */
@@ -91,8 +92,10 @@ export function createDrawingPanel(
     readonly mark: (index: number, isOut: boolean) => Promise<void>;
     readonly cutMoved: (cut: CutChoice) => void;
     readonly talkChosen: (talk: TalkChoice) => void;
-    /** One of the two sheets was closed. */
+    /** The two sheets are closed. */
     readonly left: () => void;
+    /** Whether a cut can be changed now. Says why not. */
+    readonly isFree: () => boolean;
   },
 ): DrawingPanel {
   const sheet = elementIn<HTMLDialogElement>(root, "#drawing");
@@ -112,11 +115,15 @@ export function createDrawingPanel(
   );
   let shown: { readonly index: number; readonly isOut: boolean } | null = null;
 
-  sheet.addEventListener("close", () => {
-    opened(null);
-    left();
-  });
-  talkSheet.addEventListener("close", left);
+  for (const one of [sheet, talkSheet]) {
+    one.addEventListener("close", () => {
+      // A browser says so a moment later. What is moved in a sheet that was
+      // opened since is saved when that one closes.
+      if (sheet.open || talkSheet.open) return;
+      opened(null);
+      left();
+    });
+  }
   deed.addEventListener("click", () => {
     if (shown === null) return;
     const { index, isOut } = shown;
@@ -180,7 +187,7 @@ export function createDrawingPanel(
   }
   talkDeed.addEventListener("click", () => {
     const cut = cutOf();
-    if (cut === null) return;
+    if (cut === null || !isFree()) return;
     frames ??= {
       drawn: cut.frames.map(canvasOf),
       steady: cut.steadyFrames.map(canvasOf),
@@ -233,10 +240,11 @@ export function createDrawingPanel(
       sheets.open(sheet);
     },
     draw(figure, mending, isBusy) {
-      const { drawing, picture } = mending;
+      const { drawing, picture, saving } = mending;
       const canCut = figure?.libraryId !== undefined && picture !== null;
       talkDeed.hidden = !canCut;
-      talkDeed.disabled = isBusy;
+      // During a save it says why it does not open.
+      talkDeed.disabled = isBusy && saving === null;
       buildTalk({
         ...{ id: picture?.id ?? null, version: picture?.version ?? null },
         check: picture?.check ?? null,

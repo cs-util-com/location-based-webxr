@@ -230,9 +230,10 @@ const slice = createSlice({
         ),
       },
     }),
+    /** The figure on the canvas keeps the cut that it has. Another one can be on
+     *  its way. */
     cutNotSaved: (state, { payload }: PayloadAction<string>) => ({
       ...state,
-      isBusy: false,
       unsaved: { reason: payload, isSaving: false, isCut: true as const },
     }),
     /** The figure with that key is being saved again. */
