@@ -7,7 +7,6 @@
  */
 
 import {
-  cellToBoundary,
   cellToChildren,
   cellToLatLng,
   cellToParent,
@@ -19,7 +18,6 @@ import {
   AffordanceIndex,
   FETCH_RES,
   FIELD_RES,
-  SCORE_CHUNK_RES,
   parseRuleTable,
   type OsmDataSource,
   type OsmFeature,
@@ -168,41 +166,30 @@ describe("a geo-event and the houses of the town", () => {
     expect(inHouses).toEqual([]);
   });
 
-  // Why this test matters: at the rim of a map tile the house can be drawn in
-  // the next tile alone. A search that does not fetch it shows a quest in the
-  // house, and moves it when the user walks on.
-  it("fetches the next map tile before it answers at its rim", async () => {
-    const found: string[] = [];
-    // The rim of a tile, walked in small steps: at one of them the best place
-    // lies so close to the line that the next tile has a say.
-    const corners = cellToBoundary(HOME);
-    for (let step = 0; step < 24 && found.length === 0; step++) {
-      const side = Math.floor(step / 4);
-      const [a, b] = [corners[side], corners[(side + 1) % corners.length]];
-      if (a === undefined || b === undefined) continue;
-      const part = ((step % 4) + 0.5) / 4;
-      const at = {
-        lat: a[0] + part * (b[0] - a[0]),
-        lng: a[1] + part * (b[1] - a[1]),
-      };
-      const park = square(1, [at.lat, at.lng], 0.05, { leisure: "park" });
-      const asked: string[] = [];
-      const pipeline = new DemoPipeline({
-        source: sourceOf(() => [park], asked),
-        table: TABLE,
-      });
-      const { event } = await pipeline.geoEvent(at, "walkable", TIME);
-      const held = new Set(asked);
-      for (const { cell } of event.picks) {
-        const chunk = cellToParent(cell, SCORE_CHUNK_RES);
-        for (const [lat, lng] of cellToBoundary(chunk)) {
-          const tile = latLngToCell(lat, lng, FETCH_RES);
-          expect(held).toContain(tile);
-          if (tile !== cellToParent(cell, FETCH_RES)) found.push(tile);
-        }
-      }
-    }
-    // Otherwise this test has looked at nothing.
-    expect(found.length).toBeGreaterThan(0);
-  }, 60_000);
+  // Why this test matters: a house on the line between two map tiles can look
+  // different in the second one. A search that does not fetch it has no quest
+  // there, or one that moves when the user walks on.
+  it("fetches the map tile that a house on its place reaches into", async () => {
+    const asked: string[] = [];
+    const free = await search(
+      sourceOf(() => [PARK], asked),
+      AT,
+    );
+    const withoutHouse = new Set(asked);
+    const [place] = free.picks;
+    if (place === undefined) throw new Error("no event");
+    // Large enough to reach over the line, small enough to be measured fast.
+    const { lat, lng } = place.position;
+    const house = square(2, [lat, lng], 0.004, { building: "yes" });
+
+    asked.length = 0;
+    await search(
+      sourceOf(() => [PARK, house], asked),
+      AT,
+    );
+
+    const more = asked.filter((tile) => !withoutHouse.has(tile));
+    expect(more.length).toBeGreaterThan(0);
+    expect(new Set(asked).size).toBe(asked.length);
+  });
 });

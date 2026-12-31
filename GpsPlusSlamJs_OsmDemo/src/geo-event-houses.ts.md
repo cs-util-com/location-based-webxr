@@ -33,4 +33,5 @@ for (const tile of houses.takeMissingTiles()) await fetchTile(tile);
 ## Tests
 
 `geo-event-houses.test.ts`: the whole hexagon is scored, missing tiles are named
-once, an event leaves a house, and the next map tile is fetched at a rim.
+once, an event leaves a house, and the map tiles that a house reaches into are
+fetched.

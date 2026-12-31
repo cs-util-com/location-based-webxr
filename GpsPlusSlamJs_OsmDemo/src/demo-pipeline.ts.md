@@ -207,8 +207,8 @@ const lean = await pipeline.update(at, "walkable", undefined, undefined, {
 ## Tests
 
 `geo-event-houses.test.ts` covers the houses: an event moves out of a house that
-is built on its place, and at the rim of a map tile the next one is fetched
-before the search answers.
+is built on its place, and the map tiles that such a house reaches into are
+fetched before the search answers.
 
 `demo-pipeline.test.ts` covers `chunkFor` — four positions where the two
 plausible computations diverge, plus a 1600-point sweep. The rest is covered
