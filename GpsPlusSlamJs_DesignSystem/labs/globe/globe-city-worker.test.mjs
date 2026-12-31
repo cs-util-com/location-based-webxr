@@ -37,9 +37,8 @@ describe("the globe lab's city worker and the tile host", () => {
   });
 });
 
-// Why: the lab once kept a copy of the core's load and build, which fell
-// behind it (it never read the deep heights). A shell that calls the library
-// itself is that copy coming back.
+// Why: a shell that calls the library itself is a copy of the core's load and
+// build, and falls behind it, as with heights the core reads finer.
 describe("the globe lab's city worker is a shell over the shared core", () => {
   it("makes the Globe package's core and calls no library function itself", () => {
     assert.match(

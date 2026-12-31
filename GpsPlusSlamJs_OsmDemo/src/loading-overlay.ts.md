@@ -11,7 +11,7 @@ until something tells it the content has arrived.
   - `host` must be a **positioned** element; the demo passes `#scene`, which is
     already `position: relative`.
   - `options.barMs` overrides `BAR_DURATION_MS` (the tests use it to stay fast).
-- `LoadingOverlay` — `show(message)`, `fail(message)`, `clear()`, `dispose()`.
+- `LoadingOverlay`: `show(message)`, `fail(message)`, `clear()`, `dispose()`.
   `fail` says that the load failed, without the bar, until the next `show`.
 - `BAR_DURATION_MS` (15 s) — how long the bar takes to drain.
 
