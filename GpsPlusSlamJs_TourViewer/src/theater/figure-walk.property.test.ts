@@ -24,13 +24,12 @@ import {
 import { createSkin, type FigureSkin } from "./figure-skin";
 import { walkPose, type StepFeet, type WalkPose } from "./figure-walk";
 import { planSheet } from "./library-sheet";
-import { stickOf, withHeld, type Skeleton, type Spot } from "./skeleton";
+import { type Skeleton, type Spot } from "./skeleton";
 import { guessSkeleton } from "./skeleton-guess";
 import { seenStep, stepSkeleton } from "./step-guess";
 import { createStepSkin } from "./step-skin";
 
 const SEED = 41;
-const SWORD = stickOf([-0.19, 0.56], [-0.3, 0.2]);
 const AS_IT_IS = { high: 1, above: 0 };
 
 const front = (() => {
@@ -233,6 +232,9 @@ function limitsOfStep(
 }
 const limitsOfFront = (strength: number, walk: OwnWalk = { seed: SEED }) =>
   limitsOf(front.skin, front.skeleton.limbs, strength, walk);
+/** Measured once: it takes a second. How far an arm swings is a rule of the
+ *  player on top of it, so the tests of the arms change only what it reads. */
+const measured = limitsOfFront(1);
 
 describe("the drawing of a step in the player", () => {
   const limits = limitsOfFront(STRENGTH.start);
@@ -291,7 +293,7 @@ describe("the drawing of a step in the player", () => {
   it("is not seen when it bears nothing of the walk", () => {
     const stiff = { ...limitsOfStep(step, 1), follow: { head: 0, rest: 0 } };
     const other = createFigurePlayer(front.skin, front.skeleton.limbs, {
-      ...{ strength: 1, limits: limitsOfFront(1), hasMouths: false },
+      ...{ strength: 1, limits: measured, hasMouths: false },
       step: stiff,
     });
     const [one, two] = [0, 0.5].map((second) => other("walking", second, 0.9));
@@ -353,16 +355,16 @@ describe("the arms", () => {
   });
 
   // Why: the same for one with something in its hand, which swings a little.
+  // That a figure with a sword is measured as such is tested with the measuring.
   it("stand still with something in the hand when a person said so", () => {
     const { limbs } = front.skeleton;
     const armR = { ...limbs.armR, swings: false };
+    const laden = ["R"] as const;
+    const limits = { ...measured, arms: { ...measured.arms, laden } };
     const [none, asked] = [armR, { ...armR, isHeldStill: true as const }].map(
       (one) => {
-        const skeleton = withHeld(front.skeleton, "R", SWORD);
-        const own = { ...skeleton.limbs, armR: one };
-        const skin = createSkin(groundOf(standingFigure()), skeleton);
-        const limits = limitsOf(skin, own, 1, { seed: SEED });
-        const player = createFigurePlayer(skin, own, {
+        const own = { ...limbs, armR: one };
+        const player = createFigurePlayer(front.skin, own, {
           ...{ strength: 1, limits, hasMouths: false },
         });
         return player("walking", 0.3, 0).moment.walk!.ask.swings.armR;
@@ -370,10 +372,10 @@ describe("the arms", () => {
     );
     expect(none).toBeGreaterThan(0);
     expect(asked).toBe(0);
-  }, 20_000);
+  });
 
   const swingOf = (limbs: Skeleton["limbs"], walk: OwnWalk): number => {
-    const limits = limitsOf(front.skin, limbs, 1, walk);
+    const limits = { ...measured, walk };
     const player = createFigurePlayer(front.skin, limbs, {
       ...{ strength: 1, limits, hasMouths: false },
     });
@@ -395,7 +397,7 @@ describe("the arms", () => {
     expect(some).toBeGreaterThan(0.2 * all);
     expect(some).toBeLessThan(0.6 * all);
     expect(swingOf(still, { seed: SEED })).toBe(0);
-  }, 20_000);
+  });
 });
 
 // Why: a leg can only be held still by a person, and it went on walking in the
