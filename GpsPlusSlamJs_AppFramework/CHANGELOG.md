@@ -10,6 +10,8 @@
   worker calls. It loads no error service.
 - **`utils/measured-point`** (deep import): `errorAlongM`, the expected error of
   a measured point in one direction, read from its new field `covariance`.
+  `measurePoint` now raises both when the rays miss the point by more than the
+  assumed aiming error explains.
 
 ### Changed
 

@@ -193,6 +193,58 @@ describe('measurePoint', () => {
   });
 });
 
+describe('a hand that is less steady than assumed', () => {
+  /** How often a point of four rays is within the error it states. */
+  const heldPart = (aimDeg: number): number => {
+    const random = bellCurve(5);
+    const tries = Array.from({ length: 600 }, () =>
+      found(
+        measurePoint(
+          raysOnArc({ fromM: 5, count: 4, aimDeg, positionM: 0.01, random })
+        )
+      )
+    );
+    const held = tries.filter((p) => distance(p.point, [0, 1, 0]) <= p.errorM);
+    return held.length / tries.length;
+  };
+
+  // Why this test matters: hands differ and none is measured, so the rays of
+  // a point are the only sign that this hand shakes more than assumed.
+  it('raises the error of the point, also by direction', () => {
+    const rays = raysOnArc({ fromM: 5, count: 4 });
+    const calm = found(measurePoint(rays));
+    // One ray high and one low: the point stays, the rays miss it.
+    const shaky = found(
+      measurePoint(
+        rays.map((r, i) => ({
+          ...r,
+          direction: turnedBy(r.direction, 0, [0.7, -0.7, -0.7, 0.7][i]!),
+        }))
+      )
+    );
+    expect(shaky.badRay).toBeNull();
+    const by = shaky.errorM / calm.errorM;
+    expect(by).toBeGreaterThan(1.5);
+    expect(
+      errorAlongM(shaky, [0, 0, 1]) / errorAlongM(calm, [0, 0, 1])
+    ).toBeCloseTo(by, 1);
+  });
+
+  // Why this test matters: few rays that agree well may do so by chance, so
+  // they must not promise more than the assumed hand does.
+  it('never lowers it for rays that agree', () => {
+    const steady = found(measurePoint(raysOnArc({ fromM: 5, count: 4 })));
+    const usual = 2 * Math.hypot(toRad(0.3) * 5, 0.01);
+    expect(steady.errorM).toBeGreaterThan(usual / Math.sqrt(4));
+    expect(heldPart(0.15)).toBeGreaterThan(0.98);
+  });
+
+  // Why this test matters: without the raise only about 70 % would hold.
+  it('states an error that holds for most points of twice the hand', () => {
+    expect(heldPart(0.6)).toBeGreaterThan(0.8);
+  });
+});
+
 describe('errorAlongM', () => {
   // Why this test matters: rays from few degrees are sharp to the side and
   // blunt along the view. One number for both hides how good a width is.
