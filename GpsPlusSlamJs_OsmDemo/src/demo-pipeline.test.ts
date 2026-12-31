@@ -588,10 +588,9 @@ describe("DemoPipeline.geoEvent", () => {
     //   on unscored ground returns after ONE lookup; a climb with somewhere to
     //   go does five steps of seven neighbours. If these two numbers were ever
     //   equal, the instrumentation would be counting the same thing twice.
-    // - climbs vs the batch size, which is what says the retry batches ran at
-    //   all: one tile evaluating one batch is exactly CANDIDATES_PER_BATCH.
-    // - the reach, which must be larger than a batch by the disk around each
-    //   candidate — the ensure set is the thing the plan predicts is oversized.
+    // - climbs vs the batch size: at least CANDIDATES_PER_BATCH for each tile
+    //   searched. A tile left out for missing ground adds the climbs before that.
+    // - the ground that was read, more cells than a batch has places.
     const pipeline = new DemoPipeline({ source: wideSource(), table: TABLE });
     // At the WIDEST radius, so the finding below cannot be explained away as
     // "the disk was only radius 2".
@@ -604,16 +603,18 @@ describe("DemoPipeline.geoEvent", () => {
     );
 
     expect(event.picks.length).toBeGreaterThan(0);
-    expect(stats.climbsStarted).toBeGreaterThanOrEqual(CANDIDATES_PER_BATCH);
+    expect(stats.climbsStarted).toBeGreaterThanOrEqual(
+      CANDIDATES_PER_BATCH * event.tilesSearched,
+    );
     expect(stats.heatLookups).toBeGreaterThan(stats.climbsStarted);
     expect(stats.reachCells).toBeGreaterThan(CANDIDATES_PER_BATCH);
     // The pinned peak is the number the live counter cannot give: it is back to
     // zero by the time anyone can read it, which is why the index keeps a peak.
     expect(stats.chunksPinnedPeak).toBeGreaterThan(0);
-    // Phases are non-negative and the wall clock is the sum of the three plus
+    // Phases are non-negative and the wall clock is the sum of the two plus
     // whatever falls outside them; asserting an ORDER between them would be a
     // machine-speed test.
-    for (const ms of [stats.deriveMs, stats.ensureMs, stats.climbMs]) {
+    for (const ms of [stats.ensureMs, stats.climbMs]) {
       expect(ms).toBeGreaterThanOrEqual(0);
     }
     // ZERO, AND IT WAS SIX BEFORE THE NEIGHBOUR GATE WAS FIXED. This assertion
