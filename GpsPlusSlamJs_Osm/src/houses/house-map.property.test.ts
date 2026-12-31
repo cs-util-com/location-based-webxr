@@ -9,7 +9,10 @@ import {
 } from "../allocate/index.js";
 import type { OsmTags } from "../model/osm-feature.js";
 import { newGeoEventFor } from "../places/geo-event.js";
-import type { AffordanceIndex } from "../score/affordance-index.js";
+import {
+  type AffordanceIndex,
+  tilesTouching,
+} from "../score/affordance-index.js";
 import type { OsmTileResult } from "../source/osm-data-source.js";
 import { cellCentre } from "../spatial/cell-coverage.js";
 import {
@@ -166,6 +169,22 @@ describe("houses on every device", () => {
   // Why this test matters: people walk in from different sides. Whatever one
   // of them was told early has to be what everybody is told in the end.
   it("moves no place when map tiles come in another order", () => {
+    // Chance alone may bring the tiles around the town late in every run, and
+    // then nothing is answered early. In this run they come first.
+    const { lat, lng } = AT_THE_RIM;
+    const needed = tilesTouching({
+      south: lat,
+      north: lat,
+      west: lng,
+      east: lng,
+    });
+    const plain = new LittleTown(AT_THE_RIM).draw(
+      { building: "yes" },
+      [-40, -40, 40, 40],
+    );
+    const neededFirst = plain
+      .tiles()
+      .map(({ tile }) => (needed.includes(tile) ? 0 : 1));
     let early = 0;
     fc.assert(
       fc.property(town, keys, (drawn, order) => {
@@ -179,12 +198,12 @@ describe("houses on every device", () => {
           for (const [what, answer] of answersOf(index)) {
             if (answer === undefined) continue;
             expect([what, answer]).toEqual([what, final.get(what)]);
-            if (near.indexOf(tile) < 4) early++;
+            if (near.slice(0, 4).includes(tile)) early++;
           }
         }
         expect(answersOf(index)).toEqual(final);
       }),
-      { numRuns: 6 },
+      { numRuns: 7, examples: [[plain, neededFirst]] },
     );
     expect(early).toBeGreaterThan(0);
   }, 30_000);
