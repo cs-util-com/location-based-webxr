@@ -4,8 +4,10 @@
  * @see talk-choice.ts.md
  */
 
-import type { TalkChoice } from "./maker-draft.js";
 import type { FrameCheck } from "./sheet-check.js";
+
+/** `steady`: only the head moves. */
+export type TalkChoice = "drawn" | "steady";
 
 export interface TalkPictures {
   /** One canvas for each way. The page draws on them. */

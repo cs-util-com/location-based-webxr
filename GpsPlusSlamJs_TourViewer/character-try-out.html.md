@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A prototype page: someone who has just made a character (`characters.html`) sees how it looks and moves in the AR theater before they use it in a play. A build entry linked from nothing (`/tour/character-try-out.html` on the site).
+A prototype page: someone who has just made a character (`theater-skeleton.html`) sees how it looks and moves in the AR theater before they use it in a play. A build entry linked from nothing (`/tour/character-try-out.html` on the site).
 
 ## The address
 

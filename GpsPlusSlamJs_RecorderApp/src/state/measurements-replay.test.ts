@@ -13,8 +13,10 @@ import {
 } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import { originReset } from 'gps-plus-slam-app-framework/state/tracking-slice';
+import { measurePoint } from 'gps-plus-slam-app-framework/utils/measured-point';
+import { doesPointEnd } from '../measuring/point-end';
 import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
-import { pointActions, raysAt } from '../test-utils/measuring-rays';
+import { pointActions, rayFrom, raysAt } from '../test-utils/measuring-rays';
 import {
   areaClosed,
   lineFinished,
@@ -157,5 +159,21 @@ describe('measurements in a recording', () => {
     const fresh = createSurveyPointTestStore().getState();
     expect(store.getState().measurements).toEqual(fresh.measurements);
     expect(store.getState().measuringMode).toEqual(fresh.measuringMode);
+  });
+
+  // Why: which rays belong to a point was decided when they were shot. A
+  // rule that would end the point earlier must not cut an old one apart.
+  it('keeps the points of a recording made under another rule', () => {
+    const rays = [-30, 30, 30, 0].map((turn) => rayFrom(A, turn));
+    expect(doesPointEnd(measurePoint(rays.slice(0, 3)), 3)).toBe(true);
+    const old = rays.map((ray, i) =>
+      rayFired({ ray, completesPoint: i === rays.length - 1 })
+    );
+    const written = JSON.parse(
+      JSON.stringify([start, ...old, ...pointActions(B)])
+    ) as UnknownAction[];
+    const { measurements, open } = replay(written).getState().measurements;
+    expect(open).toBeNull();
+    expect(measurements[0]!.points.map((p) => p.rays.length)).toEqual([4, 3]);
   });
 });

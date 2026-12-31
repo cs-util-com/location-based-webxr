@@ -7,7 +7,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Vector3 } from 'gps-plus-slam-js';
 import { uniformIn } from '../test-utils/uniform-arbitrary.js';
-import { measurePoint } from './measured-point.js';
+import { errorAlongM, measurePoint } from './measured-point.js';
 import { distance } from './spacing.js';
 import { raysPoint } from './rays-point.js';
 import { addScaled, sub, unitOf } from './vector3.js';
@@ -97,5 +97,19 @@ describe('raysPoint', () => {
         [along, along]
       )
     ).toBeNull();
+  });
+
+  // Why this test matters: an error read in one direction may only be more
+  // exact than the point's own figure, never promise less than it.
+  it('has no direction with a larger error than its own', () => {
+    fc.assert(
+      fc.property(scene, place, ([mark, eyes], direction) => {
+        const quality = measurePoint(aimedAt(mark, eyes));
+        if (quality.state === 'none') return;
+        const along = errorAlongM(quality, direction);
+        expect(along).toBeGreaterThan(0);
+        expect(along).toBeLessThanOrEqual(quality.errorM * (1 + 1e-6));
+      })
+    );
   });
 });

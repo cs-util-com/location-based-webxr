@@ -12,6 +12,7 @@ Turns the measurements of a recording into the list of the summary and into text
 ## Invariants and assumptions
 
 - **Every doubt is in it:** weak points, lengths across a move of the tracking, corners that do not lie in one surface. Text that is sent on has no picture to explain it.
+- **Each length has its own error** beside it, but none across a move of the tracking: that of its two points would vouch for too much.
 - The names and numbers are those of `describe.ts`, so the summary says what the cards said.
 - A single point has no size and is left out. So is a point that was never finished.
 

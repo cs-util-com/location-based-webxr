@@ -54,8 +54,8 @@ describe("any way through the play with cutting in and going back", () => {
       }),
       { numRuns: 300 },
     );
-    // The property says something only if there were any. About 24 of 300 ways
-    // have a cut; how many exactly depends on the seed, so no number is asked.
-    expect(waysWithCuts).toBeGreaterThan(0);
+    // The property says something only if there were some. About 24 of 300 ways
+    // have a cut; the fewest in 1000 seeds were 11.
+    expect(waysWithCuts).toBeGreaterThanOrEqual(5);
   });
 });

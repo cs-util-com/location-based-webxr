@@ -36,9 +36,12 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - A new picture closes all sheets but the one with an open question for a name. When several files come at once, one that was refused is told in a note as soon as the next one takes its card away.
 - The list is read anew when the page comes to the front.
 - Ctrl+Z does nothing while a sheet is open.
-- This page has no error reports: they would be requests that it did not make before.
+- The error reports start before all other code: the page imports `src/characters/monitor-start.ts` first, and `#new` has their switch.
+- The address is read once (`makerAsked`). With `start=new` the newest character is not fetched.
+- Escape closes the uppermost sheet, else the panel of a point, and takes the key with `preventDefault`. With neither open the key is left alone: in the dialog of the Tour Editor it closes that.
+- The page tells the one around it when it may be taken away (`offerEndOfWork`): it closes its sheets, which starts the save of a new cut, ends the Undo offers, and waits for the pictures and saves under way. The answer is `false` when something failed since, or when a figure could not be saved: then a person has to see it.
 - The free area, which no panel covers, is the element `#free` of the page.
 
 ## Tests
 
-`playwright-tests/theater-skeleton.spec.js`.
+`playwright-tests/theater-skeleton.spec.js`; `character-maker.spec.js` (`start=new`); `editor3d-characters.spec.js` (Escape and the end of the work in the dialog).
