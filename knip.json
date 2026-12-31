@@ -89,6 +89,7 @@
         "src/ar/photo-poses-piece.ts",
         "src/ar/walk-lens.ts",
         "src/utils/run-guard.ts",
+        "src/utils/cut-background.ts",
         "src/ar/walk-captures.ts",
         "src/ar/walk-window-settings.ts",
         "config/eslint.config.mjs"

@@ -17,10 +17,10 @@ import {
   type BottomRow,
 } from "./sheet-align.js";
 import { checkFrames, steadyBody, type FrameCheck } from "./sheet-check.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
 import {
   countError,
   CutError,
-  cutBackground,
   findFigures,
   type CutPhase,
   type Figures,

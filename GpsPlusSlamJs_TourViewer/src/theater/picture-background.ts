@@ -6,8 +6,10 @@
  */
 
 import { lowerMedian } from "gps-plus-slam-app-framework/utils/median";
-import { CUT_SETTINGS } from "../characters/cut-settings";
-import { cutBackground } from "../characters/sheet-cut";
+import {
+  BACKGROUND_SETTINGS,
+  cutPicture,
+} from "gps-plus-slam-app-framework/utils/cut-background";
 import type { Pixels } from "./figure-picture";
 
 /** `none`: the figure is cut out. `plain`: one even colour, which can be taken
@@ -18,11 +20,11 @@ type Colour = readonly [number, number, number];
 
 const SOLID = 127;
 /** Nobody sees a pixel below this. */
-const SEEN = CUT_SETTINGS.alphaThr;
+const SEEN = BACKGROUND_SETTINGS.alphaThr;
 /** Less of the edge than this is a hand or a hat that touches it. */
 const COVERED = 0.6;
 /** So much of the edge has one colour, but for so many steps of a channel. */
-const ALIKE = { part: 0.9, steps: 28 } as const;
+const ALIKE = { part: 0.9, steps: BACKGROUND_SETTINGS.whiteTol } as const;
 
 /** Where the pixels of the edge begin in `data`, without the lower one: many
  *  figures stand on it or are cut off by it. */
@@ -71,23 +73,19 @@ export function withoutBehind(picture: Pixels): Pixels {
   if (is !== "plain" || colour === undefined) {
     throw new Error("There is no even colour behind the figure.");
   }
-  const { shadowFloor, shadowSpread } = CUT_SETTINGS;
+  const { shadowFloor, shadowSpread } = BACKGROUND_SETTINGS;
   // A soft shadow on the ground is light and grey like the ground itself. On
   // any other colour that would be a white coat.
   const isLightGrey =
     Math.min(...colour) >= shadowFloor &&
     Math.max(...colour) - Math.min(...colour) <= shadowSpread;
   const { width, height } = picture;
-  const { alpha, rgb } = cutBackground(
-    // From a corner that is gone already the wall is taken away too.
+  // From a corner that is gone already the wall is taken away too.
+  return cutPicture(
     { width, height, data: filled(picture, colour) },
-    { ...CUT_SETTINGS, shadowOn: isLightGrey },
-    colour,
+    {
+      settings: { ...BACKGROUND_SETTINGS, shadowOn: isLightGrey },
+      known: colour,
+    },
   );
-  const data = new Uint8ClampedArray(rgb);
-  alpha.forEach((value, i) => {
-    const o = i * 4 + 3;
-    data[o] = Math.round((value * picture.data[o]!) / 255);
-  });
-  return { width, height, data };
 }

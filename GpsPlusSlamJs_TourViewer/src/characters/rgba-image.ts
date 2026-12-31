@@ -7,12 +7,8 @@
  * @see rgba-image.ts.md
  */
 
-export interface RgbaImage {
-  readonly width: number;
-  readonly height: number;
-  /** `width * height * 4` bytes, R G B A per pixel. */
-  readonly data: Uint8ClampedArray;
-}
+import type { RgbaImage } from "gps-plus-slam-app-framework/utils/cut-background";
+export type { RgbaImage };
 
 /** A transparent picture of `width` x `height`. */
 export function blankImage(width: number, height: number): RgbaImage {

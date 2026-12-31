@@ -5,7 +5,7 @@
  */
 import fc from "fast-check";
 import { expect, it } from "vitest";
-import { cellAt, spread, toSpot } from "./figure-ground";
+import { cellAt, runsIn, spread, toSpot } from "./figure-ground";
 
 const grid = fc
   .record({
@@ -70,6 +70,27 @@ it("gives a cell back for the spot in its middle", () => {
       const ground = { w, h, solid: new Uint8Array(w * h) };
       const [x, y] = [cell % w, Math.floor(cell / w)];
       expect(cellAt(ground, toSpot(ground, x + 0.5, y + 0.5))).toBe(cell);
+    }),
+  );
+});
+
+// Why: the legs and arms of both guesses are read from these stretches. One that
+// ends a cell early or loses the last cell of a row moves a foot.
+it("gives all that is solid in a row, and nothing twice", () => {
+  fc.assert(
+    fc.property(grid, ({ w, h, open }) => {
+      const solid = Uint8Array.from(open, Number);
+      for (let y = 0; y < h; y++) {
+        const runs = runsIn({ w, h, solid }, y);
+        const cells = runs.flatMap(([from, to]) =>
+          Array.from({ length: to - from }, (_, i) => from + i),
+        );
+        const row = [...solid.subarray(y * w, (y + 1) * w)];
+        expect(cells).toEqual(row.flatMap((on, x) => (on === 1 ? [x] : [])));
+        runs.slice(1).forEach(([from], n) => {
+          expect(from).toBeGreaterThan(runs[n]![1]);
+        });
+      }
     }),
   );
 });

@@ -251,9 +251,6 @@ interface Before {
   readonly endS: number;
   /** The take of the unit does not begin sooner. */
   readonly leastStartS: number;
-  /** Nor sooner than this, or a take that it cuts would have too little left.
-   *  0 where it cuts none that stays. */
-  readonly leastCutS: number;
 }
 
 /** The last unit that is shown of the other row of the actor before `take`
@@ -281,7 +278,7 @@ function overOf(
     const { startS: at } = cut;
     return {
       last: { take: cut, piece: null, at, endS: endOf(cut) },
-      isMoving: false,
+      isMoving: units.findIndex((o) => o.take === cut) >= other!.first,
       isHeard: false,
     };
   }
@@ -292,11 +289,7 @@ function overOf(
 
 /** What is before the first unit of `row` that moves: in its row, and in the
  *  other one of its actor. */
-function beforeOf(
-  moving: readonly Moving[],
-  { row, first }: Moving,
-  byS: number,
-): Before {
+function beforeOf(plan: Plan, { row, first }: Moving, byS: number): Before {
   const unit = row.units[first - 1] ?? null;
   const { take } = row.units[first]!;
   // A quiet that is too short to give way stays.
@@ -305,12 +298,11 @@ function beforeOf(
     unit,
     endS: unit?.endS ?? 0,
     leastStartS: isStiff ? endOf(unit.take) : (unit?.endS ?? 0),
-    leastCutS: 0,
   };
   // What the waiting take hides may lie under it, wherever that one ends.
   const isUnder = !row.waits && take.shownS === 0;
   const over =
-    isUnder || unit?.take === take ? null : overOf(moving, row, take);
+    isUnder || unit?.take === take ? null : overOf(plan.moving, row, take);
   if (over === null) return own;
   const { last, isMoving, isHeard } = over;
   // The one that is cut gives way up to its last word, and stays long enough
@@ -319,13 +311,24 @@ function beforeOf(
   const quietS = isHeard ? last.take.shownS : 0;
   const cutS = last.piece ? last.endS : last.take.startS + quietS;
   const endS = isCut ? cutS : endOf(last.take);
-  const leastS = isCut ? Math.max(endS, last.take.startS + LEAST_S) : endS;
+  // Of one that is not heard only its start counts, which `cutFrom` knows.
+  const heardS = isHeard ? endS + (isMoving ? byS : 0) : 0;
+  const cutFromS = isCut ? cutFrom(plan, last.take, byS) : 0;
   return {
     unit,
     endS: isMoving ? own.endS : Math.max(endS, own.endS),
-    leastStartS: Math.max(leastS + (isMoving ? byS : 0), own.leastStartS),
-    leastCutS: isCut && !isMoving ? leastS : 0,
+    leastStartS: Math.max(heardS, cutFromS, own.leastStartS),
   };
+}
+
+/** The first second at which `cut` can be cut when what moves plays `byS`
+ *  later. How far it moves itself is not always the whole way: it may have
+ *  begun already, or its quiet may give way. */
+function cutFrom(plan: Plan, cut: EditedTake, byS: number): number {
+  const one = plan.moving.find(({ row }) => row.takes.includes(cut))!;
+  const takes = moved(plan, one, shiftOf(plan, one, byS));
+  const to = takes.find(({ takeId }) => takeId === cut.takeId) ?? cut;
+  return to.startS + LEAST_S;
 }
 
 /** The first unit of a row that moves with a speech that begins at `g`. A take
@@ -367,14 +370,11 @@ function moved(plan: Plan, one: Moving, byS: number): EditedTake[] {
 
 /** The take of the first unit that moves, which is the first one in it, and
  *  the take before it when the quiet at its end changes. */
-function begun(
-  { moving, blocks, lastStartS }: Plan,
-  one: Moving,
-  byS: number,
-): EditedTake[] {
+function begun(plan: Plan, one: Moving, byS: number): EditedTake[] {
+  const { blocks, lastStartS } = plan;
   const unit = one.row.units[one.first]!;
   const { take, piece, at } = unit;
-  const before = beforeOf(moving, one, byS);
+  const before = beforeOf(plan, one, byS);
   const toS = at + byS;
   const headS = at - take.startS;
   const recordedS = piece === null ? 0 : piece.fromS - firstSecond(take);
@@ -459,12 +459,14 @@ function planOf(
       })),
   );
   const lastStartS = Math.max(0, ...stays.map(({ at }) => at));
+  const plan = { moving, blocks, lastStartS };
   const limits = [
     ...moving
       .filter(({ row, first }) => row.units.slice(first).some(isShown))
       .map((one) => ({
         leastS: Math.max(
-          leastOf(moving, one),
+          leastOf(plan, one),
+          leastOfCut(plan, one),
           leastBehind(moving, one),
           leastInTake(one, lastStartS),
         ),
@@ -482,7 +484,7 @@ function planOf(
     .filter(({ row, first }) => first < row.units.length)
     .map(({ row }) => endOf(row.takes.at(-1)!));
   return {
-    ...{ moving, blocks, lastStartS },
+    ...plan,
     limit: { ...limit, leastS: Math.min(0, limit.leastS) },
     mostS: Math.max(0, LONGEST_S - Math.max(...endsS)),
   };
@@ -490,19 +492,42 @@ function planOf(
 
 /** How far the first unit that moves in a row can go before its actor would
  *  talk over itself. */
-function leastOf(moving: readonly Moving[], one: Moving): number {
-  const { endS, leastCutS } = beforeOf(moving, one, 0);
+function leastOf(plan: Plan, one: Moving): number {
+  const { endS } = beforeOf(plan, one, 0);
   const { at, piece, take } = one.row.units[one.first]!;
+  if (endS > 0) return endS + REST_S - at;
   // Before the first one there is nobody to talk over: only its head, if it
   // has one, does not vanish.
-  const isHead = piece !== null && piece.fromS - firstSecond(take) >= HEAD_S;
-  if (Math.max(endS, leastCutS) > 0) {
-    // A take that is cut sooner is replaced whole, and back in the scene once
-    // the other one has gone on past its start.
-    const beginsS = isHead ? at - HEAD_S : take.startS;
-    return Math.max(endS + REST_S - at, leastCutS - beginsS);
+  return hasHead(take, piece) ? HEAD_S - at : -take.startS;
+}
+
+const hasHead = (take: EditedTake, piece: Piece | null): boolean =>
+  piece !== null && piece.fromS - firstSecond(take) >= HEAD_S;
+
+/** The same for a take that cuts another one. That one is replaced whole when
+ *  it is cut sooner, and back in the scene once the other one has gone on past
+ *  its start. */
+function leastOfCut(plan: Plan, one: Moving): number {
+  const { take, piece, at } = one.row.units[one.first]!;
+  const cutsId = take.waits?.cutsId;
+  const cut = plan.moving
+    .flatMap(({ row }) => row.takes)
+    .find(({ takeId }) => takeId === cutsId);
+  const isFirst = one.row.units[one.first - 1]?.take !== take;
+  if (cut === undefined || !isFirst) return -Infinity;
+  const beginsS = hasHead(take, piece) ? at - HEAD_S : take.startS;
+  const isEnough = (byS: number): boolean =>
+    beginsS + byS >= cutFrom(plan, cut, byS);
+  // The one that is cut never moves further than this one, so there is one
+  // place from which on enough is left. Halved so often a scene is exact to
+  // the last bits.
+  let [tooFarS, leastS] = [-beginsS, 0];
+  for (let n = 0; n < 50; n++) {
+    const byS = (tooFarS + leastS) / 2;
+    if (isEnough(byS)) leastS = byS;
+    else tooFarS = byS;
   }
-  return isHead ? HEAD_S - at : -take.startS;
+  return leastS;
 }
 
 /** The same for the first speech of a take that has begun by `lastStartS`: the
@@ -511,8 +536,7 @@ function leastInTake({ row, first }: Moving, lastStartS: number): number {
   const { take, piece, at } = row.units[first]!;
   const isFirst = row.units[first - 1]?.take !== take;
   if (!isFirst || piece === null || take.startS > lastStartS) return -Infinity;
-  const isHead = piece.fromS - firstSecond(take) >= HEAD_S;
-  return isHead ? take.startS + HEAD_S - at : -Infinity;
+  return hasHead(take, piece) ? take.startS + HEAD_S - at : -Infinity;
 }
 
 /** The same for a take behind it that is seen while what is before it is not:
@@ -526,26 +550,24 @@ function leastBehind(moving: readonly Moving[], { row, first }: Moving) {
   return endOf(over.last.take) - shown.take.startS;
 }
 
+/** By how much the first unit that moves in a row does, when what is seen
+ *  plays `byS` later. What nobody sees now moves as far as it can, and stops
+ *  nobody. */
+function shiftOf(plan: Plan, one: Moving, byS: number): number {
+  const units = one.row.units.slice(one.first);
+  if (units.length === 0 || units.some(isShown)) return byS;
+  const leastS = Math.max(
+    leastOf(plan, one),
+    leastInTake(one, plan.lastStartS),
+  );
+  return Math.max(byS, Math.min(0, leastS));
+}
+
 /** The other times of the play when what moves plays `byS` later. */
 function timesAfter(plan: Plan, byS: number): Retimed[] {
-  const changed = plan.moving.flatMap((one) => {
-    const shown = one.row.units.slice(one.first);
-    // What nobody sees now moves as far as it can, and stops nobody.
-    const isHidden = shown.length > 0 && !shown.some(isShown);
-    const leastS = isHidden
-      ? Math.min(
-          0,
-          Math.max(
-            leastOf(plan.moving, one),
-            leastInTake(one, plan.lastStartS),
-          ),
-        )
-      : byS;
-    return moved(plan, one, Math.max(byS, leastS));
-  });
   return retimed(
     plan.moving.flatMap(({ row }) => row.takes),
-    changed,
+    plan.moving.flatMap((one) => moved(plan, one, shiftOf(plan, one, byS))),
   );
 }
 
