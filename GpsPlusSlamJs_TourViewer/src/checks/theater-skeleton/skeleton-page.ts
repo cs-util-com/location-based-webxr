@@ -248,11 +248,14 @@ export function startSkeletonPage(root: Document): void {
   /** Each word about a fault has its own place and time, so that nothing that
    *  is said after it takes it away. The same words are there once. */
   const troubles = new Map<string, Toast>();
+  /** How many faults were said since the page is open. */
+  let faultsSaid = 0;
   function say(words: string, isError = false): void {
     if (!isError) {
       toast.show(words);
       return;
     }
+    faultsSaid++;
     const how = { className: "toast bad", lingerMs: TROUBLE_MS };
     const own = troubles.get(words) ?? createToast(notes, how);
     troubles.set(words, own);
@@ -737,6 +740,7 @@ export function startSkeletonPage(root: Document): void {
   /** For the page around this one, which is about to take it away. */
   async function endWork(): Promise<boolean> {
     const { trouble, unsaved } = getState();
+    const saidBefore = faultsSaid;
     makeWay();
     await shelf.settled();
     for (;;) {
@@ -752,7 +756,9 @@ export function startSkeletonPage(root: Document): void {
     }
     const now = getState();
     // Who was told before and leaves all the same is not held up again.
+    // What went wrong with a picture that nobody looks at any more is only said.
     return (
+      faultsSaid === saidBefore &&
       (now.trouble === "" || now.trouble === trouble) &&
       (now.unsaved === null || unsaved !== null)
     );
