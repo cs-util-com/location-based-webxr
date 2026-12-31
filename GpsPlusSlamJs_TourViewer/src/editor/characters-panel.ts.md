@@ -112,7 +112,11 @@ rather than pushing the list past a phone's window
   outside the frame or inside it (a key pressed in the maker reaches the
   frame's own document, so the panel listens there on each load; an
   Escape the maker used itself, `defaultPrevented`, is left alone).
-  Closing empties the frame, so the maker stops running.
+  While the maker still has work (a picture that is cut, a save), "Back"
+  shows "Saving..." and the dialog stays until that is done
+  (`endOfWorkIn` of `../characters/maker-frame.ts`). It stays open when
+  something failed meanwhile that a person has to see. A second Escape
+  leaves at once. Closing empties the frame, so the maker stops running.
 
 ## Invariants and assumptions
 
@@ -150,7 +154,7 @@ const characters = createCharactersPanel({
   dom,
   tour: () => (editor ? charactersTour(editor) : null),
   library: characterLibraryNow,
-  makerUrl: "./characters.html",
+  makerUrl: "./theater-skeleton.html",
   say: toast,
 });
 fileCharactersButton.addEventListener("click", () => characters.open());
@@ -173,7 +177,8 @@ const made = await characters.makeForTour(); // TourCharacter | null
     picture);
   - add: busy state, success, refusal and failure; "add all"; "not now";
   - remove and its Undo, and a refused remove;
-  - the maker: its URL, closing it, and the "nothing new" line;
+  - the maker: its URL, closing it, the "nothing new" line, and that Back
+    waits for its work, stays where that failed, and goes at the second try;
   - the maker over the editor: `makerShown` on open and close, `hold`
     from the close until the add settled (taken down after a success,
     after nothing saved and after a failure after the close, which is

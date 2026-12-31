@@ -489,8 +489,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   workspace's globe package (`gps-plus-slam-globe`). `app-bundle.test.ts`
   builds its editor blocks with Vite and fails if the build holds two copies
   of three.
-- `characters/`: the character maker (`characters.html`) and its library on the
-  device. A character is handed on as one PNG that shows all its poses, with
+- `characters/`: what the character maker (`theater-skeleton.html`) cuts, checks
+  and keeps in its library on the device. `characters.html` only leads there. A character is handed on as one PNG that shows all its poses, with
   its record inside (`characters/character-exchange.ts` says in which forms).
   It takes a sheet of four drawings, of two rows of four, or one of
   4 x 4 (`characters/sheet-grid.ts`), whose last eight (strike to defeated)
@@ -568,10 +568,10 @@ Every module has a sidecar `.md` next to it. In `src/`:
   (`/tour/theater-puppet.html`, linked from nothing), a page to feel how it is
   to lead a small figure through the room like a puppet.
 - `checks/theater-skeleton/`: `theater-skeleton.html`
-  (`/tour/theater-skeleton.html`, linked from nothing), a page on which a
-  person puts the points of a figure's rough skeleton where they belong, while
-  copies of it walk, talk, strike and turn beside it. It opens a sheet of the
-  character maker with all its drawings, saves it at once as a character of the
+  (`/tour/theater-skeleton.html`), the character maker, which the Tour Editor
+  opens in a dialog (`characters/maker-frame.ts`). On it a person puts the points of a figure's rough skeleton where they belong, while
+  copies of it walk, talk, strike and turn beside it. It opens a drawn
+  sheet with all its drawings, saves it at once as a character of the
   device, holds the library of those characters, and bends those that have the stance of
   the first one (`theater/stance.ts`). A drawing that came out badly can be left
   out of the character and taken in again, and while the picture is open it can be
