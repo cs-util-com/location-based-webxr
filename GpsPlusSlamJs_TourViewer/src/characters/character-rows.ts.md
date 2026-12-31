@@ -4,7 +4,7 @@
 
 ## Public API
 
-- `stackRows(upper, lower, actions?): Promise<Blob>`: a PNG of 2048 x 2048, `upper` in its upper half; with `actions` of 2048 x 3072, those in its lowest third, four in a row. The place of a `lower` that is `undefined` and of an action that is `null` stays empty. Rejects when one of them does not decode or the device draws no picture.
+- `stackRows(upper, lower, actions?, lowerSizes?): Promise<Blob>`: a PNG of 2048 x 2048, `upper` in its upper half; with `actions` of 2048 x 3072, those in its lowest third, four in a row. The place of a `lower` that is `undefined` and of an action that is `null` stays empty. So does the cell of a drawing that is `null` in `lowerSizes`: the library keeps the picture of one that was left out. Rejects when one of them does not decode or the device draws no picture.
 - `squareOf(row, i)`: a copy of drawing `i` of the eight out of that third.
 - `rowsOf(tall, count)`: a decoded picture in so many rows of one height, as views on its bytes: nothing is copied, and a change of one is a change of `tall`. The height has to be a multiple of `count`; the caller has checked the size.
 
@@ -19,7 +19,12 @@
 ## Example
 
 ```ts
-const picture = await stackRows(files.frames, files.bottom.picture);
+const picture = await stackRows(
+  files.frames,
+  files.bottom.picture,
+  undefined,
+  files.bottom.sizes,
+);
 const bytes = exchangeBytes(
   new Uint8Array(await picture.arrayBuffer()),
   files.record,

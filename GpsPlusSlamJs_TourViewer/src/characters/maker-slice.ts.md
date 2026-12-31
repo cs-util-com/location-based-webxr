@@ -21,7 +21,7 @@
   - `copied(at)` (a finite time >= 0, else ignored), `copyRefused()`.
   - `cutStarted()`: ignored while a cut runs; otherwise clears the failure, the talk choice, what was left out and the saved id, goes to step 4, sets `cutting` and moves the generation.
   - `cutFinished()` (`ready`, version + 1), `cutFailed(message)` (only while a cut runs: `none`, the failure kept to `TEXT_MAX` characters, an empty message becoming "Something went wrong"; with no cut running it is ignored, so a stale failure never drops the cut on screen, which would lose the author's picture and leave the check step showing without a cut), `cutAborted()` (`cutting` becomes `none`, else nothing), `cutReplaced()` (version + 1, only with a cut).
-  - `talkChosen("drawn" | "steady")` (version + 1; anything else ignored), `groundChosen(id)` (an unknown backdrop ignored), `cutChanged(choice)` (through `cutChoiceOf`: a value outside its slider's range takes its default), `cutReset()`.
+  - `talkChosen("drawn" | "steady")` (version + 1; anything else ignored), `groundChosen(id)` (an unknown backdrop ignored), `cutChanged(choice)` (through `cutChoiceOf`: a value outside its slider's range takes its default).
   - `bottomToggled(i)`: drawing `i` below the upper row (0 back, 1 step, 2 raised, 3 hurt, 4 to 11 the eight of a sheet of 16) is left out, or taken in again; any other number ignored. It does not move the version: the previews show the upper row.
   - `named(name)`: kept to `TEXT_MAX` (200) characters, as `draftOf` reads a stored name back.
   - `saved({ id, name, generation })`: the library saved the draft of `generation`; ignored when the generation has moved since (that draft was replaced while it was written) or for a non-string id or name; id and name kept to `TEXT_MAX`.

@@ -17,22 +17,25 @@ export class BuildMemoryLog {
 
   constructor(private readonly readHeap: () => HeapMemory | undefined) {}
 
-  /** Runs `build` and reads the heap around it when it built a part. */
-  around<T extends CityUpdate | undefined>(build: () => T): T {
+  /**
+   * Reads the heap before a build; the function it returns takes what was
+   * built and reads the heap after it, when that is a part.
+   */
+  start(): (city: CityUpdate | undefined) => void {
     const heapBefore = this.readHeap();
-    const city = build();
-    if (city?.part === undefined) return city;
-    const heapAfter = this.readHeap();
-    this.memory = {
-      ...(heapBefore === undefined ? {} : { heapBefore }),
-      ...(heapAfter === undefined ? {} : { heapAfter }),
-      largestReplyBytes: this.memory?.largestReplyBytes ?? 0,
+    return (city) => {
+      if (city?.part === undefined) return;
+      const heapAfter = this.readHeap();
+      this.memory = {
+        ...(heapBefore === undefined ? {} : { heapBefore }),
+        ...(heapAfter === undefined ? {} : { heapAfter }),
+        largestReplyBytes: this.memory?.largestReplyBytes ?? 0,
+      };
     };
-    return city;
   }
 
   /**
-   * Takes the size of what `around` returned. A call of its own because it
+   * Takes the size of what was built. A call of its own because it
    * walks the whole reply: the caller reads its clock first.
    */
   replied(city: CityUpdate): void {

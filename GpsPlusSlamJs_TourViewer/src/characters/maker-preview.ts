@@ -8,7 +8,9 @@
 import type { BackdropId } from "./maker-draft.js";
 import type { RgbaImage } from "./rgba-image.js";
 
-export type Backdrop = BackdropId | "checks";
+/** `split`: dark on the left and light on the right, so that a rim of either
+ *  kind is seen. */
+export type Backdrop = BackdropId | "checks" | "dark" | "light" | "split";
 
 export const BACKDROPS: readonly {
   id: BackdropId;
@@ -48,6 +50,8 @@ const SKY_GROUND: Record<
   snow: [["#9cc4e8", "#dcebf7"], "#c9d6e2", ["#f6f9fc", "#dbe4ee"]],
 };
 
+const PLAIN = { dark: "#1b2030", light: "#f6f9fc" } as const;
+
 /** The mouth pattern while talking: 0 closed, 1 half open, 2 wide open. */
 const TALK = [1, 2, 1, 2, 2, 1, 0, 1, 2, 1, 2, 0, 1, 2, 2, 1] as const;
 const TALK_PERIOD_MS = 2800;
@@ -83,6 +87,13 @@ function paintBackdrop(
         ctx.fillRect(x, y, s, s);
       }
     }
+    return;
+  }
+  if (kind === "dark" || kind === "light" || kind === "split") {
+    ctx.fillStyle = kind === "light" ? PLAIN.light : PLAIN.dark;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = PLAIN.light;
+    if (kind === "split") ctx.fillRect(w / 2, 0, w / 2, h);
     return;
   }
   const [sky, horizon, ground] = SKY_GROUND[kind];
@@ -177,7 +188,23 @@ export function drawFeet(
   ctx.restore();
   if (!frame) return;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(frame, 156, 899, 200, 125, 0, 0, w, h);
+  ctx.drawImage(frame, 156, frame.height - 125, 200, 125, 0, 0, w, h);
+}
+
+/** `picture` as large as it fits, whole, on a plain ground. */
+export function drawWhole(
+  canvas: HTMLCanvasElement,
+  picture: HTMLCanvasElement,
+  kind: Backdrop,
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const { width: w, height: h } = canvas;
+  paintBackdrop(ctx, w, h, kind);
+  const s = 0.94 * Math.min(w / picture.width, h / picture.height);
+  const [wide, high] = [picture.width * s, picture.height * s];
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(picture, (w - wide) / 2, (h - high) / 2, wide, high);
 }
 
 /** Preview animations kept by slot (a canvas's id). */

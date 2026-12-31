@@ -24,6 +24,16 @@
 - Types: `StoreAccess`, `RefreshCycleOptions`. The narrowed worker surface (`RefreshWorker`) is module-private — it exists so `refresh-cycle.test.ts` can drive the cycle without a worker.
 - **`onCity` is called BEFORE `snapshotReady` is dispatched**, and the order is load-bearing: the mesh cannot live in the store (`Float32Array` vertex data, which RTK rejects), but the 3D view draws from a snapshot subscription, so a dispatch first would draw the new snapshot against the previous position's buildings. Pinned by its own test, because both orders end in the same final state and only the intermediate frame differs.
 
+- **A pass can publish in steps** (`UpdateStep`): the worker has the areas
+  seconds before the houses, and each step is handed on when it comes, under the
+  same two guards as the reply (superseded, data failure from outside). The
+  snapshot is dispatched once per pass, with whichever message brings it first;
+  geometry that comes after it goes to `onCity` and then to the optional
+  `redraw()`, which draws the 3D view without the flat map. Before
+  each `onCity` the store is told whether houses are still due
+  (`housesDueChanged`: true with a step, false with the reply), for the status
+  line.
+
 ## Invariants & assumptions
 
 - **A data failure and a view failure are different events and get different treatment.** The old `doRefresh` wrapped fetch-and-score _and_ both view renders in one `try`, so an Overpass 429 and a lost WebGL context arrived at the same `catch`. A data failure means nothing new was produced, so anything still drawn is a claim nothing supports — `fetchFailed` clears it. A view failure means the snapshot is valid and the other view drew it correctly — `nonFatalError` leaves it alone. Blanking a correct map because the 3D pane threw is the same class of lie in the other direction.
@@ -89,6 +99,8 @@ a callback.
   derives the clone cost from the difference. **Never a timestamp
   subtraction across the boundary**: a dedicated worker has its own
   `performance.timeOrigin`.
+- **`stepDrawMs` is the draw of a pass's steps, apart from `drawMs`**: it lies
+  inside `roundTripMs`, and added to it the pass would read longer than it was.
 - **`drawMs` covers both the mesh hand-over and the dispatch**, because the
   ordering rule above makes them one indivisible step from the user's point of
   view — the frame the user sees is the one after the pair.

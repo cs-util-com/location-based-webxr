@@ -9,7 +9,7 @@ Where the figures of the page come from that are no file: the built-in ones, the
 - `BUILT_IN`, `DRAWN`, `savedFigures()`, `savedCharacter({ libraryId, name })`: each a `FigureChoice` with a `name` and `load()`.
 - `load(tell)` tells its steps in words, gives a `FoundFigure`, or `null` when nothing came of it and the person knows.
 - It rejects, with words to show, when no figure can be made of it.
-- `FoundFigure.skeleton`: the one it comes with, `null` for none; missing, it is the one kept under `key`. `unsaved`: what is needed to save it again. `savedFigures()` rejects when this browser keeps no characters.
+- `FoundFigure.skeleton`: the one it comes with, `null` for none; missing, it is the one kept under `key`. `unsaved`: what is needed to save it again. `isAlone`: a picture of one figure, which nobody saves. `source`: the picture and its cut, for a sheet that was opened. `replaces`: the key of the character whose new cut this is, whether that one is still there, and where it stood in the pictures of this one. `savedFigures()` rejects when this browser keeps no characters.
 
 ## Invariants & assumptions
 

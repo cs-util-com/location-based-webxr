@@ -44,6 +44,10 @@ export class CutFailed extends Error {
   }
 }
 
+/** Whether a cut was only dropped: a newer one took its place, or `close`. */
+export const isAbort = (e: unknown): boolean =>
+  e instanceof DOMException && e.name === "AbortError";
+
 export interface CutClient {
   /** Cuts `picture`, or with null the last picture again. */
   cut(

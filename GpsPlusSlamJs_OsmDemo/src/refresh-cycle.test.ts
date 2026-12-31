@@ -36,7 +36,12 @@ import {
   SCORE_DISK_RADIUS,
 } from "osm-h3";
 
-import { createDemoStore, selectLayers, selectOsmView } from "./osm-store.js";
+import {
+  createDemoStore,
+  selectHousesDue,
+  selectLayers,
+  selectOsmView,
+} from "./osm-store.js";
 import {
   createRefreshCycle,
   isFinalRing,
@@ -47,12 +52,14 @@ import { builtCity, cityPart } from "./city-part-fixture.js";
 import { createCityLoop, type CityLoop } from "./city-loop.js";
 import { createAnchorHolder } from "./scene-anchor.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
-import type { ClickSummary } from "./click-timings.js";
+import type { ClickSummary, ClickTimings } from "./click-timings.js";
 import { createRpcClient } from "./worker/rpc-client.js";
 import {
   MeshBuildError,
   type DrawnCityKeys,
   type UpdateResult,
+  type UpdateScene,
+  type UpdateStep,
 } from "./worker/protocol.js";
 
 const COLOGNE = { lat: 50.9413, lng: 6.9583 };
@@ -713,9 +720,163 @@ describe("createRefreshCycle - the city is built once per click", () => {
       part,
       ...Array.from({ length: passes - 1 }, () => undefined),
     ]);
-    expect(held.map((built) => built.slabs.regions[0]?.medianScore)).toEqual(
+    expect(held.map((built) => built.slabs?.regions[0]?.medianScore)).toEqual(
       Array.from({ length: passes }, (_, i) => i + 1),
     );
+  });
+});
+
+describe("createRefreshCycle - the areas come before the houses", () => {
+  /**
+   * WHY THESE TESTS MATTER. The worker has the areas in a fraction of a second
+   * and the houses seconds later, so a pass answers in steps. A step the page
+   * kept back until the reply would look right in the end and be the wait all
+   * over again; one it took too readily would paint a place the user has left.
+   */
+  function steppedCycle(
+    during: (demo: ReturnType<typeof createDemoStore>) => void = () => {},
+    steps?: readonly UpdateStep[],
+  ) {
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const events: string[] = [];
+    const shown = snapshotAt("walkable", SCORE_DISK_MAX_RADIUS);
+    const scene: UpdateScene = {
+      city: { cells: ["own"], owed: 1 },
+      slabs: { regions: [], frameOrigin: COLOGNE },
+      underground: [],
+    };
+    const refresh: ReturnType<typeof createRefreshCycle> = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: async (_kind, _payload, { onStep }) => {
+          // On a later turn, as every message comes.
+          await Promise.resolve();
+          during(demo);
+          for (const step of steps ?? [{ snapshot: shown }, { scene }]) {
+            // A copy, as every message brings one.
+            onStep({
+              ...step,
+              ...(step.snapshot && { snapshot: { ...shown } }),
+            });
+          }
+          events.push("houses built");
+          return {
+            snapshot: { ...shown },
+            city: { cells: ["own"], owed: 0 },
+            workerTimings: ZERO_WORKER_TIMINGS,
+          };
+        },
+      },
+      onCity: ({ slabs }) => {
+        const more = selectHousesDue(demo.store.getState());
+        events.push(
+          `city${slabs ? " with areas" : ""}${more ? ", more to come" : ""}`,
+        );
+      },
+      redraw: () => events.push("redraw"),
+    });
+    demo.subscribe(
+      (view) => view.snapshot,
+      (now) => events.push(now === undefined ? "cleared" : "snapshot"),
+    );
+    return { demo, events, refresh, shown, scene };
+  }
+  const firstPass = (events: readonly string[]) =>
+    events.slice(0, events.indexOf("houses built") + 3);
+
+  it("draws each step when it comes, and the flat map once a pass", async () => {
+    const { events, refresh } = steppedCycle();
+    await refresh();
+    expect(firstPass(events)).toEqual([
+      "snapshot",
+      "city with areas, more to come",
+      "redraw",
+      "houses built",
+      "city",
+      "redraw",
+    ]);
+    expect(events.filter((one) => one === "snapshot")).toHaveLength(
+      PROGRESSIVE_RADII.length,
+    );
+  });
+
+  it("hands the areas over before the snapshot that draws them", async () => {
+    // WHY: the 3D view draws when the snapshot changes, from what it holds.
+    const { shown, scene } = steppedCycle();
+    const { events, refresh } = steppedCycle(undefined, [
+      { snapshot: shown, scene },
+    ]);
+    await refresh();
+    expect(firstPass(events)).toEqual([
+      "city with areas, more to come",
+      "snapshot",
+      "houses built",
+      "city",
+      "redraw",
+    ]);
+  });
+
+  it("takes no step of a run that a newer tap has ended", async () => {
+    let runs = 0;
+    const cycle = steppedCycle(() => {
+      runs += 1;
+      if (runs === 1) void cycle.refresh();
+    });
+    await cycle.refresh();
+    // Not one event of the first run's pass but its worker's own.
+    expect(cycle.events[0]).toBe("houses built");
+    expect(cycle.events[1]).toBe("snapshot");
+  });
+
+  it("takes no step over a data failure from outside the run", async () => {
+    // WHY: the store has dropped the snapshot, and a step must not bring one
+    // back over the error.
+    const { demo, events, refresh } = steppedCycle(({ store, actions }) => {
+      store.dispatch(actions.fetchFailed("the worker died"));
+    });
+    await refresh();
+    expect(events).toEqual(["houses built"]);
+    expect(selectOsmView(demo.store.getState()).snapshot).toBeUndefined();
+  });
+
+  it("reports a step that could not be drawn like any other failure", async () => {
+    // WHY: the step comes through the listener of the worker's messages, not
+    // through the awaited call. Lost there, the visitor got houses without
+    // their areas, or none at all, and no message.
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    let reply: (data: unknown) => void = () => {};
+    let updates = 0;
+    const worker = createRpcClient({
+      post: ({ id, kind }) => {
+        if (kind !== "update") return;
+        updates += 1;
+        queueMicrotask(() =>
+          reply({ id, step: { scene: { city: { cells: [], owed: 1 } } } }),
+        );
+      },
+      listen: (handler) => {
+        reply = handler;
+      },
+      terminate: () => {},
+    });
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker,
+      onCity: () => {
+        throw new Error("no room for the areas");
+      },
+    });
+    await refresh();
+    expect(updates).toBe(1);
+    expect(selectOsmView(demo.store.getState()).loading).toEqual({
+      phase: "error",
+      message: "no room for the areas",
+    });
+    expect(selectHousesDue(demo.store.getState())).toBe(false);
   });
 });
 
@@ -1077,6 +1238,60 @@ describe("the click-path breakdown is reported exactly once per PUBLISHED ring",
     // a bare literal in the middle, so it described a three-ring world and
     // nothing else.
     expect(seen).toEqual([...PROGRESSIVE_RADII]);
+  });
+
+  it("counts the draw of a step once, inside the round trip it happened in", async () => {
+    // WHY: the page draws a step while the call is still out. Added to the
+    // draw after the reply as well, that time counts twice, and a pass reads
+    // longer than the user waited for it, most of all on a slow phone.
+    let clock = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+    try {
+      const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+      const seen: ClickTimings[] = [];
+      let draws = 0;
+      const city = { cells: ["own"], owed: 0 };
+      const areas = {
+        slabs: { regions: [], frameOrigin: COLOGNE },
+        underground: [],
+      };
+      const refresh = createRefreshCycle({
+        store: demo.store,
+        actions: demo.actions,
+        anchors: createAnchorHolder(COLOGNE),
+        worker: {
+          call: async (_kind, payload, { onStep }) => {
+            await Promise.resolve();
+            const shown = {
+              ...snapshot(payload.category),
+              radius: payload.radius,
+            };
+            clock += 100;
+            onStep({ snapshot: shown, scene: { ...areas, city } });
+            clock += 1000;
+            return {
+              snapshot: shown,
+              city,
+              workerTimings: ZERO_WORKER_TIMINGS,
+            };
+          },
+        },
+        // The step's draw takes 40, the one after the reply 7.
+        onCity: () => {
+          draws += 1;
+          clock += draws % 2 === 1 ? 40 : 7;
+        },
+        onTimings: (t) => seen.push(t),
+      });
+      await refresh();
+      const stage = (name: string) =>
+        seen[0]?.stages.find((one) => one.name === name)?.ms;
+      expect(seen[0]?.wallMs).toBe(100 + 40 + 1000 + 7);
+      expect(stage("draw")).toBe(7);
+      expect(stage("step-draw")).toBe(40);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("reports only AFTER the snapshot is published, which is what the guards protect", async () => {

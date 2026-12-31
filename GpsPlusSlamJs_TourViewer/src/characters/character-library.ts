@@ -32,6 +32,7 @@ import {
   type ActionSizes,
   type BottomSizes,
   type CharacterRecord,
+  ALWAYS_IN,
   CHARACTER_FORMAT,
   cappedName,
   DEFAULT_TOOL,
@@ -40,6 +41,7 @@ import {
   newLibraryId,
   nextGuideName,
   recordOf,
+  withDrawing,
 } from "./character-record.js";
 
 /** How old a folder without a record must be to count as an interrupted
@@ -104,10 +106,18 @@ export interface SaveRequest {
    *  guess. */
   readonly skeleton?: Skeleton;
   readonly tool?: string;
+  /** Drawings of `POSE_NAMES` whose pictures are saved, but which are left out
+   *  until a person takes them in. */
+  readonly leftOut?: readonly number[];
+  /** The id of the character that this one is a new cut of. It takes over the
+   *  name and the time of that one, which goes when this one is complete. */
+  readonly replaces?: string;
 }
 
 /** The record of a character just saved. */
 interface SavedRecord extends CharacterRecord {
+  /** The one that it replaces could not be removed, and is still there. */
+  readonly isOldThere?: true;
   /** The browser did not keep its skeleton: the character is saved, and on the
    *  guess. */
   readonly isSkeletonLost?: true;
@@ -135,6 +145,9 @@ export interface CharacterLibrary {
   save(req: SaveRequest): Promise<SavedRecord>;
   list(): Promise<LibraryListing>;
   rename(id: string, name: string): Promise<CharacterRecord>;
+  /** Leaves drawing `index` of `POSE_NAMES` out, or takes it in again. Only the
+   *  record changes. */
+  leaveOut(id: string, index: number, isOut: boolean): Promise<CharacterRecord>;
   /** Its skeleton goes, too. When the folder cannot be removed both stay. */
   remove(id: string): Promise<void>;
   files(id: string): Promise<CharacterFiles>;
@@ -142,6 +155,9 @@ export interface CharacterLibrary {
    *  face down), read when it is asked for: `files` has none of them, as each
    *  that is drawn costs memory. `null` for one that is not there. */
   action(id: string, i: number): Promise<CharacterAction | null>;
+  /** Drawing `index` of `POSE_NAMES` of those that a person left out: one of the
+   *  lower row with the picture of the whole row. `null` for any other. */
+  leftOut(id: string, index: number): Promise<CharacterAction | null>;
   /** Removes the interrupted saves now, as the next save would. */
   tidy(): Promise<void>;
 }
@@ -168,12 +184,20 @@ export function createCharacterLibrary(
     keepSkeleton(savedFigure(id), null, skeletons);
   }
 
-  /** All files of a new character, the record last. True when it has all that
-   *  was asked for, false when its skeleton was not kept. */
+  /** Removes the one that a new cut replaces. True when it is still there. */
+  const isLeftOver = async (id: string | undefined): Promise<boolean> =>
+    id !== undefined &&
+    discard(id).then(
+      () => false,
+      () => true,
+    );
+
+  /** All files of a new character, the record last, which it gives back. True
+   *  when it has all that was asked for, false when its skeleton was not kept. */
   async function writeAll(
     rec: CharacterRecord,
-    { frames, bottom, actions = [], image, skeleton }: SaveRequest,
-  ): Promise<boolean> {
+    { frames, bottom, actions = [], image, skeleton, replaces }: SaveRequest,
+  ): Promise<[CharacterRecord, isWhole: boolean]> {
     const { libraryId: id } = rec;
     await store.write(id, "frames.png", frames);
     if (bottom) await store.write(id, "bottom.png", bottom.picture);
@@ -184,8 +208,18 @@ export function createCharacterLibrary(
     const isWhole =
       skeleton === undefined ||
       keepSkeleton(savedFigure(id), skeleton, skeletons);
-    await store.write(id, "character.json", jsonBlob(rec));
-    return isWhole;
+    // Read only now: the old one may have got its name while the pictures were
+    // written. One that was removed meanwhile has no new cut.
+    const old = replaces === undefined ? {} : await takenOver(replaces);
+    const whole = { ...rec, ...old };
+    await store.write(id, "character.json", jsonBlob(whole));
+    return [whole, isWhole];
+  }
+
+  /** What a new cut has of the character that it replaces. */
+  async function takenOver(id: string) {
+    const { name, autoName, createdAtIso, describedAs } = await existing(id);
+    return { name, autoName, createdAtIso, describedAs };
   }
 
   async function readRecord(id: string): Promise<CharacterRecord | null> {
@@ -231,27 +265,54 @@ export function createCharacterLibrary(
     return rec;
   }
 
+  /** One change of a record after the other: each reads what the one before it
+   *  wrote. */
+  let changes: Promise<unknown> = Promise.resolve();
+  function change(
+    id: string,
+    how: (rec: CharacterRecord) => CharacterRecord,
+  ): Promise<CharacterRecord> {
+    const own = changes.then(async () => {
+      const rec = await existing(id);
+      const next = how(rec);
+      if (next !== rec) {
+        await store.write(id, "character.json", jsonBlob(next));
+      }
+      return next;
+    });
+    changes = own.catch(() => {});
+    return own;
+  }
+
   return {
     async save(req) {
       const now = clock.now();
       const { entries, unfinished } = await scan();
       for (const id of stale(unfinished, now)) await discard(id);
       const given = cappedName(req.name);
-      const rec: CharacterRecord = {
-        format: CHARACTER_FORMAT,
-        libraryId: newLibraryId(now, () => clock.random()),
-        name: given || nextGuideName(entries.map((e) => e.name)),
-        autoName: given === "",
-        createdAtIso: new Date(now).toISOString(),
-        steady: req.steady,
-        describedAs: req.describedAs,
-        tool: req.tool ?? DEFAULT_TOOL,
-        ...(req.bottom && { bottomRow: req.bottom.sizes }),
-        ...(req.actions && actionSizes(req.actions)),
-      };
+      const { replaces, leftOut = [] } = req;
+      const rec = leftOut.reduce<CharacterRecord>(
+        (all, index) => withDrawing(all, index, true),
+        {
+          format: CHARACTER_FORMAT,
+          libraryId: newLibraryId(now, () => clock.random()),
+          name: given || nextGuideName(entries.map((e) => e.name)),
+          autoName: given === "",
+          createdAtIso: new Date(now).toISOString(),
+          steady: req.steady,
+          describedAs: req.describedAs,
+          tool: req.tool ?? DEFAULT_TOOL,
+          ...(req.bottom && { bottomRow: req.bottom.sizes }),
+          ...(req.actions && actionSizes(req.actions)),
+        },
+      );
       try {
-        const isWhole = await writeAll(rec, req);
-        return isWhole ? rec : { ...rec, isSkeletonLost: true };
+        const [done, isWhole] = await writeAll(rec, req);
+        const saved = isWhole
+          ? done
+          : { ...done, isSkeletonLost: true as const };
+        const isOldThere = await isLeftOver(replaces);
+        return isOldThere ? { ...saved, isOldThere } : saved;
       } catch (e) {
         // A full device needs the room back now. What cannot be removed waits
         // for the next tidying.
@@ -272,11 +333,15 @@ export function createCharacterLibrary(
     async rename(id, name) {
       const problem = nameProblem(name);
       if (problem) throw new Error(problem);
-      const rec = await existing(id);
-      const next = { ...rec, name: cappedName(name), autoName: false };
-      await store.write(id, "character.json", jsonBlob(next));
-      return next;
+      return change(id, (rec) => ({
+        ...rec,
+        name: cappedName(name),
+        autoName: false,
+      }));
     },
+
+    leaveOut: (id, index, isOut) =>
+      change(id, (rec) => withDrawing(rec, index, isOut)),
 
     remove: discard,
 
@@ -306,6 +371,14 @@ export function createCharacterLibrary(
     async action(id, i) {
       const size = (await existing(id)).actions?.[i] ?? null;
       const picture = size && (await store.read(id, actionFile(i)));
+      return size && picture ? { size, picture } : null;
+    },
+
+    async leftOut(id, index) {
+      const i = index - ALWAYS_IN;
+      const size = (await existing(id)).leftOut?.[i] ?? null;
+      const file = i < 4 ? "bottom.png" : actionFile(i - 4);
+      const picture = size && (await store.read(id, file));
       return size && picture ? { size, picture } : null;
     },
   };

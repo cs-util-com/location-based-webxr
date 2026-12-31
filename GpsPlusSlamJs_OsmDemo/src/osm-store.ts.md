@@ -14,6 +14,7 @@
   - `subscribe(select, onChange)` — calls `onChange(current, previous)` only when `select`'s result changes by **reference**. Returns an unsubscribe function.
   - `onDataFailed(onFailed)` - calls `onFailed` on every `fetchFailed`, and never on a notice (`nonFatalError`). Returns an unsubscribe function.
 - `selectDataFailures(state)` - how often the data step has failed (`DemoRootState.dataFailures`). The slice's `error` phase is shared with every notice of another flow, so whoever must stop only on a data failure reads this count, not the phase.
+- `housesDueChanged(due)`, `selectHousesDue(state)`: whether the areas are drawn and their houses still being built. The refresh cycle writes it with every part of a pass that brings geometry; `fetchFailed` and `placeChanged` clear it, because both take the drawn areas away. The status line reads it.
 - `selectOsmView(state)` — the slice state from the root. The one place the mount key is named.
 - `summariseSnapshot(state)` — passed to the factory as `devToolsStateSanitizer`, which COMPOSES it with the framework's own sanitizer rather than replacing it. Also exported for its test.
 - Types: `DemoRootState`, `CreateDemoStoreOptions`, `DemoStore`.

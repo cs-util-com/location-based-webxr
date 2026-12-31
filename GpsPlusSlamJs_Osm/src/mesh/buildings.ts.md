@@ -6,6 +6,7 @@ OSM features to building volumes, honouring `building:part`.
 
 ## Public API
 
+- `buildBuildingsSteps` is the same in steps ([`steps.ts`](steps.ts.md)), one per building.
 - `buildBuildings(features, { frame, groundHeightM?, inventedRoofs? }): BuildingVolume[]`
   - **`inventedRoofs`** (default false; `buildCity` passes true): every
     building the map says nothing about takes an invented roof or a flat lid

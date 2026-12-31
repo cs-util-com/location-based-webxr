@@ -28,15 +28,22 @@ import {
   pictureInClipboard,
   pictureInPaste,
 } from "./clipboard-picture.js";
-import { CutFailed, createCutClient } from "./cut-client.js";
+import { CutFailed, createCutClient, isAbort } from "./cut-client.js";
+import {
+  createCutControls,
+  CUTTING,
+  cutDone,
+  cutRefused,
+  NO_LINE,
+} from "./cut-controls.js";
+import { NO_BACK, WRONG_HAND } from "./cut-notes.js";
 import { picturesToSave } from "./cut-pictures.js";
 import { whyNotCut } from "./cut-words.js";
 import { createDeviceLibrary } from "./device-library.js";
 import { keepDraft, storedDraft } from "./draft-storage.js";
 import { LOWER_LABELS } from "./maker-bottom.js";
 import {
-  CUT_SLIDERS,
-  type CutSliderKey,
+  type CutChoice,
   cutSettingsFor,
   hasDraft,
   MAKER_STEPS,
@@ -81,6 +88,7 @@ import {
   type SheetAnalysis,
 } from "./sheet-analyze.js";
 import type { FrameCheck } from "./sheet-check.js";
+import { createTalkChoice, type TalkPictures } from "./talk-choice.js";
 
 // ------------------------------------------------------------ page handles
 
@@ -652,9 +660,6 @@ function resultOf(r: {
   };
 }
 
-const isAbort = (e: unknown): boolean =>
-  e instanceof DOMException && e.name === "AbortError";
-
 async function runImport(blob: Blob): Promise<void> {
   if (isCutting(page())) return;
   // An Undo of a new start would put the old picture over this one.
@@ -662,7 +667,7 @@ async function runImport(blob: Blob): Promise<void> {
   R = null;
   makerStore.dispatch(A.cutStarted());
   $("#cutErr").hidden = true;
-  cutStatus("ok", "");
+  cutStatus(NO_LINE);
   greet("");
   if (document.body.dataset.view !== "steps") setView("steps");
   const states: Partial<Record<string, PhaseState>> = {};
@@ -789,6 +794,7 @@ function markGround(): void {
 }
 
 let styleVersion = -1;
+let talkPictures: TalkPictures | null = null;
 function renderCheck(): void {
   if (!R) return;
   const c = R.check;
@@ -801,34 +807,19 @@ function renderCheck(): void {
       : '<span class="pill">&#10003; The body stays still while talking</span>');
   if (styleVersion !== page().version) {
     styleVersion = page().version;
-    const pct = Math.round(c.bodyDiff * 100);
-    $("#talkStyle").innerHTML = `<h3>How it talks</h3>
-      <div class="choices" role="radiogroup" aria-label="How it talks">
-        <label class="choice"><input type="radio" name="style" value="drawn" /><canvas id="pvDrawn" width="240" height="320"></canvas><b>As drawn</b><span class="why">Exactly the picture, like a hand-drawn cartoon.</span></label>
-        <label class="choice"><input type="radio" name="style" value="steady" /><canvas id="pvSteady" width="240" height="320"></canvas><b>Steady body</b><span class="why">Only the head moves. The body of pose 1 is kept.</span></label>
-      </div>
-      <p class="small dim">${
-        c.jitter
-          ? `The image AI drew each talking pose a little differently: ${pct} in every 100 dots of the body change, so the body moves along while it talks.`
-          : "Only the mouth changes between the talking poses, so both versions look almost the same."
-      }</p>`;
-    for (const r of $$<HTMLInputElement>('input[name="style"]')) {
-      r.addEventListener("change", () => {
-        makerStore.dispatch(
-          A.talkChosen(r.value === "steady" ? "steady" : "drawn"),
-        );
-        styleVersion = page().version;
-        renderSteps();
-        renderFrameStrip();
-        toast(r.value === "steady" ? "Steady body chosen" : "As drawn chosen");
-      });
-    }
-    anim($<HTMLCanvasElement>("#pvDrawn"), "talk", () => R?.frames ?? null);
-    anim($<HTMLCanvasElement>("#pvSteady"), "talk", () => R?.steady ?? null);
+    talkPictures = createTalkChoice($("#talkStyle"), c, (choice) => {
+      makerStore.dispatch(A.talkChosen(choice));
+      styleVersion = page().version;
+      renderSteps();
+      renderFrameStrip();
+      toast(choice === "steady" ? "Steady body chosen" : "As drawn chosen");
+    });
+    const { drawn, steady } = talkPictures.canvases;
+    anim(drawn, "talk", () => R?.frames ?? null);
+    anim(steady, "talk", () => R?.steady ?? null);
   }
-  for (const r of $$<HTMLInputElement>('input[name="style"]'))
-    r.checked = r.value === draft().choice;
-  renderCutControls();
+  talkPictures?.show(draft().choice);
+  cutControls.show(draft().cut);
   renderFrameStrip();
 }
 function stripFigure(
@@ -881,73 +872,28 @@ function renderFrameStrip(): void {
     ? "Is a drawing below the first row wrong? Leave it out and go on. A play shows the back; the others are kept for later."
     : bottom
       ? "Is a drawing of the lower row wrong? Leave it out and go on. A play shows the back; step, raised and hurt are kept for later."
-      : "This picture has one row, so your character has no drawing of its back.";
+      : NO_BACK;
+  $("#backHint").innerHTML =
+    `<b>Look at the back:</b> ${WRONG_HAND} If it is wrong, leave the back out, or ask for a new picture.`;
   $("#backHint").hidden = !(isBackTaken && bottom.isBackTheWrongWay);
 }
 
 // The cut sliders: each change cuts the picture again, the previews follow.
-const CUT_INPUTS: readonly [
-  string,
-  string,
-  CutSliderKey,
-  (v: number) => string,
-][] = [
-  ["rTol", "oTol", "whiteTol", String],
-  ["rFloor", "oFloor", "shadowFloor", String],
-  ["rSpeck", "oSpeck", "islandMin", (v) => (v ? `up to ${v} dots` : "off")],
-  ["rEdge", "oEdge", "edgeSoft", String],
-];
-for (const [r, , k] of CUT_INPUTS) {
-  const input = $<HTMLInputElement>(`#${r}`);
-  input.min = String(CUT_SLIDERS[k].min);
-  input.max = String(CUT_SLIDERS[k].max);
-  input.step = String(CUT_SLIDERS[k].step);
-}
-const shadowBox = $<HTMLInputElement>("#cShadow");
-function renderCutControls(): void {
-  const cut = draft().cut;
-  for (const [r, o, k, f] of CUT_INPUTS) {
-    $<HTMLInputElement>(`#${r}`).value = String(cut[k]);
-    $(`#${o}`).textContent = f(cut[k]);
-  }
-  shadowBox.checked = cut.shadowOn;
-  $("#floorRow").classList.toggle("off", !cut.shadowOn);
-  $<HTMLInputElement>("#rFloor").disabled = !cut.shadowOn;
-}
+const cutControls = createCutControls($("#cutControls"), onCutChange);
+const cutStatus = cutControls.tell;
 let recutTimer: ReturnType<typeof setTimeout> | undefined;
-function cutStatus(kind: "ok" | "bad" | "busy", text: string): void {
-  const s = $("#cutStatus");
-  s.className = `cut-status ${kind}`;
-  s.textContent = text;
-}
-function onCutChange(): void {
-  const sliders = Object.fromEntries(
-    CUT_INPUTS.map(([r, , k]) => [
-      k,
-      Number($<HTMLInputElement>(`#${r}`).value),
-    ]),
-  ) as Record<CutSliderKey, number>;
-  makerStore.dispatch(
-    A.cutChanged({ ...sliders, shadowOn: shadowBox.checked }),
-  );
-  renderCutControls();
-  cutStatus("busy", "Cutting again...");
+function onCutChange(cut: CutChoice): void {
+  makerStore.dispatch(A.cutChanged(cut));
+  cutStatus(CUTTING);
   $("#stage").classList.add("recutting");
   clearTimeout(recutTimer);
   recutTimer = setTimeout(() => void recut(), 220);
 }
-for (const [r] of CUT_INPUTS) $(`#${r}`).addEventListener("input", onCutChange);
-shadowBox.addEventListener("change", onCutChange);
-$("#cutReset").addEventListener("click", () => {
-  makerStore.dispatch(A.cutReset());
-  renderCutControls();
-  onCutChange();
-});
 async function recut(): Promise<void> {
   // Start over, Make another or Discard can drop the cut before this runs
   // or while the worker cuts: then there is no cut to replace, the answer
   // is dropped and the line claims nothing.
-  let line: readonly ["ok" | "bad", string] = ["ok", ""];
+  let line = NO_LINE;
   if (hasCut(page())) {
     try {
       // null: the worker cuts the picture it already holds again. A newer
@@ -956,27 +902,15 @@ async function recut(): Promise<void> {
       if (hasCut(page())) {
         R = resultOf(r);
         makerStore.dispatch(A.cutReplaced());
-        line = [
-          "ok",
-          !draft().cut.islandMin
-            ? "Updated. Cleaning small specks is off."
-            : r.specks
-              ? `Updated. ${r.specks} small speck${r.specks === 1 ? "" : "s"} cleaned away.`
-              : "Updated. No small specks found.",
-        ];
+        line = cutDone(draft().cut, r.specks);
         renderCheck();
       }
     } catch (e) {
       if (isAbort(e)) return;
-      if (hasCut(page())) {
-        line = [
-          "bad",
-          `With these settings the picture cannot be cut: ${e instanceof Error ? e.message : "it did not work."} The last good cut is still shown.`,
-        ];
-      }
+      if (hasCut(page())) line = cutRefused(e);
     }
   }
-  cutStatus(...line);
+  cutStatus(line);
   $("#stage").classList.remove("recutting");
 }
 
@@ -1020,7 +954,7 @@ function startAnother(): void {
   R = null;
   $("#phases").hidden = true;
   $("#cutErr").hidden = true;
-  cutStatus("ok", "");
+  cutStatus(NO_LINE);
 }
 /** Undo of a new start: the draft back, and its cut unless another one runs. */
 function restore(before: MakerDraft, beforeR: CutResult | null): void {

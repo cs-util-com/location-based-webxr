@@ -6,7 +6,7 @@ The one check every weather value passes, whether it comes from a service or fro
 
 ## Public API
 
-- `checkedHours(raws)`: each hour with only the values that check out, sorted by stamp, the first of two with the same stamp; one without a finite `atMs` or a `kind` is left out.
+- `checkedHours(raws)`: each hour with only the values that check out, sorted by stamp, the first of two with the same stamp; a stamp of `-0` (JSON can hold one) becomes `0`; one without a finite `atMs` or a `kind` is left out.
 - `scaled(value, factor)`, `fallenWater(mm, asSnow)`, `stampMs(value)`: the parsers' unit, amount and stamp helpers; each gives undefined (or nothing) for a value that is not usable. None throws.
 
 ## Invariants & assumptions

@@ -75,7 +75,8 @@ function checkedValues(raw: unknown): WeatherValues | undefined {
   const cloudLayers = checkedLayers(raw['cloudLayers']);
   const windGround = checkedWind(raw['windGround']);
   return {
-    atMs,
+    // JSON can hold -0; adding 0 makes it the plain 0.
+    atMs: atMs + 0,
     kind,
     ...numbers,
     ...(cloudLayers === undefined ? {} : { cloudLayers }),

@@ -10,6 +10,8 @@ import type { ForestTileReply } from "osm-h3";
 import type {
   CityPart,
   CityUpdate,
+  RegionSlabs,
+  UpdateStep,
   WorkerCallKind,
   WorkerCalls,
 } from "./protocol.js";
@@ -101,11 +103,21 @@ export function transferablesOf(
 function areaBuffers(kind: WorkerCallKind, value: unknown) {
   if (kind !== "update") return [];
   const reply = value as Partial<WorkerCalls["update"]["result"]> | undefined;
-  return (reply?.slabs?.regions ?? []).flatMap(({ tiles }) => [
+  return slabBuffers(reply?.slabs);
+}
+
+const slabBuffers = (slabs: RegionSlabs | undefined) =>
+  (slabs?.regions ?? []).flatMap(({ tiles }) => [
     tiles.positions.buffer,
     tiles.edges.buffer,
     tiles.indices.buffer,
   ]);
+
+/** The same for a step ahead of the reply, which carries no part of the city. */
+export function transferablesOfStep(step: UpdateStep): Transferable[] {
+  return slabBuffers(step.scene?.slabs).filter(
+    (buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer,
+  );
 }
 
 const partBuffers = (parts: readonly CityPart[]) =>

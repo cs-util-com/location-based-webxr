@@ -4,6 +4,7 @@ import {
   isWorkerEnvelope,
   isWorkerNotice,
   isWorkerReply,
+  isWorkerStep,
   type WorkerCallKind,
 } from "./protocol.js";
 
@@ -68,6 +69,20 @@ describe("isWorkerNotice", () => {
     };
     expect(isWorkerReply(replyWithNotice)).toBe(true);
     expect(isWorkerNotice(replyWithNotice)).toBe(false);
+  });
+
+  // WHY: both come under the call's id. A step taken for the reply would end
+  // the call without its houses; a reply taken for a step would never end it.
+  it("tells a step from a reply", () => {
+    const step = { id: 1, step: { snapshot: {} } };
+    expect(isWorkerStep(step)).toBe(true);
+    expect(isWorkerReply(step)).toBe(false);
+    const reply = { id: 1, ok: true, value: undefined, step: {} };
+    expect(isWorkerStep(reply)).toBe(false);
+    expect(isWorkerReply(reply)).toBe(true);
+    for (const other of [null, 1, { step: {} }, { id: 1 }]) {
+      expect(isWorkerStep(other)).toBe(false);
+    }
   });
 
   // WHY: this notice is all that makes the page draw a missing own cell that

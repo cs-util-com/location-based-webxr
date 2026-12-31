@@ -270,6 +270,7 @@ import {
   selectInventedRoofs,
   selectMarkings,
   selectForests,
+  selectHousesDue,
   selectLayers,
   selectOsmView,
   selectSun,
@@ -1809,6 +1810,10 @@ async function main(): Promise<void> {
     buildingView.setTerrain(terrain, centreEnu);
     // The forests stand on the ground: each tile is re-heighted in turn.
     forestLayer.terrainChanged();
+    // THE CELL GRID STANDS ON IT TOO: its heights are fixed when it is built. Only a new
+    // snapshot builds it otherwise, and heights can come long after that one.
+    const { snapshot } = selectOsmView(store.getState());
+    if (snapshot !== undefined) drawGrid(snapshot);
     // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK. Their height
     // is measured from this field, so replacing it without re-deriving them
     // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
@@ -1898,8 +1903,17 @@ async function main(): Promise<void> {
     // (`held-city.ts`).
     onCity: ({ city: update, slabs, underground }) => {
       // EVERY REFRESH TRIES WHAT FAILED AGAIN, so the notes start anew.
-      city = { ...withoutTrouble(city), slabs, underground };
+      city = {
+        ...withoutTrouble(city),
+        // ABSENT when the same pass brought them ahead of the houses.
+        ...(slabs === undefined ? {} : { slabs }),
+        ...(underground === undefined ? {} : { underground }),
+      };
       takeCity(update);
+    },
+    redraw: () => {
+      redrawCity();
+      writeStatus();
     },
   });
 
@@ -3662,7 +3676,7 @@ async function main(): Promise<void> {
    * The grid build, coalesced (W8).
    *
    * Declared here rather than beside the other cycles because it is the only one
-   * whose input is assembled inside `drawScene` — five different triggers rebuild
+   * whose input is assembled inside `drawGrid`: six different triggers rebuild
    * the grid and three of them are a checkbox, so `latestOnly` is what stops an
    * older build landing last and painting a grid the store no longer describes.
    */
@@ -3705,7 +3719,9 @@ async function main(): Promise<void> {
     // three mesh layers by name, so adding one meant remembering two places and
     // forgetting either gave a layer that toggles in the UI but never draws.
     const wantsMeshLayers = wantsAnyMeshLayer(layers);
-    if (city.parts.length > 0 && wantsMeshLayers) {
+    // THE AREAS ALONE ARE A CITY TOO: they are there before the first house.
+    const holdsAny = city.parts.length > 0 || city.slabs !== undefined;
+    if (holdsAny && wantsMeshLayers) {
       // ONE SCALE, BOTH VIEWS, derived in one place: two derivations of the
       // same thing would differ one day, and silently, because each view
       // stays consistent with itself.
@@ -3768,9 +3784,14 @@ async function main(): Promise<void> {
       city = EMPTY_CITY;
       return;
     }
+    drawCity(snapshot);
+    drawGrid(snapshot);
+  }
+
+  /** Builds the cell grid on the ground of now, or takes it away. */
+  function drawGrid(snapshot: DemoSnapshot): void {
     const view = selectOsmView(store.getState());
     const layers = selectLayers(store.getState());
-    drawCity(snapshot);
     // THE GRID IS BUILT IN THE WORKER NOW (W8). It was `buildCellMesh` inline —
     // one `cellToBoundary` per drawn cell, thousands of H3 calls on the thread
     // that also has to stay responsive, on every publish. The builder itself is
@@ -3850,6 +3871,8 @@ async function main(): Promise<void> {
       // indication that more was coming. The numbers were never wrong; the
       // impression that they were final was.
       isFinalRing(snapshot.radius) ? "" : "widening…",
+      // Its counters are of the areas alone then.
+      selectHousesDue(store.getState()) ? "building the houses…" : "",
       `${snapshot.cellCount} cells`,
       // ALWAYS SHOWN, even with the layer off: the exclusion is otherwise
       // invisible, and an absurd count is the cheapest signal that the
