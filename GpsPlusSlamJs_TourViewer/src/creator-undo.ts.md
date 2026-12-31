@@ -42,7 +42,8 @@ It says what it will take back.
   settle took the step, and the codes, frames and objects that went
   back), `changed()` (the page brings the scene, the earlier objects'
   frames and the readout along, and forgets the settle's per-code
-  records), then `sayWritten` (`object-editing.ts` `announceWritten`) names
+  records), each with its error logged and not thrown on (`object-editing.ts`
+  `follow`: the undo stands, so its outcome is said), then `sayWritten` (`object-editing.ts` `announceWritten`) names
   what was undone once the draft writes settled, by the rule of every late
   outcome - not over a newer note, unless the backup failed, and a report
   waits for it:
@@ -228,7 +229,8 @@ undo.offer({
 
 ## Tests
 
-- `creator-undo.test.ts` - the words; enablement and withdrawal (a later
+- `creator-undo.test.ts` - the words; the outcome of a settle's undo though
+  the log and the scene throw; enablement and withdrawal (a later
   change, another open, a code of the step rewritten, a withdrawal by
   name, a Finish, object mode, a reset); a tap runs only the last offer,
   once, and nothing after an unrendered change; an untaken offer told once,

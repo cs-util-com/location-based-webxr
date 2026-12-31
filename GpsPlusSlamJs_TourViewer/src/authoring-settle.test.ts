@@ -4926,6 +4926,42 @@ describe(
         expect(a.dom.undoLabel.textContent).toBe("Undo");
       });
 
+      // Why: the document has the undo before the scene is drawn. An error
+      // of the drawing must not take the outcome away, least of all that the
+      // undo has no backup copy.
+      it.each([
+        [false, /^"Gate 2" is back where it stood\.$/],
+        [true, /^"Gate 2" is back where it stood, but this device could not/],
+      ])(
+        "is said though the scene cannot be drawn (backup refused: %s)",
+        async (refuse, said) => {
+          const slow = slowDraftStore();
+          const a = await withHostedTour([hostedPin("h1", "Gate")], slow.store);
+          await slow.release();
+          // An edited one: its undone Move writes its record again.
+          a.dom.objectList.listHandlers!.editText("h1", "Gate 2");
+          await slow.release();
+          a.setReticle([9, 0, 4]);
+          a.dom.objectList.listHandlers!.move("h1");
+          await flush();
+          await slow.release();
+          slow.mode.refuse = refuse;
+          a.drawing.fails = () => {
+            throw new Error("the scene is gone");
+          };
+          const spy = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => undefined);
+          a.dom.undoButton.click();
+          a.drawing.fails = () => undefined;
+          expect(spy, "the error is logged").toHaveBeenCalled();
+          spy.mockRestore();
+          await slow.release();
+          expect(a.dom.objectList.lastModel?.note).toMatch(said);
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+        },
+      );
+
       // Why: the async-UI rule. The chip runs until the draft's writes
       // landed, a refused write is said, and the move's own outcome,
       // arriving after the undo, must not claim that the item moved.
