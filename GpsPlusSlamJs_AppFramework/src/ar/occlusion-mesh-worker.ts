@@ -36,6 +36,8 @@ export interface MeshWorkerRequest {
    * triple marks a cell whose `getCellPoint` was `null` (geometric fallback).
    */
   readonly centroids: Float64Array | null;
+  /** Also answer with the cell of each vertex (`'smooth'` only). */
+  readonly includeVertexCells?: boolean | undefined;
 }
 
 /** Worker → main thread: the meshed geometry (typed arrays, transferable). */
@@ -43,6 +45,8 @@ export interface MeshWorkerResponse {
   readonly id: number;
   readonly positions: Float32Array;
   readonly indices: Uint32Array;
+  /** The cell of each vertex, when the request asked for it. */
+  readonly vertexCells?: Float64Array;
 }
 
 /** Only the surface-hugging modes read `getCellPoint`. */
@@ -77,7 +81,8 @@ export function packMeshRequest(
   cells: readonly GridCell[] | Int32Array,
   cellSizeM: number,
   mode: MeshMode,
-  getCellPoint?: (cell: GridCell) => Vector3 | null
+  getCellPoint?: (cell: GridCell) => Vector3 | null,
+  includeVertexCells?: boolean
 ): { request: MeshWorkerRequest; transfer: ArrayBufferLike[] } {
   let flat: Int32Array;
   let n: number;
@@ -134,6 +139,7 @@ export function packMeshRequest(
     cellSizeM,
     mode,
     centroids,
+    includeVertexCells,
   };
   const transfer: ArrayBufferLike[] = [flat.buffer];
   if (centroids) {
@@ -192,14 +198,15 @@ export function runMeshRequest(request: MeshWorkerRequest): {
     getCellPoint,
     centroids,
     includeAabbs: false,
+    includeVertexCells: request.includeVertexCells ?? false,
   });
   const response: MeshWorkerResponse = {
     id,
     positions: mesh.positions,
     indices: mesh.indices,
+    ...(mesh.vertexCells ? { vertexCells: mesh.vertexCells } : {}),
   };
-  return {
-    response,
-    transfer: [mesh.positions.buffer, mesh.indices.buffer],
-  };
+  const transfer = [mesh.positions.buffer, mesh.indices.buffer];
+  if (mesh.vertexCells) transfer.push(mesh.vertexCells.buffer);
+  return { response, transfer };
 }

@@ -243,9 +243,13 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
 
   return {
     async choose(file, its) {
-      if (!canOpen(live()) && (its === undefined || !canTakeScan(live())))
-        return;
-      if (live().sorting) return;
+      const wasAtStart = live().phase === "start";
+      const may = (s: LiveState): boolean =>
+        canOpen(s) || (its !== undefined && canTakeScan(s));
+      // Closing the file dialog can start a look for an earlier splat, and the
+      // file arrives in the middle of it.
+      if (!may(live()) && may({ ...live(), earlier: "none" })) await looked();
+      if (disposed || !may(live()) || live().sorting) return;
       store.dispatch(A.sortingStarted(its && "scan"));
       const kind = await sortFile(file);
       if (disposed) return;
@@ -264,7 +268,6 @@ export function createLiveOpening(deps: LiveOpeningDeps): LiveOpening {
       if (disposed) return;
       const refusal = deviceRefusal(found);
       if (refusal !== null) return turnAway(refusal, found.kind);
-      const wasAtStart = live().phase === "start";
       const run = await deps.make().catch(() => null);
       if (disposed) return;
       if (run === null) return turnAway(NOT_LOADED, "the trainer's code");

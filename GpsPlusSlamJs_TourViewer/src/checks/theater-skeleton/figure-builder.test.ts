@@ -27,10 +27,10 @@ vi.mock("../../theater/figure-poses", async (original) => {
 });
 
 const whole = pixelsOfDrawn(DRAWN_FIGURES[0]!);
+const cut = cutTo(whole, planSheet([whole])!.box);
 // Small, since the work grows with the square of the rows, and all here is
 // about the order of it. More rows than the coarse mesh looks at.
-const large = cutTo(whole, planSheet([whole])!.box);
-const pixels = scaledImage(large, 120 / large.height) as Pixels;
+const pixels = scaledImage(cut, 120 / cut.height) as Pixels;
 const look = {
   hasMouths: false,
   uvOf: (x: number, y: number) => [x, y] as const,

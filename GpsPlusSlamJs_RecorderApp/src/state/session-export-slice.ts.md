@@ -14,7 +14,7 @@ every view reads one source.
 - `PackagingStatus` (module-private type): `'idle' | 'packaging' | 'ready' | 'failed'`.
 - `SessionExportState`: `stopStep`, `packaging`, `sessionName`, `zipFilename`,
   `filesDone`, `filesTotal`, `zipSizeBytes`, `zipFileCount`, `qrAnchors`,
-  `error`, `delivered`.
+  `error`, `delivered`, `shared`.
 - Actions:
   - `stopStepReached(step)`: moves forward only; an unknown step is ignored.
   - `stopReset()`: back to no step (a Stop that threw).
@@ -34,6 +34,9 @@ every view reads one source.
     another recording's zip delivered). A new
     packaging clears it. `ui/session-export-view.ts` asks before leaving a
     ready summary until this is set.
+  - `zipShared(sessionName)`: the same, by the Share button (a share or the
+    download in its place); sets `shared` too. A write to the picked save file
+    sets only `delivered`, so a page never says "shared" of a zip nobody shared.
 - `sessionExportReducer`, and `selectSessionExport(state)`, which returns the
   initial state when the slice is missing (test stores, early reads).
 
@@ -66,7 +69,7 @@ selectSessionExport(store.getState()).packaging; // 'ready'
 
 - `session-export-slice.test.ts`: each action's accepted and refused inputs,
   forward-only steps, retry from `failed`, a late delivery naming another
-  session ignored.
+  session ignored, a share told from another delivery.
 - `session-export-slice.property.test.ts`: random action sequences keep the
   progress in range and monotonic, reach `ready` only via `packaging`, and
   move the steps forward only, and mark a zip delivered only while ready

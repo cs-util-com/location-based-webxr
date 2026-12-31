@@ -341,6 +341,54 @@ describe("a file from the start page", () => {
     expect(p.v.read).not.toHaveBeenCalled();
   });
 
+  // Why: the page looks again for an earlier splat when somebody comes back to
+  // it, and closing the file dialog is such a return: the file can arrive
+  // before that look is over.
+  it("opens a file that arrives while it looks for an earlier splat", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const p = await start();
+    p.v.whole.dispatch(A.earlierRun("looking"));
+    const opened = p.open(file, "walk.zip");
+    await idle();
+    expect(p.live()).toMatchObject({ phase: "start", sorting: false });
+    p.v.whole.dispatch(A.earlierRun("none"));
+    await opened;
+    expect(p.v.read).toHaveBeenCalledOnce();
+    expect(p.live().phase).toBe("preparing");
+  });
+
+  // Why: the file was chosen on a page that knew of no splat, so it must not
+  // take the place of one that this look finds.
+  it("shows a splat that this look finds before the file", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const p = await start();
+    p.v.whole.dispatch(A.earlierRun("looking"));
+    const opened = p.open(file, "walk.zip");
+    await idle();
+    p.v.whole.dispatch(A.earlierRun("opening"));
+    p.v.whole.dispatch(
+      A.cameBack({
+        ...{ step: 3000, until: 8000, over: null, result: null },
+        stopped: 1,
+      }),
+    );
+    await opened;
+    expect(p.live()).toMatchObject({ phase: "returned", sorting: false });
+    expect(p.comeForward).toHaveBeenCalledOnce();
+    expect(p.v.read).not.toHaveBeenCalled();
+  });
+
+  it("opens nothing on a page that is gone when the look is over", async () => {
+    const { file } = await buildSyntheticRecording({ frames: 6 });
+    const p = await start();
+    p.v.whole.dispatch(A.earlierRun("looking"));
+    const opened = p.open(file, "walk.zip");
+    p.opening.dispose();
+    p.v.whole.dispatch(A.earlierRun("none"));
+    await opened;
+    expect(p.live().sorting).toBe(false);
+  });
+
   it("says when the browser cannot draw", async () => {
     const p = await start({ canDraw: false });
     await p.open(await walk());

@@ -35,6 +35,7 @@ import {
 } from '../ar/occupancy-mesher.js';
 import { WEBXR_TO_NUE } from '../ar/webxr-nue-basis.js';
 import type { Vector3 } from 'gps-plus-slam-js';
+import { CoverageLines, type CellLevel } from './coverage-lines.js';
 import {
   applyShadowReceiverOptions,
   assertShadowReceiverOptions,
@@ -53,6 +54,8 @@ import {
  * - `'wireframe'` — the raw triangulation as GL lines (mesh-structure
  *   inspection: triangle density, mesher seams, degenerate spots).
  * - `'depth-shaded-wireframe'` — both of the above composed.
+ * - `'view-coverage'`: the sides of the mesher's quads, from pale to green by a
+ *   level per cell ({@link OcclusionMesh.setCellLevel}); see `CoverageLines`.
  *
  * Owned here since the 2026-07-11 G-1 move (this module is the consumer; it
  * previously lived in the recorder settings catalog). The values array is
@@ -66,6 +69,7 @@ export const OCCLUDER_DEBUG_STYLES = [
   'depth-shaded',
   'wireframe',
   'depth-shaded-wireframe',
+  'view-coverage',
 ] as const;
 export type OccluderDebugStyle = (typeof OCCLUDER_DEBUG_STYLES)[number];
 
@@ -301,6 +305,11 @@ export class OcclusionMesh {
   private matcapMaterial: THREE.MeshMatcapMaterial | null = null;
   private depthShadedMaterial: THREE.MeshMatcapMaterial | null = null;
   private wireframeMaterial: THREE.MeshBasicMaterial | null = null;
+  // The 'view-coverage' skin: it alone has a geometry of its own (its corners
+  // know their place in the quad), so it is told of every new surface.
+  private coverageLines: CoverageLines | null = null;
+  private vertexCells: Float64Array | undefined;
+  private cellLevel: CellLevel = () => 0;
   // Shadow receiver (off unless asked): like the skins, additive and sharing
   // the geometry. Its material is cached across setShadowReceiver(null) so
   // switching it back on compiles nothing; released only in dispose().
@@ -398,6 +407,7 @@ export class OcclusionMesh {
     this.mesh.visible = visible;
     if (this.shadedSkin) this.shadedSkin.visible = visible;
     if (this.wireframeSkin) this.wireframeSkin.visible = visible;
+    if (this.coverageLines) this.coverageLines.mesh.visible = visible;
     if (this.receiverSkin) this.receiverSkin.visible = visible;
   }
 
@@ -475,14 +485,15 @@ export class OcclusionMesh {
     const meshOptions: MeshOccupiedCellsOptions = {
       mode: this.mode,
       getCellPoint,
+      includeVertexCells: this.coverageLines !== null,
     };
-    const { positions, indices, aabbs } = meshOccupiedCells(
+    const { positions, indices, aabbs, vertexCells } = meshOccupiedCells(
       cells,
       cellSizeM,
       meshOptions
     );
     this.lastAabbs = aabbs;
-    this.swapGeometry(positions, indices);
+    this.swapGeometry(positions, indices, vertexCells);
   }
 
   /**
@@ -495,11 +506,31 @@ export class OcclusionMesh {
    * The AABB physics hook is NOT populated on this path (the worker returns
    * geometry only; AABBs are an export hook unused by rendering) — {@link getAabbs}
    * returns empty here. Use the synchronous {@link update} if AABBs are needed.
+   *
+   * @param vertexCells the mesher's cell per vertex, read by the
+   *   `'view-coverage'` style only; without it that style draws level 0.
    */
-  applyMeshData(positions: Float32Array, indices: Uint32Array): void {
+  applyMeshData(
+    positions: Float32Array,
+    indices: Uint32Array,
+    vertexCells?: Float64Array
+  ): void {
     if (this.disposed) return;
     this.lastAabbs = [];
-    this.swapGeometry(positions, indices);
+    this.swapGeometry(positions, indices, vertexCells);
+  }
+
+  /** Where the `'view-coverage'` style reads how far a cell is (0 to 1). It is
+   *  read at every new surface and at {@link refreshCellLevels}. */
+  setCellLevel(level: CellLevel): void {
+    this.cellLevel = level;
+    this.refreshCellLevels();
+  }
+
+  /** Read the levels again for the surface as it is, without a rebuild. No-op
+   *  in every other style. */
+  refreshCellLevels(): void {
+    this.coverageLines?.setLevels(this.cellLevel);
   }
 
   /**
@@ -507,7 +538,11 @@ export class OcclusionMesh {
    * simple first cut; dispose the old buffers to avoid leaking GPU memory across
    * refreshes.
    */
-  private swapGeometry(positions: Float32Array, indices: Uint32Array): void {
+  private swapGeometry(
+    positions: Float32Array,
+    indices: Uint32Array,
+    vertexCells: Float64Array | undefined
+  ): void {
     const next = new THREE.BufferGeometry();
     next.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     next.setIndex(new THREE.BufferAttribute(indices, 1));
@@ -524,6 +559,13 @@ export class OcclusionMesh {
     this.geometry = next;
     this.mesh.geometry = next;
     this.rebindSkinGeometry(next);
+    this.vertexCells = vertexCells;
+    this.coverageLines?.setSurface(
+      positions,
+      indices,
+      vertexCells,
+      this.cellLevel
+    );
   }
 
   /** Point every active debug skin at the (new) shared geometry. */
@@ -564,6 +606,28 @@ export class OcclusionMesh {
     this.applyWireframeSkin(
       style === 'wireframe' || style === 'depth-shaded-wireframe'
     );
+    this.applyCoverageLines(style === 'view-coverage');
+  }
+
+  /** Add/remove the lines of the `'view-coverage'` style. */
+  private applyCoverageLines(want: boolean): void {
+    if (want && !this.coverageLines) {
+      this.coverageLines = new CoverageLines();
+      this.arSpaceNode.add(this.coverageLines.mesh);
+      const surface = this.getTriangles();
+      if (surface) {
+        this.coverageLines.setSurface(
+          surface.positions,
+          surface.indices,
+          this.vertexCells,
+          this.cellLevel
+        );
+      }
+    } else if (!want && this.coverageLines) {
+      this.arSpaceNode.remove(this.coverageLines.mesh);
+      this.coverageLines.dispose();
+      this.coverageLines = null;
+    }
   }
 
   /** Which matcap-based material the style shades with (null = no shaded skin). */
@@ -700,6 +764,13 @@ export class OcclusionMesh {
     // swapGeometry does) — otherwise they keep rendering the old, now-disposed
     // geometry and a stale debug surface lingers on screen after a clear.
     this.rebindSkinGeometry(next);
+    this.vertexCells = undefined;
+    this.coverageLines?.setSurface(
+      new Float32Array(),
+      new Uint32Array(),
+      undefined,
+      this.cellLevel
+    );
     this.lastAabbs = [];
   }
 
@@ -720,6 +791,7 @@ export class OcclusionMesh {
       this.arSpaceNode.remove(this.receiverSkin);
       this.receiverSkin = null;
     }
+    this.applyCoverageLines(false);
     this.receiverMaterial?.dispose();
     this.receiverMaterial = null;
     this.matcapTexture?.dispose();
