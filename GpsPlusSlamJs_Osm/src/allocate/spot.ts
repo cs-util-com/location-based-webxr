@@ -271,6 +271,7 @@ function searchIn(
   const reaches = shape.turned.map((turned) => reachesTo(sides, turned));
   const nearM = shape.radiusM + cell.radiusM;
   const count = shape.turned.length;
+  const isFree = (point: LatLng) => fits?.(point) !== false;
 
   return (row) => {
     // Four numbers per try, whatever becomes of it: the row of an app that
@@ -296,11 +297,10 @@ function searchIn(
       const hundredths = meanUnder(turned, cell, near);
       if (hundredths === undefined) continue;
       // It is the same for every direction.
-      if (fits?.(field.frame.toLatLng(at)) === false) return undefined;
+      if (!isFree(field.frame.toLatLng(at))) return undefined;
       const spot = spotOf(field, { at, turned, hundredths });
       // The outline of an app can lie to one side of its point.
-      if (fits?.(spot.position) === false) continue;
-      return spot;
+      if (isFree(spot.position)) return spot;
     }
     return undefined;
   };
