@@ -40,7 +40,7 @@ read — and stating the scale so the picture can be checked.
   the reported number on screen unchanged. Do not reintroduce a second copy.
 - **The switch is at 1e4, and it applies to the threshold as well as the max.**
   Both come off the same compounding scale — the score is a product of rule
-  factors, measured at twelve orders of magnitude across one site — so
+  factors, measured at 13 orders of magnitude and more across one site — so
   abbreviating one field would leave the identical defect in the other. The
   accepted cost is that `12000` prints as `1.2e4`.
 

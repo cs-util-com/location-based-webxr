@@ -132,7 +132,7 @@ Random((int)(globalSeed + nr + unixMinutes))` — .NET's subtractive
     ground. The shipped table declares none, so both are 1 and the two used to
     agree by coincidence rather than by construction.
 
-  The corpus measurement showing ~45–51 % of ground passing is what a
+  That 38 to 82 % of the ground passes, by place and category, is what a
   deliberately permissive gate does; rejecting unmapped and vetoed ground is its
   job, and finding the good spot is the climb's.
 

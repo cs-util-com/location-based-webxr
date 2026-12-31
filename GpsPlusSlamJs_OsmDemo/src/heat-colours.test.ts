@@ -197,8 +197,7 @@ describe("abbreviating the tail (DEC-R6b-6)", () => {
    * WHY THIS EXISTS. The sixth session read the legend as "von 1 bis" followed
    * by a very long number: a screenshot showed `walkable 1 … 27992463056732.17`.
    * That is not an outlier — the score is a PRODUCT of rule factors and products
-   * compound, so round 6's corpus measurement found `walkable` at Cologne
-   * reaching from 0 to 5.2e13 (median 10, p99 = 4.7e8).
+   * compound: `walkable` at Cologne reaches from 0 to 5.2e13 (median 10, p99 = 4.7e8).
    *
    * A full-precision decimal is the wrong presentation for that quantity at
    * almost any position, so above 1e4 the legend switches to exponential.

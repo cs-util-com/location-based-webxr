@@ -215,9 +215,8 @@ const EXPONENTIAL_ABOVE = 1e4;
  * WHY THIS IS NOT JUST `round`. The sixth session read the legend as "von 1 bis"
  * followed by a very long number — a screenshot showed
  * `walkable 1 … 27992463056732.17`. That is not an outlier: the score is a
- * PRODUCT of rule factors and products compound, so round 6's corpus measurement
- * found `walkable` at Cologne reaching from 0 to 5.2e13 (median 10,
- * p99 = 4.7e8). Full precision is the wrong presentation for that quantity at
+ * PRODUCT of rule factors and products compound: `walkable` at Cologne reaches
+ * from 0 to 5.2e13 (median 10, p99 = 4.7e8). Full precision is the wrong presentation for that quantity at
  * almost any position.
  *
  * Applied to the THRESHOLD as well as the max, because both come off the same
