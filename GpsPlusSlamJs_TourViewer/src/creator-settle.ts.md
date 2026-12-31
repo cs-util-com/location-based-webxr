@@ -311,8 +311,10 @@ the book, not only the one in hand.
       re-mints) and hands that over as the state its undo leads to. The
       history then has two steps, first the visit's items corrected with the
       codes kept and the codes measured in the visit refined, then the
-      automatic change with what goes with it. The draft gets the end alone,
-      in the same one round. No automatic change, or nothing of the visit to
+      automatic change with what goes with it. A change made again after a
+      failed Finish is in the first step, at the pose it now has: the undo
+      puts back, names and logs only what this settle changed anew. The
+      draft gets the end alone, in the same one round. No automatic change, or nothing of the visit to
       settle: one step.
     - **The draft keeps the station's move** (tour editor plan §19 #1):
       the document's listener writes the moved poses into the draft's

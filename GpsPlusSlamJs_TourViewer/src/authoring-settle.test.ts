@@ -9309,18 +9309,23 @@ describe(
      * the visit's GPS reads the code `northM` north of the odometry's
      * origin. Reliable at 5 m accuracy (40 m of spread).
      */
-    function walkThrough(a: ReturnType<typeof authoring>, northM: number) {
-      a.setAccuracy(5);
+    function walkThrough(
+      a: ReturnType<typeof authoring>,
+      northM: number,
+      lengthM = 40,
+      accuracyM = 5,
+    ) {
+      a.setAccuracy(accuracyM);
       const now = Date.now();
       const fixes: unknown[] = [];
       const odometry: number[][] = [];
-      for (let i = 0; i <= 40; i += 1) {
+      for (let i = 0; i <= lengthM; i += 1) {
         const n = i - 20;
         fixes.push({
           id: `spot-walk-${String(i)}`,
           latitude: latOf(n + northM),
           longitude: ZERO.lon,
-          latLongAccuracy: 5,
+          latLongAccuracy: accuracyM,
           timestamp: now - 60_000 + i * 3_000,
           coordinates: [n + northM, 0, 0],
         });
@@ -10099,6 +10104,18 @@ describe(
       return a.dom.finishStatus.textContent ?? "";
     }
 
+    /** A Finish tapped in AR whose file cannot be read. */
+    async function failOffline(a: ReturnType<typeof authoring>) {
+      const read = vi
+        .spyOn(a.ctx.session!, "readWholeArchive")
+        .mockRejectedValue(new Error("offline"));
+      tourManifestIs(a.ctx, "settled");
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      read.mockRestore();
+      expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+    }
+
     /** A visit's end whose settle throws before its step. */
     function failEndSettle(a: ReturnType<typeof authoring>) {
       const broken = vi
@@ -10244,6 +10261,82 @@ describe(
       a.endVisit();
       expect(await resultLine(a)).toMatch(/Code 1: .*back at its earlier spot/);
     });
+
+    // Why: a settle redone after a failed Finish writes the first one's
+    // change again. Its Undo takes back the second code alone: a note or a
+    // recording that names both tells of a move that did not happen, and a
+    // visit log with another pose than the tour's loses the visit's grade.
+    // Swept over how far the GPS shifted between the two settles. At 10 m
+    // accuracy the 40 m at which a sighting takes its alignment are too
+    // short a walk to judge a code by, so the first code is written through
+    // the visit's end again, the later settle's: it shifts along.
+    it.each(
+      [5, 10].flatMap((accuracyM) =>
+        [0, 0.5, 2].flatMap((shiftM) =>
+          [false, true].map((inHand) => ({ accuracyM, shiftM, inHand })),
+        ),
+      ),
+    )(
+      "names in the Undo only the code it puts back after a failed Finish (accuracy $accuracyM m, GPS shifted by $shiftM m since, the first in hand: $inHand)",
+      async ({ accuracyM, shiftM, inHand }) => {
+        const store = memoryDraftStore();
+        const a = await draftedCode(store);
+        const measured = a.codes.inHand()!.id;
+        await a.mint(there, SECOND, 10_000);
+        const held = a.codes.inHand()!.id;
+        const [first, second] = inHand ? [held, measured] : [measured, held];
+        const see = (id: string, atMs: number) => {
+          if (id === held) a.seeTheCode(there, SECOND, atMs);
+          else a.seeTheCode(undefined, TEXT, atMs);
+        };
+        await a.placePin("near", [2, 0, 21]);
+        a.endVisit();
+        const before = a.codes.savedText(second);
+        a.beginVisit();
+        a.setAlignment(yawAlignment(0, [5, 400, 0]));
+        see(first, 20_000);
+        await flush();
+        await a.placePin("this visit", [3, 0, -2]);
+        walkThrough(a, 5, 40, accuracyM);
+        // A store change, as every fix is: the sighting's walk ends here.
+        a.setZero(ZERO);
+        walkThrough(a, 5, 60, accuracyM);
+        const kept = a.codes.savedText(first);
+        await failOffline(a);
+        const once = a.codes.savedText(first)!;
+        expect(once).not.toBe(kept);
+        a.setAlignment(yawAlignment(0, [5 + shiftM, 400, 0]));
+        see(second, 30_000);
+        await flush();
+        walkThrough(a, 5 + shiftM, 60, accuracyM);
+        a.endVisit();
+        await flush();
+        const improved = a.codes.savedText(first)!;
+        expect(
+          northOf(storedGeo(improved)!) - northOf(storedGeo(once)!),
+        ).toBeCloseTo(accuracyM > 5 ? shiftM : 0, 3);
+        expect(a.codes.savedText(second)).not.toBe(before);
+        a.beginVisit();
+        a.setup.renderAuthorReadout();
+        expect(a.dom.undoLabel.textContent).toBe(
+          "Undo: the code's improvement",
+        );
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.codes.savedText(second)).toBe(before);
+        expect(a.codes.savedText(first)).toBe(improved);
+        expect(a.dom.objectList.lastModel?.note).toBe(
+          "Undone: the code's improvement - the code and everything that moved with it are back where they were.",
+        );
+        expect(
+          a.dispatched.find((x) => x.type === "tourAuthoring/settleUndone")
+            ?.payload,
+        ).toMatchObject({ levelIds: [second] });
+        expect((await loggedVisits(store, first)).at(-1)?.savedGeo).toEqual(
+          storedGeo(improved),
+        );
+      },
+    );
 
     // Why (M6 milestone review #4; D19, §7j #12): a real move leaves the
     // pins where they are, and is the visit log's boundary for the code.

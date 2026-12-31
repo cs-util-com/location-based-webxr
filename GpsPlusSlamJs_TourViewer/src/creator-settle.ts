@@ -1087,20 +1087,21 @@ export function wireCreatorSettle(deps: {
     // the visit measured, or sighted with a stored pose, each with its own
     // re-mint (M5c). One code: the legacy fields decide, exactly as before.
     // An EMPTY hand still settles the others (webxr PR #556 review).
-    const otherRemints = new Map(
-      [...otherDecisions].flatMap(([id, d]) =>
-        d.plan.measurement === null
-          ? []
-          : [[id, { measurement: d.plan.measurement, pick: d.plan.pick }]],
-      ),
-    );
+    const remintsOf = (reappliedOnly: boolean) =>
+      new Map(
+        [...otherDecisions].flatMap(([id, d]) =>
+          d.plan.measurement === null || (reappliedOnly && !d.reapplied)
+            ? []
+            : [[id, { measurement: d.plan.measurement, pick: d.plan.pick }]],
+        ),
+      );
     const codes = visitCodeList(
       visit,
       level,
       input.measurement,
       settlePicks,
       remint !== null && position !== null ? position.pick : undefined,
-      otherRemints,
+      remintsOf(false),
     );
     const settleInput = codes === undefined ? input : { ...input, codes };
     // The visit's END choice - late photos, the visit log's path, the
@@ -1304,6 +1305,12 @@ export function wireCreatorSettle(deps: {
       if (moved.length > 0) movedWithCodes = true;
       logged[i]?.movedWithCode.push(...moved);
     });
+    // The state this step's undo leads to keeps every stored code, but for
+    // a change an earlier settle of the visit made, made again after a
+    // failed Finish: that is not this step's to take back.
+    const keptHand = inHandDecision.reapplied
+      ? { measurement: input.measurement, picks: input.picks }
+      : { measurement: deps.codes.measurement(), picks: settlePicks };
     const taken = deps.codes.applySettle(
       batch,
       settledLevels,
@@ -1311,13 +1318,14 @@ export function wireCreatorSettle(deps: {
       decisions.some((d) => d.applied && !d.reapplied)
         ? keptSettle({
             ...input,
-            measurement: deps.codes.measurement(),
-            picks: settlePicks,
+            ...keptHand,
             codes: visitCodeList(
               visit,
               level,
-              deps.codes.measurement(),
+              keptHand.measurement,
               settlePicks,
+              inHandDecision.reapplied ? position?.pick : undefined,
+              remintsOf(true),
             ),
           })
         : undefined,
