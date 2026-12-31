@@ -36,6 +36,14 @@ beforeEach(() => {
   });
 });
 
+describe('the way out', () => {
+  // Why: "Exit" alone reads as if it ended the recording, which goes on.
+  it('says that it leaves only the measuring', () => {
+    hud.render(MODEL);
+    expect(get('exit').textContent).toBe('Exit measuring');
+  });
+});
+
 describe('the pill beside the shutter', () => {
   // Why: an empty pill would stick out of the shutter before the first shot.
   it('is there only when one of its buttons can be pressed', () => {

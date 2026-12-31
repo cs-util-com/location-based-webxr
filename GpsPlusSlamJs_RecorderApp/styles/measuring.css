@@ -50,11 +50,11 @@
 #app[data-measuring] #controls {
   visibility: hidden;
 }
-/* The status keeps two lines. */
 /* The pill beside the shutter reaches up to the open menu in a low landscape. */
 #app[data-measuring] #hud:has(.hud-pill.is-open) {
   z-index: 12;
 }
+/* The status keeps two lines and loses its rows. */
 #app[data-measuring] #hud-info {
   display: none;
 }
@@ -255,14 +255,20 @@
 
 /* ------------------------------------------------------ the row at the bottom */
 
-/* The way out, in the corner away from the shutter. */
+/* The way out, in the corner away from the shutter. The recording dot stands
+   on the button: beside it a narrow phone has no room next to the pill. */
 #measuring .ms-leave {
   position: absolute;
   right: var(--ms-side);
   bottom: calc(var(--ms-bottom) + 42px);
   display: flex;
+  flex-direction: column;
   gap: 8px;
   align-items: center;
+}
+/* Its two words stand on two lines. */
+#measuring .ms-exit {
+  width: min-content;
 }
 #measuring .ms-recording {
   width: 10px;
@@ -510,6 +516,19 @@
 }
 #measuring .ms-card .ms-quiet {
   background: none;
+}
+
+/* On a narrow phone the pill and "Exit measuring" share one line: covered, a
+   press on "Finish line" would leave the mode. */
+@media (width < 400px) {
+  #measuring .ms-pill button {
+    min-width: 48px;
+    padding: 0 4px;
+  }
+  #measuring .ms-exit {
+    padding: 0 8px;
+    font-size: 14px;
+  }
 }
 
 /* On its side the phone has no width to spare beside the instruction, so the
