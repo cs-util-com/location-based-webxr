@@ -29,6 +29,15 @@ export interface ScenarioPageDeps {
 
 const NEW = '+';
 
+/** Why a new scenario cannot have this name; null when it can. Its name is a
+ *  folder's in the browser's storage, which refuses these. */
+function nameFault(name: string): string | null {
+  if (name === '') return 'The new scenario needs a name.';
+  return /[/\\]|^\.\.?$/.test(name)
+    ? 'A name cannot have / or \\ in it, or be only a dot or two.'
+    : null;
+}
+
 export function createScenarioPage(
   root: HTMLElement,
   deps: ScenarioPageDeps
@@ -126,13 +135,11 @@ export function createScenarioPage(
     }
     nameField.hidden = chosen !== NEW;
     recover.hidden = chosen !== current || points > 0;
-    const nameless = chosen === NEW && name.value.trim() === '';
-    frame.go.disabled = nameless;
+    const fault = chosen === NEW ? nameFault(name.value.trim()) : null;
+    frame.go.disabled = fault !== null;
     say(
       frame.hint,
-      nameless
-        ? 'The new scenario needs a name.'
-        : 'The recording itself is named by its start time.'
+      fault ?? 'The recording itself is named by its start time.'
     );
   }
 
@@ -144,7 +151,6 @@ export function createScenarioPage(
 
   function use(): void {
     const wanted = chosen === NEW ? name.value.trim() : chosen;
-    if (wanted === '') return;
     store.dispatch(notesWritten(notes.value));
     if (offered().includes(wanted)) {
       // Also the one that is shown: its points may not have been read.

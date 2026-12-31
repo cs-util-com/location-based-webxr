@@ -398,6 +398,28 @@ describe('the page "Scenario and notes"', () => {
     expect(start().scenarios).toEqual(['Pier', 'mill', 'park']);
   });
 
+  // Why this test matters: the browser's storage takes no such folder name, so
+  // the recording could not start, long after the name was typed.
+  it.each(['a/b', 'a\\b', '.', '..', ' .. '])(
+    'refuses the name "%s" where it is typed, and says why',
+    (typed) => {
+      const { nameScenario } = open();
+      pick('New scenario');
+      const name = get<HTMLInputElement>('#start-scenario-name');
+      name.value = typed;
+      name.dispatchEvent(new Event('input'));
+      expect(use().disabled).toBe(true);
+      expect(get('#start-scenario').textContent).toContain(
+        'A name cannot have / or \\ in it, or be only a dot or two.'
+      );
+      use().click();
+      expect(nameScenario).not.toHaveBeenCalled();
+      name.value = 'v1.2 ...';
+      name.dispatchEvent(new Event('input'));
+      expect(use().disabled).toBe(false);
+    }
+  );
+
   // Why this test matters: the points on the screen are the ones a recording
   // is matched against. A new place has none, whatever was chosen before.
   it('starts a new scenario without the points of the one before', () => {
