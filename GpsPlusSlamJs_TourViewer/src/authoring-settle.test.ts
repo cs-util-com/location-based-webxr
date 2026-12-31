@@ -9954,9 +9954,11 @@ describe(
       a.seeTheCode();
       await flush();
       walkThrough(a, 30);
-      (
-        a.ctx.session as unknown as { readWholeArchive: () => Promise<Blob> }
-      ).readWholeArchive = () => Promise.reject(new Error("offline"));
+      const session = a.ctx.session as unknown as {
+        readWholeArchive: () => Promise<Blob>;
+      };
+      const readWholeArchive = session.readWholeArchive;
+      session.readWholeArchive = () => Promise.reject(new Error("offline"));
       tourManifestIs(a.ctx, "settled");
       a.dom.finishButton.click();
       await finished(a.ctx);
@@ -9987,6 +9989,13 @@ describe(
         firstLog,
         { levelId: second, geo: secondLog!.geo },
       ]);
+      // The result line of the Finish that writes it names it as well.
+      session.readWholeArchive = readWholeArchive;
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
+      expect(a.dom.finishStatus.textContent).toMatch(/Code 1: /);
+      expect(a.dom.finishStatus.textContent).not.toMatch(/Code 2: /);
     });
 
     // Why (M6 milestone review #4; D19, §7j #12): a real move leaves the

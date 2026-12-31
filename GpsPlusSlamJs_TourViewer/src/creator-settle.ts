@@ -2251,7 +2251,7 @@ export function wireCreatorSettle(deps: {
         });
       }
       codePositionOutcomes = codePositionOutcomes.filter(
-        (o) => o.visit !== visit,
+        (o) => o.visit !== visit || stays(o.levelId),
       );
       for (const [levelId, at] of movedInVisit) {
         if (at === visit && !stays(levelId)) movedInVisit.delete(levelId);

@@ -58,7 +58,8 @@ the book, not only the one in hand.
     so the Finish's result does not report a change the creator took back;
     the visit's log entry, in the draft too, no longer names those codes
     as moved or saved. A code whose change an earlier settle of the visit
-    made, before a failed Finish, keeps its place and its marks.
+    made, before a failed Finish, keeps its place, its marks and its
+    result line.
   - `finishesWritten()` - how many Finishes wrote the tour since it
     opened (`afterFinish` counts them, `reset` clears): the strip's Undo
     compares it with the count at the offer to say that the next Finish
@@ -295,7 +296,8 @@ the book, not only the one in hand.
       moves before it left it), and reaches the document with the codes
       the settle re-minted as ONE `settleApplied` at the end
       (`codes.applySettle`): one undo takes the whole settle back, the
-      codes' improved texts included, and the draft follows it in one
+      codes' improved texts included (an automatic change of a stored code
+      is the exception, next point), and the draft follows it in one
       write round. That round is still several writes (each moved
       object's record, the settings record, the codes record), so a
       crash inside it can leave part of the settle on disk; what the step
