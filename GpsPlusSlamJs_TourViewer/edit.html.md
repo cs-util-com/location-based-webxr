@@ -191,7 +191,9 @@ AR.
   Privacy link
   (`/legal/#privacy`) and Close. Above the toasts (z-index).
 - `#toasts` - the page's toasts ("Opened <file>: N codes, M notes", a
-  save's result, a refusal, an Undo offer).
+  save's result, a refusal, an Undo offer). At a phone's width they take the
+  page's width less 16 px at each side, so a long one that stays leaves the top
+  bar's File menu free.
 
 ## Invariants
 

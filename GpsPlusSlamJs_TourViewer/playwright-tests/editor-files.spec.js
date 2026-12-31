@@ -603,6 +603,24 @@ test("a tour of notes alone saved in place and reopened keeps the edit made afte
   await expectCaption(next, FOUNTAIN, GONE);
 });
 
+/**
+ * Another program writes the walk-built tour's file: one more note in it.
+ * @param {import("@playwright/test").Page} page
+ * @param {string} name
+ */
+async function writeElsewhere(page, name) {
+  const elsewhere = await wrappedTour({ pin: true, extra: true });
+  await page.evaluate(
+    async ([file, b64]) => {
+      const root = await navigator.storage.getDirectory();
+      const w = await (await root.getFileHandle(file)).createWritable();
+      await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      await w.close();
+    },
+    [name, elsewhere.toString("base64")],
+  );
+}
+
 test("the changed-on-disk refusal points to the browser's copy, and the file opened again offers the edits", async ({
   page,
 }) => {
@@ -617,13 +635,7 @@ test("the changed-on-disk refusal points to the browser's copy, and the file ope
   await expect(page.locator("#tour-name")).toHaveText("Wrapped fixture");
   await editText(page, WRAPPED_PIN, "Before the other program");
   await backedUp(page);
-  const elsewhere = await wrappedTour({ pin: true, extra: true });
-  await page.evaluate(async (b64) => {
-    const root = await navigator.storage.getDirectory();
-    const w = await (await root.getFileHandle("wrapped.zip")).createWritable();
-    await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
-    await w.close();
-  }, elsewhere.toString("base64"));
+  await writeElsewhere(page, "wrapped.zip");
   await save(page);
   await expect(
     page.locator(".toast", { hasText: "this browser keeps a copy of them" }),
@@ -648,6 +660,41 @@ test("the changed-on-disk refusal points to the browser's copy, and the file ope
   await expectCaption(page, WRAPPED_PIN, "Before the other program");
   await expectCaption(page, ADDED_ELSEWHERE, "Added elsewhere");
 });
+
+for (const [width, height] of [
+  [320, 640],
+  [390, 844],
+  [700, 900],
+]) {
+  test(`at ${width}x${height} the file is opened again with the refusal's toast still standing`, async ({
+    page,
+  }) => {
+    // Why: that toast stays until it is closed and says to open the file
+    // again. On a narrow page it took half the width, grew over the top bar
+    // and covered the File menu, the only way to do so.
+    await page.setViewportSize({ width, height });
+    await autosaveOutOfTheWay(page);
+    await page.goto("/edit.html");
+    await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
+    await openOffered(page);
+    await expect(page.locator("#tour-name")).toHaveText("Wrapped fixture");
+    await editText(page, WRAPPED_PIN, "Before the other program");
+    await backedUp(page);
+    await writeElsewhere(page, "wrapped.zip");
+    await save(page);
+    const toast = page.locator(".toast", { hasText: "Not saved to" });
+    await expect(toast).toBeVisible();
+    page.once("dialog", (dialog) => {
+      void dialog.accept();
+    });
+    await openAnother(page);
+    await page.locator(".start-choice:has(#start-tour)").click();
+    await page.locator("#choose-btn").click();
+    await expect(toast).toBeAttached();
+    await page.locator("#start-open").click();
+    await expectCaption(page, ADDED_ELSEWHERE, "Added elsewhere");
+  });
+}
 
 test("a phone's draft and the editor's for one tour file stay apart", async ({
   page,

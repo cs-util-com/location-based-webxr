@@ -908,6 +908,13 @@ body[data-start] #view-loading {
     gap: 8px;
     padding: 0 8px 0 12px;
   }
+
+  /* Centred from left: 50%, a toast would get half the page's width, and a
+     long one that stays grew over the top bar and its File menu. */
+  #toasts:not(.in-view) {
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
 }
 
 /* The "Share and publish" dialog: above the toasts, as the details dialog is. */
