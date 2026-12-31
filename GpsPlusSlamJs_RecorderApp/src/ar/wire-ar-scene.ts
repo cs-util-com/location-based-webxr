@@ -96,6 +96,9 @@ export interface WireArSceneDeps {
   /** The `#app` dom-overlay root the stats overlay composites into. */
   readonly appContainer: HTMLElement;
   readonly options: RecordingOptions;
+  /** Draw the measured surface as lines that show which spots have enough
+   *  photos (a scan for a splat). Not an option: a recording carries those. */
+  readonly viewCoverage?: boolean | undefined;
   /** Teardown registry — every block below registers into it. */
   readonly scope: ArSessionScope;
   /** Slots the blocks below fill and their disposers null out again. */
@@ -121,6 +124,7 @@ export function wireArScene({
   arScene,
   appContainer,
   options,
+  viewCoverage,
   scope,
   resources,
   store,
@@ -292,13 +296,17 @@ export function wireArScene({
       occupancy: options.occupancy,
       depthIntervalMs: options.depth.intervalMs,
       showCubes: viz.occupancyCubes,
+      viewCoverage,
     });
+    const { onCapture } = stack;
+    resources.viewCoverage = onCapture && { onCapture };
     // Publish the single live grid so non-visualizer consumers (the COLMAP
     // ZIP contributor, future floor/nav-mesh builders) can read it without a
     // one-off reference - the provider is the ONLY cross-module handle to
     // the grid; the teardown clears it back to null LAST.
     setOccupancyGrid(stack.grid);
     return () => {
+      resources.viewCoverage = null;
       stack.dispose();
       setOccupancyGrid(null);
     };

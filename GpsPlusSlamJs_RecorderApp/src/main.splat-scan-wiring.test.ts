@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import './test-utils/main-module-stubs';
 import type * as recorderStoreModule from './state/recorder-store';
+import type { ArSessionResources } from './ar/ar-session-resources';
 import type { RecorderStore } from './state/recorder-store';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
 import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
@@ -161,6 +162,10 @@ const callbacks = () =>
 const wiredOptions = (): unknown =>
   (harness.wireArScene.mock.calls.at(-1)![0] as { options: unknown }).options;
 
+const wiredCoverage = (): unknown =>
+  (harness.wireArScene.mock.calls.at(-1)![0] as { viewCoverage: unknown })
+    .viewCoverage;
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 25; i++) {
     await new Promise((resolve) => setImmediate(resolve));
@@ -281,6 +286,26 @@ describe('?for=splat', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBe(OWN);
   });
 
+  // Why: a photo counts from the moment it is captured, also before the first
+  // GPS fix, when the store keeps none.
+  it('draws the lines that turn green, and tells them of each photo', async () => {
+    await open('?for=splat');
+    expect(wiredCoverage()).toBe(true);
+    // The recording carries the options: they do not know of the lines.
+    const { occupancy } = (
+      harness.sessionDeps as RecordingSessionDeps
+    ).getRecordingOptions();
+    expect(occupancy.occluderDebugStyle).toBe('wireframe');
+    const { resources } = harness.wireArScene.mock.calls.at(-1)![0] as {
+      resources: ArSessionResources;
+    };
+    const onCapture = vi.fn();
+    resources.viewCoverage = { onCapture };
+    const image = photo(1);
+    callbacks().imageCapture!.onCaptured(image);
+    expect(onCapture.mock.calls).toEqual([[image]]);
+  });
+
   // Why: these two are facts with a line of their own; the recorder's error
   // texts would stand beside it and talk about features.
   it('shows no error for lost tracking or missing depth', async () => {
@@ -366,6 +391,7 @@ describe('any other address', () => {
       // It writes nothing for the splat page, and does not look there.
       expect(deps.handOverScan).toBeUndefined();
       expect(clearBroken).not.toHaveBeenCalled();
+      expect(wiredCoverage()).toBe(false);
       expect(scenario.set).not.toHaveBeenCalled();
       expect(hud.populateScenarios).toHaveBeenLastCalledWith(['Park']);
       expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();

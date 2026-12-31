@@ -19,6 +19,8 @@ leak-class bugs.
   session. The caller decides WHETHER; this factory owns HOW, from `OccluderSinkOptions`:
   `meshMode`, `debugStyle`, `radiusM` (0: unbounded), `minConfidence`, and `occlude`
   (default true; false keeps the mesh as a hidden pick target - the raycaster still hits it).
+  `cellLevel` (optional) is how far a cell is, for the `'view-coverage'` style: with it every
+  request asks for the cell of each vertex, without it nothing is asked for or passed on.
 - `OccluderSinkDeps`: an optional `createWorker` (the app's
   `createOccluderMeshWorker(() => new Worker(new URL(...)))`, because the worker file's URL
   resolves against the app's source; absent, the mesh is built on the main thread inside

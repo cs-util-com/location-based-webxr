@@ -35,6 +35,7 @@ import type { PerfStatsOverlayHandle } from 'gps-plus-slam-app-framework/visuali
 import type { RefPointViewWiring } from '../ui/ref-point-view-wiring';
 import type { RevisitCorrectionWiring } from './wire-revisit-correction';
 import type { FrameBlobCache } from '../visualization/frame-blob-cache';
+import type { ViewCoverageHandle } from '../visualization/wire-view-coverage';
 
 export interface ArSessionResources {
   /**
@@ -68,6 +69,9 @@ export interface ArSessionResources {
   refPointViews: RefPointViewWiring | null;
   /** The revisit correction (off by default); captures and depth samples go to it. */
   revisitCorrection: RevisitCorrectionWiring | null;
+  /** Counts the photos that saw each spot, for the lines of a scan for a
+   *  splat; null in the normal recorder. */
+  viewCoverage: Pick<ViewCoverageHandle, 'onCapture'> | null;
   /**
    * In-memory blobs of the captured frames, for the live frame tiles. Exists
    * only while the tiles are wired: a session without them keeps no JPEG in
@@ -94,6 +98,7 @@ export function createArSessionResources(): ArSessionResources {
     qrSightingFeeder: null,
     refPointViews: null,
     revisitCorrection: null,
+    viewCoverage: null,
     liveFrameBlobs: null,
     stopSurveyPointLoading: null,
   };
