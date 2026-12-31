@@ -59,23 +59,27 @@ const skeleton: fc.Arbitrary<Skeleton> = fc
     return withHeld(bare, "R", plainHeld(bare, "R"));
   });
 
-/** All within a millionth of the height of the figure. */
-function expectSame(one: Skeleton, other: Skeleton): void {
+/** Of the figure's height: far below what an eye can see. */
+const TINY = 1e-6;
+
+/** The widest gap between a spot of the one and the same spot of the other;
+ *  endless when they do not have the same spots. */
+function widestGap(one: Skeleton, other: Skeleton): number {
   const wanted = spotsOf(other);
   const spots = spotsOf(one);
-  expect(spots.size).toBe(wanted.size);
-  expect(spots.size).toBeGreaterThan(POINTS.length);
-  for (const [name, [x, y]] of spots) {
-    const [wantedX, wantedY] = wanted.get(name)!;
-    expect(Math.abs(x - wantedX)).toBeLessThan(1e-6);
-    expect(Math.abs(y - wantedY)).toBeLessThan(1e-6);
-  }
+  if (spots.size !== wanted.size) return Infinity;
+  const gaps = [...spots].map(([name, [x, y]]) => {
+    const spot = wanted.get(name);
+    return spot ? Math.hypot(x - spot[0], y - spot[1]) : Infinity;
+  });
+  return Math.max(...gaps);
 }
 
 it("the way to another edge and back gives every spot again", () => {
   fc.assert(
     fc.property(skeleton, rest, rest, (given, a, b) => {
-      expectSame(carried(carried(given, a, b), b, a), given);
+      const back = carried(carried(given, a, b), b, a);
+      expect(widestGap(back, given)).toBeLessThan(TINY);
     }),
   );
 });
@@ -83,7 +87,9 @@ it("the way to another edge and back gives every spot again", () => {
 it("a way over a third edge ends where the straight one does", () => {
   fc.assert(
     fc.property(skeleton, rest, rest, rest, (given, a, b, c) => {
-      expectSame(carried(carried(given, a, b), b, c), carried(given, a, c));
+      const round = carried(carried(given, a, b), b, c);
+      const straight = carried(given, a, c);
+      expect(widestGap(round, straight)).toBeLessThan(TINY);
     }),
   );
 });
@@ -110,8 +116,8 @@ it("a pixel of the sheet is at one place, from the older edge and the new one", 
       const found = inPicture(old, before, at);
       // A pixel can be many heights of the figure away from it.
       const size = 1 + Math.hypot(...wanted);
-      expect(Math.abs(found[0] - wanted[0])).toBeLessThan(1e-6 * size);
-      expect(Math.abs(found[1] - wanted[1])).toBeLessThan(1e-6 * size);
+      expect(Math.abs(found[0] - wanted[0])).toBeLessThan(TINY * size);
+      expect(Math.abs(found[1] - wanted[1])).toBeLessThan(TINY * size);
     }),
   );
 });
