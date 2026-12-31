@@ -676,6 +676,92 @@ describe("a geo-event and the houses of the town", () => {
     expect(failed.quest).toEqual(online.quest);
   });
 
+  /** A tile without any quest: no batch of it finds good ground. */
+  const barrenSearch = async (
+    rest: (search: AbortController, pipeline: DemoPipeline) => void,
+  ) => {
+    const search = new AbortController();
+    let clock = 0;
+    const pipeline: DemoPipeline = new DemoPipeline({
+      source: sourceOf(() => []),
+      table: TABLE,
+      // Each look at the clock is a second later: every step fills a piece.
+      monotonicNow: () => (clock += 1000),
+      rest: () => {
+        rest(search, pipeline);
+        return Promise.resolve();
+      },
+    });
+    for (const tile of gridDisk(latLngToCell(AT.lat, AT.lng, FETCH_RES), 1)) {
+      const [lat, lng] = cellToLatLng(tile);
+      await pipeline.update({ lat, lng }, "walkable", undefined, 0);
+    }
+    const scored = () => pipeline.stats().chunksScored;
+    const before = scored();
+    const event = pipeline.geoEvent(AT, "walkable", TIME, search.signal);
+    return { event, scoredBySearch: () => scored() - before };
+  };
+
+  // Why this test matters: the worker has one thread. A search of up to 70
+  // batches in one go lets a tap wait for seconds, also the one that ends it.
+  it("lets other messages go between two batches, and stops there when it is ended", async () => {
+    let rests = 0;
+    const whole = await barrenSearch(() => {
+      rests += 1;
+    });
+    expect((await whole.event).event.picks).toEqual([]);
+    expect(rests).toBeGreaterThan(20);
+
+    const ended = await barrenSearch((search) => {
+      search.abort();
+    });
+    await expect(ended.event).rejects.toThrow(/abort/i);
+    // One batch was scored, of up to ten in each of seven tiles.
+    expect(ended.scoredBySearch()).toBeGreaterThan(0);
+    expect(ended.scoredBySearch()).toBeLessThan(whole.scoredBySearch() / 10);
+  });
+
+  // Why this test matters: while the search rests, a map tile can come and the
+  // picture can move on, which drops scores. The quest has to be the one of a
+  // search on that map, not half of it from the map before.
+  it("finds the same quest when a map tile comes while it rests", async () => {
+    const tile = latLngToCell(AT.lat, AT.lng, EVENT_TILE_RES);
+    const now = TIME + QUARTER_HOUR_MS;
+    const map = parksPastTheFirst(tile, now);
+    const far = gridDisk(latLngToCell(AT.lat, AT.lng, FETCH_RES), 1).at(-1);
+    const [farLat, farLng] = cellToLatLng(far ?? "");
+    const run = async (inRest: number) => {
+      let clock = 0;
+      let rests = 0;
+      let arriving: Promise<unknown> | undefined;
+      const pipeline: DemoPipeline = new DemoPipeline({
+        // Only the far tile names the park that lies around all of them.
+        source: sourceOf((each) => (each === far ? [PARK, ...map] : map)),
+        table: TABLE,
+        monotonicNow: () => (clock += 1000),
+        maxChunks: 1,
+        rest: async () => {
+          rests += 1;
+          if (rests === inRest) arriving = bring();
+          await arriving;
+        },
+      });
+      const bring = () =>
+        pipeline.update({ lat: farLat, lng: farLng }, "walkable");
+      await pipeline.update(AT, "walkable");
+      if (inRest === 0) arriving = bring();
+      await arriving;
+      return (await pipeline.geoEvent(AT, "walkable", now)).event;
+    };
+
+    const event = await run(0);
+    // After the first ten places of the player's own tile: in its search, and in
+    // the last one, over all tiles.
+    expect(await run(1)).toEqual(event);
+    expect(await run(3)).toEqual(event);
+    expect(questOf(event, tile, now)).toHaveLength(1);
+  });
+
   // Why this test matters: the tiles around are searched only on ground that is
   // here already. What is shown there has to be the quest that a player in that
   // tile sees, so a tile whose second ten places need more map shows none yet.

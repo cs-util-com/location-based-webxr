@@ -19,9 +19,8 @@ path, with no DOM in it.
     counters live on the index and the phase timings on this method, both
     private inside the worker.
     - **The pinning numbers are taken per search, not read off the index.**
-      `chunksPinnedPeak` comes from inside the `withPinned` callback, where the
-      live count is this search's; the index's own peak is a session maximum
-      that never resets. `pinnedOverCap` is that count against
+      `chunksPinnedPeak` counts the chunks this search read, by pinning them all
+      at its end; the index's own peak is a session maximum that never resets. `pinnedOverCap` is that count against
       `index.maxRetainedChunks`, because the index's field is set only by
       `evictBeyond`, which never runs while a search's pins are held.
       `climbsStarted` counts the last pass only: the search runs again after each
@@ -72,6 +71,20 @@ path, with no DOM in it.
     - **Bound:** no tile is asked for twice. All batches of an event tile reach into
       3 map tiles at most (checked on 39,000 event tiles). Only houses that the
       best places wait for can add to them.
+  - **In pieces of about 100 ms.** Up to 70 batches (ten in each of seven tiles)
+    ran in one go, and every other message of the worker waited for their end.
+    Now `rest` is awaited between two batches once a piece is full
+    (`worker/in-pieces.ts`), and a search whose signal is aborted stops there.
+    - Measured in Node on two captured places, all map tiles held: the longest
+      stretch went from between 1.3 and 2.4 s to between 0.15 and 0.23 s. On one of
+      them with a quarter of a processor core: from between 6.3 and 11.1 s to
+      between 0.8 and 0.9 s. The whole search got 11 to 42 % shorter, because it no
+      longer runs a last time only for its counters.
+    - **One batch is not cut.** It is what remains of the longest stretch, and it
+      grows with the features of the map.
+    - **When a map tile comes in a rest, all of it runs again** on the new map: the
+      batches before it were judged by other ratings. Scores that the moving
+      picture drops in a rest are made again when they are read.
   - **Never in a house.** The search asks `searchHousesOf`
     (`geo-event-houses.ts`). The best place of the centre tile can wait for the
     next map tile, whose houses reach over the rim. That tile is fetched like one
@@ -84,7 +97,9 @@ path, with no DOM in it.
       DEC-R9-15 already accepted — "a device that has loaded more discovers more
       of them, and they converge".
 - `interface DemoPipelineOptions` — `source`, `table`, `categories?`,
-  `monotonicNow?`, `maxChunks?`
+  `monotonicNow?`, `maxChunks?`, `rest?`
+  - `rest` resolves after the waiting messages have been handled. The worker gives
+    a macrotask; left out, a search keeps the thread.
   - `maxChunks` is **forwarded** to `AffordanceIndexOptions.maxChunks`, which has
     always been public; this wrapper simply never passed it on. Omitted means the
     index's default of 488 (`CHUNKS_PER_WORKING_SET × WORKING_SETS_RETAINED`).
@@ -225,7 +240,9 @@ is built on its place, and the map tiles that such a house reaches into are
 fetched before the search answers. Two players in a tile get the same quest
 where the first ten places give none, wherever they stand and have been. A tile
 that does not load ends the search, in the first batch and in the second. A
-neighbour tile shows the quest its own players see, or none.
+neighbour tile shows the quest its own players see, or none. A search rests
+between two batches, stops there when it is ended, and finds the same quest when a
+map tile comes meanwhile.
 
 `demo-pipeline.test.ts` covers `chunkFor` — four positions where the two
 plausible computations diverge, plus a 1600-point sweep. The rest is covered

@@ -47,7 +47,7 @@ export interface GeoEventStats {
    */
   readonly heatLookups: number;
   /**
-   * Chunks THIS search pinned, read while the pins were still held.
+   * Chunks THIS search read, counted by pinning them all at its end.
    *
    * NOT the index's `stats.chunksPinnedPeak`, which is a session-lifetime
    * maximum that is deliberately never reset — reading that made every search
@@ -69,9 +69,9 @@ export interface GeoEventStats {
    * would be worse than no figure at all.
    */
   readonly pinnedOverCap: number;
-  /** Searching until all ground is scored, with the downloads, in ms. */
+  /** Scoring the ground, and searching the user's tile for its downloads, ms. */
   readonly ensureMs: number;
-  /** The pinned climb itself, in ms. */
+  /** The last search over all tiles without its scoring, rests included, ms. */
   readonly climbMs: number;
 }
 

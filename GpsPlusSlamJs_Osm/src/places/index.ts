@@ -22,6 +22,7 @@ export {
   bestPickForTile,
   climbToLocalMaximum,
   newGeoEventFor,
+  newGeoEventSteps,
   eventCandidates,
   nextEventTime,
 } from "./geo-event.js";

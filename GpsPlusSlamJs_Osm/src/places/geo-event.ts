@@ -47,6 +47,7 @@
 
 import type { GroundAnswer } from "../allocate/spot.js";
 import { stableHash } from "../mesh/stable-jitter.js";
+import { runSteps, type Steps } from "../mesh/steps.js";
 import type { LatLng } from "../model/osm-feature.js";
 
 /** Milliseconds in a quarter of an hour — the event cadence. */
@@ -505,6 +506,39 @@ function placesClimbedTo(
   return passing;
 }
 
+/** What {@link bestPickForTile} searches, and with what. */
+interface TileSearch {
+  bbox: GeoBounds;
+  globalSeed: number;
+  eventTime: number;
+  /**
+   * Position → the cell the climb starts from. Asked for all ten places of a
+   * batch before the first heat of that batch, so a caller can score their
+   * ground in one go.
+   */
+  toCell: (position: LatLng) => string;
+  /** Cell → its centre. The inverse of `toCell`, and where the event IS. */
+  toLatLng: (cell: string) => LatLng;
+  heatAt: (cell: string) => number | undefined;
+  neighbours: (cell: string) => readonly string[];
+  steps: number;
+  /**
+   * The per-cell bar a neighbourhood must clear on AVERAGE, from the rule
+   * table's `__threshold__` for this category.
+   *
+   * Defaults to the multiplicative identity, which is `DEFAULT_THRESHOLD` and
+   * what the shipped table falls back to -- so passing nothing reproduces
+   * today's behaviour exactly.
+   */
+  threshold?: number;
+  /** Batches to try before giving up on the tile. Defaults to the C#`s ten. */
+  batches?: number;
+  /** Left out, nobody looks at houses. */
+  houses?: EventHouses;
+  /** Told when there is no pick only because map is missing. */
+  onUndecided?: () => void;
+}
+
 /**
  * The best spawn position in one tile, or `undefined` if the tile has none.
  *
@@ -543,7 +577,12 @@ function placesClimbedTo(
  * not known yet, or a climb meets ground whose heat is not known, there is no
  * pick, no later batch is tried, and `onUndecided` is called.
  */
-export function bestPickForTile({
+export function bestPickForTile(search: TileSearch): BestPick | undefined {
+  return runSteps(bestPickSteps(search));
+}
+
+/** {@link bestPickForTile}, which may rest between two batches. */
+function* bestPickSteps({
   bbox,
   globalSeed,
   eventTime,
@@ -556,37 +595,7 @@ export function bestPickForTile({
   batches = MAX_BATCHES,
   houses,
   onUndecided,
-}: {
-  bbox: GeoBounds;
-  globalSeed: number;
-  eventTime: number;
-  /**
-   * Position → the cell the climb starts from. Asked for all ten places of a
-   * batch before the first heat of that batch, so a caller can score their
-   * ground in one go.
-   */
-  toCell: (position: LatLng) => string;
-  /** Cell → its centre. The inverse of `toCell`, and where the event IS. */
-  toLatLng: (cell: string) => LatLng;
-  heatAt: (cell: string) => number | undefined;
-  neighbours: (cell: string) => readonly string[];
-  steps: number;
-  /**
-   * The per-cell bar a neighbourhood must clear on AVERAGE, from the rule
-   * table's `__threshold__` for this category.
-   *
-   * Defaults to the multiplicative identity, which is `DEFAULT_THRESHOLD` and
-   * what the shipped table falls back to -- so passing nothing reproduces
-   * today's behaviour exactly.
-   */
-  threshold?: number;
-  /** Batches to try before giving up on the tile. Defaults to the C#`s ten. */
-  batches?: number;
-  /** Left out, nobody looks at houses. */
-  houses?: EventHouses;
-  /** Told when there is no pick only because map is missing. */
-  onUndecided?: () => void;
-}): BestPick | undefined {
+}: TileSearch): Steps<BestPick | undefined> {
   const passes = heatGate(heatAt, neighbours, threshold);
   const ground = watchHeat(heatAt);
   for (let batch = 0; batch < batches; batch += 1) {
@@ -624,6 +633,7 @@ export function bestPickForTile({
     passing.sort((a, b) => b.heat - a.heat);
     const { pick, isOpen } = firstAllowed(passing, houses, passes, onUndecided);
     if (isOpen || pick !== undefined) return pick;
+    yield;
   }
   return undefined;
 }
@@ -663,42 +673,8 @@ export interface GeoEvent {
   readonly tilesSearched: number;
 }
 
-/**
- * The event for a moment and a place — one pick per tile, nearest first.
- *
- * `bestPickForTile` answers "where in THIS tile"; this asks it of each tile the
- * caller offers and orders the answers by distance to the user, which is the
- * C#'s `OrderBy(distance)`. Without the ordering the app would show an arbitrary
- * one of them, which reads as the event jumping about.
- *
- * **WHICH TILES IS THE CALLER'S CHOICE, deliberately.** The C# always takes the
- * centre tile plus its three nearest neighbours, which with fetch-on-demand
- * could mean four Overpass fetches — minutes of waiting for one event. Taking
- * the tile list as an argument lets the worker start with the centre alone,
- * whose data is by definition already loaded because the user is standing in
- * it, and widen later without changing this function.
- *
- * **A TILE WITH NO VALID POSITION IS SKIPPED, NOT FATAL.** The C# throws when
- * the centre tile yields nothing (`GeoEvent.cs:83`) and logs a warning plus a
- * `Debugger.Break()` for a neighbour. Neither survives the port: a tile that is
- * all water genuinely has no event, and an exception would take the other tiles
- * down with it.
- */
-export function newGeoEventFor({
-  user,
-  tiles,
-  globalSeed,
-  eventTime,
-  toCell,
-  toLatLng,
-  heatAt,
-  neighbours,
-  steps,
-  threshold,
-  cellsOfTile,
-  sameSpot,
-  houses,
-}: {
+/** What {@link newGeoEventFor} searches, and with what. */
+interface EventSearch {
   user: LatLng;
   tiles: readonly EventTile[];
   globalSeed: number;
@@ -744,7 +720,56 @@ export function newGeoEventFor({
    * house or on heat that is not known yet has no pick until it is.
    */
   houses?: EventHouses;
-}): GeoEvent {
+}
+
+/**
+ * The event for a moment and a place — one pick per tile, nearest first.
+ *
+ * `bestPickForTile` answers "where in THIS tile"; this asks it of each tile the
+ * caller offers and orders the answers by distance to the user, which is the
+ * C#'s `OrderBy(distance)`. Without the ordering the app would show an arbitrary
+ * one of them, which reads as the event jumping about.
+ *
+ * **WHICH TILES IS THE CALLER'S CHOICE, deliberately.** The C# always takes the
+ * centre tile plus its three nearest neighbours, which with fetch-on-demand
+ * could mean four Overpass fetches — minutes of waiting for one event. Taking
+ * the tile list as an argument lets the worker start with the centre alone,
+ * whose data is by definition already loaded because the user is standing in
+ * it, and widen later without changing this function.
+ *
+ * **A TILE WITH NO VALID POSITION IS SKIPPED, NOT FATAL.** The C# throws when
+ * the centre tile yields nothing (`GeoEvent.cs:83`) and logs a warning plus a
+ * `Debugger.Break()` for a neighbour. Neither survives the port: a tile that is
+ * all water genuinely has no event, and an exception would take the other tiles
+ * down with it.
+ */
+export function newGeoEventFor(search: EventSearch): GeoEvent {
+  return runSteps(newGeoEventSteps(search));
+}
+
+/**
+ * {@link newGeoEventFor} in steps: it may rest between two batches and between
+ * two tiles. A tile without good ground takes ten batches, and a caller that has
+ * to score the ground of each has other things to answer meanwhile.
+ *
+ * The lookups have to answer after a rest as they did before it. A caller whose
+ * map changed meanwhile starts again.
+ */
+export function* newGeoEventSteps({
+  user,
+  tiles,
+  globalSeed,
+  eventTime,
+  toCell,
+  toLatLng,
+  heatAt,
+  neighbours,
+  steps,
+  threshold,
+  cellsOfTile,
+  sameSpot,
+  houses,
+}: EventSearch): Steps<GeoEvent> {
   const picks: BestPick[] = [];
   let tilesSearched = 0;
   for (const tile of tiles) {
@@ -754,7 +779,7 @@ export function newGeoEventFor({
     };
     const pick =
       cellsOfTile === undefined
-        ? bestPickForTile({
+        ? yield* bestPickSteps({
             bbox: tile.bbox,
             globalSeed,
             eventTime,
@@ -776,9 +801,9 @@ export function newGeoEventFor({
             ...(threshold === undefined ? {} : { threshold }),
             ...(houses === undefined ? {} : { houses, onUndecided }),
           });
-    if (!isDecided) continue;
-    tilesSearched += 1;
-    if (pick !== undefined) picks.push(pick);
+    if (isDecided) tilesSearched += 1;
+    if (isDecided && pick !== undefined) picks.push(pick);
+    yield;
   }
 
   const kept = onePerSpot(picks, sameSpot);

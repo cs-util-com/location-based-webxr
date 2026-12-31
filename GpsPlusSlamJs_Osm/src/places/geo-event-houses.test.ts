@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { GroundAnswer } from "../allocate/spot.js";
-import { bestPickForTile, newGeoEventFor } from "./geo-event.js";
+import {
+  bestPickForTile,
+  newGeoEventFor,
+  newGeoEventSteps,
+} from "./geo-event.js";
 
 /**
  * A street of 100 cells in a row. A search hexagon holds 20 of them. A cell is
@@ -232,4 +236,39 @@ it("searches no more batches than it is told to", () => {
     if (pickIn(time, ground) !== undefined) later += 1;
   }
   expect(later).toBeGreaterThan(0);
+});
+
+describe("a search in steps", () => {
+  // Why this test matters: a caller scores the ground of ten places at once, and
+  // answers its other messages between two steps. A step of several batches would
+  // keep them waiting, and a rest must not change the event.
+  it("rests after each batch and tile, and finds the same event", () => {
+    const starts: string[] = [];
+    // Only the second tile has ground warm enough for an event.
+    const search = {
+      ...searchOf(HILLS),
+      user: { lat: 0, lng: 0 },
+      tiles: [{ bbox: { south: 0, north: 1, west: 2, east: 3 } }, { bbox }],
+      eventTime: 0,
+    };
+    const { toCell } = search;
+    const steps = newGeoEventSteps({
+      ...search,
+      toCell: (at) => {
+        starts.push(toCell(at));
+        return starts.at(-1) ?? "";
+      },
+    });
+
+    const perStep: number[] = [];
+    let step = steps.next();
+    while (step.done !== true) {
+      perStep.push(starts.splice(0).length);
+      step = steps.next();
+    }
+    expect(step.value).toEqual(newGeoEventFor(search));
+    expect(step.value.picks).toHaveLength(1);
+    // Ten batches of the first tile, its end, and one batch of the second.
+    expect(perStep).toEqual([...Array<number>(10).fill(10), 0, 10]);
+  });
 });

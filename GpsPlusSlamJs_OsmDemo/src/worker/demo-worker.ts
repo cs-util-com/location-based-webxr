@@ -276,6 +276,8 @@ const forestGround = createForestGround({
 
 /** Lets the messages that wait now go first (`in-pieces.ts`). */
 const buildRest = macrotask();
+const restForMessages = () =>
+  new Promise<void>((resolve) => buildRest(resolve));
 
 /** A macrotask per call, without the clamped delay of nested timers. */
 function macrotask(): (run: () => void) => void {
@@ -456,7 +458,7 @@ async function buildInPieces<T extends CityUpdate | undefined>(
   const stop = reportMemory === true ? buildMemory.start() : undefined;
   const city = await inPieces(build, {
     signal,
-    rest: () => new Promise((resolve) => buildRest(resolve)),
+    rest: restForMessages,
     now: nowMs,
   });
   stop?.(city);
@@ -622,6 +624,7 @@ async function handle<K extends WorkerCallKind>(
       const pipeline = new DemoPipeline({
         source: cells,
         table: loaded.table,
+        rest: restForMessages,
       });
       // WHERE THE PREFETCH'S EXEMPTION IS DECLARED. Everything the queue
       // below fetches is a background ring warm nobody is waiting on, so the

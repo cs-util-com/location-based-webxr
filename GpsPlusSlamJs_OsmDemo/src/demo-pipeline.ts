@@ -30,6 +30,7 @@ import {
   type GeoEvent,
   type LatLng,
   type OsmFeature,
+  type Steps,
 } from "osm-h3";
 import {
   AFFORDANCE_RES,
@@ -37,7 +38,7 @@ import {
   fetchTilesForScoreWorkingSet,
   fetchWorkingSet,
   isSameQuestSpot,
-  newGeoEventFor,
+  newGeoEventSteps,
   nextEventTime,
   toFetchTile,
 } from "osm-h3";
@@ -51,6 +52,7 @@ import {
 import { searchHousesOf } from "./geo-event-houses.js";
 import type { GeoEventStats } from "./geo-event-stats.js";
 import { nowMs } from "./monotonic-clock.js";
+import { inPieces } from "./worker/in-pieces.js";
 
 // `nowMs` moved to `monotonic-clock.ts` when the worker handler and the page
 // needed the same clock for the click-path breakdown. Three copies of the
@@ -74,6 +76,12 @@ const GEO_EVENT_SEED = 20260804;
  * a port; see resolutions.ts.
  */
 const CLIMB_STEPS = 5;
+
+/**
+ * How long a search for a geo-event goes on before other messages have their
+ * turn, ms. It goes on to the end of the batch, so a tap waits that much longer.
+ */
+const SEARCH_PIECE_MS = 100;
 
 /**
  * SCAN the event tile rather than climbing within it (DEC-A5).
@@ -207,6 +215,11 @@ export interface DemoPipelineOptions {
    * plateau in a few steps.
    */
   readonly maxChunks?: number;
+  /**
+   * Resolves after the messages that wait now have been handled. `geoEvent`
+   * awaits it between two pieces. Left out, no other message has its turn.
+   */
+  readonly rest?: () => Promise<void>;
 }
 
 /**
@@ -515,6 +528,7 @@ export class DemoPipeline {
   private readonly table: RuleTable;
   /** Monotonic clock for the stage timings — injectable so attribution is testable. */
   private readonly clock: () => number;
+  private readonly rest: () => Promise<void>;
 
   /**
    * The tiles handed to the index, so a redraw does not refetch, each with
@@ -526,6 +540,7 @@ export class DemoPipeline {
     this.source = options.source;
     this.table = options.table;
     this.clock = options.monotonicNow ?? nowMs;
+    this.rest = options.rest ?? (() => Promise.resolve());
     this.index = new AffordanceIndex({
       table: options.table,
       ...(options.categories === undefined
@@ -942,14 +957,14 @@ export class DemoPipeline {
    * Every device has to compute the same event whatever it happens to have
    * scored, so the search never climbs over "whatever is in the cache":
    *
-   * 1. **Prepare.** The search of the user's own tile runs. Before the climbs of a
+   * 1. **Prepare.** The search of the user's own tile runs, in pieces: between two
+   *    batches other messages have their turn, and an ended search stops. Before the climbs of a
    *    batch, all ground they can reach is scored. Where a map tile is missing
    *    for it, or for a house, the search stops and names the tile, which is
    *    fetched, and the search runs again. So a later batch costs something only
    *    when the batches before it gave no place.
-   * 2. **Pin** what was read, and climb, with NO I/O once the climb starts:
-   *    `acceptTile` deletes chunks regardless of pins, so a tile landing mid-climb
-   *    would drop the very ground being walked.
+   * 2. **Search** the tiles around as well, with NO DOWNLOAD. When a map tile comes
+   *    from elsewhere meanwhile, all of it runs again on the new map.
    *
    * **A tile that does not load ends the search**, and the user's tile has no
    * event. Judging the rest of a batch, or the next batch, would give this device
@@ -985,23 +1000,15 @@ export class DemoPipeline {
     // has somewhere to go than for one that starts on unscored ground).
     let climbsStarted = 0;
     let heatLookups = 0;
+    let prepareMs = 0;
 
     /** Where the climbs of a batch start, until their ground is prepared. */
     const starts: string[] = [];
     const toCell = (at: LatLng): string => {
+      climbsStarted += 1;
       const cell = latLngToCell(at.lat, at.lng, AFFORDANCE_RES);
       starts.push(cell);
       return cell;
-    };
-    /**
-     * `toCell`, counted — handed ONLY to the algorithm.
-     *
-     * The preparation climbs too, as often as a tile had to be fetched, and
-     * counting there would report one climb several times.
-     */
-    const countedToCell = (at: LatLng): string => {
-      climbsStarted += 1;
-      return toCell(at);
     };
     // The exact inverse, so a pick can report WHERE THE EVENT IS rather than
     // the seed the climb started from. The map marker and the button label are
@@ -1032,18 +1039,17 @@ export class DemoPipeline {
       else ground.heatAt(absent);
     };
     const heatAt = (cell: string): number | undefined => {
-      if (starts.length > 0) prepareBatch();
+      heatLookups += 1;
+      if (starts.length > 0) {
+        const since = nowMs();
+        prepareBatch();
+        prepareMs += nowMs() - since;
+      }
       read.add(cell);
       return isGroundHere ? ground.heatAt(cell) : undefined;
     };
-    /** One search over some event tiles. */
-    const searchIn = (
-      each: readonly string[],
-      lookups: {
-        readonly toCell: typeof toCell;
-        readonly heatAt: typeof heatAt;
-      },
-    ): GeoEvent => {
+    /** One search over some event tiles, in steps. */
+    const stepsIn = (each: readonly string[]): Steps<GeoEvent> => {
       // The bbox objects are freshly built here, so identity is a safe key back
       // to the tile CELL, which `EventTile` does not carry and the exhaustive
       // scan needs in order to enumerate the tile's cells.
@@ -1052,12 +1058,13 @@ export class DemoPipeline {
         const [s, w, n, e] = boundsOfCell(cell);
         cellOfBox.set({ south: s, west: w, north: n, east: e }, cell);
       }
-      return newGeoEventFor({
+      return newGeoEventSteps({
         user: position,
         tiles: [...cellOfBox.keys()].map((bbox) => ({ bbox })),
         globalSeed: GEO_EVENT_SEED,
         eventTime,
-        ...lookups,
+        toCell,
+        heatAt,
         toLatLng,
         neighbours: (cell) => gridDisk(cell, 1),
         steps: CLIMB_STEPS,
@@ -1088,6 +1095,20 @@ export class DemoPipeline {
       });
     };
 
+    /** One search that lets other messages go before its next batch. */
+    const searchIn = (each: readonly string[]): Promise<GeoEvent> => {
+      starts.length = 0;
+      climbsStarted = 0;
+      heatLookups = 0;
+      prepareMs = 0;
+      return inPieces(stepsIn(each), {
+        signal: signal ?? new AbortController().signal,
+        rest: this.rest,
+        now: this.clock,
+        pieceMs: SEARCH_PIECE_MS,
+      });
+    };
+
     // STEP 1: prepare. ONLY THE USER'S OWN TILE MAY FETCH: they are standing in
     // it, so it is searched whatever it costs.
     const ensureStart = nowMs();
@@ -1109,14 +1130,13 @@ export class DemoPipeline {
         return false;
       }
     };
-    const missingForTheCentre = (): string | undefined => {
-      searchIn([tile], { toCell, heatAt });
-      return ground.takeMissingTiles()[0];
+    const bringAllForTheCentre = async (): Promise<void> => {
+      for (;;) {
+        await searchIn([tile]);
+        const [missing] = ground.takeMissingTiles();
+        if (missing === undefined || !(await bring(missing))) return;
+      }
     };
-    let missing = missingForTheCentre();
-    while (missing !== undefined && (await bring(missing))) {
-      missing = missingForTheCentre();
-    }
 
     // The neighbours: near an edge, your own tile's event can be 500 m away while
     // a neighbour's sits 50 m across the boundary. But a download takes ~15-90 s,
@@ -1128,33 +1148,31 @@ export class DemoPipeline {
     // AFTER THE CENTRE'S DOWNLOADS, which often complete a neighbour's ground.
     // Before them, the first press showed one quest and the second press, from the
     // same spot, several.
-    const tiles = gridDisk(tile, 1);
-    searchIn(tiles, { toCell, heatAt });
-    const ensureMs = nowMs() - ensureStart;
-
-    // STEP 2: pin, then climb. Nothing awaits inside this callback.
-    const climbStart = nowMs();
+    let event: GeoEvent;
+    let lastStart: number;
+    let held: number;
+    do {
+      await bringAllForTheCentre();
+      held = this.loaded.size;
+      lastStart = nowMs();
+      event = await searchIn(gridDisk(tile, 1));
+      // A map tile that came in a rest can change the ratings. A search that saw
+      // two maps is no answer, and the new one can name a further tile. This ends,
+      // because a tile comes only once.
+    } while (this.loaded.size !== held);
+    const climbMs = Math.max(0, nowMs() - lastStart - prepareMs);
+    const ensureMs = lastStart - ensureStart + prepareMs;
     /**
-     * THIS SEARCH'S pinned count, read while the pins are still held.
+     * The chunks THIS SEARCH read, all pinned at once to count them.
      *
      * `stats.chunksPinnedPeak` cannot answer this: it is a session-lifetime
      * maximum that is deliberately never reset, so after two searches it
-     * reports the larger of them for both. Inside this callback the live
-     * `chunksPinned` is exactly what this search is holding, which is the
-     * number the benchmark claims to print.
+     * reports the larger of them for both.
      */
-    let chunksPinnedPeak = 0;
-    const event = this.index.withPinned(read, () => {
-      chunksPinnedPeak = this.index.stats.chunksPinned;
-      return searchIn(tiles, {
-        toCell: countedToCell,
-        heatAt: (cell) => {
-          heatLookups += 1;
-          return heatAt(cell);
-        },
-      });
-    });
-    const climbMs = nowMs() - climbStart;
+    const chunksPinnedPeak = this.index.withPinned(
+      read,
+      () => this.index.stats.chunksPinned,
+    );
 
     return {
       event,
