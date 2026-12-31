@@ -64,7 +64,7 @@ function deskWith(source = { file: FILE, cut: analysis("first") }) {
     ),
   );
   const leaveOut = vi.fn<PictureFigures["leaveOut"]>();
-  const redraw = vi.fn();
+  const [redraw, taken] = [vi.fn(), vi.fn()];
   const said: string[] = [];
   const asking = createFigureAsking<FoundFigure>({
     asked: () => {
@@ -80,12 +80,13 @@ function deskWith(source = { file: FILE, cut: analysis("first") }) {
     pictures: { recut, leaveOut },
     ...{ storage: null, ownSkeleton: () => null },
     spawnCutter: () => ({ cut, close }),
-    ...{ redraw, onRecord: vi.fn() },
+    ...{ redraw, taken, onRecord: vi.fn() },
     say: (words) => void said.push(words),
   });
   show(found("old", { source }));
   return {
     ...{ state, desk, cut, close, recut, leaveOut, redraw, said, asking, show },
+    ...{ taken, mending: () => store.getState().mending },
     picture: () => store.getState().mending.picture!,
     move(choice: CutChoice): void {
       const { id } = desk.cuts()!;
@@ -209,7 +210,8 @@ describe("a sheet that is closed", () => {
   });
 
   it("is saved also when another figure is asked for right after it", async () => {
-    const { move, cut, recut, desk, said, asking, state, close } = deskWith();
+    const all = deskWith();
+    const { move, cut, recut, desk, said, asking, state, close } = all;
     let isCut!: (done: SheetAnalysis) => void;
     cut.mockReturnValueOnce(new Promise((done) => (isCut = done)));
     move(soft(60));
@@ -219,6 +221,7 @@ describe("a sheet that is closed", () => {
     expect(state().figure!.libraryId).toBe("king");
     // The first picture is still being cut.
     expect(close).not.toHaveBeenCalled();
+    expect(all.mending().saving).toEqual({ libraryId: "old", name: "Rita" });
     isCut(analysis("late"));
     await quiet();
     expect(recut).toHaveBeenCalledTimes(1);
@@ -227,6 +230,24 @@ describe("a sheet that is closed", () => {
     // Only then nobody cuts the first picture any more.
     expect(close).toHaveBeenCalledTimes(1);
     expect(desk.cuts()).toBeNull();
+    expect(all.mending().saving).toBeNull();
+  });
+
+  // Why: the character that was cut anew is removed. When nothing came of the
+  // other figure it is still on the canvas, and points are put right on it.
+  it("is handed to the page also when nothing came of the other figure", async () => {
+    const { move, desk, asking, state, taken } = deskWith();
+    move(soft(60));
+    desk.finish();
+    void asking.ask({ load: () => Promise.reject(new Error("broken")) });
+    await quiet();
+    expect(state().figure!.libraryId).toBe("old");
+    expect(taken).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...{ libraryId: "new" },
+        replaces: { key: "saved:old", isStillThere: false },
+      }),
+    );
   });
 });
 

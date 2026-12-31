@@ -51,6 +51,7 @@ export function createMendingDesk({
   spawnCutter,
   redraw,
   onRecord,
+  taken,
   say,
 }: {
   readonly state: () => SkeletonPageState;
@@ -69,15 +70,15 @@ export function createMendingDesk({
     rec: Pick<CharacterRecord, "libraryId">,
     isNew: boolean,
   ) => void;
+  /** A new cut was saved while another figure was asked for. The one that it
+   *  replaced may be on the canvas all the same. */
+  readonly taken: (found: FoundFigure) => void;
   readonly say: (words: string, isError?: boolean) => void;
 }): MendingDesk {
   let count = 0;
   let cuts: NewCuts | null = null;
-  /** The character whose new cut is being saved, and when that is over. */
-  let saving: {
-    readonly libraryId: string;
-    readonly over: Promise<void>;
-  } | null = null;
+  /** Until the new cut that is being saved is there, or failed. */
+  let saving: Promise<void> | null = null;
 
   /** The skeleton of a character that may have left the canvas. */
   const lastOf = (libraryId: string): Skeleton | null =>
@@ -94,6 +95,7 @@ export function createMendingDesk({
     const own = cuts;
     const { talk, saved } = picture;
     const { name } = figure!;
+    dispatch(mendingActions.cutSaving({ libraryId, name }));
     const over = asking.ask({
       async load(tell) {
         tell("Cutting again…");
@@ -111,19 +113,25 @@ export function createMendingDesk({
       },
       failed: (reason) => dispatch(pageActions.cutNotSaved(reason)),
       late: {
-        found: ({ news }) => say(news!),
+        found(one) {
+          taken(one);
+          say(one.news!);
+        },
         failed: (reason) =>
           say(`The new cut of ${name} was not saved: ${reason}`, true),
       },
     });
-    saving = { libraryId, over: over.finally(() => (saving = null)) };
+    saving = over.finally(() => {
+      saving = null;
+      dispatch(mendingActions.cutSaving(null));
+    });
   }
 
   return {
     opened({ source }) {
       const old = cuts;
       // It may still be cutting for a save.
-      if (old) void Promise.resolve(saving?.over).then(() => old.close());
+      if (old) void Promise.resolve(saving).then(() => old.close());
       cuts = null;
       if (source === undefined) {
         dispatch(mendingActions.pictureClosed());
@@ -137,7 +145,7 @@ export function createMendingDesk({
     good: () => cuts?.good() ?? null,
     cuts: () => cuts,
     finish,
-    isSaving: (libraryId) => saving?.libraryId === libraryId,
+    isSaving: (libraryId) => mending().saving?.libraryId === libraryId,
     async mark(index, isOut) {
       const libraryId = state().figure?.libraryId;
       if (libraryId === undefined) return;

@@ -78,7 +78,7 @@ export function createLibraryPanel(
   const entryOf = (libraryId: string): CharacterRecord | undefined =>
     state().entries?.find((one) => one.libraryId === libraryId);
 
-  /** Says so when it cannot be changed now. */
+  /** Says so when it can be neither changed nor shown now. */
   function isFree({ libraryId, name }: CharacterRecord): boolean {
     const isBusy = isSaving(libraryId);
     if (isBusy) say(`${name} is being saved. Try it again in a moment.`, true);
@@ -213,6 +213,7 @@ export function createLibraryPanel(
     words.append(called, about);
     open.append(picture, words);
     open.addEventListener("click", () => {
+      if (!isFree(entry)) return;
       sheets.closeAll();
       choose(entry);
     });

@@ -18,7 +18,7 @@ function panelOf(
   entries: () => CharacterRecord[],
   isSaving = (_id: string) => false,
 ) {
-  const [remove, say] = [vi.fn(), vi.fn()];
+  const [remove, say, choose] = [vi.fn(), vi.fn(), vi.fn()];
   const page = readFileSync("theater-skeleton.html", "utf8");
   document.body.innerHTML = new DOMParser().parseFromString(
     page,
@@ -34,9 +34,16 @@ function panelOf(
     shelf: { rename, refresh: () => Promise.resolve() },
     sheets: { open: () => {}, closeAll: () => {}, isAnyOpen: () => true },
     state,
-    ...{ describe: () => {}, choose: () => {}, remove, isSaving, say },
+    ...{ describe: () => {}, choose, remove, isSaving, say },
   });
-  return { panel, rename, remove, say, draw: () => panel.draw(state()) };
+  return {
+    panel,
+    rename,
+    remove,
+    say,
+    choose,
+    draw: () => panel.draw(state()),
+  };
 }
 
 it("the sheet for a name says whose it is, and gives it to that one", async () => {
@@ -94,12 +101,12 @@ it("the keyboard focus stays in the list when its rows are made anew", () => {
 
 /**
  * Why this test matters: a new cut takes the place of a character once it is
- * saved. A name that was typed for the old one meanwhile was refused, as that
- * one was gone.
+ * saved. A name that is typed for the old one meanwhile would be refused, and
+ * points that are put right on it would be lost with it.
  */
-it("one that is being saved gets no name and is not deleted", () => {
+it("one that is being saved gets no name and is neither deleted nor shown", () => {
   const entries = [character("a", "Guide 1", true)];
-  const { panel, draw, remove, say } = panelOf(
+  const { panel, draw, remove, say, choose } = panelOf(
     () => entries,
     (id) => id === "a",
   );
@@ -111,7 +118,9 @@ it("one that is being saved gets no name and is not deleted", () => {
   one.close = () => {};
   document.querySelector<HTMLElement>("#one-delete")!.click();
   expect(remove).not.toHaveBeenCalled();
-  expect(say).toHaveBeenCalledTimes(2);
+  document.querySelector<HTMLElement>('[data-id="a"] .open')!.click();
+  expect(choose).not.toHaveBeenCalled();
+  expect(say).toHaveBeenCalledTimes(3);
   expect(say).toHaveBeenCalledWith(
     "Guide 1 is being saved. Try it again in a moment.",
     true,

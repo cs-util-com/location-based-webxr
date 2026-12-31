@@ -6,7 +6,8 @@ What the page knows of the drawing whose sheet is open, and of the cut of the pi
 
 ## Public API
 
-- `mendingReducer`, `mendingActions`, `MendingState { drawing, isMarking, picture }`.
+- `mendingReducer`, `mendingActions`, `MendingState { drawing, isMarking, saving, picture }`.
+- `saving`: the character whose new cut is being saved, from the moment its sheet closes until it is there or failed.
 - `picture`: the settings as the controls show them (`cut`, `talk`), those of the character on the device (`saved`), the last ones that cut the picture (`good`), the line under the sliders, and a `version` that is one more for each new cut.
 - `isOther(one, saved)`: whether there is anything to save.
 

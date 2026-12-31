@@ -204,10 +204,7 @@ const slice = createSlice({
       };
     },
     /** Its new cut is a character of this device, and on the canvas. */
-    cutTaken: (state) => ({
-      ...state,
-      ...{ isBusy: false, trouble: "", unsaved: null },
-    }),
+    cutTaken: (state) => ({ ...state, unsaved: null }),
     /** One that no movement and no edge of the figure comes from. */
     drawingMarked: (
       state,

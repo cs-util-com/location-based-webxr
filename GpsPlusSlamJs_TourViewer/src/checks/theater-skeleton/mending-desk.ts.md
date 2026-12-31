@@ -16,7 +16,7 @@ What becomes of a mended drawing: it is left out of the character or taken in, a
 
 - One save for all the moves of a sheet, and none when the settings are those of the character again or did not cut the picture.
 - A new cut that cannot be saved leaves the character on the canvas as it was. The page says why and offers another try, and the cut is kept for it.
-- When another figure is asked for before it is over, it is saved all the same, and a note says so. The worker of the picture is closed only then.
+- When another figure is asked for before it is over, it is saved all the same, and a note says so. `taken` gets it then: the character that it replaced can still be on the canvas, when nothing came of the other figure or not yet, and what is corrected from then on belongs to the new one. The worker of the picture is closed only then.
 - Whatever the skeleton is at that moment goes along (`picture-figures.ts`).
 - A new cut that could not be saved is dropped when another figure is shown.
 

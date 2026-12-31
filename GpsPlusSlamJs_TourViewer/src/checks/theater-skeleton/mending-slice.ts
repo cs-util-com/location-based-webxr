@@ -40,12 +40,14 @@ export interface MendingState {
   readonly drawing: number | null;
   /** One is being left out or taken in. */
   readonly isMarking: boolean;
+  /** The character whose new cut is being saved, which takes its place. */
+  readonly saving: { readonly libraryId: string; readonly name: string } | null;
   /** The picture on the canvas; `null` when there is only the character. */
   readonly picture: OpenPicture | null;
 }
 
 const start: MendingState = {
-  ...{ drawing: null, isMarking: false, picture: null },
+  ...{ drawing: null, isMarking: false, saving: null, picture: null },
 };
 
 /** The picture of the state, unless it is another one by now. */
@@ -69,6 +71,10 @@ const slice = createSlice({
     marking: (state, { payload }: PayloadAction<boolean>) => ({
       ...state,
       isMarking: payload,
+    }),
+    cutSaving: (state, { payload }: PayloadAction<MendingState["saving"]>) => ({
+      ...state,
+      saving: payload,
     }),
     pictureOpened: (
       state,

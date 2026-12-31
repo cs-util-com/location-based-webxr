@@ -1285,6 +1285,72 @@ test("a new cut keeps the name, a corrected point and Undo", async ({
   await expect(panel.locator("#adjust")).toBeHidden();
 });
 
+/** Opens a sheet and moves a slider of its cut, which is not saved yet: the
+ *  sheet with the slider is still open. @param {Page} page */
+async function movedCut(page) {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const panel = await openDrawing(page, 0);
+  await panel.getByText("Adjust the cut").click();
+  await panel.locator("#rEdge").fill("60");
+  await expect(panel.locator("#cutStatus")).toContainText("Updated.", {
+    timeout: 20_000,
+  });
+  return panel.getByRole("button", { name: "Close" });
+}
+
+/** Why this test matters: a new cut is another character on the device, and the
+ *  one before it is removed. Whoever looks at that one and corrects a point,
+ *  because something else was asked for meanwhile, corrects nothing. */
+for (const way of ["a picture that is refused", "the same one in the list"]) {
+  test(`a point is kept after a new cut during which came ${way}`, async ({
+    page,
+  }) => {
+    test.slow();
+    const close = await movedCut(page);
+    const idOf = () => ask(page, (p) => p.state().figure.libraryId);
+    const first = await idOf();
+    const broken = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+    await holdWrites(page);
+    await close.click();
+    if (way === "the same one in the list") {
+      const rows = await listed(page);
+      await rows.filter({ hasText: "Guide 1" }).click();
+      await expect(
+        page.getByText("Guide 1 is being saved. Try it again in a moment."),
+      ).toBeVisible();
+      await page.locator("#who .close").click();
+    } else {
+      await drop(page, [{ name: "broken.png", b64: broken }]);
+    }
+    await release(page);
+    await expect(page.getByText("Saved with the new cut: Guide 1")).toBeVisible(
+      { timeout: 20_000 },
+    );
+    if (way === "a picture that is refused") {
+      await expect(page.locator("#status.bad")).toHaveText(/^broken\.png/, {
+        timeout: 20_000,
+      });
+    }
+    await isReady(page);
+    expect(await idOf()).not.toBe(first);
+    const corrected = await correctHand(page);
+    await page.reload();
+    await isReady(page);
+    await expect(page.locator("#figure")).toHaveText("Guide 1");
+    expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
+      corrected,
+    );
+    await expect(await listed(page)).toHaveText(["Guide 1"]);
+  });
+}
+
 /** Three pictures that each fail with a long reason: two are told in notes, the
  *  last one, which was asked for, on the page. @param {Page} page */
 async function threeFaults(page) {

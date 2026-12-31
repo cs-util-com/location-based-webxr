@@ -30,7 +30,7 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - A picture that cannot be opened does not keep a deleted character on the canvas.
 - The notes stand between the lines and the dock, beside the card in a wide window, or over an open sheet, which is so much less high then: they cover no button. For that `--lines-high`, `--dock-high` and `--notes-high` have the heights of these. More notes than fit are scrolled.
 - The keyboard focus is at "Save it again" once more when that failed, and at the name of the figure when it is saved.
-- A new cut takes the place of its character without moving the view (`mending-desk.ts`).
+- A new cut takes the place of its character without moving the view (`mending-desk.ts`), whatever was asked for meanwhile and whatever became of that: the canvas never goes on showing the one that was replaced, for what is corrected on that is lost. So it cannot be chosen while its cut is being saved, and it is not the one that follows a deleted character then.
 - A new picture closes all sheets but the one with an open question for a name. When several files come at once, one that was refused is told in a note as soon as the next one takes its card away.
 - The list is read anew when the page comes to the front.
 - Ctrl+Z does nothing while a sheet is open.

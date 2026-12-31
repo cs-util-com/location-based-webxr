@@ -15,7 +15,7 @@ The sheets of the characters of this device: the list, what can be done with one
 ## Invariants & assumptions
 
 - The sheet for a name says whose it is, and gives it to that character, whichever is on the canvas by then.
-- A character whose new cut is being saved is not renamed or deleted: another one takes its place in a moment. The page says so.
+- A character whose new cut is being saved is not renamed, deleted or shown: another one takes its place in a moment. The page says so.
 - The keyboard focus stays in the list when its rows are made anew: at the same character, at the one in the place of a deleted one, or at "New character" when none is left.
 - A name that is refused stays in its field, with the reason below it.
 - The description is that of the maker page (`draft-storage.ts`): read when the sheet opens, written with each letter.

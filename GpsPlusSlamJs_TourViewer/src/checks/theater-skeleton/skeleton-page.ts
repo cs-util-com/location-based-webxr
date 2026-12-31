@@ -452,6 +452,20 @@ export function startSkeletonPage(root: Document): void {
     dispatch(pageActions.keepingTried(isKept || ownSkeleton() === null));
   }
 
+  /** Puts a new cut in the place of the character that it replaced, if that is
+   *  on the canvas: what is corrected from now on belongs to the new one. */
+  function takeCut({ replaces, ...found }: FoundFigure): boolean {
+    if (replaces === undefined || replaces.key !== getState().figure?.key) {
+      return false;
+    }
+    const { key, name, libraryId } = found;
+    changeFigure(found, { key, name, libraryId: libraryId! });
+    // What a finger left just now may still be under the old one.
+    if (!replaces.isStillThere) pictures.keep(replaces.key, null);
+    dispatch(pageActions.cutTaken());
+    return true;
+  }
+
   // ---- who is shown ----
   const figures = createFigureAsking<FoundFigure>({
     async asked() {
@@ -472,14 +486,11 @@ export function startSkeletonPage(root: Document): void {
         return;
       }
       const { key, name, libraryId, isAlone, skeleton } = found;
-      const { news, unsaved, replaces } = found;
+      const { news, unsaved } = found;
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
-      if (replaces !== undefined && replaces.key === getState().figure?.key) {
-        changeFigure(found, { key, name, libraryId: libraryId! });
-        // What a finger left just now may still be under the old one.
-        if (!replaces.isStillThere) pictures.keep(replaces.key, null);
-        dispatch(pageActions.cutTaken());
+      if (takeCut(found)) {
+        dispatch(pageActions.figureFailed(""));
         if (news !== undefined) say(news);
         return;
       }
@@ -511,7 +522,10 @@ export function startSkeletonPage(root: Document): void {
   /** The newest character that is left, or else a built-in one. */
   function showAnother(): Promise<void> {
     const others = shownCharacters(characters()) ?? [];
-    const all = others.map((one) => savedCharacter(one));
+    const all = others
+      // That one is about to be replaced.
+      .filter(({ libraryId }) => !desk.isSaving(libraryId))
+      .map((one) => savedCharacter(one));
     return figures.askFirst([...all, BUILT_IN[0]!]);
   }
   const library = createDeviceLibrary();
@@ -617,6 +631,7 @@ export function startSkeletonPage(root: Document): void {
   const desk = createMendingDesk({
     ...{ state: getState, mending, dispatch, asking: figures, pictures },
     ...{ storage, ownSkeleton, say },
+    taken: (found) => void takeCut(found),
     spawnCutter: () => createCutClient(spawnCutWorker),
     redraw(found) {
       const { key, name, libraryId } = getState().figure!;
