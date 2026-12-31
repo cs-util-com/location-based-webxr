@@ -182,7 +182,9 @@ export function writeArPose(
     const { geo } = object;
     const facing =
       geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
-    const rotation = drawnFacing(facing, position, choice.alignment);
+    // Through the frame it hung in, so letting go does not turn it.
+    const through = input.drawnThrough ?? choice.alignment;
+    const rotation = drawnFacing(facing, position, through);
     return written({ position, rotation }, { facing: "geo" });
   }
   if ("turnDeg" in change) {

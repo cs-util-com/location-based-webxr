@@ -6789,6 +6789,29 @@ describe(
       },
     );
 
+    it.each([2, 5, 10, 20, 30])(
+      "draws an item that faces by compass as before when a Move ends, another code in hand: codes %s degrees apart",
+      async (apartDeg) => {
+        const { a, id, geo, drawnDeg } = await betweenTwoCodes(apartDeg);
+        const facing = headingOfGeo(geo());
+        const was = drawnDeg();
+        for (const position of [
+          [3, 0, -2],
+          [1, 0, 1],
+        ] as const) {
+          a.setup.gestures.editPose(
+            id,
+            { to: { position: [...position] } },
+            "move",
+          );
+          expect(angleDiffDeg(drawnDeg(), was)).toBeCloseTo(0, 2);
+        }
+        a.endVisit();
+        await flush();
+        expect(angleDiffDeg(headingOfGeo(geo()), facing)).toBeCloseTo(0, 2);
+      },
+    );
+
     // Why this test matters (code book plan M5c): the position of a stored
     // code was decided for the code IN HAND only, so a creator who walked
     // past two posters improved one of them. Every stored code the visit

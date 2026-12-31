@@ -42,7 +42,8 @@ visit's settle rebuilds that geo from are always two views of one pose.
 - **A move gives the item a placement of this visit** and keeps its facing.
   One that faces the room of this visit keeps its odometry rotation; any
   other keeps its geo's heading (`facing: "geo"`), drawn meanwhile through
-  the choice's alignment.
+  the code's frame it hung in (`drawnThrough`), so its drawn heading does not
+  jump as the finger lets go; else through the choice's alignment.
   The view does not matter: an item whose turn does not show keeps its
   heading too, for the view it may be switched to, and its placement is
   drawn with that heading, so the station's frame hung from it
