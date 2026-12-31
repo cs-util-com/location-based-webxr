@@ -1190,87 +1190,97 @@ const TOAST_VIEWS = [
   { name: "desktop", width: 1280, height: 800, touch: false },
 ];
 
-test.describe("toasts", () => {
-  test.use({ hasTouch: true });
-  test("the undo and redo toasts keep clear of the gizmo, which still takes a press while they show, by touch and by mouse, on a phone, one held sideways and a desktop", async ({
-    page,
-  }) => {
-    test.slow();
-    await page.setViewportSize(TOAST_VIEWS[0]);
-    await openFolders(page, await foldersTour());
-    await onEveryScreen(page, TOAST_VIEWS, async (view) => {
-      await selectYard(page);
-      const pointer = view.touch ? byTouch : byMouse;
-      // The toasts of the size before are cleared, to count this one's.
-      await page.locator(".toast").evaluateAll((all) => {
-        for (const shown of all) shown.remove();
-      });
-      // One move, undone and redone: two toasts stand on the page.
-      let steps = await revision(page);
-      let middle = await handleAt(page, "middle");
-      await pointer(page, [
-        middle,
-        ...line(middle, { x: middle.x + 40, y: middle.y + 15 }),
-      ]);
-      await expect.poll(() => revision(page)).toBe(steps + 1);
-      const moved = await wholeTour(page);
-      // The undo and the redo make the two toasts afresh before each check
-      // below, so neither rests on their linger outlasting a slow run. The
-      // first pair is exactly two (an undo or a redo says itself once); the
-      // second at least two, as the first pair may still show.
-      const stepToasts = page.locator(".toast", {
-        hasText: /^(Undone|Redone)/,
-      });
-      const twoToasts = async (/** @type {boolean} */ first) => {
-        await page.keyboard.press("Control+z");
-        await page.keyboard.press("Control+y");
-        await expect.poll(() => wholeTour(page)).toEqual(moved);
-        await expect
-          .poll(
-            async () => {
-              const n = await stepToasts.count();
-              return first ? n === 2 : n >= 2;
-            },
-            { message: first ? "exactly two toasts" : "at least two toasts" },
-          )
-          .toBe(true);
-      };
-      await twoToasts(true);
-      // Where the gizmo stands now: its ring round the pivot and its knob.
-      middle = await handleAt(page, "middle");
-      const knob = await handleAt(page, "knob");
-      const reach = Math.hypot(knob.x - middle.x, knob.y - middle.y) + 12;
-      const toasts = await toastBoxes(page);
-      expect(toasts.length, "the toasts still show").toBeGreaterThanOrEqual(2);
-      for (const t of toasts) {
-        const nx = Math.max(t.left, Math.min(middle.x, t.right));
-        const ny = Math.max(t.top, Math.min(middle.y, t.bottom));
+// One visit per kind of pointer: with touch on, the page takes its rules for
+// a coarse pointer, whatever the test then presses with.
+for (const { hasTouch, where } of [
+  { hasTouch: true, where: "by touch, on a phone upright and sideways" },
+  { hasTouch: false, where: "by mouse, in a low window and on a desktop" },
+]) {
+  test.describe(`toasts ${where}`, () => {
+    test.use({ hasTouch });
+    test(`the undo and redo toasts keep clear of the gizmo, which still takes a press while they show, ${where}`, async ({
+      page,
+    }) => {
+      test.slow();
+      const views = TOAST_VIEWS.filter((view) => view.touch === hasTouch);
+      const pointer = hasTouch ? byTouch : byMouse;
+      await page.setViewportSize(views[0]);
+      await openFolders(page, await foldersTour());
+      await onEveryScreen(page, views, async (view) => {
+        await selectYard(page);
+        // The toasts of the size before are cleared, to count this one's.
+        await page.locator(".toast").evaluateAll((all) => {
+          for (const shown of all) shown.remove();
+        });
+        // One move, undone and redone: two toasts stand on the page.
+        let steps = await revision(page);
+        let middle = await handleAt(page, "middle");
+        await pointer(page, [
+          middle,
+          ...line(middle, { x: middle.x + 40, y: middle.y + 15 }),
+        ]);
+        await expect.poll(() => revision(page)).toBe(steps + 1);
+        const moved = await wholeTour(page);
+        // The undo and the redo make the two toasts afresh before each check
+        // below, so neither rests on their linger outlasting a slow run. The
+        // first pair is exactly two (an undo or a redo says itself once); the
+        // second at least two, as the first pair may still show.
+        const stepToasts = page.locator(".toast", {
+          hasText: /^(Undone|Redone)/,
+        });
+        const twoToasts = async (/** @type {boolean} */ first) => {
+          await page.keyboard.press("Control+z");
+          await page.keyboard.press("Control+y");
+          await expect.poll(() => wholeTour(page)).toEqual(moved);
+          await expect
+            .poll(
+              async () => {
+                const n = await stepToasts.count();
+                return first ? n === 2 : n >= 2;
+              },
+              { message: first ? "exactly two toasts" : "at least two toasts" },
+            )
+            .toBe(true);
+        };
+        await twoToasts(true);
+        // Where the gizmo stands now: its ring round the pivot and its knob.
+        middle = await handleAt(page, "middle");
+        const knob = await handleAt(page, "knob");
+        const reach = Math.hypot(knob.x - middle.x, knob.y - middle.y) + 12;
+        const toasts = await toastBoxes(page);
+        expect(toasts.length, "the toasts still show").toBeGreaterThanOrEqual(
+          2,
+        );
+        for (const t of toasts) {
+          const nx = Math.max(t.left, Math.min(middle.x, t.right));
+          const ny = Math.max(t.top, Math.min(middle.y, t.bottom));
+          expect(
+            Math.hypot(nx - middle.x, ny - middle.y),
+            `the toast "${t.text}" clear of the gizmo`,
+          ).toBeGreaterThan(reach);
+        }
+        // A press on the gizmo while they show is its step.
+        await twoToasts(false);
+        steps = await revision(page);
+        let showing = 0;
+        await pointer(
+          page,
+          [middle, ...line(middle, { x: middle.x - 40, y: middle.y - 15 })],
+          async () => {
+            // Counted once, the press still held: the toasts showed during it.
+            showing = await stepToasts.count();
+          },
+        );
         expect(
-          Math.hypot(nx - middle.x, ny - middle.y),
-          `the toast "${t.text}" clear of the gizmo`,
-        ).toBeGreaterThan(reach);
-      }
-      // A press on the gizmo while they show is its step.
-      await twoToasts(false);
-      steps = await revision(page);
-      let showing = 0;
-      await pointer(
-        page,
-        [middle, ...line(middle, { x: middle.x - 40, y: middle.y - 15 })],
-        async () => {
-          // Counted once, the press still held: the toasts showed during it.
-          showing = await stepToasts.count();
-        },
-      );
-      expect(
-        showing,
-        "a toast shows while the gizmo is pressed",
-      ).toBeGreaterThanOrEqual(1);
-      await expect.poll(() => revision(page)).toBe(steps + 1);
-      await capture(
-        page,
-        test.info().outputPath(`folder-toasts-${view.name}.png`),
-      );
+          showing,
+          "a toast shows while the gizmo is pressed",
+        ).toBeGreaterThanOrEqual(1);
+        await expect.poll(() => revision(page)).toBe(steps + 1);
+        await capture(
+          page,
+          test.info().outputPath(`folder-toasts-${view.name}.png`),
+        );
+      });
     });
   });
-});
+}

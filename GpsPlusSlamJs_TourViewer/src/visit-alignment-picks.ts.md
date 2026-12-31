@@ -162,4 +162,5 @@ picks.reset();
   cells, and the `SHIPPED` sweep columns).
 - `authoring-settle.test.ts` - the wiring through the real creator setup.
 - `visit-alignment-picks.no-segments.test.ts` - no Tour Viewer source
-  dispatches a tracking restart or loop closure or wires their hooks (R8).
+  dispatches a tracking restart or loop closure or wires their hooks (R8); a property test over
+  random visits split at a zip, held once and twice.

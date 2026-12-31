@@ -470,4 +470,64 @@ describe("picksHeldAt", () => {
       then,
     );
   });
+
+  // Why this test matters: a second failed Finish holds picks that are held
+  // already. Whatever came in whatever order, what the zip had keeps its
+  // alignment, everything later goes through the end, and holding the result
+  // again changes nothing.
+  it("splits any visit at the zip, and holding twice is holding once (property)", () => {
+    const event = fc.record({
+      kind: fc.constantFrom("align", "place", "move", "measure", "sight"),
+      id: fc.constantFrom("a", "b", "c"),
+      extent: fc.double({ min: 0, max: 100, noNaN: true }),
+      stepMs: fc.integer({ min: 1, max: 2_000 }),
+    });
+    const events = fc.array(event, { maxLength: 25 });
+    fc.assert(
+      fc.property(events, events, (before, after) => {
+        const t = createVisitAlignmentTracker();
+        let tag = 0;
+        let atMs = 0;
+        const play = (some: typeof before) => {
+          for (const { kind, id, extent, stepMs } of some) {
+            atMs += stepMs;
+            if (kind === "align") t.noteAlignment(moment((tag += 1), extent));
+            if (kind === "place") t.notePlacement(id, atMs);
+            if (kind === "move") t.noteMove(id, atMs);
+            if (kind === "measure") t.noteMeasurement(atMs, id);
+            if (kind === "sight") t.noteSighting(sighting(id, atMs), atMs);
+          }
+        };
+        play(before);
+        const then = t.picks();
+        const zipMs = atMs;
+        play(after);
+        const now = t.picks();
+        const end = { alignment: matrix(-1), gpsExtentM: 77 };
+        const held = picksHeldAt(then, now, end);
+
+        const all = (picks: typeof now) => [
+          ...picks.objects.values(),
+          ...(picks.measurements?.values() ?? []),
+          ...picks.sightings,
+          ...(picks.measurement ? [picks.measurement] : []),
+        ];
+        const earlier = all(then);
+        expect(all(held).map((p) => p.atMs)).toEqual(
+          all(now).map((p) => p.atMs),
+        );
+        for (const pick of all(held)) {
+          if (pick.atMs > zipMs) expect(pick).toMatchObject(end);
+          // Without an alignment its quality is read nowhere.
+          else if (pick.alignment !== null)
+            expect(earlier).toContainEqual(pick);
+          else
+            expect(earlier.find((p) => p.atMs === pick.atMs)?.alignment).toBe(
+              null,
+            );
+        }
+        expect(picksHeldAt(then, held, end)).toEqual(held);
+      }),
+    );
+  });
 });
