@@ -7,6 +7,7 @@ A figure's picture as a coarse grid, and ways measured inside of its outline.
 ## Public API
 
 - `groundOf(pixels, rows = 240) -> Ground`: a cell is solid when the pixel in its middle is.
+- `runsIn(ground, y) -> Run[]`: all that is solid in a row, from left to right; the end of a `Run` is the first cell after it.
 - `spread(ground, seeds, isOpen) -> { far, from }`: the way from the nearest seed to each cell, in cells, and which seed that was. `Infinity` and -1 where no way leads.
 - `depthOf(ground)`: how deep each cell lies inside of the outline.
 - `toCell`, `toSpot`, `cellAt`: between spots of a skeleton and cells. `toLine`: from a place to a line between two others.

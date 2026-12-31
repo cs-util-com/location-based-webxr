@@ -14,6 +14,7 @@ All drawings of a sheet beside the figure that is made of it, and which of them 
 
 ## Invariants & assumptions
 
+- The step is read in a task of its own, with a rest before and after it: its skeleton takes as long to guess as that of the figure.
 - What is left out is only shown: it is no back, no movement of its own, and has no part in the edge of the figure.
 - The figure itself is cut from its mouths and its back alone, as before. A skeleton that is kept for it goes on to fit, whatever the other drawings are like.
 - All sizes are undone exactly: a drawing of the lower row is 1 / size, one of the last eight 1 / (0.5 size) times as large in the first cell, each about the middle of its cell and the line of its feet.

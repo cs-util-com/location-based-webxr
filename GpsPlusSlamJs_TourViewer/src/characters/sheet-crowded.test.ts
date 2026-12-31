@@ -8,7 +8,8 @@ import type { RgbaImage } from "./rgba-image.js";
 import { alignFrames } from "./sheet-align.js";
 import { analyzeSheet } from "./sheet-analyze.js";
 import { extents } from "./sheet-check.js";
-import { cutBackground, findFigures } from "./sheet-cut.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
+import { findFigures } from "./sheet-cut.js";
 import {
   crowdedSheet,
   FIGURE_RED,

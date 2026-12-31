@@ -7,24 +7,13 @@
  * @see cut-settings.ts.md
  */
 
-export interface CutSettings {
-  /** Largest channel distance from the border colour that still counts as
-   *  background (flat-background pictures only). */
-  readonly whiteTol: number;
-  /** Also count light, colourless pixels as background (an image AI's soft
-   *  ground shadow under each pose): every channel at least `shadowFloor`
-   *  and the channels within `shadowSpread` of each other. */
-  readonly shadowOn: boolean;
-  readonly shadowFloor: number;
-  readonly shadowSpread: number;
-  /** A separate figure piece (8-connected) of fewer pixels than this is a
-   *  speck and becomes background; 0 keeps every piece. */
-  readonly islandMin: number;
-  /** How far beyond half the tolerance an edge pixel's distance must be to
-   *  be fully opaque (the edge ramp's width, in channel steps). */
-  readonly edgeSoft: number;
-  /** Alpha below this is background (pictures with real transparency). */
-  readonly alphaThr: number;
+import {
+  BACKGROUND_RANGES,
+  BACKGROUND_SETTINGS,
+  type BackgroundSettings,
+} from "gps-plus-slam-app-framework/utils/cut-background";
+
+export interface CutSettings extends BackgroundSettings {
   /** An empty column run narrower than this share of the width does not
    *  split two figures. */
   readonly minGapFrac: number;
@@ -67,13 +56,7 @@ export interface CutSettings {
 }
 
 export const CUT_SETTINGS: CutSettings = {
-  whiteTol: 28,
-  shadowOn: true,
-  shadowFloor: 170,
-  shadowSpread: 20,
-  islandMin: 64,
-  edgeSoft: 96,
-  alphaThr: 32,
+  ...BACKGROUND_SETTINGS,
   minGapFrac: 0.004,
   specFrac: 0.02,
   looseFrac: 0.15,
@@ -133,12 +116,7 @@ type NumberKey = {
 }[keyof CutSettings];
 
 const RANGES: Readonly<Record<NumberKey, readonly [number, number]>> = {
-  whiteTol: [0, 255],
-  shadowFloor: [0, 255],
-  shadowSpread: [0, 255],
-  islandMin: [0, 1e6],
-  edgeSoft: [1, 255],
-  alphaThr: [1, 255],
+  ...BACKGROUND_RANGES,
   minGapFrac: [0, 0.2],
   specFrac: [0, 1],
   looseFrac: [0, 1],

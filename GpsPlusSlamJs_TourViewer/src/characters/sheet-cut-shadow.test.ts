@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { CUT_SETTINGS, type CutSettings } from "./cut-settings.js";
-import { cutBackground, findFigures } from "./sheet-cut.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
+import { findFigures } from "./sheet-cut.js";
 import {
   leaks,
   syntheticSheet,

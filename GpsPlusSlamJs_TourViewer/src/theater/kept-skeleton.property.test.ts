@@ -15,7 +15,7 @@ import {
   savedFigure,
   skeletonText,
 } from "./kept-skeleton";
-import { LIMBS, POINTS, stickOf, withHeld } from "./skeleton";
+import { LIMBS, POINTS, stickOf, withHeld, withLimb } from "./skeleton";
 
 const STAFF = stickOf([0.2, 0.1], [0.2, 0.9]);
 
@@ -47,6 +47,19 @@ describe("a kept skeleton", () => {
   it("comes back with what the hands hold", () => {
     const own = withHeld(madeSkeleton(), "L", STAFF);
     expect(readSkeleton(skeletonText(own))).toEqual(own);
+  });
+
+  // Why: this choice is only seen in how the figure walks. One that was lost
+  // on the way would look like a fault of the walk.
+  it("comes back with a limb that a person holds still", () => {
+    const own = withLimb(madeSkeleton(), "armR", { swings: false });
+    expect(own.limbs.armR.isHeldStill).toBe(true);
+    expect(readSkeleton(skeletonText(own))).toEqual(own);
+    const text = skeletonText(own).replace(
+      '"isHeldStill":true',
+      '"isHeldStill":1',
+    );
+    expect(readSkeleton(text)).toBeNull();
   });
 
   it("is refused when any part of it is missing or wrong", () => {

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { CUT_SETTINGS, cutSettingsOf } from "./cut-settings.js";
 import { blankImage, drawScaled } from "./rgba-image.js";
-import { cutBackground, findFigures } from "./sheet-cut.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
+import { findFigures } from "./sheet-cut.js";
 import { leaks, syntheticSheet } from "./test-support/synthetic-sheet.js";
 
 // Why these tests matter: an image AI varies the figure's colour, the

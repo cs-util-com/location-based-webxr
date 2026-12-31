@@ -605,12 +605,34 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
   const back = page.locator("#characters-maker-back");
   const trouble = maker.locator("#status.bad");
   const isOut = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  // Its fault is held until "Back" waits: one that is said before is known to
+  // whoever presses "Back", and holds nobody up.
+  const frame = maker.locator("html");
+  await frame.evaluate(() => {
+    const { prototype } = Worker;
+    const post = prototype.postMessage;
+    /** @type {(() => void)[]} */
+    const held = [];
+    prototype.postMessage = function (
+      /** @type {any} */ data,
+      /** @type {any[]} */ ...rest
+    ) {
+      held.push(() => post.call(this, data, ...rest));
+    };
+    /** @type {any} */ (window).releaseCuts = () => {
+      prototype.postMessage = post;
+      for (const send of held) send();
+    };
+  });
   await maker.locator("#file").setInputFiles({
     name: "too-long-a-sword.png",
     mimeType: "image/png",
     buffer: Buffer.from(isOut, "base64"),
   });
   await back.click();
+  await expect(back).toHaveText("Saving...");
+  await expect(trouble).toBeHidden();
+  await frame.evaluate(() => /** @type {any} */ (window).releaseCuts());
   await expect(trouble).toContainText("cell of its own", {
     timeout: 30_000,
   });

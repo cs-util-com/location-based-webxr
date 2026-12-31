@@ -7,6 +7,7 @@
  */
 
 import { MathUtils } from "three";
+import { smoothstep } from "../smoothstep";
 
 /** Lengths are parts of the figure's height, turns are radians. */
 export interface Gait {
@@ -51,11 +52,7 @@ export const WALK_SECONDS = 1.2;
 /** So much of that a foot is on the ground. */
 export const STANCE = 0.6;
 
-const { clamp, lerp } = MathUtils;
-export const eased = (t: number): number => {
-  const k = clamp(t, 0, 1);
-  return k * k * (3 - 2 * k);
-};
+const { lerp } = MathUtils;
 
 /** From -1 to 1 for a whole number, the same each time for one `seed`. */
 function chance(seed: number, n: number): number {
@@ -67,7 +64,7 @@ function chance(seed: number, n: number): number {
 /** A slow, smooth way from one such number to the next. */
 export function drift(seed: number, at: number): number {
   const n = Math.floor(at);
-  return lerp(chance(seed, n), chance(seed, n + 1), eased(at - n));
+  return lerp(chance(seed, n), chance(seed, n + 1), smoothstep(0, 1, at - n));
 }
 
 /** A number for `chance` from what a character is known by. */
@@ -109,7 +106,7 @@ export function gaitAt(
 ): Gait {
   const heavy =
     weight === "drifting"
-      ? eased(0.5 + 1.1 * drift(seed + OWN.weight, strides * 0.22))
+      ? smoothstep(0, 1, 0.5 + 1.1 * drift(seed + OWN.weight, strides * 0.22))
       : weight;
   const of = (part: keyof Gait): number =>
     lerp(PLAIN[part], HEAVY[part], heavy);
@@ -183,7 +180,7 @@ export function footfallAt(
     };
   }
   const part = (p - STANCE) / (1 - STANCE);
-  const k = eased(part);
+  const k = smoothstep(0, 1, part);
   const next = onLanding(turn + 1);
   return {
     ...{ isOnGround: false, part, ahead: 2 * k - 1 },

@@ -72,7 +72,15 @@ export type Selected =
 
 /** What the settings of each limb can change on this figure. */
 export type Effects = Readonly<
-  Record<LimbName, { readonly swings: boolean; readonly front: boolean }>
+  Record<
+    LimbName,
+    {
+      readonly swings: boolean;
+      readonly front: boolean;
+      /** As long as no person said that it is held still, it swings a little. */
+      readonly movesUnasked: boolean;
+    }
+  >
 >;
 
 export interface SkeletonPageState {
@@ -287,7 +295,7 @@ const slice = createSlice({
         payload: { limb, change },
       }: PayloadAction<{
         readonly limb: LimbName;
-        readonly change: Partial<LimbSettings>;
+        readonly change: Partial<Pick<LimbSettings, "swings" | "front">>;
       }>,
     ) => {
       const state = settled(given);
