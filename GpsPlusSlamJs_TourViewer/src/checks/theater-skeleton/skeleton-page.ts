@@ -123,12 +123,13 @@ import {
   pageStart,
   type Effects,
   type Selected,
+  type ShownFigure,
   type SkeletonPageState,
 } from "./skeleton-slice";
 import { skeletonHit } from "./point-hit";
 import { createSkeletonOverlay } from "./skeleton-overlay";
 import { createSkeletonStage } from "./skeleton-stage";
-import { panelOf, type Panel } from "./skeleton-words";
+import { beingSaved, panelOf, type Panel } from "./skeleton-words";
 
 /** How near a finger or a mouse has to land on the knob of the ring, pixels. */
 const KNOB_REACH = 44;
@@ -524,6 +525,14 @@ export function startSkeletonPage(root: Document): void {
   });
 
   // ---- the characters of this device ----
+  /** A figure keeps the name that it came with, and a person can give its
+   *  character another one. */
+  const nameOf = ({
+    libraryId,
+    name,
+  }: Pick<ShownFigure, "libraryId" | "name">): string =>
+    characters().entries?.find((one) => one.libraryId === libraryId)?.name ??
+    name;
   const isDeleted = (libraryId: string | undefined): boolean =>
     libraryId !== undefined && characters().leaving.includes(libraryId);
   /** The newest character that is left, or else a built-in one. */
@@ -635,7 +644,7 @@ export function startSkeletonPage(root: Document): void {
   });
   const desk = createMendingDesk({
     ...{ state: getState, mending, dispatch, asking: figures, pictures },
-    ...{ storage, ownSkeleton, say },
+    ...{ storage, ownSkeleton, nameOf, say },
     taken: (found) => void takeCut(found),
     spawnCutter: () => createCutClient(spawnCutWorker),
     redraw(found) {
@@ -664,10 +673,18 @@ export function startSkeletonPage(root: Document): void {
       if (id !== undefined) dispatch(mendingActions.talkChosen({ id, talk }));
     },
     left: () => desk.finish(),
+    isFree: isCutFree,
   });
+  /** Only one new cut can be saved at a time. Until it is, nothing that belongs
+   *  to a cut is changed, whichever figure is on the canvas. */
+  function isCutFree(): boolean {
+    const { saving } = mending();
+    if (saving !== null) say(beingSaved(saving.name), true);
+    return saving === null;
+  }
   function openDrawing(index: number): void {
-    // Another figure is on its way, or this one with its new cut.
-    if (!getState().isBusy) drawingPanel.open(index);
+    // Another figure is on its way.
+    if (isCutFree() && !getState().isBusy) drawingPanel.open(index);
   }
   /** Only a question that is open stays over a new picture. A new cut is saved
    *  before that one. */
@@ -969,13 +986,18 @@ export function startSkeletonPage(root: Document): void {
     const isHeld = root.activeElement === again;
     const isUnsaved = unsaved !== null && !isBusy;
     elementIn(root, "#unsaved").hidden = !isUnsaved;
+    // It may be tried again behind another figure of which nothing came.
+    const isSaving =
+      unsaved?.isSaving === true ||
+      (unsaved?.isCut === true && mending().saving !== null);
     if (unsaved !== null) {
-      const { reason, isSaving, isCut } = unsaved;
+      const { reason, isCut } = unsaved;
+      const name = nameOf(figure!);
       setText(
         elementIn(root, "#unsaved p"),
         isCut
-          ? `The new cut of ${figure!.name} is not saved: ${reason}`
-          : `${figure!.name} is not saved: ${reason}`,
+          ? `The new cut of ${name} is not saved: ${reason}`
+          : `${name} is not saved: ${reason}`,
       );
       setButton(again, {
         label: isSaving ? "Saving…" : "Save it again",
@@ -984,7 +1006,7 @@ export function startSkeletonPage(root: Document): void {
     }
     // It is gone while it saves, and the keyboard focus with it.
     isAgainPressed ||= isHeld && (!isUnsaved || again.disabled);
-    if (isAgainPressed && !isBusy && !unsaved?.isSaving) {
+    if (isAgainPressed && !isBusy && !isSaving) {
       isAgainPressed = false;
       const next = isUnsaved ? again : button("#figure");
       if (isHeld || root.activeElement === root.body) next.focus();
@@ -1001,7 +1023,7 @@ export function startSkeletonPage(root: Document): void {
     panel.draw(all);
     setText(
       button("#figure"),
-      entry?.name ?? figure?.name ?? "Choose a figure",
+      figure === null ? "Choose a figure" : nameOf(figure),
     );
     drawRename(entry);
     drawUnsaved(state);

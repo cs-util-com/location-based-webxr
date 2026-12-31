@@ -35,6 +35,7 @@ import {
   type CharactersState,
 } from "./characters-slice";
 import type { PageSheets } from "./page-sheets";
+import { beingSaved } from "./skeleton-words";
 
 export interface LibraryPanel {
   /** Puts what is known now into the sheets. */
@@ -81,7 +82,7 @@ export function createLibraryPanel(
   /** Says so when it can be neither changed nor shown now. */
   function isFree({ libraryId, name }: CharacterRecord): boolean {
     const isBusy = isSaving(libraryId);
-    if (isBusy) say(`${name} is being saved. Try it again in a moment.`, true);
+    if (isBusy) say(beingSaved(name), true);
     return !isBusy;
   }
 
