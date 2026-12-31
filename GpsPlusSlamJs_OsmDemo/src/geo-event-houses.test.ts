@@ -8,6 +8,7 @@
 
 import {
   cellToBoundary,
+  cellToCenterChild,
   cellToChildren,
   cellToLatLng,
   cellToParent,
@@ -26,6 +27,8 @@ import {
   eventCandidates,
   nextEventTime,
   parseRuleTable,
+  toFetchTile,
+  type GeoEvent,
   type LatLng,
   type OsmDataSource,
   type OsmFeature,
@@ -115,6 +118,26 @@ describe("searchHousesOf", () => {
 
     expect(houses.hexagonOf(MIDDLE)).toHaveLength(343);
     expect(houses.takeMissingTiles()).toEqual([HOME]);
+  });
+
+  // Why this test matters: a climb reads ground nobody has scored. It has to be
+  // scored on the way, or named as missing, and never be taken for cold ground.
+  it("scores a cell whose heat is asked for, or names its tile", () => {
+    const index = new AffordanceIndex({ table: TABLE });
+    const ground = searchHousesOf(index, TABLE, "walkable");
+
+    expect(ground.heatAt(MIDDLE)).toBeUndefined();
+    expect(ground.takeMissingTiles()).toEqual([HOME]);
+
+    index.acceptTile(
+      tileOf(HOME, [
+        square(1, [middleLat, middleLng], 0.001, { leisure: "park" }),
+      ]),
+    );
+    expect(ground.heatAt(MIDDLE)).toBe(3);
+    const bare = latLngToCell(middleLat + 0.003, middleLng, AFFORDANCE_RES);
+    expect(ground.heatAt(bare)).toBe(1);
+    expect(ground.takeMissingTiles()).toEqual([]);
   });
 
   // Why this test matters: a tile is a download over a phone's connection. The
@@ -275,69 +298,251 @@ describe("a geo-event and the houses of the town", () => {
     ).toEqual([]);
   });
 
-  // Why this test matters: two players in one tile have to see one quest. All
-  // that both have scored is what the first ten climbs of the tile can reach. A
-  // search that goes on after them walks over whatever this phone has seen.
-  it("is the same for two players at two ends of a tile", async () => {
-    const tile = latLngToCell(AT.lat, AT.lng, EVENT_TILE_RES);
+  /** The box in which the places of a tile lie. */
+  const boxOf = (tile: string) => {
     const corners = cellToBoundary(tile);
-    const [lat0, lng0] = cellToLatLng(tile);
-    // Half way from the middle to two corners that face each other.
-    const [east, west] = [corners[0], corners[3]].map((corner) => ({
-      lat: (lat0 + (corner?.[0] ?? lat0)) / 2,
-      lng: (lng0 + (corner?.[1] ?? lng0)) / 2,
-    }));
-    if (east === undefined || west === undefined) throw new Error("no corner");
     const lats = corners.map(([lat]) => lat);
     const lngs = corners.map(([, lng]) => lng);
-    const box = {
+    return {
       south: Math.min(...lats),
       north: Math.max(...lats),
       west: Math.min(...lngs),
       east: Math.max(...lngs),
     };
-
-    const seen: { times: number; differ: number[]; found: number } = {
-      times: 0,
-      differ: [],
-      found: 0,
-    };
-    // In both of these quarter hours a second batch gives them two quests.
-    for (const quarter of [1, 4]) {
-      const now = TIME + quarter * QUARTER_HOUR_MS;
-      const first = eventCandidates({
-        bbox: box,
-        globalSeed: GEO_EVENT_SEED,
-        eventTime: nextEventTime(now),
-        count: CANDIDATES_PER_BATCH,
-      });
-      // A park is flat ground: each climb ends where it starts, in a house.
-      const houses = first.map(({ lat, lng }, i) =>
-        square(i + 2, [lat, lng], 0.0002, { building: "yes" }),
+  };
+  /** The ten places of a tile that are tried as the first, second, ... ten. */
+  const batchOf = (tile: string, batch: number, now: number) =>
+    eventCandidates({
+      bbox: boxOf(tile),
+      globalSeed: GEO_EVENT_SEED + batch * CANDIDATES_PER_BATCH,
+      eventTime: nextEventTime(now),
+      count: CANDIDATES_PER_BATCH,
+    });
+  /** The quest of one tile, found by the place its climb started from. */
+  const questOf = (event: GeoEvent, tile: string, now: number) => {
+    const places = new Set(
+      Array.from({ length: 10 }, (_, batch) => batchOf(tile, batch, now))
+        .flat()
+        .map(({ lat, lng }) => `${lat},${lng}`),
+    );
+    return event.picks
+      .filter(({ candidate: { lat, lng } }) => places.has(`${lat},${lng}`))
+      .map(({ cell }) => cell);
+  };
+  /** A park is flat ground: a climb ends where it starts, here in a house. */
+  const housesOn = (places: readonly LatLng[]) =>
+    places.map(({ lat, lng }, i) =>
+      square(i + 2, [lat, lng], 0.0002, { building: "yes" }),
+    );
+  /** Parks on the second ten places that no climb of the first ten reaches. */
+  const parksPastTheFirst = (tile: string, now: number) => {
+    const first = batchOf(tile, 0, now);
+    return batchOf(tile, 1, now)
+      .filter(({ lat, lng }) =>
+        first.every(
+          (at) =>
+            Math.abs(at.lat - lat) > 0.0012 || Math.abs(at.lng - lng) > 0.002,
+        ),
+      )
+      .map(({ lat, lng }, i) =>
+        square(i + 2, [lat, lng], 0.0003, { leisure: "park" }),
       );
-      const isOfTile = ({ evaluated }: { evaluated: readonly LatLng[] }) =>
-        evaluated.every(
-          ({ lat, lng }) =>
-            lat >= box.south &&
-            lat <= box.north &&
-            lng >= box.west &&
-            lng <= box.east,
-        );
-      const questOf = async (at: LatLng) => {
-        const pipeline = new DemoPipeline({
-          source: sourceOf(() => [PARK, ...houses]),
-          table: TABLE,
-        });
-        await pipeline.update(at, "walkable", undefined, SCORE_DISK_MAX_RADIUS);
-        const { event } = await pipeline.geoEvent(at, "walkable", now);
-        return event.picks.filter(isOfTile).map(({ cell }) => cell);
+  };
+
+  // Why this test matters: two players in one tile have to see one quest, and
+  // to have one where the first ten places give none. The second ten may only be
+  // judged when their ground is scored, or the answer hangs on what this phone
+  // has seen: where its player stands, and where they have been.
+  it.each([
+    [
+      "houses stand on the first ten places",
+      (tile: string, now: number) => [PARK, ...housesOn(batchOf(tile, 0, now))],
+    ],
+    ["no climb from the first ten places finds good ground", parksPastTheFirst],
+  ])(
+    "is the same for two players in a tile where %s",
+    async (_name, mapOf) => {
+      const tile = latLngToCell(AT.lat, AT.lng, EVENT_TILE_RES);
+      const corners = cellToBoundary(tile);
+      const [lat0, lng0] = cellToLatLng(tile);
+      // Half way from the middle to two corners that face each other.
+      const [east, west] = [corners[0], corners[3]].map((corner) => ({
+        lat: (lat0 + (corner?.[0] ?? lat0)) / 2,
+        lng: (lng0 + (corner?.[1] ?? lng0)) / 2,
+      }));
+      if (east === undefined || west === undefined)
+        throw new Error("no corner");
+
+      const seen = { quests: [] as number[], differ: [] as number[] };
+      for (const quarter of [1, 4]) {
+        const now = TIME + quarter * QUARTER_HOUR_MS;
+        const features = mapOf(tile, now);
+        const questAt = async (at: LatLng, walked: readonly LatLng[]) => {
+          const pipeline = new DemoPipeline({
+            source: sourceOf(() => features),
+            table: TABLE,
+          });
+          for (const each of walked) {
+            await pipeline.update(
+              each,
+              "walkable",
+              undefined,
+              SCORE_DISK_MAX_RADIUS,
+            );
+          }
+          const { event } = await pipeline.geoEvent(at, "walkable", now);
+          return questOf(event, tile, now);
+        };
+        const all = [
+          await questAt(east, [east]),
+          await questAt(west, [west]),
+          // One who has seen nothing yet, and one who has walked through.
+          await questAt(west, []),
+          await questAt(east, [
+            west,
+            { lat: lat0, lng: lng0 },
+            ...batchOf(tile, 1, now).slice(0, 3),
+            east,
+          ]),
+        ];
+        seen.quests.push(...all.map((quest) => quest.length));
+        if (new Set(all.map(String)).size > 1) seen.differ.push(quarter);
+      }
+
+      expect(seen).toEqual({ quests: Array(8).fill(1), differ: [] });
+    },
+    60_000,
+  );
+
+  /**
+   * A tile with good ground only on its second ten places. One map tile is
+   * enough for the first ten and for the best of the second, not for all.
+   */
+  const tileAtTheRim = () => {
+    const home = latLngToCell(AT.lat, AT.lng, FETCH_RES);
+    const cellOf = ({ lat, lng }: LatLng) =>
+      latLngToCell(lat, lng, AFFORDANCE_RES);
+    const isInHome = (at: LatLng) =>
+      gridDisk(cellOf(at), 6).every((cell) => toFetchTile(cell) === home);
+    for (let quarter = 0; quarter < 96; quarter += 1) {
+      const now = TIME + quarter * QUARTER_HOUR_MS;
+      for (const tile of cellToChildren(home, EVENT_TILE_RES)) {
+        const second = batchOf(tile, 1, now);
+        if (!batchOf(tile, 0, now).every(isInHome)) continue;
+        if (second.every(isInHome)) continue;
+        const map = parksPastTheFirst(tile, now);
+        const index = new AffordanceIndex({ table: TABLE });
+        index.acceptTile(tileOf(home, map));
+        const ground = searchHousesOf(index, TABLE, "walkable");
+        // Equally warm places: the first of them is the best.
+        const best = second.find((at) => ground.heatAt(cellOf(at)) === 3);
+        if (best && ground.groundAt(cellOf(best)) === "outside") {
+          return { home, tile, now, map };
+        }
+      }
+    }
+    throw new Error("no such tile");
+  };
+
+  // Why this test matters: a phone loses its connection between the first ten
+  // places and the second. Whoever judges the rest of the ten, or goes on to
+  // the third, has another quest than the player beside them.
+  it("ends without a quest when the ground of the second ten does not load", async () => {
+    const { home, tile, now, map } = tileAtTheRim();
+    const [lat, lng] = cellToLatLng(tile);
+    const search = async (isServed: (tile: string) => boolean) => {
+      const asked: string[] = [];
+      const whole = sourceOf(() => map, asked);
+      const pipeline = new DemoPipeline({
+        table: TABLE,
+        source: {
+          ...whole,
+          fetchTile: (each, options) => {
+            if (isServed(each)) return whole.fetchTile(each, options);
+            asked.push(each);
+            return Promise.reject(new Error("no connection"));
+          },
+        },
+      });
+      const { event } = await pipeline.geoEvent({ lat, lng }, "walkable", now);
+      return { asked, quest: questOf(event, tile, now) };
+    };
+
+    const online = await search(() => true);
+    expect(online.quest).toHaveLength(1);
+    expect(online.asked.length).toBeGreaterThan(1);
+
+    const offline = await search((each) => each === home);
+    expect(offline.quest).toEqual([]);
+    // The first tile that does not come ends it.
+    expect(offline.asked).toEqual(online.asked.slice(0, 2));
+  });
+
+  // Why this test matters: a server that answers with another tile leaves the
+  // ground missing. Asking again and again would never end.
+  it("asks once for a tile that comes under another name", async () => {
+    const asked: string[] = [];
+    const other = gridDisk(HOME, 3).at(-1) ?? "";
+    const pipeline = new DemoPipeline({
+      table: TABLE,
+      source: {
+        ...sourceOf(() => []),
+        fetchTile: (each) => {
+          asked.push(each);
+          return asked.length > 5
+            ? Promise.reject(new Error("asked again"))
+            : Promise.resolve(tileOf(other, []));
+        },
+      },
+    });
+    const { event } = await pipeline.geoEvent(AT, "walkable", TIME);
+    expect(event.picks).toEqual([]);
+    expect(asked).toHaveLength(1);
+  });
+
+  // Why this test matters: the tiles around are searched only on ground that is
+  // here already. What is shown there has to be the quest that a player in that
+  // tile sees, so a tile whose second ten places need more map shows none yet.
+  it("shows in a tile beside it the quest its own players see, or none", async () => {
+    const home = latLngToCell(AT.lat, AT.lng, FETCH_RES);
+    const middle = cellToCenterChild(home, EVENT_TILE_RES);
+    const middleOf = (tile: string) => {
+      const [lat, lng] = cellToLatLng(tile);
+      return { lat, lng };
+    };
+    const { lat, lng } = middleOf(home);
+    const seen = { same: 0, none: 0, other: 0 };
+    for (const quarter of [0, 1]) {
+      const now = TIME + quarter * QUARTER_HOUR_MS;
+      const map = [
+        square(1, [lat, lng], 0.09, { leisure: "park" }),
+        ...housesOn(
+          gridDisk(middle, 1).flatMap((tile) => [...batchOf(tile, 0, now)]),
+        ),
+      ];
+      const source = sourceOf(() => map);
+      const eventAt = async (tile: string, loaded: readonly string[]) => {
+        const pipeline = new DemoPipeline({ table: TABLE, source });
+        for (const each of loaded) {
+          await pipeline.update(middleOf(each), "walkable", undefined, 0);
+        }
+        return (await pipeline.geoEvent(middleOf(tile), "walkable", now)).event;
       };
-      const [one, other] = [await questOf(east), await questOf(west)];
-      seen.times += 1;
-      seen.found += one.length + other.length;
-      if (one.join() !== other.join()) seen.differ.push(quarter);
+
+      // The map on one side of the middle is here, on the other it is not.
+      const event = await eventAt(middle, gridDisk(home, 1).slice(0, 4));
+      for (const tile of gridDisk(middle, 1)) {
+        if (tile === middle) continue;
+        const shown = questOf(event, tile, now);
+        const own = questOf(await eventAt(tile, []), tile, now);
+        if (shown.length === 0) seen.none += 1;
+        else if (shown.join() === own.join()) seen.same += 1;
+        else seen.other += 1;
+      }
     }
 
-    expect(seen).toEqual({ times: 2, differ: [], found: 0 });
-  });
+    expect(seen.other).toBe(0);
+    expect(seen.same).toBeGreaterThan(0);
+    expect(seen.none).toBeGreaterThan(0);
+  }, 30_000);
 });

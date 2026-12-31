@@ -100,16 +100,15 @@
 
 ### Added
 
-- **`newGeoEventFor` takes `batches`** (`places`), as `bestPickForTile` does. A
-  caller that scores the ground of the first batch only passes 1, so that every
-  device finds the same event in a tile, or none.
 - **Nothing in houses** (`houses`, new entry point `osm-h3/houses`):
   `createHouseMap` says for a small cell whether it lies outside, in a house, or
   in a house whose area may be used, and names the map tiles it waits for. An
   area may be used when 70 % of its ground lie in one building. `findSpots`
   (`allocate`) and the geo-event search (`places`) take it as `houses` and use
   such an area only where nothing fits outside. Neither the middle of a ground
-  nor the point of its place is in a house. Left out, nothing changes.
+  nor the point of its place is in a house. Left out, nothing changes. With them
+  the geo-event search has no event for a tile while a house or the heat of ground
+  it looks at is not known yet: every device finds the same event, or waits.
 - **`repackBeforeRender(scene)`** and `repackInstancesFor(root, camera)`
   (`three`): sort the trunk-form trees and the street furniture before three
   uploads their buffers. Without it a rebuild shows in the second frame, and a

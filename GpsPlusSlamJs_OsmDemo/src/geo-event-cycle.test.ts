@@ -29,7 +29,6 @@ const STATS: GeoEventStats = {
   heatLookups: 2450,
   chunksPinnedPeak: 1330,
   pinnedOverCap: 842,
-  deriveMs: 12,
   ensureMs: 4820,
   climbMs: 391,
 };

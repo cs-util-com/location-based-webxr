@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GroundAnswer } from "../allocate/spot.js";
-import { newGeoEventFor } from "./geo-event.js";
+import { bestPickForTile, newGeoEventFor } from "./geo-event.js";
 
 /**
  * A street of 100 cells in a row. A search hexagon holds 20 of them. A cell is
@@ -15,35 +15,40 @@ const bbox = { south: 0, north: 1, west: 0, east: 1 };
 interface Street {
   /** Cells with this heat stand out; all others have 1. */
   readonly warm: Readonly<Record<number, number>>;
+  /** Cells whose heat nobody knows yet. */
+  readonly unknown?: ReadonlySet<number>;
   readonly ground?: (cell: number) => GroundAnswer | undefined;
   readonly scan?: boolean;
-  readonly batches?: number;
   /** Told when a place has its answer. */
   readonly answered?: () => void;
 }
 
+const searchOf = (warm: Street["warm"], unknown?: ReadonlySet<number>) => ({
+  globalSeed: 1,
+  toCell: ({ lng }: { lng: number }) => String(Math.floor(lng * LENGTH)),
+  toLatLng: (cell: string) => ({ lat: 0, lng: numberOf(cell) / LENGTH }),
+  heatAt: (cell: string) => {
+    const at = numberOf(cell);
+    if (unknown?.has(at)) return undefined;
+    return at < 0 || at >= LENGTH ? 0 : (warm[at] ?? 1);
+  },
+  neighbours: (cell: string) => [
+    cell,
+    String(numberOf(cell) - 1),
+    String(numberOf(cell) + 1),
+  ],
+  steps: LENGTH,
+});
+
 function eventIn(
-  { warm, ground, scan = false, batches, answered }: Street,
+  { warm, unknown, ground, scan = false, answered }: Street,
   eventTime = 0,
 ) {
   return newGeoEventFor({
+    ...searchOf(warm, unknown),
     user: { lat: 0, lng: 0 },
     tiles: [{ bbox }],
-    globalSeed: 1,
     eventTime,
-    toCell: ({ lng }) => String(Math.floor(lng * LENGTH)),
-    toLatLng: (cell) => ({ lat: 0, lng: numberOf(cell) / LENGTH }),
-    heatAt: (cell) => {
-      const at = numberOf(cell);
-      return at < 0 || at >= LENGTH ? 0 : (warm[at] ?? 1);
-    },
-    neighbours: (cell) => [
-      cell,
-      String(numberOf(cell) - 1),
-      String(numberOf(cell) + 1),
-    ],
-    steps: LENGTH,
-    ...(batches === undefined ? {} : { batches }),
     ...(scan
       ? {
           cellsOfTile: () =>
@@ -54,18 +59,20 @@ function eventIn(
       ? {}
       : {
           houses: {
-            groundAt: (cell) => ground(numberOf(cell)),
+            ...housesOf(ground),
             ...(answered === undefined ? {} : { answered }),
-            hexagonOf: (cell) => {
-              const first = Math.floor(numberOf(cell) / HEXAGON) * HEXAGON;
-              return Array.from({ length: HEXAGON }, (_, i) =>
-                String(first + i),
-              );
-            },
           },
         }),
   });
 }
+
+const housesOf = (ground: (cell: number) => GroundAnswer | undefined) => ({
+  groundAt: (cell: string) => ground(numberOf(cell)),
+  hexagonOf: (cell: string) => {
+    const first = Math.floor(numberOf(cell) / HEXAGON) * HEXAGON;
+    return Array.from({ length: HEXAGON }, (_, i) => String(first + i));
+  },
+});
 
 /** Every quarter hour of a day, so that chance does not decide a test. */
 const QUARTERS = Array.from({ length: 96 }, (_, i) => i * 900_000);
@@ -127,6 +134,26 @@ describe.each([
     }
   });
 
+  // Why this test matters: a climb goes around ground it does not know. Ending
+  // elsewhere, or in a later batch, it gives this phone another event than one
+  // that holds the map there.
+  it("has no pick while ground that it looks at is not known", () => {
+    const whole = { ...street, ground: () => "outside" as const };
+    const events = QUARTERS.map((time) => ({
+      partly: eventIn({ ...whole, unknown: new Set([30]) }, time),
+      wholly: eventIn(whole, time),
+    }));
+    const waiting = events.filter(({ partly }) => partly.tilesSearched === 0);
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting.flatMap(({ partly }) => partly.picks)).toEqual([]);
+    for (const { partly, wholly } of events) {
+      expect([
+        wholly,
+        { ...wholly, picks: [], tilesSearched: 0 },
+      ]).toContainEqual(partly);
+    }
+  });
+
   // Why this test matters: a tile is a download. What an answer was looked for
   // with is not needed any more once the answer is there.
   it("says when a place has its answer, and only then", () => {
@@ -171,14 +198,24 @@ describe.each([
   });
 });
 
-// Why this test matters: a later batch climbs over ground the caller did not
-// prepare. An app that prepares one batch has to be able to stop after it, or
-// two players in one tile get two quests.
+// Why this test matters: a caller bounds its work by the number of batches.
 it("searches no more batches than it is told to", () => {
   // A small hill every 5 cells, so that ten climbs do not reach all of them.
   const warm = Object.fromEntries(
     Array.from({ length: LENGTH / 5 }, (_, i) => [i * 5 + 2, 9]),
   );
+  const pickIn = (
+    eventTime: number,
+    ground: (cell: number) => GroundAnswer,
+    batches?: number,
+  ) =>
+    bestPickForTile({
+      ...searchOf(warm),
+      bbox,
+      eventTime,
+      houses: housesOf(ground),
+      ...(batches === undefined ? {} : { batches }),
+    });
   let later = 0;
   for (const time of QUARTERS) {
     const reached = new Set<number>();
@@ -186,13 +223,13 @@ it("searches no more batches than it is told to", () => {
       reached.add(cell);
       return "house";
     };
-    eventIn({ warm, batches: 1, ground: isReached }, time);
+    pickIn(time, isReached, 1);
     expect(reached.size).toBeGreaterThan(0);
     // Houses stand on all that the first batch reaches, and nowhere else.
     const ground = (cell: number): GroundAnswer =>
       reached.has(cell) ? "house" : "outside";
-    expect(eventIn({ warm, batches: 1, ground }, time).picks).toEqual([]);
-    later += eventIn({ warm, ground }, time).picks.length;
+    expect(pickIn(time, ground, 1)).toBeUndefined();
+    if (pickIn(time, ground) !== undefined) later += 1;
   }
   expect(later).toBeGreaterThan(0);
 });

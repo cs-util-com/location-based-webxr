@@ -1,5 +1,6 @@
 /**
- * Which cells of a geo-event search lie in a house, over the pipeline's index.
+ * What a geo-event search asks about the ground, over the pipeline's index: how
+ * warm a cell is, and whether it lies in a house.
  *
  * @see geo-event-houses.ts.md
  */
@@ -21,6 +22,11 @@ import {
 } from "h3-js";
 
 export interface SearchHouses extends EventHouses {
+  /**
+   * The heat of a cell, which is scored when nobody has yet. `undefined` while
+   * its map tile is not here, which is then one of the missing tiles.
+   */
+  heatAt(cell: string): number | undefined;
   /** Forgets the tiles that were named on the way to an answer. */
   answered(): void;
   /** The tiles that have to come before every place asked for has an answer. */
@@ -39,7 +45,18 @@ export function searchHousesOf(
     unscored.clear();
     return [...tiles];
   };
+  const score = (cells: readonly string[]) => {
+    for (const tile of index.ensureScored(cells).missingTiles)
+      unscored.add(tile);
+  };
   return {
+    heatAt(cell) {
+      if (index.cellState(cell).state === "unknown") score([cell]);
+      const known = index.cellState(cell);
+      if (known.state === "unknown") return undefined;
+      // Nothing is mapped there: the heat that changes no product.
+      return known.state === "empty" ? 1 : (known.score[category] ?? 1);
+    },
     groundAt: (cell) => houses.groundAt(cell, category),
     hexagonOf(cell) {
       const hexagon = cellToParent(cell, FIELD_RES);
@@ -49,10 +66,9 @@ export function searchHousesOf(
           gridDisk(chunk, 1),
         ),
       );
-      const { missingTiles } = index.ensureScored(
+      score(
         [...chunks].map((chunk) => cellToCenterChild(chunk, AFFORDANCE_RES)),
       );
-      for (const tile of missingTiles) unscored.add(tile);
       return cellToChildren(hexagon, AFFORDANCE_RES);
     },
     answered: takeMissingTiles,

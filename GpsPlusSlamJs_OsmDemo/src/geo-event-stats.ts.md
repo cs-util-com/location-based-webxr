@@ -11,7 +11,7 @@ The shape of a geo-event search's cost, and the one line that reports it.
   - `climbsStarted`, `heatLookups` — how much climbing it then did.
   - `chunksPinnedPeak`, `pinnedOverCap` — what it held while doing it, **for
     this search only**.
-  - `deriveMs`, `ensureMs`, `climbMs` — where the wall clock went.
+  - `ensureMs`, `climbMs`: where the wall clock went.
 - `describeGeoEventStats(stats): string` — one line, phases first.
 
 ## Invariants & assumptions
@@ -45,7 +45,7 @@ The shape of a geo-event search's cost, and the one line that reports it.
   costs `steps × neighbours`. The two differ by two orders of magnitude, and
   only the second explains a wall-clock figure — so collapsing them into "70
   climbs" would hide the entire cost model.
-- **Phases lead the line.** `ensure` dominating points at the size of the reach,
+- **Phases lead the line.** `ensure` dominating points at how much ground is scored,
   `climb` dominating at the step count or parallelism, and neither dominating
   says the time is somewhere W7 did not instrument — which is a finding, not a
   failure.
@@ -57,7 +57,7 @@ The shape of a geo-event search's cost, and the one line that reports it.
 ```ts
 const { event, stats } = await worker.call("geoEvent", { … });
 console.info(describeGeoEventStats(stats));
-// geo-event: derive 12 ms · ensure 4821 ms · climb 391 ms · 8918 cells ·
+// geo-event: ensure 4821 ms · climb 391 ms · 8918 cells ·
 // 0 tiles fetched · 70 climbs / 2450 lookups · 1330 pinned · 842 OVER CAP
 ```
 

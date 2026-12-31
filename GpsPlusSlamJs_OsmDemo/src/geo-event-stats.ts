@@ -29,11 +29,14 @@
 
 /** One search's counters and timings. Plain data — it crosses a worker. */
 export interface GeoEventStats {
-  /** Cells the ensure set covered, i.e. the derived reach of every climb. */
+  /** Cells whose heat the search read: the ground its climbs looked at. */
   readonly reachCells: number;
   /** Tiles that had to be downloaded before the climbs could start. */
   readonly tilesFetched: number;
-  /** Climbs started: one per candidate, ten for each tile searched. */
+  /**
+   * Climbs started: one per candidate, ten for each batch that was tried. A
+   * neighbour left out for missing ground adds those before it was given up.
+   */
   readonly climbsStarted: number;
   /**
    * Heat lookups, the honest measure of climb work.
@@ -66,9 +69,7 @@ export interface GeoEventStats {
    * would be worse than no figure at all.
    */
   readonly pinnedOverCap: number;
-  /** Deriving the reach, in ms: seeding batch 0 and expanding each candidate. */
-  readonly deriveMs: number;
-  /** Scoring that reach and downloading whatever it needed, in ms. */
+  /** Searching until all ground is scored, with the downloads, in ms. */
   readonly ensureMs: number;
   /** The pinned climb itself, in ms. */
   readonly climbMs: number;
@@ -82,8 +83,8 @@ function ms(value: number): string {
 /**
  * One line for the status bar and the console.
  *
- * PHASES FIRST, because the whole point is which of the three dominates: if it
- * is `ensure`, the lever is the size of the reach; if it is `climb`, it is the
+ * PHASES FIRST, because the whole point is which of the two dominates: if it
+ * is `ensure`, the lever is how much ground is scored; if it is `climb`, it is the
  * step count or parallelism; if it is neither, the 5–10 s is somewhere this does
  * not measure and the next round instruments that instead.
  */
@@ -91,8 +92,7 @@ export function describeGeoEventStats(stats: GeoEventStats): string {
   const overCap =
     stats.pinnedOverCap > 0 ? ` · ${stats.pinnedOverCap} OVER CAP` : "";
   return [
-    `geo-event: derive ${ms(stats.deriveMs)}`,
-    `ensure ${ms(stats.ensureMs)}`,
+    `geo-event: ensure ${ms(stats.ensureMs)}`,
     `climb ${ms(stats.climbMs)}`,
     `${stats.reachCells} cells`,
     `${stats.tilesFetched} tiles fetched`,

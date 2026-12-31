@@ -23,15 +23,14 @@ path, with no DOM in it.
       live count is this search's; the index's own peak is a session maximum
       that never resets. `pinnedOverCap` is that count against
       `index.maxRetainedChunks`, because the index's field is set only by
-      `evictBeyond` — which never runs while a search's pins are held. `climbsStarted` is counted through a wrapper
-      handed only to the algorithm — step 1 calls the same `toCell` while deriving
-      the reach, and counting there would report ensure-set arithmetic as climbing
-      work.
+      `evictBeyond`, which never runs while a search's pins are held.
+      `climbsStarted` counts the last pass only: the search runs again after each
+      download, and counting those would report one climb several times.
   - **A neighbouring event tile is admitted only when its whole REACH is
     already loaded, not when its centre is.** This was the centre for several
     rounds, which broke the promise the method's own docstring makes — that a
     neighbour whose data is missing is skipped, because loading one costs
-    ~15–90 s. The ensure set built for an admitted neighbour extends
+    ~15–90 s. The ground a neighbour's climbs can reach extends
     `CLIMB_STEPS + 1` cells past each of its candidates, and its candidates are
     seeded across its whole bounding box: ~550 m past the centre, into fetch
     tiles nothing had checked. Measured at the demo's Manhattan default as six
@@ -45,7 +44,10 @@ path, with no DOM in it.
       alone and the second press, from the same spot, searched four tiles —
       the "press again and a second quest appears" the owner reported as
       non-determinism. Now both presses see the same tiles, at no extra
-      download (the gate still requires the neighbour's whole reach loaded).
+      download.
+    - **It holds for each batch.** A neighbour whose first ten places give
+      nothing, and whose next ten reach missing map, is left out as well. So what
+      is shown there is the quest its own players see, or none.
       `demo-pipeline.test.ts` "does not creep outward" runs at Manhattan,
       where the first press downloads, for exactly this.
   - **One pick per spot.** `newGeoEventFor` is given `isSameQuestSpot`
@@ -55,17 +57,25 @@ path, with no DOM in it.
     going to the smaller cell id. `demo-pipeline.test.ts` rebuilds the owner's
     report from the seed: the closest cross-tile candidate pair at Cologne, a
     hot patch at their midpoint, both climbs on its plateau, one pick.
-  - **One batch of ten candidates per tile.** Only its ground is scored for every
-    search. A second batch would climb over whatever this device has seen
-    besides, and two players in one tile would get two quests. So a tile whose
-    first batch finds nothing outside of houses has no quest, for everyone.
+  - **Up to ten batches of ten places, each on ground that is all known.** The
+    ground a batch can reach is scored before its first climb, and its missing map
+    tiles are fetched for the user's own tile. The next batch is prepared only when
+    this one gave no place. So the quest follows from the tile, the time and the
+    map, never from where the player stands or what this device has scored.
+    - **Known limit:** `ensureScored` rates a chunk with its own map tile. A large
+      area whose outline only the next tile names can change ratings near the rim
+      on a device that holds both. `settledRatings` would close this for more
+      downloads.
+    - **A tile that does not load ends the search** without a quest for the tile.
+      The rest of the batch, or the next one, would give another quest than the
+      device beside it has.
+    - **Bound:** no tile is asked for twice. All batches of an event tile reach into
+      3 map tiles at most (checked on 39,000 event tiles). Only houses that the
+      best places wait for can add to them.
   - **Never in a house.** The search asks `searchHousesOf`
     (`geo-event-houses.ts`). The best place of the centre tile can wait for the
-    next map tile, whose houses reach over the rim. So the centre is searched
-    until it waits for no tile, and only then the neighbours are admitted. A tile
-    that does not load is asked for once per search, and the centre then has no
-    event: one taken without it would move later. A neighbour that waits for a
-    tile has no event either, and nothing is downloaded for it.
+    next map tile, whose houses reach over the rim. That tile is fetched like one
+    whose ground is missing, and only then the neighbours are admitted.
     - **The centre tile stays exempt**: the user is standing in it, so it is
       searched whatever it costs. Its own reach can overhang what a refresh
       loaded (one tile at Manhattan), which is a separate open question.
@@ -212,8 +222,10 @@ const lean = await pipeline.update(at, "walkable", undefined, undefined, {
 
 `geo-event-houses.test.ts` covers the houses: an event moves out of a house that
 is built on its place, and the map tiles that such a house reaches into are
-fetched before the search answers. Two players at two ends of a tile get the
-same quest or none, and a tile that does not load ends the search.
+fetched before the search answers. Two players in a tile get the same quest
+where the first ten places give none, wherever they stand and have been. A tile
+that does not load ends the search, in the first batch and in the second. A
+neighbour tile shows the quest its own players see, or none.
 
 `demo-pipeline.test.ts` covers `chunkFor` — four positions where the two
 plausible computations diverge, plus a 1600-point sweep. The rest is covered
