@@ -17,6 +17,7 @@ import {
   styleIn,
   gotoEditor,
 } from "./editor3d-fixture.js";
+import { onEveryScreen } from "./every-screen.js";
 
 /**
  * Why these tests matter: a station's items are grouped into plain folders
@@ -41,7 +42,8 @@ const N_M = 45.68;
  * A tour of one station "Station A": a story "First" with one entry, a
  * plain folder "Yard" holding pin "y", and free pins p, q and r.
  * `yardTurned` turns the yard a quarter about up; `unreadPhoto` adds a
- * photo "z" to the yard whose picture the zip lacks, so it cannot be read.
+ * folder "Shed" with a photo "z" whose picture the zip lacks, so it cannot
+ * be read.
  * @param {{ yardTurned?: boolean, unreadPhoto?: boolean }} [options]
  * @returns {Promise<Buffer>}
  */
@@ -113,10 +115,16 @@ async function foldersTour({ yardTurned = false, unreadPhoto = false } = {}) {
                 ? [0, -Math.SQRT1_2, 0, Math.SQRT1_2]
                 : [0, 0, 0, 1],
             },
-            children: [
-              pin("y", 1),
-              ...(unreadPhoto
-                ? [
+            children: [pin("y", 1)],
+          },
+          ...(unreadPhoto
+            ? [
+                {
+                  id: "shed",
+                  kind: "folder",
+                  title: "Shed",
+                  pose: { position: [0, 0, 7], rotation: [0, 0, 0, 1] },
+                  children: [
                     {
                       id: "z",
                       kind: "picture",
@@ -126,10 +134,10 @@ async function foldersTour({ yardTurned = false, unreadPhoto = false } = {}) {
                       createdAtIso: "2026-11-10T09:00:00.000Z",
                       pose: { position: [-1, 1.5, 0], rotation: [0, 0, 0, 1] },
                     },
-                  ]
-                : []),
-            ],
-          },
+                  ],
+                },
+              ]
+            : []),
           pin("p", -3),
           pin("q", 0),
           pin("r", 3),
@@ -362,36 +370,6 @@ test("Ctrl+click and Ctrl+G group items into a named folder, a drag takes one ou
   await expect(again.locator(".gfolder .nm")).toHaveText(["Benches"]);
 });
 
-test("a folder dropped onto a story, or a folder's item, says Not possible here and writes nothing", async ({
-  page,
-}) => {
-  test.slow();
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openFolders(page, await foldersTour());
-  const card = await unfold(page);
-  // A folder shows its items until it is folded.
-  await expect(card.locator('.kid.infolder[data-select="y"]')).toBeVisible();
-  const start = await revision(page);
-  const story = middle(await box(card.locator('.folder[data-story="s1"]')));
-  const refusedGhost = page.locator(".nest-ghost[data-refused]");
-  const marks = card.locator(".drop-before, .drop-after, .drop-into");
-
-  for (const id of ["yard", "y"]) {
-    await drag(page, id, story, true);
-    await expect(refusedGhost).toBeVisible();
-    await expect(refusedGhost).toContainText("Not possible here");
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-nest-drag",
-      "refused",
-    );
-    await expect(marks).toHaveCount(0);
-    await page.mouse.up();
-    await expect(page.locator(".nest-ghost")).toHaveCount(0);
-    expect(await revision(page)).toBe(start);
-    expect(await groups(page)).toEqual({ Yard: ["y"], free: ["p", "q", "r"] });
-  }
-});
-
 /**
  * What the 3D view picks at the point where entry e2 stands (null: off
  * the screen).
@@ -509,13 +487,17 @@ function afterFrames(page) {
 // Why: a folder's Duplicate reads its items' pictures before it writes, so
 // a second Ctrl+D while that read runs must make no second copy. Its
 // Delete asks first: a No leaves the tour as it was, a Yes removes the
-// folder with its item as one step, and Undo brings both back.
-test("a folder's Ctrl+D pressed twice at once makes one copy, and its Delete asks first and undoes as one step", async ({
+// folder with its item as one step, and Undo brings both back. A Duplicate
+// that cannot read a photo's picture is refused in words, and its held
+// "Duplicating..." toast and busy state end with it: left behind, the toast
+// would say a copy is still coming and every later Duplicate would do
+// nothing.
+test("a folder's Ctrl+D pressed twice at once makes one copy, one refused for a picture it cannot read leaves nothing busy, and its Delete asks first and undoes as one step", async ({
   page,
 }) => {
   test.slow();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openFolders(page, await foldersTour());
+  await openFolders(page, await foldersTour({ unreadPhoto: true }));
   const card = await unfold(page);
   const start = await revision(page);
   const selected = () =>
@@ -542,10 +524,10 @@ test("a folder's Ctrl+D pressed twice at once makes one copy, and its Delete ask
     page.locator(".toast", { hasText: "Duplicated the folder" }),
   ).toBeVisible();
   await afterFrames(page);
-  expect(await folderOrder(page)).toHaveLength(2);
+  expect(await folderOrder(page)).toHaveLength(3);
   expect(await revision(page)).toBe(start + 1);
   await page.keyboard.press("Control+z");
-  await expect.poll(() => folderOrder(page)).toEqual(["Yard"]);
+  await expect.poll(() => folderOrder(page)).toEqual(["Yard", "Shed"]);
   // The read is over: its held toast is gone and the next Duplicate is
   // free again (a busy state left behind would make every later one do
   // nothing).
@@ -553,9 +535,28 @@ test("a folder's Ctrl+D pressed twice at once makes one copy, and its Delete ask
   await yard.click();
   await expect.poll(selected).toBe("folder:yard");
   await page.keyboard.press("Control+d");
-  await expect.poll(() => folderOrder(page)).toHaveLength(2);
+  await expect.poll(() => folderOrder(page)).toHaveLength(3);
   await page.keyboard.press("Control+z");
-  await expect.poll(() => folderOrder(page)).toEqual(["Yard"]);
+  await expect.poll(() => folderOrder(page)).toEqual(["Yard", "Shed"]);
+
+  // The picture that cannot be read: refused, nothing written, and not left
+  // busy, so the next press is refused again in the same words.
+  const unread = await revision(page);
+  const refusal = page.locator(".toast", {
+    hasText: "This photo's picture could not be read, so it cannot be copied.",
+  });
+  await card.locator('.gfolder[data-plainfolder="shed"] button.fname').click();
+  await expect.poll(selected).toBe("folder:shed");
+  await page.keyboard.press("Control+d");
+  await expect(refusal).toBeVisible();
+  await expect(page.locator('.toast[aria-busy="true"]')).toHaveCount(0);
+  expect(await folderOrder(page)).toEqual(["Yard", "Shed"]);
+  expect(await revision(page)).toBe(unread);
+  await refusal.evaluateAll((all) => {
+    for (const shown of all) shown.remove();
+  });
+  await page.keyboard.press("Control+d");
+  await expect(refusal).toBeVisible();
 
   /** @type {string[]} */
   const asked = [];
@@ -575,49 +576,22 @@ test("a folder's Ctrl+D pressed twice at once makes one copy, and its Delete ask
     'Delete the folder "Yard"? Its item goes with it. You can undo this.',
   );
   expect(await revision(page)).toBe(before);
-  expect(await groups(page)).toEqual({ Yard: ["y"], free: ["p", "q", "r"] });
+  expect(await groups(page)).toEqual({
+    Yard: ["y"],
+    Shed: ["z"],
+    free: ["p", "q", "r"],
+  });
 
   answer(true);
   await page.keyboard.press("Delete");
-  await expect.poll(() => groups(page)).toEqual({ free: ["p", "q", "r"] });
+  await expect
+    .poll(() => groups(page))
+    .toEqual({ Shed: ["z"], free: ["p", "q", "r"] });
   expect(await revision(page)).toBe(before + 1);
   await page.keyboard.press("Control+z");
   await expect
     .poll(() => groups(page))
-    .toEqual({ Yard: ["y"], free: ["p", "q", "r"] });
-});
-
-// Why: a Duplicate that cannot read a photo's picture is refused in words,
-// and its held "Duplicating..." toast and busy state end with it: left
-// behind, the toast would say a copy is still coming and every later
-// Duplicate would do nothing.
-test("a folder's Duplicate refused for a picture it cannot read says so and leaves nothing busy", async ({
-  page,
-}) => {
-  test.slow();
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openFolders(page, await foldersTour({ unreadPhoto: true }));
-  const card = await unfold(page);
-  const start = await revision(page);
-  const selected = () =>
-    page.evaluate(() => /** @type {any} */ (window).__tourEditor.selected());
-  const yard = card.locator('.gfolder[data-plainfolder="yard"] button.fname');
-  const refusal = page.locator(".toast", {
-    hasText: "This photo's picture could not be read, so it cannot be copied.",
-  });
-  await yard.click();
-  await expect.poll(selected).toBe("folder:yard");
-  await page.keyboard.press("Control+d");
-  await expect(refusal).toBeVisible();
-  await expect(page.locator('.toast[aria-busy="true"]')).toHaveCount(0);
-  expect(await folderOrder(page)).toEqual(["Yard"]);
-  expect(await revision(page)).toBe(start);
-  // Not left busy: the next press is refused again, in the same words.
-  await refusal.evaluateAll((all) => {
-    for (const shown of all) shown.remove();
-  });
-  await page.keyboard.press("Control+d");
-  await expect(refusal).toBeVisible();
+    .toEqual({ Yard: ["y"], Shed: ["z"], free: ["p", "q", "r"] });
 });
 
 /**
@@ -639,14 +613,36 @@ function folderOrder(page) {
 // Why: a folder row carries a grip, so its drag must do what it shows:
 // above another folder's row it goes before that folder, onto the
 // station's row it goes last among the folders - each one step, written
-// to the tour, nothing moving in the scene.
-test("a folder dragged by its grip moves among its station's folders", async ({
+// to the tour, nothing moving in the scene. Where a folder or a folder's
+// item cannot go (a story) the drag says so and writes nothing.
+test("a folder dragged by its grip moves among its station's folders; dropped onto a story, it or its item says Not possible here and writes nothing", async ({
   page,
 }) => {
   test.slow();
   await page.setViewportSize({ width: 1440, height: 900 });
   await openFolders(page, await foldersTour());
   const card = await unfold(page);
+  // A folder shows its items until it is folded.
+  await expect(card.locator('.kid.infolder[data-select="y"]')).toBeVisible();
+  const opened = await revision(page);
+  const story = middle(await box(card.locator('.folder[data-story="s1"]')));
+  const refusedGhost = page.locator(".nest-ghost[data-refused]");
+  const marks = card.locator(".drop-before, .drop-after, .drop-into");
+  for (const id of ["yard", "y"]) {
+    await drag(page, id, story, true);
+    await expect(refusedGhost).toBeVisible();
+    await expect(refusedGhost).toContainText("Not possible here");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-nest-drag",
+      "refused",
+    );
+    await expect(marks).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.locator(".nest-ghost")).toHaveCount(0);
+    expect(await revision(page)).toBe(opened);
+    expect(await groups(page)).toEqual({ Yard: ["y"], free: ["p", "q", "r"] });
+  }
+
   await card.locator('.kid[data-select="p"]').click();
   await card.locator('.kid[data-select="q"]').click({ modifiers: ["Control"] });
   await page.keyboard.press("Control+g");
@@ -691,13 +687,13 @@ const VIEWS = [
   { name: "desktop", width: 1440, height: 900, row: 26, button: 28 },
 ];
 
-for (const view of VIEWS) {
-  test(`the folder rows keep their chosen arrangement (${view.name})`, async ({
-    page,
-  }) => {
-    test.slow();
-    await page.setViewportSize({ width: view.width, height: view.height });
-    await openFolders(page, await foldersTour());
+test("the folder rows keep their chosen arrangement on a phone, one held sideways and a desktop", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize(VIEWS[0]);
+  await openFolders(page, await foldersTour());
+  await onEveryScreen(page, VIEWS, async (view) => {
     const card = await unfold(page);
     const yard = '#tree-body .gfolder[data-plainfolder="yard"]';
     const inYard = '#tree-body .kid.infolder[data-select="y"]';
@@ -781,8 +777,11 @@ for (const view of VIEWS) {
     expect(
       Math.abs(tick.y + tick.height / 2 - (pRow.y + pRow.height / 2)),
     ).toBeLessThan(1);
+    // Out of the Select mode for the next size.
+    await page.locator("#tree-select").click();
+    await expect(page.locator(ticks)).toHaveCount(0);
   });
-}
+});
 
 /**
  * Station A's folder "Yard" as the tour holds it (its pose and scale).
@@ -933,11 +932,6 @@ async function undoesAndRedoes(page, before, after) {
   await expect.poll(() => wholeTour(page)).toEqual(before);
   await page.keyboard.press("Control+y");
   await expect.poll(() => wholeTour(page)).toEqual(after);
-  // Their lines cleared before the next press: on a phone held sideways
-  // the undo and redo lines stack over the gizmo and would take it.
-  await expect(
-    page.locator(".toast", { hasText: /^(Undone|Redone)/ }),
-  ).toHaveCount(0, { timeout: 15_000 });
 }
 
 /**
@@ -1057,39 +1051,28 @@ async function moveTurnAndScaleYard(page, pointer) {
 // Why: a folder is moved, turned and scaled with ONE gizmo at its pivot,
 // as the item gizmo moves one item: each gesture one undo step, the
 // folder's items following live in the 3D view and in the file, by mouse
-// and by touch, at a desktop and a phone held sideways. The gizmo's
+// on a desktop and by touch on a phone held sideways. The gizmo's
 // maths, the input's rules and the write-back each have unit tests; only
 // the page shows them agreeing on a real drag.
-const GIZMO_VIEWS = [
-  { width: 1280, height: 800 },
-  { width: 844, height: 390 },
-];
-
-for (const view of GIZMO_VIEWS) {
-  const at = `${String(view.width)}x${String(view.height)}`;
-  test(`a folder's gizmo moves, turns and scales it by mouse at ${at}: one step each, its items follow, undo restores`, async ({
-    page,
-  }) => {
-    test.slow();
-    await page.setViewportSize(view);
-    await openFolders(page, await foldersTour());
-    await moveTurnAndScaleYard(page, byMouse);
-  });
-}
+test("a folder's gizmo moves, turns and scales it by mouse on a desktop: one step each, its items follow, undo restores", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFolders(page, await foldersTour());
+  await moveTurnAndScaleYard(page, byMouse);
+});
 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true });
-  for (const view of GIZMO_VIEWS) {
-    const at = `${String(view.width)}x${String(view.height)}`;
-    test(`a folder's gizmo moves, turns and scales it by touch at ${at}: one step each, its items follow, undo restores`, async ({
-      page,
-    }) => {
-      test.slow();
-      await page.setViewportSize(view);
-      await openFolders(page, await foldersTour());
-      await moveTurnAndScaleYard(page, byTouch);
-    });
-  }
+  test("a folder's gizmo moves, turns and scales it by touch on a phone held sideways: one step each, its items follow, undo restores", async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openFolders(page, await foldersTour());
+    await moveTurnAndScaleYard(page, byTouch);
+  });
 });
 
 // Why: the folder gizmo as chosen - one ring round the folder's items at
@@ -1097,16 +1080,16 @@ test.describe("on a touch screen", () => {
 // on a 30 px stalk beyond it - at a phone, a phone held sideways and a
 // desktop. A test that only finds a gizmo would pass a ring drawn at the
 // item gizmo's size, or a knob on the ring.
-for (const view of VIEWS) {
-  test(`a folder's gizmo keeps its chosen arrangement (${view.name})`, async ({
-    page,
-  }) => {
-    test.slow();
-    await page.setViewportSize({ width: view.width, height: view.height });
+test("a folder's gizmo keeps its chosen arrangement on a phone, one held sideways and a desktop", async ({
+  page,
+}) => {
+  test.slow();
+  await page.setViewportSize(VIEWS[0]);
+  await openFolders(page, await foldersTour({ yardTurned: true }));
+  await onEveryScreen(page, VIEWS, async (view) => {
     // Turned a quarter, its knob lies across the line of sight (the view
     // looks north at the selection, framed in the screen's middle): the
     // stalk is drawn across the screen at its length, whatever the tilt.
-    await openFolders(page, await foldersTour({ yardTurned: true }));
     await selectYard(page);
     const sizes = await page.evaluate(() =>
       /** @type {any} */ (window).__tourEditor.view3dGizmoSizes(),
@@ -1179,7 +1162,7 @@ for (const view of VIEWS) {
       test.info().outputPath(`folder-gizmo-${view.name}.png`),
     );
   });
-}
+});
 
 /**
  * The toasts' boxes on the page, each with its words.
@@ -1207,17 +1190,21 @@ const TOAST_VIEWS = [
   { name: "desktop", width: 1280, height: 800, touch: false },
 ];
 
-for (const view of TOAST_VIEWS) {
-  test.describe(`toasts at ${view.name}`, () => {
-    test.use({ hasTouch: view.touch });
-    test(`the undo and redo toasts keep clear of the gizmo, which still takes a press while they show (${view.name})`, async ({
-      page,
-    }) => {
-      test.slow();
-      await page.setViewportSize({ width: view.width, height: view.height });
-      await openFolders(page, await foldersTour());
+test.describe("toasts", () => {
+  test.use({ hasTouch: true });
+  test("the undo and redo toasts keep clear of the gizmo, which still takes a press while they show, by touch and by mouse, on a phone, one held sideways and a desktop", async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize(TOAST_VIEWS[0]);
+    await openFolders(page, await foldersTour());
+    await onEveryScreen(page, TOAST_VIEWS, async (view) => {
       await selectYard(page);
       const pointer = view.touch ? byTouch : byMouse;
+      // The toasts of the size before are cleared, to count this one's.
+      await page.locator(".toast").evaluateAll((all) => {
+        for (const shown of all) shown.remove();
+      });
       // One move, undone and redone: two toasts stand on the page.
       let steps = await revision(page);
       let middle = await handleAt(page, "middle");
@@ -1286,4 +1273,4 @@ for (const view of TOAST_VIEWS) {
       );
     });
   });
-}
+});

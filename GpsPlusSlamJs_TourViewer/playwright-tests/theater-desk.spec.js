@@ -6,6 +6,7 @@
  * the browser leaves that finger to the strip, only a browser can say.
  */
 import { expect, test } from "@playwright/test";
+import { onEveryScreen } from "./every-screen.js";
 import { handOn, putCompany } from "./theater-phone.js";
 import { openTheRoom } from "./theater-room.js";
 
@@ -66,21 +67,23 @@ const headS = async (page) => {
   return 60 * minutes + seconds;
 };
 
-for (const { width, height } of [
+const SCREENS = [
   { width: 360, height: 740 },
   { width: 412, height: 915 },
   { width: 740, height: 360 },
   { width: 840, height: 900 },
-]) {
-  // The fewest and the most: what is between fits when both do.
-  for (const count of [1, 6]) {
-    test(`the sheet, ${count} lanes and the room fit ${width}x${height}`, async ({
-      page,
-    }, testInfo) => {
-      test.setTimeout(60_000);
-      await page.setViewportSize({ width, height });
-      await openSheet(page, count);
-      await page.screenshot({ path: testInfo.outputPath("sheet.png") });
+];
+// The fewest and the most: what is between fits when both do.
+for (const count of [1, 6]) {
+  test(`the sheet, ${count} lanes and the room fit a phone, one held sideways and one unfolded`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize(SCREENS[0]);
+    await openSheet(page, count);
+    await onEveryScreen(page, SCREENS, async ({ width, height }) => {
+      const path = testInfo.outputPath(`sheet-${width}x${height}.png`);
+      await page.screenshot({ path });
       const boxOf = async (/** @type {string} */ selector) => {
         const box = await page.locator(selector).boundingBox();
         if (box === null) throw new Error(`there is no ${selector}`);
@@ -117,7 +120,7 @@ for (const { width, height } of [
         expect(Math.min(w, h)).toBeGreaterThanOrEqual(44);
       }
     });
-  }
+  });
 }
 
 test("a finger jumps to a word again and again, and lets others in", async ({
