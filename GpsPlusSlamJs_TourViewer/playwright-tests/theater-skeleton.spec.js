@@ -1166,6 +1166,42 @@ test("a copy that is dragged during a save follows", async ({ page }) => {
   await release(page);
 });
 
+/** Why this test matters: the copies stand still during a save, which takes
+ *  seconds. A copy that is tapped then has to answer like any other time. */
+for (const way of ["is tapped shows its ring", "gets a slider moved bends"]) {
+  test(`a copy that ${way} during a save`, async ({ page }) => {
+    await page.goto("/theater-skeleton.html");
+    await isReady(page);
+    await page.getByRole("button", { name: "Show everything" }).click();
+    await holdWrites(page);
+    const b64 = await smallSheet(page);
+    await drop(page, [{ name: "guard.png", b64 }]);
+    await expect(page.locator("#status")).toHaveText("Saving…", {
+      timeout: 20_000,
+    });
+    if (way === "is tapped shows its ring") {
+      const at = /** @type {any} */ (
+        await ask(page, (p) => p.copyAt("turning"))
+      );
+      await page.mouse.click(at.x, at.y);
+      // What turns it is there only when the canvas was drawn with it.
+      await expect.poll(() => ask(page, (p) => p.knobAt())).not.toBeNull();
+    } else {
+      // Each picture that is drawn has an object of its own.
+      await page.evaluate(() => {
+        const all = /** @type {any} */ (window);
+        all.last = all.__skeleton.cost();
+      });
+      await page.locator("#strength").fill("0.4");
+      await page.waitForFunction(() => {
+        const all = /** @type {any} */ (window);
+        return all.__skeleton.cost() !== all.last;
+      });
+    }
+    await release(page);
+  });
+}
+
 /** Why this test matters: the description of the old page has to be here, and
  *  whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({

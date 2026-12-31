@@ -1152,7 +1152,10 @@ export function startSkeletonPage(root: Document): void {
   store.subscribe(follow);
 
   /** What the last picture of the stage was drawn for. */
-  let seen: Pick<SkeletonPageState, "view" | "size" | "moved"> | null = null;
+  let seen: Pick<
+    SkeletonPageState,
+    "view" | "size" | "moved" | "selected"
+  > | null = null;
   function frame(): void {
     requestAnimationFrame(frame);
     const { skeleton, strength, before } = getState();
@@ -1166,6 +1169,7 @@ export function startSkeletonPage(root: Document): void {
         ({ below } = built.geometry.skin);
         buildMs = performance.now() - began;
         isDrawn = false;
+        seen = null;
       }
     }
     const state = getState();
@@ -1186,9 +1190,12 @@ export function startSkeletonPage(root: Document): void {
     // pictures of a save only when it is idle, which it hardly is while they
     // move, and each of a dozen would wait for a second.
     const isSeen =
-      view === seen?.view && size === seen.size && moved === seen.moved;
+      view === seen?.view &&
+      size === seen.size &&
+      moved === seen.moved &&
+      selected === seen.selected;
     if ((state.isBusy || mending().isMarking) && isSeen) return;
-    seen = { view, size, moved };
+    seen = { view, size, moved, selected };
     cost = stage.frame({
       ...{ view, size, places },
       chosen: selected?.is === "copy" ? selected.id : null,
