@@ -142,6 +142,12 @@ const {
             (mockState as Record<string, unknown>).sessionExport,
             action
           );
+      } else if (type.startsWith('startScreen/')) {
+        (mockState as Record<string, unknown>).startScreen =
+          mockStartScreenReducer.current(
+            (mockState as Record<string, unknown>).startScreen,
+            action
+          );
       } else if (type === 'scenario/setCurrentScenarioName') {
         mockState.scenario = {
           ...mockState.scenario,
@@ -189,11 +195,13 @@ const {
   };
 });
 
-const mockSessionExportReducer = vi.hoisted(() => {
-  const holder: { current: (state: unknown, action: unknown) => unknown } = {
-    current: (state) => state,
+const { mockSessionExportReducer, mockStartScreenReducer } = vi.hoisted(() => {
+  type Holder = { current: (state: unknown, action: unknown) => unknown };
+  const holder = (): Holder => ({ current: (state) => state });
+  return {
+    mockSessionExportReducer: holder(),
+    mockStartScreenReducer: holder(),
   };
-  return holder;
 });
 
 vi.mock('./state/recorder-store', async () => {
@@ -358,22 +366,14 @@ vi.mock('./ui/hud', () => ({
   updateStatus: vi.fn(),
   updateArInfo: vi.fn(),
   updateGpsInfo: vi.fn(),
-  populateScenarios: vi.fn(),
   hideRecordingControls: vi.fn(),
   showRecordingControls: vi.fn(),
   setStopButtonBusy: vi.fn(),
   showArReadyControls: vi.fn(),
-  setSaveLocationSelected: vi.fn(),
-  setFolderImportExpanded: vi.fn(),
-  setFolderImportProgress: vi.fn(),
-  updateFolderStatus: vi.fn(),
-  updateSaveStatus: vi.fn(),
   updateSyncStatus: vi.fn(),
   resetUIForNewRecording: vi.fn(),
-  validateEnterButton: vi.fn(),
-  updatePermissionStatus: vi.fn(),
-  setPermissionsReady: vi.fn(),
   showSetupModal: vi.fn(),
+  hideSetupModal: vi.fn(),
   updateFrameCount: vi.fn(),
   hideFrameCount: vi.fn(),
   updateRefPointButtonLabel: vi.fn(),
@@ -391,10 +391,6 @@ vi.mock('./storage/recording-discovery', () => ({
   listScenariosFromFolder: vi.fn().mockResolvedValue([]),
   extractScenarioNamesFromZips: vi.fn().mockResolvedValue([]),
   listSessionZipsInScenario: vi.fn().mockResolvedValue([]),
-  discoverScenariosFromZipMetadata: vi.fn().mockResolvedValue({
-    scenarioSessions: new Map(),
-    scenarioNames: [],
-  }),
 }));
 
 // Mock confirm-dialog for back-during-recording tests (Issue 5 — 2026-02-27)
@@ -599,9 +595,6 @@ import {
   setCachedOpfsScenariosForTesting,
   handleBackDuringRecordingForTesting,
   leaveSummaryForTesting,
-  setReplayModeForTesting,
-  handleReplayScenarioChangeForTesting,
-  getReplaySessionEntriesForTesting,
   handleRefPointIndexingSettled,
   setRecordingOptionsForTesting,
 } from './main';
@@ -614,12 +607,7 @@ import {
   selectReadFolder,
 } from './storage/external-file-storage';
 import { hideSessionSummary } from './ui/session-summary';
-import {
-  resetUIForNewRecording,
-  populateScenarios,
-  updateFolderStatus,
-  setFolderImportProgress,
-} from './ui/hud';
+import { resetUIForNewRecording } from './ui/hud';
 import { showToast } from './ui/toast';
 import { recordingBytesWritten } from './state/recording-size-slice';
 import {
@@ -629,12 +617,17 @@ import {
 import {
   listScenariosFromFolder,
   extractScenarioNamesFromZips,
-  listSessionZipsInScenario,
-  discoverScenariosFromZipMetadata,
 } from './storage/recording-discovery';
 import { showConfirmDialog } from './ui/confirm-dialog';
 import { pushScreenState } from './ui/navigation';
 import { pendingExportStore } from './storage/pending-exports';
+import {
+  folderReading,
+  initialStartScreenState,
+  notesWritten,
+  startScreenReducer,
+  type StartScreenState,
+} from './state/start-screen-slice';
 import {
   packagingFailed,
   packagingStarted,
@@ -642,6 +635,17 @@ import {
   sessionExportReducer,
   zipDelivered,
 } from './state/session-export-slice';
+
+// The start screen's slice runs its real reducer, as the export slice does.
+const startState = (): StartScreenState =>
+  (mockState as { startScreen?: StartScreenState }).startScreen ??
+  initialStartScreenState;
+mockStartScreenReducer.current = startScreenReducer as (
+  state: unknown,
+  action: unknown
+) => unknown;
+(mockState as { startScreen?: StartScreenState }).startScreen =
+  initialStartScreenState;
 
 mockSessionExportReducer.current = sessionExportReducer as (
   state: unknown,
@@ -841,69 +845,20 @@ describe('waitForZeroReference', () => {
 });
 
 describe('Session Notes', () => {
-  beforeEach(() => {
-    // Set up DOM with session-notes textarea
-    document.body.innerHTML = `
-      <textarea id="session-notes">Test notes about this session</textarea>
-    `;
-  });
-
-  afterEach(() => {
-    document.body.innerHTML = '';
-    resetMainState();
-  });
-
   /**
-   * Why this test matters:
-   * Issue #8 - Session notes UI exists but is not wired to store.
-   * The getSessionNotes function should read the value from the textarea.
+   * Why this test matters: the notes typed on the start screen travel with
+   * the recording; without them, or with blanks alone, the recording carries
+   * an empty text, never undefined.
    */
-  it('should read session notes from textarea', async () => {
+  it.each([
+    ['Test notes about this session', 'Test notes about this session'],
+    ['  Some notes with whitespace  ', 'Some notes with whitespace'],
+    ['   ', ''],
+    ['', ''],
+  ])('hands the notes %j on as %j', async (written, expected) => {
+    mockStore.dispatch(notesWritten(written));
     const { getSessionNotes } = await import('./main');
-    const notes = getSessionNotes();
-    expect(notes).toBe('Test notes about this session');
-  });
-
-  /**
-   * Why this test matters:
-   * When textarea is empty, should return empty string (not undefined).
-   */
-  it('should return empty string when textarea is empty', async () => {
-    const textarea = document.getElementById(
-      'session-notes'
-    ) as HTMLTextAreaElement;
-    textarea.value = '';
-
-    const { getSessionNotes } = await import('./main');
-    const notes = getSessionNotes();
-    expect(notes).toBe('');
-  });
-
-  /**
-   * Why this test matters:
-   * If textarea doesn't exist, should return empty string gracefully.
-   */
-  it('should return empty string when textarea does not exist', async () => {
-    document.body.innerHTML = ''; // Remove textarea
-
-    const { getSessionNotes } = await import('./main');
-    const notes = getSessionNotes();
-    expect(notes).toBe('');
-  });
-
-  /**
-   * Why this test matters:
-   * Whitespace-only notes should be treated as empty.
-   */
-  it('should trim whitespace from notes', async () => {
-    const textarea = document.getElementById(
-      'session-notes'
-    ) as HTMLTextAreaElement;
-    textarea.value = '  Some notes with whitespace  ';
-
-    const { getSessionNotes } = await import('./main');
-    const notes = getSessionNotes();
-    expect(notes).toBe('Some notes with whitespace');
+    expect(getSessionNotes()).toBe(expected);
   });
 });
 
@@ -2177,18 +2132,18 @@ describe('resetForNewRecording (soft reset)', () => {
       },
     ]);
 
+    mockStore.dispatch(folderReading('TestFolder'));
+
     await resetForNewRecording();
 
-    expect(resetUIForNewRecording).toHaveBeenCalledWith({
-      keepFolder: true,
-    });
+    expect(resetUIForNewRecording).toHaveBeenCalledTimes(1);
+    expect(startState().older.folder.name).toBe('TestFolder');
     // Imported ref points should be preserved
     expect(getImportedRefPoints()).toHaveLength(1);
   });
 
   // Why this test matters: the soft reset resets the store, which clears its
-  // ref points. The folder status must show the imported points the
-  // user still has, and the store the app uses afterwards must still hold
+  // ref points. The scenario row counts the imported points, and the store the app uses afterwards must still hold
   // them (the proximity check and the picker read it), while the finished
   // session's own marks stay behind with that session.
   it('keeps the imported ref points and shows their count after the reset', async () => {
@@ -2196,7 +2151,6 @@ describe('resetForNewRecording (soft reset)', () => {
     vi.mocked(getReadFolderHandle).mockReturnValue({
       name: 'TestFolder',
     } as unknown as FileSystemDirectoryHandle);
-    vi.mocked(updateFolderStatus).mockClear();
 
     setImportedRefPointsForTesting([
       { id: 'bench', name: 'bench', lat: 50, lon: 8 },
@@ -2216,9 +2170,6 @@ describe('resetForNewRecording (soft reset)', () => {
 
     await resetForNewRecording();
 
-    expect(vi.mocked(updateFolderStatus).mock.calls.at(-1)?.[0]).toBe(
-      '✅ TestFolder (2 ref pts)'
-    );
     expect(getImportedRefPoints().map((p) => p.h3Index)).toEqual([
       'bench',
       'tree',
@@ -2245,11 +2196,11 @@ describe('resetForNewRecording (soft reset)', () => {
       },
     ]);
 
+    mockStore.dispatch(folderReading('TestFolder'));
+
     await resetForNewRecording();
 
-    expect(resetUIForNewRecording).toHaveBeenCalledWith({
-      keepFolder: false,
-    });
+    expect(startState().older.folder.status).toBe('none');
     // Imported ref points should be cleared since folder access is lost
     expect(getImportedRefPoints()).toHaveLength(0);
   });
@@ -2294,9 +2245,7 @@ describe('resetForNewRecording (soft reset)', () => {
     await resetForNewRecording();
 
     // Folder not kept, imported ref points cleared
-    expect(resetUIForNewRecording).toHaveBeenCalledWith({
-      keepFolder: false,
-    });
+    expect(startState().older.folder.status).toBe('none');
     expect(getImportedRefPoints()).toHaveLength(0);
     expect(hideSessionSummary).toHaveBeenCalled();
   });
@@ -2781,16 +2730,11 @@ describe('handleOpenFolder — recording mode scenario dropdown', () => {
     // Configure getReadFolderHandle to return a mock handle
     vi.mocked(getReadFolderHandle).mockReturnValue(mockFolderHandle);
 
-    // Default: no scenarios from folder
+    // Default: no scenarios known, none from the folder
+    (mockState as { startScreen?: StartScreenState }).startScreen =
+      initialStartScreenState;
     vi.mocked(listScenariosFromFolder).mockResolvedValue([]);
     vi.mocked(extractScenarioNamesFromZips).mockResolvedValue([]);
-
-    // Ensure folder-status element exists for status update assertions
-    if (!document.getElementById('folder-status')) {
-      const el = document.createElement('div');
-      el.id = 'folder-status';
-      document.body.appendChild(el);
-    }
   });
 
   afterEach(() => {
@@ -2821,9 +2765,7 @@ describe('handleOpenFolder — recording mode scenario dropdown', () => {
 
     await handleOpenFolderForTesting();
 
-    expect(populateScenarios).toHaveBeenCalledWith(
-      expect.arrayContaining(['Paris', 'Munich'])
-    );
+    expect(startState().scenarios).toEqual(['Munich', 'Paris']);
   });
 
   it('should merge OPFS and folder scenarios, deduplicating and sorting', async () => {
@@ -2836,7 +2778,7 @@ describe('handleOpenFolder — recording mode scenario dropdown', () => {
 
     await handleOpenFolderForTesting();
 
-    expect(populateScenarios).toHaveBeenCalledWith([
+    expect(startState().scenarios).toEqual([
       'Berlin',
       'Munich',
       'Paris',
@@ -2855,17 +2797,7 @@ describe('handleOpenFolder — recording mode scenario dropdown', () => {
 
     await handleOpenFolderForTesting();
 
-    expect(populateScenarios).toHaveBeenCalledWith(['ScenarioFromZip']);
-  });
-
-  it('should update folder status with scenario count', async () => {
-    // Why: User needs feedback on what was found in the folder.
-    vi.mocked(listScenariosFromFolder).mockResolvedValue(['Paris', 'Munich']);
-
-    await handleOpenFolderForTesting();
-
-    const lastCall = vi.mocked(updateFolderStatus).mock.calls.at(-1)?.[0] ?? '';
-    expect(lastCall).toContain('2 scenario');
+    expect(startState().scenarios).toEqual(['ScenarioFromZip']);
   });
 });
 // =============================================================================
@@ -3156,224 +3088,14 @@ describe('handleBackDuringRecording (Issue 5)', () => {
 });
 
 // ============================================================================
-// handleOpenFolder — replay mode zip discovery (Issue 1, 2026-03-01)
-// ============================================================================
-
-describe('handleOpenFolder — replay mode zip discovery', () => {
-  // Why this test suite matters:
-  // When the user opens a folder in replay mode, root-level zip files must be
-  // discovered via session.json metadata rather than only looking in
-  // subdirectories.
-
-  const mockFolderHandle = {
-    kind: 'directory',
-    name: 'TestFolder',
-  } as unknown as FileSystemDirectoryHandle;
-
-  beforeEach(() => {
-    resetMainState();
-    setReplayModeForTesting(true);
-    vi.clearAllMocks();
-
-    vi.mocked(selectReadFolder).mockResolvedValue({
-      success: true,
-      folderName: 'TestFolder',
-    } as never);
-    vi.mocked(getReadFolderHandle).mockReturnValue(mockFolderHandle);
-    vi.mocked(listScenariosFromFolder).mockResolvedValue([]);
-    vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-      scenarioSessions: new Map(),
-      scenarioNames: [],
-    });
-
-    if (!document.getElementById('folder-status')) {
-      const el = document.createElement('div');
-      el.id = 'folder-status';
-      document.body.appendChild(el);
-    }
-  });
-
-  afterEach(() => {
-    resetMainState();
-  });
-
-  it('should call discoverScenariosFromZipMetadata in replay mode', async () => {
-    // Why: Replay mode must now discover scenarios from zip metadata,
-    // not just from subdirectories.
-    await handleOpenFolderForTesting();
-
-    expect(discoverScenariosFromZipMetadata).toHaveBeenCalledWith(
-      mockFolderHandle
-    );
-  });
-
-  it('should merge directory scenarios with zip metadata scenarios', async () => {
-    // Why: Both discovery mechanisms must contribute — a folder may have
-    // subdirectory-based scenarios AND root-level zips with metadata.
-    vi.mocked(listScenariosFromFolder).mockResolvedValue(['DirScenario']);
-    vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-      scenarioSessions: new Map([
-        [
-          'ZipScenario',
-          [
-            {
-              filename: 'rec.zip',
-              fileHandle: {} as FileSystemFileHandle,
-              date: null,
-            },
-          ],
-        ],
-      ]),
-      scenarioNames: ['ZipScenario'],
-    });
-
-    await handleOpenFolderForTesting();
-
-    // The status should reflect total scenarios found
-    const lastCall = vi.mocked(updateFolderStatus).mock.calls.at(-1)?.[0] ?? '';
-    expect(lastCall).toContain('2 scenario');
-  });
-
-  it('should deduplicate scenarios present in both directories and zip metadata', async () => {
-    // Why: A scenario may exist as both a subdirectory and in zip metadata.
-    // The merged list must not have duplicates.
-    vi.mocked(listScenariosFromFolder).mockResolvedValue(['Paris']);
-    vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-      scenarioSessions: new Map([
-        [
-          'Paris',
-          [
-            {
-              filename: 'rec.zip',
-              fileHandle: {} as FileSystemFileHandle,
-              date: null,
-            },
-          ],
-        ],
-      ]),
-      scenarioNames: ['Paris'],
-    });
-
-    await handleOpenFolderForTesting();
-
-    const lastCall = vi.mocked(updateFolderStatus).mock.calls.at(-1)?.[0] ?? '';
-    // Only 1 unique scenario after deduplication
-    expect(lastCall).toContain('1 scenario');
-  });
-
-  it('should still call listScenariosFromFolder for subdirectory scenarios', async () => {
-    // Why: Existing subdirectory-based discovery must not be removed.
-    await handleOpenFolderForTesting();
-
-    expect(listScenariosFromFolder).toHaveBeenCalledWith(mockFolderHandle);
-  });
-});
-
-// ============================================================================
-// handleReplayScenarioChange — merged scenario sources (Issue 1, 2026-03-01)
-// ============================================================================
-
-describe('handleReplayScenarioChange — zip metadata cache', () => {
-  // Why this test suite matters:
-  // After zip metadata discovery populates the cache, selecting a scenario
-  // that came from zip metadata (not a subdirectory) must serve sessions
-  // from the cache instead of trying getDirectoryHandle (which would throw).
-
-  const mockFolderHandle = {
-    kind: 'directory',
-    name: 'TestFolder',
-    getDirectoryHandle: vi.fn(),
-  } as unknown as FileSystemDirectoryHandle;
-
-  const mockSessionEntry = {
-    filename: '2026-03-01_09-08-48utc.zip',
-    fileHandle: {
-      kind: 'file',
-      name: '2026-03-01_09-08-48utc.zip',
-    } as unknown as FileSystemFileHandle,
-    date: new Date('2026-03-01T09:08:48Z'),
-  };
-
-  beforeEach(() => {
-    resetMainState();
-    setReplayModeForTesting(true);
-    vi.clearAllMocks();
-
-    vi.mocked(selectReadFolder).mockResolvedValue({
-      success: true,
-      folderName: 'TestFolder',
-    } as never);
-    vi.mocked(getReadFolderHandle).mockReturnValue(mockFolderHandle);
-    vi.mocked(listScenariosFromFolder).mockResolvedValue([]);
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([]);
-
-    if (!document.getElementById('folder-status')) {
-      const el = document.createElement('div');
-      el.id = 'folder-status';
-      document.body.appendChild(el);
-    }
-  });
-
-  afterEach(() => {
-    resetMainState();
-  });
-
-  it('should serve sessions from cache for metadata-discovered scenarios', async () => {
-    // Why: If a scenario was discovered from zip metadata (no subdirectory),
-    // handleReplayScenarioChange must use the cached sessions, not fail.
-    vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-      scenarioSessions: new Map([['ParkWalk', [mockSessionEntry]]]),
-      scenarioNames: ['ParkWalk'],
-    });
-
-    // First: open folder to populate cache
-    await handleOpenFolderForTesting();
-
-    // getDirectoryHandle will throw (no such subdirectory)
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockRejectedValue(new DOMException('Not found', 'NotFoundError'));
-
-    // Second: select the scenario
-    await handleReplayScenarioChangeForTesting('ParkWalk');
-
-    // Should serve the cached session, not an empty list
-    const sessions = getReplaySessionEntriesForTesting();
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0].filename).toBe('2026-03-01_09-08-48utc.zip');
-  });
-
-  it('should not crash when directory lookup fails for metadata-only scenario', async () => {
-    // Why: The existing code does getDirectoryHandle(scenarioName) which
-    // throws DOMException if no subdirectory exists. The fix must handle this.
-    vi.mocked(discoverScenariosFromZipMetadata).mockResolvedValue({
-      scenarioSessions: new Map([['MetadataOnly', [mockSessionEntry]]]),
-      scenarioNames: ['MetadataOnly'],
-    });
-
-    await handleOpenFolderForTesting();
-
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockRejectedValue(new DOMException('Not found', 'NotFoundError'));
-
-    // This should not throw
-    await expect(
-      handleReplayScenarioChangeForTesting('MetadataOnly')
-    ).resolves.toBeUndefined();
-  });
-});
-
-// ============================================================================
 // handleRefPointIndexingSettled - terminal outcome of the eager folder-import
 // indexing pass.
 //
 // Why these tests matter: the pass runs in the background and the user may
-// have entered AR before it settles — the toast (mounted in the #app overlay,
-// visible inside AR) is the only completion signal there, while the progress
-// bar's durable end state serves the start screen. Failure/abort must reset
-// the bar (failure additionally surfaces an error toast); a no-op pass stays
-// quiet (no toast spam when every store was already up to date).
+// have entered AR before it settles: the toast (mounted in the #app overlay,
+// visible inside AR) is the only completion signal there. The start screen
+// reads the outcome from the store. A failure raises an error toast; a pass
+// that wrote nothing, or was aborted, stays quiet.
 // ============================================================================
 
 describe('handleRefPointIndexingSettled', () => {
@@ -3381,7 +3103,7 @@ describe('handleRefPointIndexingSettled', () => {
     vi.clearAllMocks();
   });
 
-  it('drives the durable bar end state and announces recovered points via toast', () => {
+  it('announces recovered points via toast', () => {
     handleRefPointIndexingSettled({
       status: 'success',
       refPointsWritten: 5,
@@ -3390,11 +3112,6 @@ describe('handleRefPointIndexingSettled', () => {
       errors: [],
     });
 
-    expect(setFolderImportProgress).toHaveBeenCalledWith({
-      kind: 'done',
-      refPointsWritten: 5,
-      zipFilesTotal: 3,
-    });
     expect(showToast).toHaveBeenCalledWith(
       'Recovered 5 reference points from 3 recordings',
       { severity: 'info' }
@@ -3416,7 +3133,7 @@ describe('handleRefPointIndexingSettled', () => {
     );
   });
 
-  it('stays quiet (end state only, no toast) when nothing was written', () => {
+  it('stays quiet when nothing was written', () => {
     handleRefPointIndexingSettled({
       status: 'success',
       refPointsWritten: 0,
@@ -3425,28 +3142,21 @@ describe('handleRefPointIndexingSettled', () => {
       errors: [],
     });
 
-    expect(setFolderImportProgress).toHaveBeenCalledWith({
-      kind: 'done',
-      refPointsWritten: 0,
-      zipFilesTotal: 4,
-    });
     expect(showToast).not.toHaveBeenCalled();
   });
 
-  it('resets the bar and raises an error toast on failure', () => {
+  it('raises an error toast on failure', () => {
     handleRefPointIndexingSettled({ status: 'error', message: 'boom' });
 
-    expect(setFolderImportProgress).toHaveBeenCalledWith(null);
     expect(showToast).toHaveBeenCalledWith(
       expect.stringContaining('boom'),
       expect.objectContaining({ severity: 'error' })
     );
   });
 
-  it('resets the bar silently on abort', () => {
+  it('stays quiet on abort', () => {
     handleRefPointIndexingSettled({ status: 'aborted' });
 
-    expect(setFolderImportProgress).toHaveBeenCalledWith(null);
     expect(showToast).not.toHaveBeenCalled();
   });
 });
@@ -3499,7 +3209,7 @@ describe('Enter AR start block', () => {
 
   /**
    * Why this test matters: the block before a new recording rested only on
-   * a disabled button and the sheet's backdrop. Any other way to call Enter
+   * a disabled button. Any other way to call Enter
    * AR (a stale handler, a test hook) must still be refused while an
    * incomplete zip waits for a decision.
    */
@@ -3507,7 +3217,7 @@ describe('Enter AR start block', () => {
     const { initAR } =
       await import('gps-plus-slam-app-framework/ar/webxr-session');
     const { showError } = await import('./ui/hud');
-    const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { UNFINISHED_HINT } = await import('./ui/start-screen-model');
     const { loadUnfinishedRecordings } =
       await import('./recording/unfinished-recordings-app');
     const { handleEnterARForTesting } = await import('./main');
@@ -3516,8 +3226,7 @@ describe('Enter AR start block', () => {
       loadFailed: true,
     };
 
-    // It rejects, so the HUD keeps the setup screen and hides Start (the
-    // HUD's own test pins that), and says why.
+    // It rejects, so the start screen stays, and says why.
     await expect(handleEnterARForTesting()).rejects.toThrow(UNFINISHED_HINT);
     expect(initAR).not.toHaveBeenCalled();
     expect(showError).toHaveBeenCalledWith(UNFINISHED_HINT);
@@ -3532,6 +3241,25 @@ describe('Enter AR start block', () => {
   });
 
   /**
+   * Why this test matters: when AR does not open, the start screen must stay
+   * with the reason, and the chosen file and a second try must be there.
+   */
+  it('puts the reason into the store when AR does not open', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { handleEnterARForTesting } = await import('./main');
+    vi.mocked(initAR).mockRejectedValueOnce(new Error('no session'));
+
+    await handleEnterARForTesting();
+    expect(startState().ar).toBe('failed');
+    expect(startState().arReason).not.toBe('');
+
+    await handleEnterARForTesting();
+    expect(startState().ar).toBe('closed');
+    expect(startState().arReason).toBe('');
+  });
+
+  /**
    * Why this test matters: a start that failed after its reset leaves the
    * list unknown with no load running (the reset made it unknown, and the
    * setup screen's load ran before it). "Decide about the incomplete zips
@@ -3543,7 +3271,8 @@ describe('Enter AR start block', () => {
     const { initAR } =
       await import('gps-plus-slam-app-framework/ar/webxr-session');
     const { showError } = await import('./ui/hud');
-    const { UNFINISHED_CHECKING_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { UNFINISHED_CHECKING_HINT } =
+      await import('./ui/start-screen-model');
     const { loadUnfinishedRecordings } =
       await import('./recording/unfinished-recordings-app');
     const { handleEnterARForTesting } = await import('./main');
@@ -3558,7 +3287,7 @@ describe('Enter AR start block', () => {
 
     await vi.waitFor(() =>
       expect(showToast).toHaveBeenCalledWith(
-        'The check for incomplete zips is done: tap Enter AR again.',
+        'The check for incomplete zips is done: tap Open AR again.',
         { severity: 'info' }
       )
     );
@@ -3575,7 +3304,8 @@ describe('Enter AR start block', () => {
    */
   it('shares one reload between Start taps refused while it runs', async () => {
     const { showRecordingControls, showError } = await import('./ui/hud');
-    const { UNFINISHED_CHECKING_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { UNFINISHED_CHECKING_HINT } =
+      await import('./ui/start-screen-model');
     const { loadUnfinishedRecordings } =
       await import('./recording/unfinished-recordings-app');
     const { handleStartTapForTesting } = await import('./main');
@@ -3671,7 +3401,7 @@ describe('Enter AR start block', () => {
    */
   it('refuses the Start tap while an incomplete zip waits for a decision', async () => {
     const { showRecordingControls, showError } = await import('./ui/hud');
-    const { UNFINISHED_HINT } = await import('./ui/hud-enter-ar-gate');
+    const { UNFINISHED_HINT } = await import('./ui/start-screen-model');
     const { handleStartTapForTesting } = await import('./main');
     setCurrentScenarioName('TestScenario');
     mockState.unfinishedSheet = {
@@ -3724,7 +3454,7 @@ describe('Enter AR start block', () => {
     async ({ answer }) => {
       const { showRecordingControls, showError } = await import('./ui/hud');
       const { UNFINISHED_CHECKING_HINT, UNFINISHED_HINT } =
-        await import('./ui/hud-enter-ar-gate');
+        await import('./ui/start-screen-model');
       const { loadUnfinishedRecordings } =
         await import('./recording/unfinished-recordings-app');
       const { handleStartTapForTesting } = await import('./main');

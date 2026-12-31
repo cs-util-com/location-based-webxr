@@ -212,7 +212,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
       dispatch(scenariosFound(allScenarios));
     } catch (err) {
       log.error('Unexpected error during folder scan:', err);
-      dispatch(folderFailed('Its scenarios could not be read.'));
+      deps.showError('The scenarios of this folder could not be read.');
     }
 
     // Eagerly index the folder's ZIPs into per-scenario ref points. The pass

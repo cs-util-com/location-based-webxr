@@ -1266,7 +1266,7 @@ async function main(): Promise<void> {
   // Initialize toast notification system (Issue #1 Part B)
   initToast();
 
-  // Auto-initialize OPFS storage so the setup modal starts ready without a
+  // Auto-initialize OPFS storage so the start screen is ready without a
   // manual folder-pick step.
   try {
     const scenarios = await initStorage();
@@ -1286,7 +1286,7 @@ async function main(): Promise<void> {
   store.dispatch(permissionsRead(initialPermissions));
 
   // Subscribe to out-of-band permission changes so a user flipping
-  // location/camera in browser settings is reflected in the setup modal
+  // location/camera in browser settings is reflected in the start screen
   // without requiring a page reload.
   subscribePermissionChanges((result) => {
     store.dispatch(permissionsRead(result));
@@ -1349,7 +1349,7 @@ async function handleRequestPermissions(): Promise<void> {
           `${listFormatter.format(deniedList)} access denied. Please enable in browser settings.`
         );
       } else {
-        updateStatus('Some permissions pending - tap Grant Permissions');
+        updateStatus('Some permissions pending: tap Allow access');
       }
     }
 
@@ -1372,8 +1372,8 @@ async function handleRequestPermissions(): Promise<void> {
 }
 
 /**
- * The start block's own guard: the disabled button and the sheet's backdrop
- * are the UI, this is the rule. A recording may not start while an
+ * The start block's own guard: the disabled button is
+ * the UI, this is the rule. A recording may not start while an
  * incomplete zip waits for a decision or the list is not known yet. The
  * hint shown when `what` is refused (logged too), null when it may start.
  *
@@ -1491,7 +1491,7 @@ async function replayRecording(id: number): Promise<void> {
 
 /** Enter AR; rejects when refused, so the start screen stays. */
 async function handleEnterAR(): Promise<void> {
-  const refused = refuseBlockedStart('Enter AR');
+  const refused = refuseBlockedStart('Open AR');
   if (refused !== null) throw new Error(refused);
   await enterAr();
 }
@@ -2071,14 +2071,6 @@ export function handleMarkRefPointForTesting(): Promise<void> {
  */
 export function handleOpenFolderForTesting(): Promise<void> {
   return folderManager.handleOpenFolder();
-}
-
-/**
- * Set replay mode flag (for testing purposes).
- * Allows tests to simulate desktop/replay-mode behavior.
- */
-export function setReplayModeForTesting(value: boolean): void {
-  replayHandlers.setIsReplayMode(value);
 }
 
 /**

@@ -13,6 +13,7 @@ import './test-utils/main-module-stubs';
 import type * as recorderStoreModule from './state/recorder-store';
 import type { ArSessionResources } from './ar/ar-session-resources';
 import type { RecorderStore } from './state/recorder-store';
+import { selectStartScreen } from './state/start-screen-slice';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
 import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
 import { splatScanOptions } from './state/splat-scan-options';
@@ -237,16 +238,19 @@ const photo = (frameIndex: number): CapturedImage => ({
   height: 4,
 });
 
+/** The scenarios the start screen offers. */
+const offered = () =>
+  selectStartScreen((harness.store as RecorderStore).getState()).scenarios;
+
 /** What each question about permissions was told to insist on. */
 async function insistedOn(search: string) {
-  const { hud } = await open(search);
+  await open(search);
   const main = await import('./main');
   await main.handleRequestPermissionsForTesting();
   return [
     harness.checkAll.mock.calls[0]![0],
     harness.requestAll.mock.calls[0]![0],
     harness.subscribe.mock.calls[0]![1],
-    ...vi.mocked(hud.updatePermissionStatus).mock.calls.map((c) => c[1]),
   ] as unknown[];
 }
 
@@ -256,7 +260,7 @@ describe('?for=splat', () => {
   // focus back.
   it('asks for the location and goes on without it, everywhere', async () => {
     const insisted = await insistedOn('?for=splat');
-    expect(insisted).toHaveLength(5);
+    expect(insisted).toHaveLength(3);
     for (const needed of insisted) {
       expect(needed).toEqual(['webxr', 'camera', 'fileSystem']);
     }
@@ -280,7 +284,7 @@ describe('?for=splat', () => {
     expect(deps.handOverScan).toBeTypeOf('function');
     expect(clearBroken).toHaveBeenCalledOnce();
     expect(scenario.set).toHaveBeenLastCalledWith('Splat scans');
-    expect(hud.populateScenarios).toHaveBeenLastCalledWith([]);
+    expect(offered()).toEqual([]);
     expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBe('Done');
     expect(app().dataset.scanFor).toBe('splat');
     expect(localStorage.getItem(STORAGE_KEY)).toBe(OWN);
@@ -393,7 +397,7 @@ describe('any other address', () => {
       expect(clearBroken).not.toHaveBeenCalled();
       expect(wiredCoverage()).toBe(false);
       expect(scenario.set).not.toHaveBeenCalled();
-      expect(hud.populateScenarios).toHaveBeenLastCalledWith(['Park']);
+      expect(offered()).toEqual(['Park']);
       expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();
       expect(app().dataset.scanFor).toBeUndefined();
       callbacks().tracking!.onLost!();

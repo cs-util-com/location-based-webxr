@@ -32,8 +32,12 @@ import {
 import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import { recordingCounterReducer } from '../state/recording-counter';
 import {
+  startPageClosed,
+  startPageOpened,
+  startScreenReducer,
+} from '../state/start-screen-slice';
+import {
   cardHeading,
-  formatBytes,
   sheetShown,
   wireUnfinishedSheet,
   type UnfinishedSheetRoots,
@@ -58,7 +62,8 @@ function makeStore() {
     reducer: {
       unfinishedSheet: unfinishedSheetReducer,
       routing: routingReducer,
-      // The recorder keeps both slices above across its reset; the counter
+      startScreen: startScreenReducer,
+      // The recorder keeps the slices above across its reset; the counter
       // is what the reset moves.
       recordingCounter: recordingCounterReducer,
     },
@@ -85,16 +90,13 @@ function fakeActions(): UnfinishedSheetActions {
 
 function roots(): UnfinishedSheetRoots {
   document.body.innerHTML = `
-    <div id="bd" class="hidden"></div><section id="sheet" class="uz hidden"></section>
-    <div id="scrim" class="hidden"></div><div id="dlg" class="uz"></div>
-    <p id="space" class="hidden"></p>`;
+    <section id="sheet" class="uz hidden"></section>
+    <div id="scrim" class="hidden"></div><div id="dlg" class="uz"></div>`;
   const get = (id: string) => document.getElementById(id) as HTMLElement;
   return {
-    backdrop: get('bd'),
     sheet: get('sheet'),
     scrim: get('scrim'),
     dialog: get('dlg'),
-    setupSpaceLine: get('space'),
   };
 }
 
@@ -102,8 +104,9 @@ function setup() {
   const store = makeStore();
   const r = roots();
   const actions = fakeActions();
-  const blocking = vi.fn();
-  wireUnfinishedSheet(store, r, actions, blocking, selectStartBlock);
+  store.dispatch(startPageOpened('unfinished'));
+  wireUnfinishedSheet(store, r, actions);
+  const block = () => selectStartBlock(store.getState().unfinishedSheet);
   const load = () =>
     store.dispatch(
       unfinishedLoaded({
@@ -118,7 +121,7 @@ function setup() {
     b.click();
   };
   const newRecording = () => store.dispatch(resetSlamAppState());
-  return { store, newRecording, r, actions, blocking, load, click };
+  return { store, newRecording, r, actions, block, load, click };
 }
 
 const text = (node: Element) => node.textContent ?? '';
@@ -128,16 +131,18 @@ describe('unfinished sheet view', () => {
     document.body.innerHTML = '';
   });
 
-  // Why this test matters: the sheet blocks only where Enter AR is, and a
-  // failed load must show (and block), not leave an empty screen.
-  it('shows on the setup screen with cards or a failed load', () => {
-    const empty = unfinishedSheetReducer(undefined, { type: 'x' });
-    expect(sheetShown(empty, 'setup')).toBe(false);
-    const failed = unfinishedSheetReducer(empty, unfinishedLoadFailed());
-    expect(sheetShown(failed, 'setup')).toBe(true);
-    expect(sheetShown(failed, 'ar')).toBe(false);
-    expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
-    expect(formatBytes(1536 * 1024 * 1024)).toBe('1.5 GB');
+  // Why this test matters: the sheet is a page of the start screen; it must
+  // never lie over a recording or over another page.
+  it('shows only as the open page of the start screen', () => {
+    expect(sheetShown('setup', 'unfinished')).toBe(true);
+    expect(sheetShown('setup', null)).toBe(false);
+    expect(sheetShown('setup', 'settings')).toBe(false);
+    expect(sheetShown('ar', 'unfinished')).toBe(false);
+  });
+
+  // Why this test matters: a recording without a date or a file name must
+  // still be told apart from the others.
+  it('heads a card without a date with the name of the recording', () => {
     expect(
       cardHeading({
         ...A,
@@ -164,11 +169,10 @@ describe('unfinished sheet view', () => {
   it('loads on attach and reports blocking', () => {
     const t = setup();
     expect(t.actions.refresh).toHaveBeenCalledTimes(1);
-    expect(t.blocking).toHaveBeenLastCalledWith('checking');
+    expect(t.block()).toBe('checking');
     t.load();
     expect(t.r.sheet.classList.contains('hidden')).toBe(false);
-    expect(t.r.backdrop.classList.contains('hidden')).toBe(false);
-    expect(t.blocking).toHaveBeenLastCalledWith('undecided');
+    expect(t.block()).toBe('undecided');
     t.newRecording();
     expect(t.actions.refresh).toHaveBeenCalledTimes(2);
     expect(t.r.sheet.classList.contains('hidden')).toBe(false);
@@ -183,6 +187,7 @@ describe('unfinished sheet view', () => {
     const bare = configureStore({
       reducer: {
         routing: routingReducer,
+        startScreen: startScreenReducer,
         recordingCounter: recordingCounterReducer,
       },
     });
@@ -191,9 +196,7 @@ describe('unfinished sheet view', () => {
         // @ts-expect-error the store has no unfinishedSheet slice
         bare,
         roots(),
-        fakeActions(),
-        vi.fn(),
-        selectStartBlock
+        fakeActions()
       );
     expect(wire).toBeTypeOf('function');
   });
@@ -208,6 +211,7 @@ describe('unfinished sheet view', () => {
     const noRouting = configureStore({
       reducer: {
         unfinishedSheet: unfinishedSheetReducer,
+        startScreen: startScreenReducer,
         recordingCounter: recordingCounterReducer,
       },
     });
@@ -216,9 +220,28 @@ describe('unfinished sheet view', () => {
         // @ts-expect-error the store has no routing slice
         noRouting,
         roots(),
-        fakeActions(),
-        vi.fn(),
-        selectStartBlock
+        fakeActions()
+      );
+    expect(wire).toBeTypeOf('function');
+  });
+
+  // Why this test matters: the open page says whether the sheet shows, so a
+  // store without the start screen's slice must be refused the same way.
+  // The call is never run.
+  it('refuses a store without the start screen slice at compile time', () => {
+    const noPage = configureStore({
+      reducer: {
+        unfinishedSheet: unfinishedSheetReducer,
+        routing: routingReducer,
+        recordingCounter: recordingCounterReducer,
+      },
+    });
+    const wire = () =>
+      wireUnfinishedSheet(
+        // @ts-expect-error the store has no startScreen slice
+        noPage,
+        roots(),
+        fakeActions()
       );
     expect(wire).toBeTypeOf('function');
   });
@@ -248,7 +271,7 @@ describe('unfinished sheet view', () => {
     t.load();
     const cards = t.r.sheet.querySelectorAll('article.card');
     expect(cards).toHaveLength(2);
-    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+    expect(text(t.r.sheet.querySelector('#uz-title') as Element)).toBe(
       '1 zip on your phone is incomplete'
     );
     expect(text(cards[0] as Element)).toContain('a.zip');
@@ -300,7 +323,7 @@ describe('unfinished sheet view', () => {
       })
     );
     const sheet = unknownOnly.r.sheet;
-    expect(text(sheet.querySelector('h1') as Element)).toBe(
+    expect(text(sheet.querySelector('#uz-title') as Element)).toBe(
       '2 recordings need a decision'
     );
     expect(text(sheet.querySelector('#uz-intro') as Element)).toContain(
@@ -351,10 +374,11 @@ describe('unfinished sheet view', () => {
         .querySelector('[role="progressbar"]')
         ?.getAttribute('aria-valuenow')
     ).toBe('75');
-    const enabled = [...t.r.sheet.querySelectorAll('button')].filter(
-      (b) => !b.disabled
-    );
-    expect(enabled).toEqual([]);
+    // Only the way back to the start screen stays: it starts nothing.
+    const enabled = [...t.r.sheet.querySelectorAll('button')]
+      .filter((b) => !b.disabled)
+      .map((b) => b.dataset.act);
+    expect(enabled).toEqual(['close']);
   });
 
   // Why this test matters: an accepted loss deletes in the background; its
@@ -368,10 +392,11 @@ describe('unfinished sheet view', () => {
     ) as Element;
     expect(text(card)).toContain('Deleting the browser copy');
     expect(card.querySelector('[role="status"]')).not.toBeNull();
-    const enabled = [...t.r.sheet.querySelectorAll('button')].filter(
-      (b) => !b.disabled
-    );
-    expect(enabled).toEqual([]);
+    // Only the way back to the start screen stays: it starts nothing.
+    const enabled = [...t.r.sheet.querySelectorAll('button')]
+      .filter((b) => !b.disabled)
+      .map((b) => b.dataset.act);
+    expect(enabled).toEqual(['close']);
     expect(text(t.r.sheet)).toContain('Deleting…');
   });
 
@@ -427,15 +452,17 @@ describe('unfinished sheet view', () => {
     expect(t.actions.closeDialog).toHaveBeenCalled();
   });
 
-  // Why this test matters: a load that drops every card hides the sheet
-  // too. The dialog must still close then, or it stays open in the store
-  // and comes back over nothing when a later card shows the sheet again.
-  it('closes a dialog whose cards all went, though the sheet hides', () => {
+  // Why this test matters: a load can drop every card while the page is
+  // left. The dialog must still close then, or it stays open in the store
+  // and comes back over nothing when the page is opened again.
+  it('closes a dialog whose cards all went, though the sheet is hidden', () => {
     const t = setup();
     t.load();
     t.store.dispatch(dialogOpened({ kind: 'guide', key: keyA }));
-    t.store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
+    t.store.dispatch(startPageClosed());
     expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+    expect(t.actions.closeGuide).not.toHaveBeenCalled();
+    t.store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
     expect(t.actions.closeGuide).toHaveBeenCalled();
   });
 
@@ -594,28 +621,39 @@ describe('unfinished sheet view', () => {
         })
       );
     }
-    expect(t.blocking).toHaveBeenLastCalledWith(null);
-    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+    expect(t.block()).toBe(null);
+    expect(text(t.r.sheet.querySelector('#uz-title') as Element)).toBe(
       'No incomplete zips left'
     );
-    t.click('close');
-    expect(t.actions.close).toHaveBeenCalled();
+    t.store.dispatch(startPageClosed());
+    expect(t.actions.close).toHaveBeenCalledTimes(1);
   });
 
-  // Why this test matters: low space is one line, on the sheet and on the
-  // setup screen.
-  it('writes the space line in both places', () => {
+  // Why this test matters: closing forgets the cards, also what a scan of
+  // the zips found about them. While one still needs a decision, a look at
+  // the start screen and back must cost nothing.
+  it('keeps the cards when the page is left with a decision open', () => {
+    const t = setup();
+    t.load();
+    t.store.dispatch(startPageClosed());
+    expect(t.r.sheet.classList.contains('hidden')).toBe(true);
+    expect(t.actions.close).not.toHaveBeenCalled();
+    t.store.dispatch(startPageOpened('unfinished'));
+    expect(t.r.sheet.querySelectorAll('article.card')).toHaveLength(2);
+  });
+
+  // Why this test matters: too little space can cost the next recording or
+  // the zip being completed; the sheet must say so where it is decided.
+  it('writes the space line', () => {
     const t = setup();
     t.load();
     t.store.dispatch(
       cardStatsFound({ key: keyA, images: 4, bytes: 50 * 1024 * 1024 })
     );
     t.store.dispatch(spaceChecked(100 * 1024 * 1024));
-    expect(t.r.setupSpaceLine?.classList.contains('hidden')).toBe(false);
-    expect(t.r.setupSpaceLine?.textContent).toContain('100 MB free');
-    expect(t.r.sheet.querySelector('.space-line')?.textContent).toContain(
-      'complete a zip and record 20 minutes'
-    );
+    const line = t.r.sheet.querySelector('.space-line')?.textContent;
+    expect(line).toContain('100 MB free');
+    expect(line).toContain('complete a zip and record 20 minutes');
   });
 
   // Why this test matters: once every zip is decided no zip is left to
@@ -633,7 +671,7 @@ describe('unfinished sheet view', () => {
       );
     }
     t.store.dispatch(spaceChecked(100 * 1024 * 1024));
-    expect(t.r.setupSpaceLine?.textContent).toBe(
+    expect(t.r.sheet.querySelector('.space-line')?.textContent).toBe(
       'Phone storage is low: 100 MB free, about 600 MB needed to record 20 minutes.'
     );
   });
@@ -652,7 +690,7 @@ describe('unfinished sheet view', () => {
       cardStatsFound({ key: keyB, images: 2, bytes: 50 * 1024 * 1024 })
     );
     t.store.dispatch(spaceChecked(100 * 1024 * 1024));
-    const before = t.r.setupSpaceLine?.textContent ?? '';
+    const before = t.r.sheet.querySelector('.space-line')?.textContent ?? '';
     expect(before).toContain('complete a zip and record 20 minutes');
     expect(before).not.toContain('600 MB needed');
 
@@ -667,7 +705,7 @@ describe('unfinished sheet view', () => {
     }
     // No second spaceChecked yet: the single paint right after settling must
     // already drop the zip rewrite from the figure as well as the sentence.
-    expect(t.r.setupSpaceLine?.textContent).toBe(
+    expect(t.r.sheet.querySelector('.space-line')?.textContent).toBe(
       'Phone storage is low: 100 MB free, about 600 MB needed to record 20 minutes.'
     );
   });
@@ -678,7 +716,7 @@ describe('unfinished sheet view', () => {
   it('offers a retry after a failed load', () => {
     const t = setup();
     t.store.dispatch(unfinishedLoadFailed());
-    expect(t.blocking).toHaveBeenLastCalledWith('undecided');
+    expect(t.block()).toBe('undecided');
     t.click('retry');
     expect(t.actions.refresh).toHaveBeenCalledTimes(2);
     t.store.dispatch(unfinishedLoadStarted());
@@ -916,7 +954,7 @@ describe('unfinished sheet view', () => {
     t.store.dispatch(autoFreeStarted([keyA]));
     // A (listed, so counted as an incomplete zip before) is being freed:
     // only B is left to decide.
-    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+    expect(text(t.r.sheet.querySelector('#uz-title') as Element)).toBe(
       '1 recording needs a decision'
     );
     t.store.dispatch(
@@ -938,7 +976,7 @@ describe('unfinished sheet view', () => {
       (g) => g.firstChild?.textContent
     );
     expect(groups[0]).toBe('Zip complete, copy kept');
-    expect(text(t.r.sheet.querySelector('h1') as Element)).toBe(
+    expect(text(t.r.sheet.querySelector('#uz-title') as Element)).toBe(
       '1 zip on your phone is incomplete'
     );
   });
@@ -1408,7 +1446,7 @@ describe('unfinished sheet view: stopping and waiting frees', () => {
         notice: { kind: 'gone', text: 'gone' },
       })
     );
-    const title = () => text(t.r.sheet.querySelector('h1') as Element);
+    const title = () => text(t.r.sheet.querySelector('#uz-title') as Element);
     expect(title()).toBe('Complete copies wait to be freed');
     t.store.dispatch(autoFreeStarted([keyA]));
     expect(title()).toBe('Freeing complete copies');
