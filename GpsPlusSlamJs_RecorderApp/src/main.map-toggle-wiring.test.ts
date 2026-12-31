@@ -315,6 +315,8 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
     mockLeafletOverlayInstances.length = 0;
     mockStoreGetState.mockReturnValue({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      // No recording is being loaded for a replay, so Enter AR is not refused.
+      startScreen: { replay: 'none' },
       gpsData: {
         gpsEvents: {
           gpsPositions: [{ latitude: 47.37, longitude: 8.54 }],
@@ -432,6 +434,8 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
   it('first toggle with a known GPS fix seeds the overlay before toggling', async () => {
     mockStoreGetState.mockReturnValue({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      // No recording is being loaded for a replay, so Enter AR is not refused.
+      startScreen: { replay: 'none' },
       gpsData: {
         gpsEvents: {
           gpsPositions: [
@@ -466,6 +470,8 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
   it('first toggle with no GPS fix skips seeding, calls toggle and stays hidden', async () => {
     mockStoreGetState.mockReturnValue({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      // No recording is being loaded for a replay, so Enter AR is not refused.
+      startScreen: { replay: 'none' },
       gpsData: { gpsEvents: { gpsPositions: [] } },
     });
     await handleEnterARForTesting();

@@ -44,6 +44,8 @@ const { mockStore } = vi.hoisted(() => ({
     // A plain function: the suite resets its mocks between tests.
     getState: () => ({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      // No recording is being loaded for a replay, so Enter AR is not refused.
+      startScreen: { replay: 'none' },
     }),
     subscribe: vi.fn().mockReturnValue(() => {}),
   },
