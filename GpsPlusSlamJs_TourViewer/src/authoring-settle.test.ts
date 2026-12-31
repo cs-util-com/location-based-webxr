@@ -9077,6 +9077,45 @@ describe(
       expect(a.dom.status.textContent).toContain("offline");
     });
 
+    // Why: a Finish waits for a measurement in flight, so a tap on the retry
+    // did nothing then. An enabled button that does nothing reads as broken.
+    it("keeps the retry of a failed Finish off while a code is measured, and on after it", async () => {
+      const a = authoring();
+      await openFinishableTour(a);
+      await a.mint();
+      vi.spyOn(a.ctx.session!, "readWholeArchive").mockRejectedValueOnce(
+        new Error("offline"),
+      );
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      expect(a.dom.finishButton.disabled).toBe(false);
+      let release: () => void = () => undefined;
+      // The first id call sees the code, the second one measures it.
+      idHold.pass = 1;
+      idHold.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        a.seeTheCode(undefined, `${TEXT}&n=2`);
+        await vi.waitFor(() => {
+          expect(idHold.held).toBeGreaterThan(0);
+        });
+        a.setup.renderAuthorReadout();
+        expect(a.dom.finishButton.disabled).toBe(true);
+        idHold.gate = null;
+        release();
+        await vi.waitFor(() => {
+          expect(a.dom.finishButton.disabled).toBe(false);
+        });
+        expect(a.dom.status.textContent).toContain("offline");
+      } finally {
+        idHold.gate = null;
+        idHold.held = 0;
+        idHold.pass = 0;
+        release();
+      }
+    });
+
     it("keeps a visit with no fix and no code out of the visit log", async () => {
       const store = memoryDraftStore();
       const { files } = store;
