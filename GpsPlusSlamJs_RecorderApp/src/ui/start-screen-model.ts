@@ -533,8 +533,10 @@ function askWords(start: StartScreenState, splat: boolean): Words {
 }
 
 function blockedWords(start: StartScreenState, splat: boolean): Words {
+  const several =
+    ASKED.filter((n) => needState(start, n) === 'blocked').length > 1;
   return {
-    head: 'One thing is in the way',
+    head: several ? 'Some things are in the way' : 'One thing is in the way',
     hint: start.asking
       ? 'Your browser is asked again.'
       : start.stillRefused

@@ -299,6 +299,17 @@ describe('the needs', () => {
     expect(v.hint).toContain('It is still blocked');
   });
 
+  // Why this test matters: a heading that promises one obstacle above two red
+  // rows sends the person to the first and leaves the second a surprise.
+  it('counts what is in the way', () => {
+    const one = view({ permissions: permissions({ geolocation: NO }) });
+    expect(one.head).toBe('One thing is in the way');
+    const two = view({
+      permissions: permissions({ camera: NO, geolocation: NO }),
+    });
+    expect(two.head).toBe('Some things are in the way');
+  });
+
   // Why this test matters: without the browser storage a recording has no
   // second copy. Asking on would end in a recording that cannot start.
   it('stops at a browser storage that cannot be opened', () => {
