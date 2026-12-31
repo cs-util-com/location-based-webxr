@@ -192,8 +192,8 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
     tiles;
   - the window: the boxes of the held cells cut to the drawn ground
     (`fetchedWindow`), recorded after each `update` and each `cityPart`;
-  - the busy flag (`forest-hold.ts`): a count of running `update` and
-    `terrain` handlers, kept in the message listener; when it returns to
+  - the busy flag (`forest-hold.ts`): a count of running `update`,
+    `cityPart` and `terrain` handlers, kept in the message listener; when it returns to
     zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
     idles in the DEM race (up to its 45 s deadline) and then describes the
     held field in one synchronous turn.
@@ -245,14 +245,19 @@ What is built is [`city-builder.ts`](city-builder.ts.md)'s decision: the page
 sends the keys of what it draws (`drawn`), and every part carries its own, so a
 reply dropped on the way (an aborted pass) is built again.
 
+- **`update` answers in steps** ([`update-pass.ts`](update-pass.ts.md)): the
+  scored areas first, then the build. One pass of a refresh builds, the last
+  one unless a wider ring waits for a download.
 - **`update` builds at most the cell under the user**, and says how many more
   are owed. The areas and the below-surface outlines come with every
   `update`.
 - **`cityPart` builds one more cell** and answers `built`, or `busy` while an
   `update` runs. It scores nothing and fetches nothing. Between two of them
-  the worker answers whatever else came, so a tap waits for at most one such
-  reply.
-- One cell is still one uninterrupted build: `abort` cannot stop it half way.
+  the worker answers whatever else came.
+- **A build rests** every 250 ms ([`in-pieces.ts`](in-pieces.ts.md)): waiting
+  messages are answered, and an aborted build ends there. The ground paint, the
+  water and the details near the camera are one step each, so a tap waits for at
+  most one of those.
 
 The land-use ground tint is left out when the request sends
 `groundTint: false`, which the page does while AR runs: AR draws no ground

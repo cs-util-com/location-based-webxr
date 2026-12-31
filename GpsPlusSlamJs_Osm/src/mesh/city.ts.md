@@ -46,6 +46,9 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   the meshes in `volumes` and `barriers` stay whole. The chunk a volume goes to
   and its `featureRand` come from the whole mesh. `height01` runs over what is
   drawn of it.
+- `buildCitySteps(features, ground, options): Steps<City>` - the same city in
+  steps ([`steps.ts`](steps.ts.md)), for a worker that answers something else in
+  between; `buildCity` runs all of them at once.
 - `buildCity(features, ground, { withinM })` keeps only volumes, barriers
   and trees whose own position (a mesh's centroid, a tree's placement) lies
   within `withinM` metres of the origin in both directions. **A building is

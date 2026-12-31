@@ -39,6 +39,7 @@ import { isCounterClockwise, signedArea2 } from "./enu.js";
 import type { ExtrudedBuilding } from "./extrude.js";
 import { MeshBuilder } from "./mesh-data.js";
 import type { SkeletonRoof } from "./roof-skeleton.js";
+import { runSteps, type Steps } from "./steps.js";
 import { SkeletonFailure, skeletonRoof, wingEnds } from "./roof-skeleton.js";
 import {
   chooseGableEnds,
@@ -144,6 +145,14 @@ export function planInventedRoofs(
   footprints: readonly InventedFootprint[],
   options: PlanOptions = {},
 ): Map<OsmFeatureKey, InventedPlan> {
+  return runSteps(planInventedRoofsSteps(footprints, options));
+}
+
+/** The same in steps, one per footprint. */
+export function* planInventedRoofsSteps(
+  footprints: readonly InventedFootprint[],
+  options: PlanOptions = {},
+): Steps<Map<OsmFeatureKey, InventedPlan>> {
   const params = options.params ?? ROOFSCAPE_DEFAULTS;
   const locals = footprints.map((f) => localOf(f, options.frame));
   const entries: PriorEntry[] = footprints.map((f, i) => ({
@@ -157,7 +166,8 @@ export function planInventedRoofs(
   const priors = neighbourhoodPriors(entries, params);
   const walls = new SegmentGrid(footprints);
   const plans = new Map<OsmFeatureKey, InventedPlan>();
-  footprints.forEach((footprint, i) => {
+  for (const [i, footprint] of footprints.entries()) {
+    yield;
     const plan = isolatedPlan(
       (noteDefect) =>
         planOne(footprint, locals[i] ?? IDENTITY, priors, walls, {
@@ -169,7 +179,7 @@ export function planInventedRoofs(
         : (error) => options.onDefect?.(error, footprint.key),
     );
     if (plan !== undefined) plans.set(footprint.key, plan);
-  });
+  }
   return plans;
 }
 

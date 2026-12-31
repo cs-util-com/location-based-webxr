@@ -51,6 +51,7 @@ import {
   type OsmFeature,
   type OsmTileResult,
   type RuleTable,
+  type Steps,
   type ForestTileOptions,
   WriteHold,
 } from "osm-h3";
@@ -77,7 +78,8 @@ import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
 import { WorkerTimesLog } from "./worker-times.js";
-import { transferablesOf } from "./mesh-transfer.js";
+import { transferablesOf, transferablesOfStep } from "./mesh-transfer.js";
+import { inPieces } from "./in-pieces.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
 import { createGroundLevel, createGroundWater } from "./ground-level.js";
@@ -96,23 +98,31 @@ import {
   noNeighbourDue,
   prefetchList,
   type RingCells,
+  type RingStatus,
 } from "./ring-cells.js";
 import { userFirst } from "./cell-order.js";
 import { startEarlyCell } from "./early-cell.js";
 import { readHeapMemory } from "../forest-perf.js";
-import { createTerrainGate, terrainStandsFor } from "./terrain-gate.js";
+import {
+  createTerrainGate,
+  needsTerrainFor,
+  terrainStandsFor,
+} from "./terrain-gate.js";
 import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
+import { buildsWithThisPass, publishPass } from "./update-pass.js";
 import { createTerrainUpgradeSink } from "./terrain-upgrade-sink.js";
 import {
   failedBuildOf,
   isWorkerEnvelope,
   MeshBuildError,
   type UpdateResult,
+  type UpdateStep,
   type CityPlacement,
   type CityUpdate,
   type WorkerCallKind,
   type WorkerCalls,
   type WorkerNotice,
+  type WorkerStep,
 } from "./protocol.js";
 import { WORKER_STARTED } from "./worker-start.js";
 
@@ -264,6 +274,9 @@ const forestGround = createForestGround({
   fieldOf: fieldFor,
 });
 
+/** Lets the messages that wait now go first (`in-pieces.ts`). */
+const buildRest = macrotask();
+
 /** A macrotask per call, without the clamped delay of nested timers. */
 function macrotask(): (run: () => void) => void {
   const runs: (() => void)[] = [];
@@ -396,7 +409,7 @@ const cityBuilder = createCityBuilder({
   groundReachM,
   placement: placementAt,
   ground: meshOptions,
-  timed: (step, run) => workerTimes.time(step, run),
+  timed: (step) => workerTimes.start(step),
 });
 
 /** What a request wants of the city, its defaults filled in. */
@@ -431,12 +444,23 @@ function cityRequestOf(
   };
 }
 
-/** Runs a city build, its memory logged when the page asked for it. */
-function loggedBuild<T extends CityUpdate | undefined>(
+/**
+ * Runs a city build in pieces, so that a tap or anything else the page asks is
+ * answered in between; its memory is logged when the page asked for that.
+ */
+async function buildInPieces<T extends CityUpdate | undefined>(
+  build: Steps<T>,
   reportMemory: boolean | undefined,
-  build: () => T,
-): T {
-  return reportMemory === true ? buildMemory.around(build) : build();
+  signal: AbortSignal,
+): Promise<T> {
+  const stop = reportMemory === true ? buildMemory.start() : undefined;
+  const city = await inPieces(build, {
+    signal,
+    rest: () => new Promise((resolve) => buildRest(resolve)),
+    now: nowMs,
+  });
+  stop?.(city);
+  return city;
 }
 
 /** The window the forest tiles of now must lie in. */
@@ -445,15 +469,21 @@ function forestWindowAt(position: LatLng): typeof forestWindow {
 }
 
 /** Builds one more cell of the city, or says that now is not the time. */
-function nextCityPart(
+async function nextCityPart(
   payload: WorkerCalls["cityPart"]["request"],
-): WorkerCalls["cityPart"]["result"] {
+  signal: AbortSignal,
+): Promise<WorkerCalls["cityPart"]["result"]> {
   const { pipeline, ring } = requireState();
   const request = cityRequestOf(payload);
   const { position, reportMemory } = payload;
   const start = nowMs();
-  const city = loggedBuild(reportMemory, () =>
+  // READ IN THE SAME TURN AS THE PLAN, so with `city.owed` it says whether all
+  // the ring's held cells are drawn. A cell that comes during the build is owed.
+  const ringStatus = ring?.status();
+  const city = await buildInPieces(
     cityBuilder.forNextCell(request),
+    reportMemory,
+    signal,
   );
   if (city === undefined) return { kind: "busy" };
   const buildMs = Math.max(0, nowMs() - start);
@@ -463,7 +493,7 @@ function nextCityPart(
     kind: "built",
     city,
     buildMs,
-    ...(ring === undefined ? {} : { ring: ring.status() }),
+    ...(ringStatus === undefined ? {} : { ring: ringStatus }),
     ...workerReport(reportMemory, pipeline, ring),
   };
 }
@@ -520,6 +550,8 @@ async function handle<K extends WorkerCallKind>(
   kind: K,
   payload: WorkerCalls[K]["request"],
   signal: AbortSignal,
+  /** Posts what is ready before the reply. */
+  send: (step: UpdateStep) => void,
 ): Promise<unknown> {
   switch (kind) {
     case "init": {
@@ -811,68 +843,100 @@ async function handle<K extends WorkerCallKind>(
       // where the held field is ~99 m out. The comment above predicted this
       // class of failure and named the frame origin; the datum got there first.
       const wantedField = { ...position, undulationM: geoidUndulationM };
-      // THROWS FOR A SUPERSEDED REQUEST, before the prefetch is aimed and the
-      // city is built: both would be for the place the user has left.
-      await terrainStandsFor(
-        terrainGate,
-        terrainLoads.centre,
-        wantedField,
-        signal,
-      );
-      const terrainWaitMs = Math.max(0, nowMs() - terrainStart);
-      // THE RING, AFTER the visible work. Queued here rather than before the
-      // fetch loop because the user's own tile must never wait behind a
-      // background one — the public instances allocate ~2 slots
-      // per client. `replace` states the whole desired set, so moving away
-      // drops the tiles of the place left behind, including the one in
-      // flight. CLOCKED, though it is small and does not await. It is a TENTH
-      // thing this handler does, and any unenumerated step in this handler
-      // lands in the residual. Naming it now costs one clock and avoids
-      // chasing stray milliseconds later.
-      const prefetchStart = nowMs();
-      prefetch.replace(prefetchList(position, ring, pipeline, skipNeighbours));
-      const prefetchMs = Math.max(0, nowMs() - prefetchStart);
-      // Legitimately near zero on a pass that has nothing to build, which is
-      // why every timing line is tagged with its ring.
-      const meshStart = nowMs();
+      let terrainWaitMs = 0;
+      let prefetchMs = 0;
+      let meshMs = 0;
       const origin = cityRequest.frameOrigin;
-      const city = loggedBuild(reportMemory, () =>
-        cityBuilder.forUpdate(cityRequest),
-      );
-      // WITH EVERY PASS: the areas are a product of the scoring, which is what
-      // a widening ring changes, and the outlines of a layer switch.
-      const ground = meshOptions(origin);
-      const slabs = {
-        ...placementAt(origin),
-        regions: snapshot.regions.map((region) => ({
-          id: region.id,
-          medianScore: region.medianScore,
-          tiles: buildAreaTiles(region, ground),
-        })),
-      };
-      const underground = packUnderground(
-        snapshot.undergroundOutlines,
-        ground.frame,
-      );
-      const meshMs = Math.max(0, nowMs() - meshStart);
-      // AFTER THE CLOCK: measuring the reply walks all of it.
-      if (reportMemory === true) buildMemory.replied(city);
-      // WHAT THE CITY IS STANDING ON. Recorded unconditionally, also when this
-      // pass built no cell: a cell drawn on other heights is owed, and the page
-      // asks for it anyway. Recording only a build would leave a stale stamp
-      // here and make the terrain handler signal a rebuild that is not needed.
-      //
-      // NO DATUM, unlike `TerrainLoads.centre`. See `MeshBuildRecord.centre`.
-      heldTerrain.meshBuilt(position);
-      forestWindow = forestWindowAt(snapshot.position);
       // READ IN THE SAME TURN AS THE PLAN, so with `city.owed` it says whether
       // all the ring's held cells are drawn.
-      const ringStatus = ring?.status();
+      let ringStatus: RingStatus | undefined;
+      const drawn = await publishPass({
+        snapshot,
+        send,
+        groundIsDue: needsTerrainFor(terrainLoads.centre, wantedField),
+        async groundStands() {
+          // THROWS FOR A SUPERSEDED REQUEST, before the prefetch is aimed and
+          // the city is built: both would be for the place the user has left.
+          await terrainStandsFor(
+            terrainGate,
+            terrainLoads.centre,
+            wantedField,
+            signal,
+          );
+          terrainWaitMs = Math.max(0, nowMs() - terrainStart);
+          // THE RING, AFTER the user's own fetch. Queued here rather than
+          // before the fetch loop because the user's own tile must never wait
+          // behind a background one: the public instances allocate ~2 slots
+          // per client. `replace` states the whole desired set, so moving away
+          // drops the tiles of the place left behind, including the one in
+          // flight. CLOCKED, though it is small and does not await: any
+          // unenumerated step in this handler lands in the residual.
+          const prefetchStart = nowMs();
+          prefetch.replace(
+            prefetchList(position, ring, pipeline, skipNeighbours),
+          );
+          prefetchMs = Math.max(0, nowMs() - prefetchStart);
+        },
+        look() {
+          const start = nowMs();
+          ringStatus = ring?.status();
+          // WHAT THE CITY IS STANDING ON. Recorded unconditionally, also when
+          // this pass builds no cell: a cell drawn on other heights is owed,
+          // and the page asks for it anyway. Recording only a build would leave
+          // a stale stamp here and make the terrain handler signal a rebuild
+          // that is not needed. BEFORE A BUILD, not after it: better heights
+          // that come while it rests are not the ones it stands on.
+          //
+          // NO DATUM, unlike `TerrainLoads.centre`. See `MeshBuildRecord.centre`.
+          heldTerrain.meshBuilt(position);
+          const city = cityBuilder.look(cityRequest);
+          meshMs += Math.max(0, nowMs() - start);
+          return city;
+        },
+        areas() {
+          const start = nowMs();
+          // WITH EVERY PASS: the areas are a product of the scoring, which is
+          // what a widening ring changes, and the outlines of a layer switch.
+          const ground = meshOptions(origin);
+          const slabs = {
+            ...placementAt(origin),
+            regions: snapshot.regions.map((region) => ({
+              id: region.id,
+              medianScore: region.medianScore,
+              tiles: buildAreaTiles(region, ground),
+            })),
+          };
+          const underground = packUnderground(
+            snapshot.undergroundOutlines,
+            ground.frame,
+          );
+          meshMs += Math.max(0, nowMs() - start);
+          return { slabs, underground };
+        },
+        ground: heldTerrain,
+        buildsNow: buildsWithThisPass(
+          radius,
+          fetchTilesForScoreWorkingSet(DemoPipeline.chunkFor(position)),
+          (cell) => heldResultOf(cell) !== undefined,
+        ),
+        async build() {
+          const start = nowMs();
+          const city = await buildInPieces(
+            cityBuilder.forUpdate(cityRequest),
+            reportMemory,
+            signal,
+          );
+          meshMs += Math.max(0, nowMs() - start);
+          return city;
+        },
+      });
+      const { city } = drawn;
+      // AFTER THE CLOCK: measuring the reply walks all of it.
+      if (reportMemory === true) buildMemory.replied(city);
+      forestWindow = forestWindowAt(snapshot.position);
       return {
         snapshot,
-        city,
-        slabs,
-        underground,
+        ...drawn,
         ...(ringStatus === undefined ? {} : { ring: ringStatus }),
         ...workerReport(reportMemory, pipeline, ring),
         workerTimings: {
@@ -886,7 +950,10 @@ async function handle<K extends WorkerCallKind>(
     }
 
     case "cityPart":
-      return nextCityPart(payload as WorkerCalls["cityPart"]["request"]);
+      return nextCityPart(
+        payload as WorkerCalls["cityPart"]["request"],
+        signal,
+      );
 
     case "terrain": {
       const request = payload as WorkerCalls["terrain"]["request"];
@@ -1118,7 +1185,10 @@ self.addEventListener("message", (event: MessageEvent) => {
   // thread, so a request whose failure is not turned into a message is a promise
   // that never settles — a demo that silently stops, which is strictly worse
   // than one that reports an error.
-  void handle(kind, payload as never, controller.signal)
+  void handle(kind, payload as never, controller.signal, (step) => {
+    if (controller.signal.aborted) return;
+    postToMain({ id, step } satisfies WorkerStep, transferablesOfStep(step));
+  })
     .then(
       (value) => {
         // A superseded request must not resolve: the caller has already rejected

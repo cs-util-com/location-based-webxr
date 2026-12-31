@@ -62,6 +62,7 @@ const INPUT: ClickTimingInput = {
     workerTotalMs: 1960,
   },
   roundTripMs: 2200,
+  stepDrawMs: 0,
   drawMs: 50,
 };
 
@@ -78,6 +79,20 @@ describe("composeClickTimings reconciles against a measured whole", () => {
     expect(t.wallMs).toBe(INPUT.roundTripMs + INPUT.drawMs);
     expect(t.residualMs).toBeCloseTo(10, 6);
     expect(t.reconciles).toBe(true);
+  });
+
+  it("reports the draw of a step without adding it to the pass", () => {
+    // WHY: that time lies inside the round trip. Added to the whole or to the
+    // sum of the stages, the pass reads longer than it was, or its parts
+    // exceed it and the line calls itself untrustworthy.
+    const t = composeClickTimings({ ...INPUT, stepDrawMs: 700 });
+    expect(t.wallMs).toBe(INPUT.roundTripMs + INPUT.drawMs);
+    expect(t.residualMs).toBeCloseTo(10, 6);
+    expect(t.reconciles).toBe(true);
+    expect(describeClickTimings(t)).toContain("step-draw 700 ms");
+    expect(describeClickTimings(composeClickTimings(INPUT))).not.toContain(
+      "step-draw",
+    );
   });
 
   it("derives the BOUNDARY term rather than timestamping across the worker", () => {
@@ -331,6 +346,7 @@ describe("composeClickTimings reconciles against a measured whole", () => {
         queueMs: 0,
       },
       roundTripMs: 0,
+      stepDrawMs: 0,
       drawMs: 0,
     });
 
