@@ -39,6 +39,7 @@ const step = (n: number) => A.stepped({ step: n, from: 0, until: LONG });
 const going = [...over, A.sharpened({ until: LONG })];
 const on = [...going, step(9000), A.splatShown(9000)];
 const both = [...on, A.ended(result(LONG, 22))];
+const notBetter = [...on, A.ended(result(LONG, 21))];
 const back = (
   stopped: number,
   how: "enough" | "itself" | null,
@@ -119,7 +120,7 @@ describe("each state of a splat that is made sharper", () => {
     ],
     [
       "back, in no storage later",
-      [...back(0, "enough"), sharpenOffered(3), A.keptChanged(false)],
+      [...back(0, "itself"), sharpenOffered(3), A.keptChanged(false)],
       "save, sharper | Export splat | switch",
       ...(["This is your sharper splat", /takes its place\.$/] as const),
     ],
@@ -190,6 +191,26 @@ describe("each state of a splat that is made sharper", () => {
       ...(["both, the first one", [...both, switched()]] as const),
       "save, first | Export splat | switch",
       ...(["This is your first splat", /keeps the first one/] as const),
+    ],
+    [
+      ...(["the longer one not better", notBetter] as const),
+      ...(["save, first | Export splat | switch"] as const),
+      "This is your first splat",
+      /^The longer run did not score better, so your first splat is shown\. Compare the two\. Save keeps the first one\.$/,
+    ],
+    [
+      "the longer one not better, the first one saved before",
+      [...over, ...saveIt, ...LATER, A.ended(result(LONG, 20))],
+      "save, first | Export splat | switch",
+      "Saved the first splat",
+      /The longer run did not score better, so your first splat is shown\. Your sharper splat is still here and not saved\.$/,
+    ],
+    [
+      "the longer one not better, turned to",
+      [...notBetter, switched()],
+      "save, sharper | Export splat | switch",
+      "This is your sharper splat",
+      /^It did not score better than the first one\. Compare the two\. Save keeps the sharper one\.$/,
     ],
     [
       "both, ended early",
@@ -327,6 +348,29 @@ describe("each state of a splat that is made sharper", () => {
     const words = wordsOf(after(actions));
     expect(words.head).toBe(head);
     expect(words.line).toMatch(line);
+  });
+
+  // Why this test matters: this is what the person sees first after a reload,
+  // and what Save takes.
+  it("shows the unsaved one at a return, else the one that scored higher", () => {
+    const [low, high] = [result(8000, 20), result(9000, 22)];
+    const over = "itself";
+    const shows = showsAtReturn;
+    expect(shows({ result: high }, { over: null, result: null })).toBe(
+      "sharper",
+    );
+    expect(shows({ result: low }, { over, result: high })).toBe("sharper");
+    expect(shows({ result: high }, { over, result: low })).toBe("first");
+    expect(shows({ result: high }, { over, result: high })).toBe("first");
+    expect(shows({ result: null }, { over, result: high })).toBe("first");
+    expect(shows({ result: high }, { over: "enough", result: null })).toBe(
+      "first",
+    );
+    const saved = true;
+    expect(shows({ result: high, saved }, { over, result: low })).toBe(
+      "sharper",
+    );
+    expect(shows({ result: low }, { over, result: high, saved })).toBe("first");
   });
 
   // Why this test matters: another recording or scan takes the place of all that

@@ -17,7 +17,9 @@ The live page's state and rules.
   `canStartNext(state)` (all of the run is in a file, so a scan of this phone may follow it),
   `unsaved(state)` (the splats that are in no file for sure, the shown one first),
   `showsAtReturn(first, sharper)` (which of two splats of an earlier visit comes into the picture: the longer run's
-  while it can go on, else the unsaved one),
+  while it can go on, then one that alone is unsaved, else the better one),
+  `isBetter(longer, first)` (a higher score on the held-out photos; never without both scores),
+  `didNotPay(state)` (the longer run is over with a result and is not better),
   `canLetGo(state)` (a scan may take the run's place at a tap that says so), `canTakeScan(state)` (either),
   `canSharpen(state)` (the finished splat can be made sharper), `sharpensOnceSaved(state)` (it can be once the first
   splat is saved), `canSwitch(state)` (the picture can
@@ -78,6 +80,8 @@ Example: `store.dispatch(liveActions.paused())`.
   - **It begins only with a first splat that is safe:** in a file, or stored with nothing unstored since
     (`stored`, not `unkept`). A longer run is the likeliest moment for the page to die.
   - The ring of that run counts from the first splat's step (`from`).
+  - **At its end the longer splat is the shown one only if it is better,** else the first one stays shown;
+    so a run cut short that gained nothing does not become what Save takes.
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.
   - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`.

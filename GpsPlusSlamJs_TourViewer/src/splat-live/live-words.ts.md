@@ -34,7 +34,8 @@ What the live page says, from its state alone.
   training starts, at the end, and after a save or an export.
 - A time that rests on a guess is called one.
 - While a splat is made sharper the card says that the first one stays. With two splats it says
-  which one is in the picture, saved or exported, and never which one is better.
+  which one is in the picture, saved or exported. Where the longer run did not score better it says so,
+  and that the first one is shown for that reason. A longer run without a result gets no such word.
 - After one of two splats was saved the card says that the other one is still here and not saved,
   also after a reload.
 - Where the first splat is neither stored nor saved the card says that it can be made sharper once it is

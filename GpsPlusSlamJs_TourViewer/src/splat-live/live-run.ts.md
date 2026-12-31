@@ -75,7 +75,9 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   - A lost picture takes neither of two finished splats: both can still be turned to and saved.
   - At its end both are there; `switchSplat()` turns the picture, and with it what `pack()` and
     `files()` give. The log has both scores.
-  - A run that comes back with both over shows the one that is in no file yet, else the longer one.
+  - At its end the longer splat stays in the picture only if its score is higher than the first one's; else the
+    first one comes back into it. A run that comes back with both over shows the one that is in no file yet,
+    else the better one.
   - Ended early or failed, it can go on from its newest splat. Its steps do not count for the
     device's pace.
   - A longer run that came back shows its newest splat, or the first one where that cannot be shown.

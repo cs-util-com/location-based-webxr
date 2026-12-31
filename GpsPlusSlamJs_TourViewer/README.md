@@ -337,9 +337,10 @@ still saves the newest one it showed; that file says that it has no score.
     A crash, a failed card, a full storage or a reload never leave less than that one.
   - It can be paused and ended early like the first run. After a reload the page offers to go on,
     or the first splat. If it fails, the page says so and shows the first splat again.
-  - At the end a switch in the card turns the picture between "Sharper" and "First". "Save" and
-    "Export splat" take the one that is shown and say which. The page does not judge; the log has
-    both scores.
+  - At the end the sharper splat is shown only if it scored higher on the photos that neither run saw;
+    else the first one stays shown, and the page says so. The buttons "First" and "Sharper" in the card
+    turn the picture to either. "Save" and "Export splat" take the one that is shown and say which.
+    The log has both scores.
   - It is not there while the first splat could neither be stored nor was saved: the page then says that it comes
     with the save. Nor for a walk of several splats, nor where the photos are gone: after the save of a splat
     of an earlier visit.

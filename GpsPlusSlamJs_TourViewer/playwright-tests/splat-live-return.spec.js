@@ -160,12 +160,14 @@ test("a finished splat is made sharper, over a reload, and both are saved", asyn
   await expect(words).toHaveText("Your splat is still here");
   await expect(button(page, /^First splat/)).toBeVisible();
   await tap(page, "Go on");
-  await expect(words).toHaveText("This is your sharper splat", {
+  // Both have the same score here, so the first one stays the shown one.
+  await expect(words).toHaveText("This is your first splat", {
     timeout: 30_000,
   });
+  await ref(page, "sharper").click();
+  await expect(words).toHaveText("This is your sharper splat");
   await expect(main).toHaveAccessibleName("Save, the sharper one");
   await ref(page, "first").click();
-  await expect(words).toHaveText("This is your first splat");
   await tap(page, "Save, the first one");
   await expect(words).toHaveText("Saved the first splat", { timeout: 30_000 });
   // The other one is in no file yet.

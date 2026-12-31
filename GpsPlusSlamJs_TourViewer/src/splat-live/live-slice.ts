@@ -550,6 +550,9 @@ const liveSlice = createSlice({
       s.finished.push(s.piece);
       s.kept = { step: a.payload.step, result: a.payload };
       afterPiece(s);
+      // The first splat stays the shown one unless the longer run paid.
+      const first = s.sharper?.other.kept.result ?? null;
+      if (s.sharper !== null && !isBetter(a.payload, first)) turnOver(s);
     },
     /** The piece stopped; of a run of several the others go on. What it had to
      *  show stays as it is. */
@@ -769,14 +772,39 @@ export const canSwitch = (s: LiveState): boolean =>
 const isIdle = (s: LiveState): boolean =>
   !s.sorting && s.save !== "saving" && !busyExport(s);
 
+/** Whether the longer run gave a better splat: a higher score on the held-out
+ *  photos. Without both scores nobody can say so. */
+export function isBetter(
+  longer: RunResult | null,
+  first: RunResult | null,
+): boolean {
+  const [its, was] = [longer?.heldOutDb ?? null, first?.heldOutDb ?? null];
+  return its !== null && was !== null && its > was;
+}
+/** Whether the longer run is over with a score to speak of, and did not pay. */
+export function didNotPay(s: LiveState): boolean {
+  if (s.sharper === null || !isOver(s)) return false;
+  const [shown, other] = [s.kept?.result ?? null, s.sharper.other.kept.result];
+  const [longer, first] =
+    s.sharper.shows === "sharper" ? [shown, other] : [other, shown];
+  return longer !== null && !isBetter(longer, first);
+}
+
+interface Returned {
+  readonly result: RunResult | null;
+  readonly saved?: boolean;
+}
 /** Which of two splats of an earlier visit comes into the picture: the longer
- *  run's while it can go on, else the one that is in no file yet. */
+ *  run's while it can go on, then one that is alone in no file yet, else the
+ *  better one. */
 export function showsAtReturn(
-  first: { readonly saved?: boolean },
-  sharper: { readonly over: RunOver; readonly saved?: boolean },
+  first: Returned,
+  sharper: Returned & { readonly over: RunOver },
 ): Which {
   if (sharper.over === null) return "sharper";
-  return sharper.saved === true && first.saved !== true ? "first" : "sharper";
+  if ((sharper.saved === true) !== (first.saved === true))
+    return sharper.saved === true ? "first" : "sharper";
+  return isBetter(sharper.result, first.result) ? "sharper" : "first";
 }
 
 /** The one the picture does not show. */

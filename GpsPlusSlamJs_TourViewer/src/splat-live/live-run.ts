@@ -577,7 +577,12 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
         endWorker();
         tellMinutes();
         const its = numbers;
-        within(show({ ply, step, carry }, piece), SHOW_MS)
+        // A longer run that did not pay leaves the first splat in the picture.
+        const stays = store.getState().sharper?.shows === "first";
+        within(
+          stays ? showChosen() : show({ ply, step, carry }, piece),
+          SHOW_MS,
+        )
           .catch((err: unknown) =>
             log.line(`the splat could not be shown: ${errorText(err)}`),
           )

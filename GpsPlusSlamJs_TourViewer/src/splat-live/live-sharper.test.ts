@@ -35,7 +35,7 @@ async function over(bed = keptBed(LIVE_DIR), how: Visit = {}) {
   return { bed, v };
 }
 /** The worker ends the run it has. */
-async function end(v: LiveVisit, step: number, heldOutDb: number) {
+async function end(v: LiveVisit, step: number, heldOutDb: number | null) {
   v.say({
     ...{ type: "ended", ply: new Blob([`splat ${String(step)}`]) },
     carry: { radius: 3, lastRefine: 6000 },
@@ -158,12 +158,12 @@ describe("making a finished splat sharper", () => {
     expect(await toSave(v)).toBe("splat 8000");
   });
 
-  // Why this test matters: nothing judges for the person. Both are there, the
-  // picture shows the one that is saved, and the log has both scores.
+  // Why this test matters: both are there, the picture shows the one that is
+  // saved, and the log has both scores.
   it("ends with both splats, and saves the one that is shown", async () => {
     const { v } = await over();
     await sharpen(v);
-    await end(v, LONG, 20.5);
+    await end(v, LONG, 21.5);
     expect(await inPicture(v)).toBe("splat 16000");
     expect(await toSave(v)).toBe("splat 16000");
     expect(wordsOf(state(v)).line).toMatch(/sharper/);
@@ -180,9 +180,43 @@ describe("making a finished splat sharper", () => {
     await idle();
     expect(await inPicture(v)).toBe("splat 16000");
     expect(await toSave(v)).toBe("splat 16000");
-    expect(v.log.text()).toMatch(/first.*21\.00 dB.*sharper.*20\.50 dB/);
+    expect(v.log.text()).toMatch(/first.*21\.00 dB.*sharper.*21\.50 dB/);
     // At the end of the longer plan there is nothing more to offer.
     expect(state(v).offer).toBeNull();
+  });
+
+  // Why this test matters: more minutes do not always give a better splat, least
+  // of all when they were cut short. Save takes what is shown, so that must not
+  // be a worse one than the person had.
+  it.each([
+    ["lower", 20.5],
+    ["equal", 21],
+    ["missing", null],
+  ])("keeps the first splat shown where the score is %s", async (_, db) => {
+    const { bed, v } = await over();
+    await sharpen(v);
+    await v.splat(9000);
+    v.run.pause();
+    v.run.goodEnough();
+    await end(v, 9300, db);
+    expect(state(v).sharper?.shows).toBe("first");
+    expect(await inPicture(v)).toBe("splat 8000");
+    expect(await toSave(v)).toBe("splat 8000");
+    expect(wordsOf(state(v))).toEqual({
+      head: "This is your first splat",
+      line: "The longer run did not score better, so your first splat is shown. Compare the two. Save keeps the first one.",
+    });
+    v.run.switchSplat();
+    await idle();
+    expect(await inPicture(v)).toBe("splat 9300");
+    expect(await toSave(v)).toBe("splat 9300");
+    expect(wordsOf(state(v)).line).toMatch(
+      /^It did not score better than the first one\./,
+    );
+    await v.dies();
+    const back = await settled(visit(bed));
+    expect(await inPicture(back)).toBe("splat 8000");
+    expect(wordsOf(state(back)).line).toMatch(/^The longer run did not score/);
   });
 
   // Why this test matters: the last picture of the longer run can arrive after
@@ -371,10 +405,11 @@ describe("a longer run after the page died", () => {
     await back.dies();
     const again = await settled(visit(bed));
     expect(state(again)).toMatchObject({
-      ...{ phase: "ended", sharper: { shows: "sharper" } },
+      ...{ phase: "ended", sharper: { shows: "first" } },
     });
-    again.run.switchSplat();
     expect(await toSave(again)).toBe("splat 8000");
+    // The other one has no score, so nothing is claimed of it.
+    expect(wordsOf(state(again)).line).toMatch(/^Compare the two\./);
   });
 
   // Why this test matters: a run that ended and was not saved has both splats

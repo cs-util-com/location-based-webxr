@@ -14,6 +14,7 @@ import {
   canReplace,
   canSave,
   canTrain,
+  didNotPay,
   isOver,
   type LiveState,
   nextPiece,
@@ -314,7 +315,16 @@ function otherLeft(s: LiveState): string {
   const [left] = unsaved(s);
   return s.sharper === null || left === undefined
     ? ""
-    : `Your ${left} splat is still here and not saved.`;
+    : joined(howItWent(s), `Your ${left} splat is still here and not saved.`);
+}
+
+/** Of a longer run that gave no better splat: that it did not, and why the
+ *  first one is shown. */
+function howItWent(s: LiveState): string {
+  if (!didNotPay(s)) return "";
+  return s.sharper?.shows === "first"
+    ? "The longer run did not score better, so your first splat is shown."
+    : "It did not score better than the first one.";
 }
 
 /** Which of the two splats "Save" takes. */
@@ -336,7 +346,7 @@ function ofTwo(s: LiveState): Words {
     orPart(
       s,
       joined(
-        ...["Compare the two.", saveKeeps(s), neverSaved(s)],
+        ...[howItWent(s), "Compare the two.", saveKeeps(s), neverSaved(s)],
         ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
       ),
       PART,

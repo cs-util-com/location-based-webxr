@@ -208,7 +208,7 @@ describe("a finished splat that can be made sharper", () => {
     p.store.dispatch(A.sharpenOffered(minutes));
     return p;
   };
-  const longer = { ...result, step: 16_000 };
+  const longer = { ...result, step: 16_000, heldOutDb: 22 };
   /** The longer run is over too. */
   const both = () => {
     const p = over();
