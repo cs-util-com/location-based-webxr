@@ -99,7 +99,7 @@ function allowedIn(
 - An app that shifts the place within its cell asks `isInHouse` for the point, and
   for one in a usable house with the purpose too.
 - To draw among them as `osm-h3/allocate` does, give each candidate
-  `Math.floor(Math.sqrt(100 * score))` lots.
+  `Math.floor(Math.sqrt(Math.max(1, hundredthsOf(score))))` lots (`spot.ts`).
 
 ## Tests
 
