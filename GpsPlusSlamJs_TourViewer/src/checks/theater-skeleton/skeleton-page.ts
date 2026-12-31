@@ -1330,4 +1330,6 @@ export function startSkeletonPage(root: Document): void {
   const newest = isNew ? Promise.resolve([]) : savedFigures();
   void figures.begin(newest, BUILT_IN[0]!);
   if (isNew) panel.openNew();
+  // The editor asks without `start=new` for "Rename or delete characters".
+  else if (isInEditor) panel.openList();
 }

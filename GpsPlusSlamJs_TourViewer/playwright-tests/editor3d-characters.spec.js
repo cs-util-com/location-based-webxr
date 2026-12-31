@@ -540,6 +540,7 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
 
   for (const size of [
     { width: 360, height: 740 },
+    { width: 740, height: 360 },
     { width: 1280, height: 800 },
   ]) {
     await page.setViewportSize(size);
@@ -573,6 +574,19 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
     await expect(list).toBeVisible();
     await expect(list.locator("#in-editor")).toBeVisible();
     await expect(list.locator("#to-editor")).toBeHidden();
+    // Its cross stands at the edge of the sheet, also held sideways.
+    await expect
+      .poll(() =>
+        list.evaluate((all) => {
+          const cross = all.querySelector("header button");
+          if (cross === null) return Infinity;
+          return (
+            all.getBoundingClientRect().right -
+            cross.getBoundingClientRect().right
+          );
+        }),
+      )
+      .toBeLessThan(40);
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
     await expect(dialog).toBeVisible();
@@ -618,11 +632,17 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
   await expect(onDevice.filter({ hasText: "Ranger Rita" })).toHaveCount(1);
   await expect(onDevice.filter({ hasText: "Guide 1" })).toHaveCount(1);
 
-  // With nothing open Escape leaves, as it does without a frame.
+  // "Rename or delete" begins with the list. With nothing open Escape leaves,
+  // as it does without a frame.
   await page.locator("#characters-manage").click();
   await expect(maker.locator("body:not([data-busy])")).toBeVisible({
     timeout: 60_000,
   });
+  await expect(list).toBeVisible();
+  await expect(list).toContainText("Ranger Rita");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(dialog).toBeVisible();
   await maker.locator("#figure").focus();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

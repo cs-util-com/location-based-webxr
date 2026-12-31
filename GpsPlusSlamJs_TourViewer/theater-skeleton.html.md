@@ -7,7 +7,7 @@ The character maker: a person brings a drawn sheet, puts the points of the figur
 ## The address
 
 - `?start=new` begins with a new character: a built-in figure is on the canvas, not the newest character, and "New character" is open.
-- `?in=editor` is the page in the dialog of the Tour Editor: the list has no link to the editor and says instead how to get back to the tour.
+- `?in=editor` is the page in the dialog of the Tour Editor. Without `start=new` it begins with the list open ("Rename or delete characters"): the list has no link to the editor and says instead how to get back to the tour.
 - Both can come together, and are read once, when the page starts (`src/characters/maker-frame.ts`).
 
 ## What it does
