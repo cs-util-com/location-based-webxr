@@ -27,7 +27,7 @@ export interface ScreenOnDeps {
   readonly store: {
     getState(): Pick<
       LiveState,
-      "phase" | "kept" | "finished" | "save" | "export" | "sharper"
+      "phase" | "kept" | "finished" | "save" | "export" | "sharper" | "unseen"
     >;
     subscribe(heard: () => void): () => void;
   };

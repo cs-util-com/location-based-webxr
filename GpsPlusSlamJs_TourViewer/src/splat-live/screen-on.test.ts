@@ -15,7 +15,7 @@ function setup() {
     finished: [],
     save: "idle",
     export: { status: "closed" },
-    sharper: null,
+    ...{ sharper: null, unseen: false },
   };
   const heard = new Set<() => void>();
   const lines: string[] = [];

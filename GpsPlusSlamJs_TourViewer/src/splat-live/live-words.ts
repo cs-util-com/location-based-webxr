@@ -259,7 +259,10 @@ export function wordsOf(s: LiveState): Words {
               HERE,
               orPart(
                 s,
-                `It was never saved. Save it to keep it. ${REPLACES}`,
+                joined(
+                  ...["It was never saved. Save it to keep it.", unread(s)],
+                  REPLACES,
+                ),
                 PART,
               ),
             )
@@ -313,9 +316,29 @@ const onceSaved = (s: LiveState): string =>
 /** After one of two splats was saved: that the other one was not. */
 function otherLeft(s: LiveState): string {
   const [left] = unsaved(s);
-  return s.sharper === null || left === undefined
+  if (s.sharper === null) return unread(s);
+  return left === undefined
     ? ""
     : joined(howItWent(s), `Your ${left} splat is still here and not saved.`);
+}
+
+/** That the storage has a sharper splat which it did not give, and what would
+ *  take its place. */
+const unread = (s: LiveState): string =>
+  s.sharper !== null || !s.unseen
+    ? ""
+    : joined(
+        "A sharper splat is here too, but it could not be read just now. Reload the page to try again.",
+        s.offer === null ? "" : "Making it sharper again takes its place.",
+      );
+
+/** What there is to look at in the two: both, or that the sharper one could
+ *  not be put in the picture. */
+function toCompare(s: LiveState): string {
+  if (!s.unseen) return "Compare the two.";
+  return s.sharper?.shows === "first"
+    ? "The sharper one could not be shown just now. It can still be saved."
+    : "It could not be shown just now, so the picture stays as it was.";
 }
 
 /** Of a longer run that gave no better splat: that it did not, and why the
@@ -346,7 +369,7 @@ function ofTwo(s: LiveState): Words {
     orPart(
       s,
       joined(
-        ...[howItWent(s), "Compare the two.", saveKeeps(s), neverSaved(s)],
+        ...[howItWent(s), toCompare(s), saveKeeps(s), neverSaved(s)],
         ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
       ),
       PART,

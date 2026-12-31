@@ -48,6 +48,7 @@ import {
   type LiveState,
   nextPiece,
   preparedOf,
+  otherOf,
   showsAtReturn,
   type Which,
 } from "./live-slice.js";
@@ -391,11 +392,22 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     finished.set(piece, { source: onePiece.source, ply, result });
     // Without its memory there is no picture to put it into.
     if (lost) return;
-    await view
-      ?.show(ply)
-      .catch((err: unknown) =>
-        log.line(`the splat could not be shown: ${errorText(err)}`),
-      );
+    const isSharper = splat === longerSplat;
+    try {
+      await view?.show(ply);
+      if (isSharper) store.dispatch(A.sharperSeen(true));
+    } catch (err) {
+      log.line(`the splat could not be shown: ${errorText(err)}`);
+      if (isSharper) store.dispatch(A.sharperSeen(false));
+    }
+  }
+
+  /** The longer run's splat could not be put in the picture at its end: the
+   *  first one is shown, and the other one can still be saved. */
+  function turnBack(): void {
+    if (!isLonger()) return;
+    store.dispatch(A.sharperSeen(false));
+    if (store.getState().sharper?.shows === "sharper") switchSplat();
   }
 
   /** The longer run stopped: the first splat takes its place again. */
@@ -583,9 +595,10 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
           stays ? showChosen() : show({ ply, step, carry }, piece),
           SHOW_MS,
         )
-          .catch((err: unknown) =>
-            log.line(`the splat could not be shown: ${errorText(err)}`),
-          )
+          .catch((err: unknown) => {
+            log.line(`the splat could not be shown: ${errorText(err)}`);
+            turnBack();
+          })
           .finally(() => {
             log.line(its.line(result));
             if (firstSplat !== null && longerSplat !== null)
@@ -676,24 +689,35 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const part = parts.find((p) => p.splat.over === null) ?? parts.at(-1);
     if (part === undefined) return false;
     const { start, splat } = part;
-    // The first splat is there also where the longer run's cannot be shown.
-    let longer = part.sharper;
-    let which: Which = longer === null ? "first" : showsAtReturn(splat, longer);
+    const { sharper: longer, unread } = part;
+    // Told once the run's own log is there again, which takes the log's place.
+    const said = unread
+      ? ["the sharper splat of an earlier visit could not be read"]
+      : [];
     const shows = (one: FoundPart["splat"]): Promise<boolean> =>
       showReturned(start, one).then(
         () => true,
         (err: unknown) => {
           view?.dispose();
           view = null;
-          log.line(
-            `the splat of an earlier visit could not be shown: ${errorText(err)}`,
+          said.push(
+            `the splat of step ${String(one.step)} of an earlier visit could not be shown: ${errorText(err)}`,
           );
           return false;
         },
       );
-    if (longer !== null && which === "sharper" && !(await shows(longer)))
-      ({ longer, which } = { longer: null, which: "first" });
-    if (which === "first" && !(await shows(splat))) {
+    // Each of the two is there also where the other one cannot be shown.
+    const best = longer === null ? "first" : showsAtReturn(splat, longer);
+    let which: Which | null = null;
+    let unseen = unread;
+    for (const one of [best, otherOf(best)]) {
+      const its = one === "first" ? splat : longer;
+      if (which !== null || its === null) continue;
+      if (await shows(its)) which = one;
+      else if (one === "sharper") unseen = true;
+    }
+    if (which === null) {
+      for (const line of said) log.line(line);
       store.dispatch(A.earlierRun("not-shown"));
       return false;
     }
@@ -708,12 +732,14 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       if (splat.over !== null) firstSplat = splat;
       if (longer !== null) {
         const { ply, result } = shown;
-        if (longer.over === null) finished.delete(part.number);
+        if (longer.over === null && which === "sharper")
+          finished.delete(part.number);
         else finished.set(part.number, { source: start.source, ply, result });
       }
     }
     standsAt = part.number;
     log.resume(found.run.log);
+    for (const line of said) log.line(line);
     const waits = stopped > 0;
     const half = splat.saved === true || longer?.saved === true;
     log.line(
@@ -723,7 +749,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     store.dispatch(
       A.cameBack({
         ...{ ...toldOf(splat), until, stopped, pieces: start.pieces },
-        scan: start.scan,
+        ...{ scan: start.scan, unread: unseen },
         ...{ goal: plan.length, piece: part.number },
         ...{ finished: [...finished.keys()], leftOut: [...missing.keys()] },
         ...(longer === null
@@ -1283,7 +1309,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     saved() {
       // What is stored is still needed for the pieces that are to come.
       if (packedPart) return;
-      const { scan, sharper: its } = store.getState();
+      const { scan, sharper: its, unseen } = store.getState();
       if (its?.shows === "sharper") {
         if (longerSplat !== null) longerSplat = { ...longerSplat, saved: true };
       } else if (firstSplat !== null)
@@ -1291,6 +1317,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       // A file of one of the two is none of the other.
       if (its !== null && !(firstSplat?.saved && longerSplat?.saved))
         return keeper?.savedOne(its.shows);
+      if (its === null && unseen) return keeper?.savedOne("first");
       // The photos go with what is stored.
       if (photosStored && onePiece !== null)
         onePiece = { ...onePiece, photos: onePiece.photos.slice(0, 1) };

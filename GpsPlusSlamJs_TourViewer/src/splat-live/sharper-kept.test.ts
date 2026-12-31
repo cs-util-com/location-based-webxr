@@ -337,6 +337,8 @@ describe("a longer splat that cannot be used", () => {
     const bed = await onItsWay();
     await bed.write(await longer(bed), "cut");
     expect(await foundIn(bed)).toBe(`${ONE} 0`);
+    const look = await keeperIn(bed.tab()).look();
+    expect(look.kind === "found" && look.run.parts[0]?.unread).toBe(true);
   });
 
   // Why this test matters: a file that cannot be read just now is no reason to

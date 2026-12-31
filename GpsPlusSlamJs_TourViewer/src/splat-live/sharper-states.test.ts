@@ -70,6 +70,14 @@ const backOver = [
     result: result(8000),
   }),
 ];
+/** The same, with a longer one that could not be read. */
+const backUnread = [
+  A.earlierRun("opening"),
+  A.cameBack({
+    ...{ step: 8000, until: 8000, over: "itself", stopped: 0 },
+    ...{ result: result(8000), unread: true },
+  }),
+];
 /** The longer run as far as step 9000. */
 const LATER = [
   ...[A.sharpened({ until: LONG }), step(9000), A.splatShown(9000)],
@@ -330,6 +338,34 @@ describe("each state of a splat that is made sharper", () => {
       /Your sharper splat is saved, this one is not\. Another recording/,
     ],
     [
+      "back, the sharper one not read",
+      [...backUnread, sharpenOffered(9)],
+      "save | Export splat | sharpen",
+      "Your splat is still here",
+      /^It was never saved\. Save it to keep it\. A sharper splat is here too, but it could not be read just now\. Reload the page to try again\. Making it sharper again takes its place\. Another recording/,
+    ],
+    [
+      "back, the sharper one not read, the first one saved",
+      [...backUnread, ...saveIt],
+      "save | Export splat | -",
+      "Saved",
+      /downloads.* A sharper splat is here too.*try again\. Another recording takes its place\.$/,
+    ],
+    [
+      "both, the sharper one cannot be shown",
+      [...both, switched(), A.sharperSeen(false)],
+      "save, first | Export splat | switch",
+      "This is your first splat",
+      /^The sharper one could not be shown just now\. It can still be saved\. Save keeps the first one\.$/,
+    ],
+    [
+      "both, turned to the sharper one that cannot be shown",
+      [...both, A.sharperSeen(false)],
+      "save, sharper | Export splat | switch",
+      "This is your sharper splat",
+      /^It could not be shown just now, so the picture stays as it was\. Save keeps the sharper one\.$/,
+    ],
+    [
       "back in the middle, the first one saved",
       back(1, null, { first: true }),
       "go-on | First splat | -",
@@ -396,6 +432,9 @@ describe("each state of a splat that is made sharper", () => {
     expect(ways([...both, ...saveIt, switched(), ...saveIt])).toEqual([
       ...[true, false, false],
     ]);
+    // One that could not be read is in no file either.
+    expect(ways(backUnread)).toEqual([false, true, true]);
+    expect(ways([...backUnread, ...saveIt])).toEqual([false, true, true]);
     // One of an earlier visit: the words over the button say what goes.
     const it = back(0, "itself");
     expect(ways([...it, ...saveIt])).toEqual([false, true, true]);

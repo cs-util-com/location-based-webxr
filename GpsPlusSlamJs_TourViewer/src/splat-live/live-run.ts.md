@@ -80,7 +80,10 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
     else the better one.
   - Ended early or failed, it can go on from its newest splat. Its steps do not count for the
     device's pace.
-  - A longer run that came back shows its newest splat, or the first one where that cannot be shown.
+  - A longer run that came back shows its newest splat. **Where one of the two cannot be shown, the other one is,**
+    and both can still be reached and saved. So it is at the end of the longer run, too.
+  - A sharper splat that the storage names and does not give is logged and told; `saved()` then notes the first one
+    as saved and lets go of nothing. Only a new longer run's first splat or another recording's takes its place.
   - **Not offered:** while the first splat is only in memory, for several pieces (the photos of those that are over are let go, and the
     recording leaves the storage once all were begun), with `beside=ar`, without a card, and where the photos are gone: after the
     whole save of a run that came back, and for a finished run stored by an older version of the page.

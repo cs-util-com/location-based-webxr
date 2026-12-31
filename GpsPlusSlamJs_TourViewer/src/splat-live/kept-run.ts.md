@@ -38,7 +38,8 @@ Example: `if ((await writeSplat(store, write)) === "kept") ...`
   other pieces untouched.
 - **A longer run never touches the first splat:** its own has its own file and its own place in
   the record. One that is not whole, or cannot be read just now, is left out of what is found
-  (`sharper: null`), and the first one comes back.
+  (`sharper: null`, `unread: true`), and the first one comes back. Its file and its place in the record stay
+  until a new longer run's splat takes them.
 - **The record makes the run exist.** Photos of another recording that no record names yet
   do not replace anything.
 - **"Could not be read" is not "not there":** nothing is replaced or deleted because a read

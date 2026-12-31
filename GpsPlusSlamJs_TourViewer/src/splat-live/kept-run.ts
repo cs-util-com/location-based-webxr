@@ -55,6 +55,8 @@ export interface FoundPart {
   readonly splat: KeptSplat;
   /** Of the longer run that makes it sharper; null without a whole one. */
   readonly sharper: KeptSplat | null;
+  /** The record names one that is not whole or could not be read. It stays. */
+  readonly unread: boolean;
   readonly stored: StoredStart;
 }
 
@@ -171,9 +173,11 @@ async function readPart(
     if (begun === null || numberOf(begun) !== number || carry.lastRefine > step)
       return null;
     const ply = new Blob([await splat.arrayBuffer()]);
+    const sharper = await readSharper(store, part);
     return {
       ...{ number, start: begun, splat: { ply, ...knownOf(part) } },
-      ...{ sharper: await readSharper(store, part), stored: part },
+      ...{ sharper, unread: part.sharper !== null && sharper === null },
+      stored: part,
     };
   } catch {
     return "unreadable";

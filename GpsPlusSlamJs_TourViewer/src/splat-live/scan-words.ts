@@ -222,7 +222,7 @@ export const insteadText = (live: LiveState, scan: ScanState): string | null =>
 function thoseThatGo(live: LiveState): string {
   const [one, two] = unsaved(live);
   if (two !== undefined) return "both splats";
-  return live.sharper === null || one === live.sharper.shows
+  return one === (live.sharper?.shows ?? "first")
     ? "this splat"
     : `the ${one ?? ""} splat`;
 }

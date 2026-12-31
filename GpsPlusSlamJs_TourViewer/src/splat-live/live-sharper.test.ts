@@ -438,6 +438,110 @@ describe("a longer run after the page died", () => {
     expect(back.phase()).toBe("ended");
     expect(await inPicture(back)).toBe("splat 8000");
     expect(await toSave(back)).toBe("splat 8000");
+    expect(wordsOf(state(back)).line).toMatch(
+      /^The sharper one could not be shown just now\. It can still be saved\./,
+    );
+    expect(back.log.text()).toMatch(
+      /splat of step 9000 of an earlier visit could not be shown/,
+    );
+    // It is whole all the same: it can be saved, and gone on with.
+    expect(state(back).offer).toBeGreaterThan(0);
+    back.run.switchSplat();
+    await idle();
+    expect(wordsOf(state(back)).line).toMatch(
+      /^It could not be shown just now, so the picture stays as it was\./,
+    );
+    expect(await save(back)).toBe("splat 9000");
+    expect(await bed.keys()).toHaveLength(4);
+    await back.dies();
+    expect((await settled(visit(bed))).phase()).toBe("returned");
+  });
+
+  // Why this test matters: the first splat is the shown one now where the longer
+  // run did not pay, and one that cannot be shown must not hide the other.
+  it("shows the longer splat where the first one cannot be shown", async () => {
+    const { bed, v } = await over();
+    await sharpen(v);
+    await end(v, LONG, 20);
+    await v.dies();
+    const back = await settled(visit(bed, { cannotShow: /8000/ }));
+    expect(back.phase()).toBe("ended");
+    expect(await inPicture(back)).toBe("splat 16000");
+    expect(await toSave(back)).toBe("splat 16000");
+  });
+});
+
+describe("a sharper splat that cannot be read back or shown", () => {
+  /** The storage does not give the longer run's splat. */
+  async function unread() {
+    const { bed, v } = await over();
+    await sharpen(v);
+    await end(v, LONG, 22);
+    await v.dies();
+    const record = JSON.parse((await bed.text("record")) ?? "") as {
+      parts: { sharper: { splat: string } }[];
+    };
+    const back = visit(bed);
+    back.tab.unreadable = new RegExp(record.parts[0]?.sharper.splat ?? "none");
+    await settled(back);
+    return { bed, back };
+  }
+
+  // Why this test matters: this was a silent loss: the page showed the first
+  // splat alone, and its save emptied the storage of both.
+  it("stays stored through a save of the first one, and is told of", async () => {
+    const { bed, back } = await unread();
+    const TOLD =
+      /A sharper splat is here too, but it could not be read just now/;
+    expect(await inPicture(back)).toBe("splat 8000");
+    expect(state(back).sharper).toBeNull();
+    expect(wordsOf(state(back)).line).toMatch(TOLD);
+    expect(back.log.text()).toMatch(/sharper splat .*could not be read/);
+    expect(await save(back)).toBe("splat 8000");
+    expect(wordsOf(state(back)).line).toMatch(TOLD);
+    expect(await bed.keys()).toHaveLength(4);
+    await back.dies();
+    const again = await settled(visit(bed));
+    expect(await inPicture(again)).toBe("splat 16000");
+    expect(await save(again)).toBe("splat 16000");
+    expect(await bed.keys()).toEqual([]);
+  });
+
+  // Why this test matters: a new longer run is asked for with that word on the
+  // card. Until it has a splat of its own the old one must stay.
+  it("gives way to the first splat of a new longer run", async () => {
+    const { bed, back } = await unread();
+    expect(wordsOf(state(back)).line).toMatch(
+      /Making it sharper again takes its place\./,
+    );
+    await sharpen(back);
+    const before = await bed.text("record");
+    expect(before).toContain('"step":16000');
+    await back.splat(9000);
+    await back.dies();
+    const again = await settled(visit(bed));
+    expect(await inPicture(again)).toBe("splat 9000");
+    again.run.goodEnough();
+    expect(await toSave(again)).toBe("splat 8000");
+  });
+
+  // Why this test matters: the longer run took minutes. A picture that fails
+  // at its very end must not lose what it made, nor show an older one as it.
+  it("leaves the first one shown at the end of the run, and both to save", async () => {
+    const { bed, v } = await over(undefined, { cannotShow: /16000/ });
+    await sharpen(v);
+    await v.splat(9000);
+    await end(v, LONG, 22);
+    expect(await inPicture(v)).toBe("splat 8000");
+    expect(wordsOf(state(v))).toEqual({
+      head: "This is your first splat",
+      line: "The sharper one could not be shown just now. It can still be saved. Save keeps the first one.",
+    });
+    expect(await save(v)).toBe("splat 8000");
+    v.run.switchSplat();
+    await idle();
+    expect(await save(v)).toBe("splat 16000");
+    expect(await bed.keys()).toEqual([]);
   });
 });
 

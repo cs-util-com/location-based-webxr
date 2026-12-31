@@ -82,6 +82,9 @@ Example: `store.dispatch(liveActions.paused())`.
   - The ring of that run counts from the first splat's step (`from`).
   - **At its end the longer splat is the shown one only if it is better,** else the first one stays shown;
     so a run cut short that gained nothing does not become what Save takes.
+  - **`unseen`:** the sharper splat could not be put in the picture (`sharperSeen`), or, while `sharper` is null,
+    the storage names one that could not be read. That one counts as unsaved: nothing lets it go but another
+    recording or a new longer run.
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.
   - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`.

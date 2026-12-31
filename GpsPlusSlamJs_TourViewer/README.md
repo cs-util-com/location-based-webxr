@@ -335,6 +335,8 @@ still saves the newest one it showed; that file says that it has no score.
     Saving one of them lets go of nothing: the page says that the other one is still here, and shows
     that one after a reload.
     A crash, a failed card, a full storage or a reload never leave less than that one.
+    A sharper splat that cannot be read back or shown just now is told of and stays, until a new longer run
+    or another recording takes its place.
   - It can be paused and ended early like the first run. After a reload the page offers to go on,
     or the first splat. If it fails, the page says so and shows the first splat again.
   - At the end the sharper splat is shown only if it scored higher on the photos that neither run saw;
