@@ -157,6 +157,12 @@ the book, not only the one in hand.
     that waited: both are settled as they land. The waiting Move of an item that was an entry already is not: its
     new placement stands from the tap, so the visit's settle took it, and
     that settle lands after the Move.
+  - **An item that waited before the visit's end keeps its heading.** The
+    settle waits behind it, and turns the station of an improved code with
+    the item in it. An item with the document's own heading (a new pin, a
+    Move) is turned back by that station's move (`moved` in the record)
+    before `settleLate` gives it its place; one that faces something in
+    the room gets its heading from the placement anyway.
   - The mint records its measurement (its raw inputs and visit) with the
     level in the code module (`codes.setInHand`), which clears it whenever
     the level is cleared (a new tap, an adopted print size, a tour close

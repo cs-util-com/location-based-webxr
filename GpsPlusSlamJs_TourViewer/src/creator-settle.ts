@@ -74,6 +74,7 @@ import type { CreatorAlignmentPicks } from "./creator-alignment-picks.js";
 import type { CreatorDraft } from "./creator-draft.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import type { CreatorPreviews } from "./creator-previews.js";
+import { rigidlyMoved } from "./station-geometry.js";
 import { moveStationsWithCode } from "./station-code-move.js";
 import type {
   CreatorObject,
@@ -145,6 +146,9 @@ interface VisitSettleRecord {
   readonly refused: CorrectionRefusal | null;
   /** The placements settled through it: what `settleLate` leaves alone. */
   readonly settled: Set<VisitPlacement>;
+  /** By id, the stations this settle moves once it lands, when it waited:
+   *  the items that waited before it are turned with them. */
+  moved?: ReadonlyMap<string, { from: QrGeoPose; to: QrGeoPose }>;
 }
 
 /** One code's automatic code-spot result in a visit (M6 v5.1). */
@@ -1333,6 +1337,18 @@ export function wireCreatorSettle(deps: {
     if (taken?.held === true) {
       // Waits for the draft question: it counts, and is logged, once it
       // lands; dropped, it changed nothing.
+      // After a visit's end every item of it waited before the settle.
+      if (trigger === "visit-end") {
+        const to = new Map(batch.state().stations.map((x) => [x.id, x.geo]));
+        record.moved = new Map(
+          ctx.tourDocument
+            .state()
+            .stations.map(({ id, geo: from }) => [
+              id,
+              { from, to: to.get(id) ?? from },
+            ]),
+        );
+      }
       void taken.landed?.then((landed) => {
         if (!landed) return;
         decided();
@@ -1543,7 +1559,16 @@ export function wireCreatorSettle(deps: {
           object.id === id &&
           placement !== undefined &&
           !record.settled.has(placement),
-      );
+      )
+      .map((entry) => {
+        // An item with the document's own heading keeps it, though the
+        // settle that waited turned its station with it.
+        const { object, placement } = entry;
+        const turned = record.moved?.get(object.station ?? "");
+        if (placement?.facing !== "geo" || turned === undefined) return entry;
+        const geo = rigidlyMoved(object.geo, turned.to, turned.from);
+        return { ...entry, object: { ...object, geo } };
+      });
     if (placed.length === 0) return;
     // Through what the visit settled through at its end, as a late photo:
     // the picks went with the visit.

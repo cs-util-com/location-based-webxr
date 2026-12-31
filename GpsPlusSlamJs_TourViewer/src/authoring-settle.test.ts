@@ -7289,6 +7289,64 @@ describe(
       },
     );
 
+    // Why: a settle that waits for the question about older work turns the
+    // stations an improved code takes along when it lands, with a pin of the
+    // visit that landed in one just before. That pin faces as its creator saw
+    // it: as after the same visit without the question. Swept, as the turn is
+    // the code's.
+    it.each(
+      ["a new pin", "a hosted pin's Move"].flatMap((what) =>
+        [0.5, 3, 10].flatMap((northM) =>
+          [0, 15, 30].map((yawDeg) => ({ what, northM, yawDeg })),
+        ),
+      ),
+    )(
+      "turns $what that waited as it does without the question: code moved $northM m and $yawDeg degrees",
+      async ({ what, northM, yawDeg }) => {
+        const settled = async (waits: boolean) => {
+          const { a, stored } = await secondVisit({
+            yawDeg,
+            northM,
+            walkM: 30,
+          });
+          const near = a.ctx.tourDocument
+            .entries()
+            .find(
+              (e) =>
+                e.object.kind === "shortText" && e.object.caption === "near",
+            )!.object;
+          hostInstead(a, tourOf([near]));
+          if (waits) a.ctx.store.draftGate.hold(() => undefined);
+          a.setAlignment(yawAlignment(5, [-2, 400, 3]));
+          if (what === "a new pin") {
+            await a.placePin("this visit", [3, 0, -2]);
+          } else {
+            a.setReticle([3, 0, -2]);
+            a.dom.objectList.listHandlers!.move(near.id);
+            await flush();
+          }
+          a.setAlignment(yawAlignment(yawDeg, [northM, 400, 0]));
+          a.endVisit();
+          expect(a.ctx.store.draftGate.waiting()).toBe(waits);
+          a.ctx.store.draftGate.release();
+          await flush();
+          expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+          return ["near", ...(what === "a new pin" ? ["this visit"] : [])].map(
+            (caption) => geoOf(a, caption),
+          );
+        };
+        const direct = await settled(false);
+        const waited = await settled(true);
+        waited.forEach((geo, i) => {
+          const wanted = direct[i]!;
+          expect(worldOf(geo).distanceTo(worldOf(wanted))).toBeLessThan(1e-3);
+          expect(
+            Math.abs(angleDiffDeg(headingOfGeo(geo), headingOfGeo(wanted))),
+          ).toBeLessThan(1e-2);
+        });
+      },
+    );
+
     // Why: an item placed far from every look at the code was settled by the
     // visit's own GPS. The code's move says nothing about it, so taking the
     // code back must not touch it.
