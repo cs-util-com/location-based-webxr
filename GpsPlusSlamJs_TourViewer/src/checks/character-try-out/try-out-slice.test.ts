@@ -89,6 +89,8 @@ describe("what is compared", () => {
     expect(besideShown(state())).toBe("old");
   });
 
+  // Why this test matters: a saved character whose file cannot be read must
+  // not leave the other half of the comparison empty.
   it("has a built-in one when no other saved one can be read", () => {
     read(null);
     show("new");
@@ -97,6 +99,8 @@ describe("what is compared", () => {
     expect(besideShown(state())).toBe(KING_ID);
   });
 
+  // Why this test matters: making the skeletons takes a while. Without a word
+  // the page looks broken, and a word that stays says it never ends.
   it("asks to wait until the skeletons are made", () => {
     compare();
     const waiting = hintOf(state());
