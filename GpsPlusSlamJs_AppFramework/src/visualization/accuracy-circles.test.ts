@@ -1,8 +1,8 @@
 /**
  * Tests for the shared accuracy-circles helper (app-framework home).
  *
- * Why this test matters: this helper backs the recorder's replay-setup
- * preview map, the session summary map, AND the framework's shared
+ * Why this test matters: this helper backs the recorder's map of
+ * the older recordings, the session summary map, AND the framework's shared
  * map-overlay-draw module. A regression in the validation rules (e.g. drawing
  * circles for `NaN` / negative accuracy) or the applied style options would
  * silently affect every map. These tests pin down the contract documented in

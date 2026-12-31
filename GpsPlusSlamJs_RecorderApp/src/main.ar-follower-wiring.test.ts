@@ -104,8 +104,6 @@ vi.mock('./ui/hud', () => ({
   updatePermissionStatus: vi.fn(),
   setPermissionsReady: vi.fn(),
   setSaveLocationSelected: vi.fn(),
-  setFolderImportExpanded: vi.fn(),
-  setFolderImportProgress: vi.fn(),
   updateFolderStatus: vi.fn(),
   updateSaveStatus: vi.fn(),
   updateSyncStatus: vi.fn(),

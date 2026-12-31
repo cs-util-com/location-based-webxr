@@ -115,8 +115,7 @@ export function extractElementById(elementId: string): string {
 }
 
 /**
- * The setup modal with the start screen and its pages, the settings among
- * them. `initSettingsModal` then draws the settings' controls into it.
+ * The start screen with its pages, the settings among them. `initSettingsModal` then draws the settings' controls into it.
  *
  * @returns The outer HTML of the setup-modal element
  */

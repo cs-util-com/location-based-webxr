@@ -800,7 +800,7 @@ const unfinishedSheetSlice = createSlice({
       const free = action.payload;
       state.freeBytes = isCount(free) ? free : null;
     },
-    /** "Continue to setup": the decided cards leave the sheet. */
+    /** "Continue": the decided cards leave the sheet. */
     sheetClosed(state) {
       if (state.cards.some(isUndecided)) return;
       state.cards = [];

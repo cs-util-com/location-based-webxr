@@ -836,7 +836,7 @@ async function tryLeaveSummary(): Promise<boolean> {
  * - Sync manager, trackers, map overlay
  * - OPFS session-level handles (actions/frames dirs)
  * - External save file handle (new ZIP per session)
- * - HUD state (shows setup modal, clears save location status)
+ * - HUD state (shows the start screen, without a place for the file)
  * - Session summary panel (hidden)
  *
  * Retains read permission on new recording.

@@ -14,7 +14,7 @@ npm run test:e2e
 | File                              | Purpose                                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `smoke.spec.js`                   | Basic app loading and element existence checks                                                 |
-| `setup-modal.spec.js`             | Setup modal workflow (folder selection, scenarios)                                             |
+| `setup-modal.spec.js`             | The start screen and its pages                                                                 |
 | `session-packaging.spec.js`       | The summary while the zip packages, and the setup screen list of recordings never packaged     |
 | `photo-positions.spec.js`         | The exact photo positions added to a finished zip, and what a page that dies on the way leaves |
 | `splat-scan.spec.js`              | A scan for a splat (`?for=splat`): one line and Done, the way back, settings untouched         |
@@ -34,17 +34,12 @@ The app exposes `window.testHooks` in dev mode for e2e testing. **Always prefer 
 
 ```javascript
 // Wait for hooks to be available (they're set up asynchronously)
-await page.waitForFunction(() => window.testHooks?.populateScenarios, {
+await page.waitForFunction(() => window.testHooks?.startScreen, {
   timeout: 5000,
 });
 
 // Call the real application function
-await page.evaluate(
-  (scenarios) => {
-    window.testHooks.populateScenarios(scenarios);
-  },
-  ['Scenario1', 'Scenario2']
-);
+await startScreen(page, 'scenariosFound', ['Scenario1', 'Scenario2']);
 ```
 
 ### ✅ DO: Interact Like Users
@@ -52,11 +47,8 @@ await page.evaluate(
 Click real buttons, fill real inputs, and use Playwright's locators:
 
 ```javascript
-const enterButton = page.locator('#btn-enter-ar');
-await enterButton.click();
-
-const nameInput = page.locator('#new-scenario-name');
-await nameInput.fill('My Scenario');
+await page.locator('#start-go').click();
+await page.getByRole('button', { name: /^Settings/ }).click();
 ```
 
 ### ✅ DO: Wait for Real State Changes
@@ -91,11 +83,11 @@ await page.evaluate(() => {
 If the real code doesn't dispatch an event, your test shouldn't either:
 
 ```javascript
-// BAD - real populateScenarios doesn't dispatch change
+// BAD - no tap does this
 select.dispatchEvent(new Event('change'));
 
-// GOOD - use the real function which handles state correctly
-window.testHooks.populateScenarios(['Scenario1']);
+// GOOD - the state the app itself would have
+await startScreen(page, 'scenariosFound', ['Scenario1']);
 ```
 
 ### When DOM Manipulation Is Acceptable
@@ -116,41 +108,23 @@ Some cases where direct DOM access is okay:
 
 ## Available Test Hooks
 
-The following functions are exposed via `window.testHooks` (dev mode only):
-
-| Function                                 | Purpose                                      |
-| ---------------------------------------- | -------------------------------------------- |
-| `populateScenarios(scenarios: string[])` | Simulate folder selection with scenario list |
-| `validateEnterButton()`                  | Trigger Enter AR button validation           |
-| `showRecordingControls()`                | Show recording UI (stop, ref point buttons)  |
-| `hideRecordingControls()`                | Hide recording UI, show start button         |
-| `updateGpsInfo(accuracy: number)`        | Show GPS info with accuracy value            |
-| `updateArInfo(status: string)`           | Show AR info with tracking status            |
+`window.testHooks` exists in dev mode only. Its functions are described in [`src/test-utils/e2e-hooks.ts.md`](../src/test-utils/e2e-hooks.ts.md), the helpers around them in [`test-helpers.js.md`](test-helpers.js.md).
 
 ### Example: Complete Test Pattern
 
 ```javascript
-test('scenario dropdown works correctly', async ({ page }) => {
-  // 1. Wait for app and hooks to be ready
+test('AR is offered once everything is settled', async ({ page }) => {
+  // 1. Wait for the app and what it found out about the device
+  await fakeWebXRSupport(page);
   await page.goto('/');
-  await page.locator('#setup-modal').waitFor({ state: 'visible' });
-  await page.waitForFunction(() => window.testHooks?.populateScenarios, {
-    timeout: 5000,
-  });
+  await waitForStartScreen(page);
 
-  // 2. Call real app functions
-  await page.evaluate(() => {
-    window.testHooks.populateScenarios(['Existing Scenario']);
-  });
+  // 2. Bring it into a state this browser cannot reach
+  await setPermissions(page);
+  await startScreen(page, 'saveFileChosen', 'walk.zip');
 
-  // 3. Interact like a user
-  const select = page.locator('#scenario-select');
-  await select.selectOption('Existing Scenario');
-
-  // 4. Assert on observable outcomes
-  await expect(select).toHaveValue('Existing Scenario');
-  const enterButton = page.locator('#btn-enter-ar');
-  await expect(enterButton).toBeEnabled();
+  // 3. Assert on what the user sees
+  await expect(page.locator('#start-go')).toHaveText('Open AR');
 });
 ```
 
@@ -159,15 +133,6 @@ test('scenario dropdown works correctly', async ({ page }) => {
 If you need to test a function that isn't exposed:
 
 1. Export the function from its module (e.g., `src/ui/hud.ts`)
-2. Add it to `testHooks` in `src/main.ts`:
-
-```typescript
-void import('./ui/hud').then(({ newFunction, ...others }) => {
-  (window as unknown as { testHooks: object }).testHooks = {
-    // existing hooks...
-    newFunction,
-  };
-});
-```
+2. Add it to `window.testHooks` in `src/test-utils/e2e-hooks.ts` and to `REQUIRED_TEST_HOOKS` in `test-helpers.js`
 
 3. Use it in tests with proper waiting for async initialization

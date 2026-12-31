@@ -1,8 +1,8 @@
-# index.html — UI Designer Reference
+# index.html - UI Designer Reference
 
 ## Overview
 
-Full-screen AR recording app. The user goes through **setup** (folder selection, scenario, permissions) → **AR session** (live camera + HUD) → **recording** (GPS/AR data capture with ref-point marking) → **session summary** (stats, map, download). A separate **replay** flow lets users load and play back previously recorded sessions in 3D.
+Full-screen AR recording app. The user goes through the **start screen** (permissions, place for the file) → **AR session** (live camera + HUD) → **recording** (GPS/AR data capture with ref-point marking) → **session summary** (stats, map, download). The start screen also opens earlier recordings, to replay them in 3D.
 
 The HTML defines a static skeleton; ~16 TypeScript modules in `src/ui/` populate and animate it at runtime.
 
@@ -125,57 +125,39 @@ The panel aligns its card to the top (`items-start`), and the card starts under 
 | `summary-errors`        | `pre`    | `session-summary.ts` | `.textContent` set to error/warning log                                    |
 | `btn-share-session`     | `button` | `session-summary.ts` | `.hidden` toggled; click triggers Web Share API                            |
 | `btn-view-logs`         | `button` | `session-summary.ts` | Click opens log panel                                                      |
-| `btn-new-recording`     | `button` | `session-summary.ts` | Click triggers soft reset to setup screen                                  |
+| `btn-new-recording`     | `button` | `session-summary.ts` | Click triggers soft reset to the start screen                              |
 
-#### Setup Modal
+#### Start Screen
 
-| ID                            | Tag        | Used by                        | JS interaction                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | ---------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setup-modal`                 | `div`      | `hud.ts`, `replay-handlers.ts` | `.hidden` toggled. z-index: 50                                                                                                                                                                                                                                                                                                                                                          |
-| `setup-title`                 | `h1`       | —                              | Static                                                                                                                                                                                                                                                                                                                                                                                  |
-| `btn-settings`                | `button`   | `hud.ts`                       | Click opens settings modal. `aria-label="Recording Settings"`                                                                                                                                                                                                                                                                                                                           |
-| `help-section`                | `details`  | `hud.ts`                       | `.open` toggled programmatically                                                                                                                                                                                                                                                                                                                                                        |
-| `help-section-content`        | `div`      | —                              | Static content                                                                                                                                                                                                                                                                                                                                                                          |
-| `storage-setup`               | `div`      | —                              | Container for the storage setup UI (save location + optional folder import)                                                                                                                                                                                                                                                                                                             |
-| `btn-choose-save`             | `button`   | `hud.ts`                       | Click opens save file picker. The **only mandatory** storage step. `aria-label` set                                                                                                                                                                                                                                                                                                     |
-| `save-status`                 | `p`        | `hud.ts`                       | `.textContent` set to save location path                                                                                                                                                                                                                                                                                                                                                |
-| `folder-import-section`       | `details`  | `hud.ts`                       | **Optional** folder-import step, collapsed by default; `.open` toggled by `setFolderImportExpanded` (auto-expanded when the chosen scenario has no OPFS ref points, and in replay mode)                                                                                                                                                                                                 |
-| `folder-import-hint`          | `p`        | `hud.ts`                       | One-line recovery hint shown above the folder button when auto-expanded                                                                                                                                                                                                                                                                                                                 |
-| `btn-open-folder`             | `button`   | `hud.ts`                       | Inside `folder-import-section`. Click opens File System Access API. `aria-label` set                                                                                                                                                                                                                                                                                                    |
-| `folder-status`               | `p`        | `hud.ts`                       | `.textContent` set to selected folder path                                                                                                                                                                                                                                                                                                                                              |
-| `folder-import-progress`      | `div`      | `hud.ts`                       | Container of the determinate folder-import indexing progress display (`data-testid="folder-import-progress"`); `.hidden` toggled by `setFolderImportProgress`. Exposes `role="progressbar"` with static `aria-valuemin`/`aria-valuemax` and `aria-labelledby` pointing at the text label; `hud.ts` drives `aria-valuenow` (removed when hidden) so screen readers can announce progress |
-| `folder-import-progress-text` | `p`        | `hud.ts`                       | Text label above the bar ("Recovering reference points… x / y recordings" / ✓ end-state summary)                                                                                                                                                                                                                                                                                        |
-| `folder-import-progress-bar`  | `div`      | `hud.ts`                       | Inner bar; `style.width` set to the completion percentage                                                                                                                                                                                                                                                                                                                               |
-| `scenario-select`             | `select`   | `hud.ts`                       | `<option>` elements appended dynamically; `change` listener                                                                                                                                                                                                                                                                                                                             |
-| `new-scenario-section`        | `div`      | `hud.ts`                       | `.hidden` toggled + opacity animation (CSS transition contract)                                                                                                                                                                                                                                                                                                                         |
-| `new-scenario-name`           | `input`    | `hud.ts`                       | `.value` read for custom scenario name; pre-filled with `Default Scenario` so users can tap Enter AR without typing when no existing scenarios are found                                                                                                                                                                                                                                |
-| `session-notes`               | `textarea` | `main.ts`, `hud.ts`            | `.value` read; `.disabled` toggled                                                                                                                                                                                                                                                                                                                                                      |
-| `permission-section`          | `div`      | —                              | Container for permission rows                                                                                                                                                                                                                                                                                                                                                           |
-| `perm-filestorage`            | `div`      | `hud.ts`                       | Permission row container                                                                                                                                                                                                                                                                                                                                                                |
-| `perm-filestorage-status`     | `span`     | `hud.ts`                       | `.textContent` set to status emoji. `aria-live="polite"`                                                                                                                                                                                                                                                                                                                                |
-| `perm-webxr`                  | `div`      | `hud.ts`                       | Permission row container                                                                                                                                                                                                                                                                                                                                                                |
-| `perm-webxr-status`           | `span`     | `hud.ts`                       | `.textContent` set. `aria-live="polite"`                                                                                                                                                                                                                                                                                                                                                |
-| `perm-gps`                    | `div`      | `hud.ts`                       | Permission row container                                                                                                                                                                                                                                                                                                                                                                |
-| `perm-gps-status`             | `span`     | `hud.ts`                       | `.textContent` set. `aria-live="polite"`                                                                                                                                                                                                                                                                                                                                                |
-| `perm-camera`                 | `div`      | `hud.ts`                       | Permission row container                                                                                                                                                                                                                                                                                                                                                                |
-| `perm-camera-status`          | `span`     | `hud.ts`                       | `.textContent` set. `aria-live="polite"`                                                                                                                                                                                                                                                                                                                                                |
-| `btn-request-permissions`     | `button`   | `hud.ts`                       | `.hidden` toggled; click requests device permissions. `aria-label` set                                                                                                                                                                                                                                                                                                                  |
-| `permission-error`            | `p`        | `hud.ts`                       | `.hidden` toggled; `.textContent` set to error messages                                                                                                                                                                                                                                                                                                                                 |
-| `btn-enter-ar`                | `button`   | `hud.ts`                       | `.disabled` toggled; click enters WebXR session                                                                                                                                                                                                                                                                                                                                         |
-| `enter-ar-hint`               | `p`        | `hud.ts`                       | `.textContent` set to explain why Enter AR is disabled                                                                                                                                                                                                                                                                                                                                  |
-| `webxr-warning`               | `p`        | `hud.ts`                       | `.hidden` toggled when WebXR not supported                                                                                                                                                                                                                                                                                                                                              |
+| ID                  | Tag      | Used by                     | JS interaction                                                                |
+| ------------------- | -------- | --------------------------- | ----------------------------------------------------------------------------- |
+| `setup-modal`       | `div`    | `hud.ts`, `start-screen.ts` | `.hidden` toggled. z-index: 50                                                |
+| `start-main`        | `main`   | `start-screen.ts`           | The list; `.is-dark`, `.is-first` toggled                                     |
+| `start-about-link`  | `button` | `start-screen.ts`           | `.hidden` toggled; opens the page "About"                                     |
+| `start-title`       | `h1`     | `start-screen.ts`           | `.textContent` set                                                            |
+| `start-sub`         | `p`      | `start-screen.ts`           | `.textContent` set, on a first visit only                                     |
+| `start-scene`       | `svg`    | `start-screen.ts`           | The drawing                                                                   |
+| `start-head-button` | `button` | `start-screen.ts`           | Folds the settled needs out and in; `aria-expanded`                           |
+| `start-head`        | `h2`     | `start-screen.ts`           | `.textContent` set                                                            |
+| `start-signs`       | `span`   | `start-screen.ts`           | One small sign per settled need                                               |
+| `start-rows`        | `div`    | `start-screen.ts`           | One row per entry of the list, matched by key                                 |
+| `start-hint`        | `p`      | `start-screen.ts`           | The line above the main button; the reason while that is off. `role="status"` |
+| `start-go`          | `button` | `start-screen.ts`           | The one main button; `.textContent` and `.disabled` set                       |
 
-#### Replay Setup (inside setup modal)
+A tap is read from `data-act` of the element (the acts are `StartAct` in `start-screen-model.ts`).
 
-| ID                            | Tag                | Used by                                | JS interaction                                              |
-| ----------------------------- | ------------------ | -------------------------------------- | ----------------------------------------------------------- |
-| `replay-setup`                | `div`              | `replay-ui.ts`                         | `.hidden` toggled                                           |
-| `replay-scenario-select`      | `select`           | `replay-ui.ts`                         | `<option>` elements appended dynamically                    |
-| `replay-session-list`         | `div`              | `replay-ui.ts`                         | Child `<div>` elements appended per session                 |
-| `replay-preview-map`          | `div`              | `replay-handlers.ts`, `preview-map.ts` | `.hidden` toggled; Leaflet map initialized here             |
-| `replay-ignore-loop-closures` | `input` (checkbox) | `replay-ui.ts`                         | `.checked` read at replay start to drop revisit corrections |
-| `btn-start-replay`            | `button`           | `replay-ui.ts`                         | Click starts replay playback                                |
-| `replay-hint`                 | `p`                | `replay-ui.ts`                         | `.textContent` set to hint messages                         |
+#### Pages of the Start Screen (inside `#start-page`)
+
+| ID                 | Tag       | Used by                  | JS interaction                                                                                            |
+| ------------------ | --------- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `start-page`       | `div`     | `start-screen.ts`        | `.hidden` toggled                                                                                         |
+| `start-about`      | `section` | `start-page-about.ts`    | Filled at start                                                                                           |
+| `start-scenario`   | `section` | `start-page-scenario.ts` | Filled at start                                                                                           |
+| `start-older`      | `section` | `start-page-older.ts`    | Filled at start                                                                                           |
+| `settings-modal`   | `section` | `settings-modal.ts`      | Filled at start; the ids of its controls are in `settings-groups.ts` and listed in `settings-modal.ts.md` |
+| `unfinished-sheet` | `section` | `unfinished-sheet.ts`    | Drawn from the store while it is open                                                                     |
+
+Outside of `#app`: `unfinished-scrim` and `unfinished-dialog`, the questions over the incomplete recordings (`unfinished-sheet.ts`).
 
 #### Reference Point Picker
 
@@ -183,36 +165,14 @@ The panel aligns its card to the top (`items-start`), and the card starts under 
 | ------------------------ | ----- | -------------------------------- | ------------------------------------------------------------------- |
 | `ref-point-picker-modal` | `div` | `main.ts`, `ref-point-picker.ts` | `.hidden` toggled; `.innerHTML` set by `createRefPointPickerHtml()` |
 
-#### Settings Modal
-
-| ID                                | Tag                | Used by             | JS interaction                    |
-| --------------------------------- | ------------------ | ------------------- | --------------------------------- |
-| `settings-modal`                  | `div`              | `settings-modal.ts` | `.hidden` toggled                 |
-| `btn-settings-close`              | `button`           | `settings-modal.ts` | Click hides modal                 |
-| `images-enabled`                  | `input` (checkbox) | `settings-modal.ts` | `.checked` read/set               |
-| `images-interval`                 | `input` (range)    | `settings-modal.ts` | `.value` read/set; `input` event  |
-| `images-interval-value`           | `span`             | `settings-modal.ts` | `.textContent` set (e.g., "1.0s") |
-| `images-quality`                  | `input` (range)    | `settings-modal.ts` | `.value` read/set; `input` event  |
-| `images-quality-value`            | `span`             | `settings-modal.ts` | `.textContent` set (e.g., "75%")  |
-| `images-resolution-divisor`       | `input` (range)    | `settings-modal.ts` | `.value` read/set; `input` event  |
-| `images-resolution-divisor-value` | `span`             | `settings-modal.ts` | `.textContent` set (e.g., "2×2")  |
-| `depth-enabled`                   | `input` (checkbox) | `settings-modal.ts` | `.checked` read/set               |
-| `depth-interval`                  | `input` (range)    | `settings-modal.ts` | `.value` read/set                 |
-| `depth-interval-value`            | `span`             | `settings-modal.ts` | `.textContent` set                |
-| `depth-grid`                      | `input` (range)    | `settings-modal.ts` | `.value` read/set                 |
-| `depth-grid-value`                | `span`             | `settings-modal.ts` | `.textContent` set                |
-| `btn-settings-reset`              | `button`           | `settings-modal.ts` | Click resets all to defaults      |
-| `btn-settings-save`               | `button`           | `settings-modal.ts` | Click saves and closes            |
-
 ---
 
 ### Data Attributes
 
-| Attribute                 | On                           | Selector in JS                                          | Module                 | Purpose                                                              |
-| ------------------------- | ---------------------------- | ------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
-| `data-replay-speed="{n}"` | `<button>` (7 speed presets) | `.replay-live-speed` buttons read `dataset.replaySpeed` | `replay-ui.ts`         | Replay speed multiplier values (0.1, 0.2, 0.5, 1, 2, 5, 10)          |
-| `data-legend-entry`       | `<span>` (3 legend items)    | `querySelectorAll('[data-legend-entry]')`               | `replay-ui.ts` (tests) | Identifies color legend entries (GPS, Fused VIO, Alignment)          |
-| `data-session-index`      | `<div>` (dynamic)            | `querySelectorAll('[data-session-index]')`              | `replay-ui.ts`         | Set dynamically on session list entries; read on click for selection |
+| Attribute                 | On                           | Selector in JS                                          | Module                 | Purpose                                                     |
+| ------------------------- | ---------------------------- | ------------------------------------------------------- | ---------------------- | ----------------------------------------------------------- |
+| `data-replay-speed="{n}"` | `<button>` (7 speed presets) | `.replay-live-speed` buttons read `dataset.replaySpeed` | `replay-ui.ts`         | Replay speed multiplier values (0.1, 0.2, 0.5, 1, 2, 5, 10) |
+| `data-legend-entry`       | `<span>` (3 legend items)    | `querySelectorAll('[data-legend-entry]')`               | `replay-ui.ts` (tests) | Identifies color legend entries (GPS, Fused VIO, Alignment) |
 
 ---
 
@@ -240,16 +200,13 @@ These class names are queried by JavaScript — they are **not** purely visual.
 
 These Tailwind utility classes are added/removed by TypeScript at runtime. A redesign must include them in the Tailwind configuration or replace with equivalent behavior.
 
-| Class                      | Module               | When/why                                                      |
-| -------------------------- | -------------------- | ------------------------------------------------------------- |
-| `text-green-400`           | `hud.ts`             | Sync success / permission granted status                      |
-| `text-yellow-400`          | `hud.ts`             | Sync pending / permission partial status                      |
-| `text-red-400`             | `hud.ts`             | Permission denied / error status                              |
-| `bg-gray-700/50`           | `session-summary.ts` | Failed-writes row background highlight                        |
-| `bg-blue-600`              | `replay-ui.ts`       | Selected session entry highlight                              |
-| `hover:bg-gray-600`        | `replay-ui.ts`       | Replaced on selected session entry                            |
-| `opacity-0`, `opacity-100` | `hud.ts`             | Fade animation on `new-scenario-section`                      |
-| `relative`                 | `summary-map.ts`     | Added to map container for expand/collapse button positioning |
+| Class             | Module               | When/why                                                      |
+| ----------------- | -------------------- | ------------------------------------------------------------- |
+| `text-green-400`  | `hud.ts`             | Sync success                                                  |
+| `text-yellow-400` | `hud.ts`             | Sync pending                                                  |
+| `text-red-400`    | `hud.ts`             | Error status                                                  |
+| `bg-gray-700/50`  | `session-summary.ts` | Failed-writes row background highlight                        |
+| `relative`        | `summary-map.ts`     | Added to map container for expand/collapse button positioning |
 
 ---
 
@@ -287,7 +244,6 @@ These CSS rules in `styles/app.css` are **functional**, not just visual. JS reli
 | `#app { position: relative }`                                                         | Establishes positioning context for all `position: absolute` overlays                  |
 | `html, body { overflow: hidden }`                                                     | Prevents scrollbars on full-screen AR canvas                                           |
 | `#hud { padding-top: calc(1rem + env(safe-area-inset-top)) }`                         | Mobile notch avoidance                                                                 |
-| `new-scenario-section` opacity transition                                             | `hud.ts` reads `getComputedStyle().transitionDuration` to time hide after fade-out     |
 | `#status { cursor: pointer }`                                                         | Indicates status bar is clickable (opens log panel)                                    |
 
 ---
@@ -296,40 +252,34 @@ These CSS rules in `styles/app.css` are **functional**, not just visual. JS reli
 
 Elements that get `.hidden` toggled at runtime:
 
-| Element                   | Shown when                            | Module                         |
-| ------------------------- | ------------------------------------- | ------------------------------ |
-| `gps-info`                | GPS data available during recording   | `hud.ts`                       |
-| `ar-info`                 | AR tracking active                    | `hud.ts`                       |
-| `sync-info`               | Sync in progress                      | `hud.ts`                       |
-| `frame-count-info`        | Recording active                      | `hud.ts`                       |
-| `log-panel`               | User taps status bar                  | `log-panel.ts`                 |
-| `btn-start`               | AR ready, not yet recording           | `hud.ts`                       |
-| `btn-stop`                | Recording in progress                 | `hud.ts`                       |
-| `recording-indicator`     | Recording in progress                 | `hud.ts`                       |
-| `btn-ref-point`           | Recording in progress                 | `hud.ts`                       |
-| `replay-controls`         | Replay active                         | `replay-ui.ts`                 |
-| `replay-legend`           | Replay active                         | `replay-ui.ts`                 |
-| `session-summary-panel`   | After recording stops                 | `session-summary.ts`           |
-| `setup-modal`             | Hidden during AR/recording/replay     | `hud.ts`, `replay-handlers.ts` |
-| `new-scenario-section`    | "New scenario" selected in dropdown   | `hud.ts`                       |
-| `btn-request-permissions` | Permissions not yet granted           | `hud.ts`                       |
-| `permission-error`        | Permission request failed             | `hud.ts`                       |
-| `webxr-warning`           | WebXR not supported                   | `hud.ts`                       |
-| `replay-setup`            | Session folder loaded with recordings | `replay-ui.ts`                 |
-| `replay-preview-map`      | Session selected in replay list       | `replay-handlers.ts`           |
-| `ref-point-picker-modal`  | Mark Point button clicked             | `ref-point-picker.ts`          |
-| `settings-modal`          | Settings button clicked               | `settings-modal.ts`            |
-| `btn-share-session`       | Web Share API available               | `session-summary.ts`           |
+| Element                    | Shown when                          | Module                         |
+| -------------------------- | ----------------------------------- | ------------------------------ |
+| `gps-info`                 | GPS data available during recording | `hud.ts`                       |
+| `ar-info`                  | AR tracking active                  | `hud.ts`                       |
+| `sync-info`                | Sync in progress                    | `hud.ts`                       |
+| `frame-count-info`         | Recording active                    | `hud.ts`                       |
+| `log-panel`                | User taps status bar                | `log-panel.ts`                 |
+| `btn-start`                | AR ready, not yet recording         | `hud.ts`                       |
+| `btn-stop`                 | Recording in progress               | `hud.ts`                       |
+| `recording-indicator`      | Recording in progress               | `hud.ts`                       |
+| `btn-ref-point`            | Recording in progress               | `hud.ts`                       |
+| `replay-controls`          | Replay active                       | `replay-ui.ts`                 |
+| `replay-legend`            | Replay active                       | `replay-ui.ts`                 |
+| `session-summary-panel`    | After recording stops               | `session-summary.ts`           |
+| `setup-modal`              | Hidden during AR/recording/replay   | `hud.ts`, `replay-handlers.ts` |
+| `start-page`, its sections | A page of the start screen is open  | `start-screen.ts`              |
+| `ref-point-picker-modal`   | Mark Point button clicked           | `ref-point-picker.ts`          |
+| `btn-share-session`        | Web Share API available             | `session-summary.ts`           |
 
 ---
 
 ## Legal link
 
-The setup screen's scroll area ends with `Legal notice and privacy`
+The page "About" ends with the link to the legal notice
 (`/legal/`, `data-testid="legal-link"`), the site-wide page that also
 describes this app's error reports (the framework's `utils/sentry-options.ts.md`). Required of
-every app by `tests/repo-config/legal-page.test.js`. The settings dialog ends
-with the site's switch for error reports (`data-report-switch`, filled by
+every app by `tests/repo-config/legal-page.test.js`. The settings hold,
+in the group "Your data and this app", the site's switch for error reports (`data-report-switch`, filled by
 `src/monitor-start.ts`); it acts at once, without Save.
 
 ## Dynamically Created DOM
@@ -343,9 +293,6 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 | Ref-point picker content | `ref-point-picker.ts`                 | Full form HTML (input, dropdown, buttons) via `createRefPointPickerHtml()`                                                                                                                                                                     | `#ref-point-picker-modal` (innerHTML)                             |
 | Summary map controls     | `summary-map.ts`                      | Expand (⛶) and collapse (✕) buttons with `data-testid`                                                                                                                                                                                         | `#summary-map-container`                                          |
 | Log entries              | `log-panel.ts`                        | `<div class="log-entry log-entry-{level}">`                                                                                                                                                                                                    | `#log-panel-content`                                              |
-| Scenario options         | `hud.ts`                              | `<option>` elements                                                                                                                                                                                                                            | `#scenario-select`                                                |
-| Replay session entries   | `replay-ui.ts`                        | `<div data-session-index="{n}">`                                                                                                                                                                                                               | `#replay-session-list`                                            |
-| Replay scenario options  | `replay-ui.ts`                        | `<option>` elements                                                                                                                                                                                                                            | `#replay-scenario-select`                                         |
 | Download links           | `session-summary.ts`, `zip-export.ts` | Temporary `<a>` elements (click + remove)                                                                                                                                                                                                      | `document.body`                                                   |
 | HUD menu                 | `hud-overflow-menu.ts`                | The dots `<button id="btn-hud-more">` (with `aria-expanded`, hidden without the debug panel) after a divider; the drawer `#hud-menu-drawer` with its caption `#hud-menu-caption` and one button in `#hud-menu` (`data-item="alignment-debug"`) | `.hud-pill-head` (dots), after `#hud-info` (drawer)               |
 | Alignment debug panel    | `hud-debug-wheel.ts`                  | `<div id="debug-wheel-panel" role="dialog">` (with `?debug=1`) ending in a Done button `#debug-wheel-close`; opened from the HUD menu                                                                                                          | the AR DOM-overlay root                                           |
@@ -390,11 +337,11 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 - **Visible**: After recording stops.
 - **Owner**: `session-summary.ts`, `summary-map.ts`
 
-### Setup Modal (`#setup-modal`)
+### Start Screen (`#setup-modal`)
 
-- **Appearance**: Full-screen scrollable form. Folder selection, scenario picker, notes textarea, 5 permission rows, Enter AR button. Collapsible help section. Replay section appears when session folder has recordings.
+- **Appearance**: A title and a drawing, below them one list of rows and one main button; beside each other in landscape. Light and dark follow the device.
 - **Visible**: On page load and after soft reset.
-- **Owner**: `hud.ts`, `replay-ui.ts`
+- **Owner**: `start-screen.ts`, from the rows in `start-screen-model.ts`; the look is in `styles/start-screen.css`
 
 ### Reference Point Picker (`#ref-point-picker-modal`)
 
@@ -402,11 +349,11 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 - **Visible**: When user clicks Mark Point during recording.
 - **Owner**: `ref-point-picker.ts` (content generated dynamically)
 
-### Settings Modal (`#settings-modal`)
+### Settings (`#settings-modal`)
 
-- **Appearance**: Overlay with sliders and checkboxes for image capture and depth sampling parameters.
-- **Visible**: When user clicks settings gear in setup modal.
-- **Owner**: `settings-modal.ts`
+- **Appearance**: A page of the start screen with one group open at a time, each with a summary of its values.
+- **Visible**: When the user taps the row "Settings".
+- **Owner**: `settings-modal.ts`, `settings-groups.ts`
 
 ---
 
@@ -439,4 +386,4 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 
 - Unit tests for each UI module are colocated: `src/ui/*.test.ts`
 - Tests reconstruct the HTML skeleton via `innerHTML` in `beforeEach` — they serve as executable documentation of which IDs and data attributes each module requires
-- Key test files: `hud.test.ts`, `session-summary.test.ts`, `replay-ui.test.ts`, `log-panel.test.ts`, `settings-modal.test.ts`, `ref-point-picker.test.ts`, `toast.test.ts`, `confirm-dialog.test.ts`, `summary-map.test.ts`
+- Key test files: `hud.test.ts`, `session-summary.test.ts`, `replay-ui.test.ts`, `log-panel.test.ts`, `settings-modal.test.ts`, `ref-point-picker.test.ts`, `toast.test.ts`, `start-screen-mount.test.ts`, `confirm-dialog.test.ts`, `summary-map.test.ts`

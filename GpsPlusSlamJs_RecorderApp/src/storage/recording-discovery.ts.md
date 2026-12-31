@@ -4,7 +4,7 @@
 
 Enumerates scenarios and session recordings from a `FileSystemDirectoryHandle`.
 Pure file-system/zip reading — no DOM, no Leaflet, no UI state. Backs three
-flows: the Replay Mode session picker, the recording-mode scenario dropdown, and
+flows: the list of older recordings, the scenarios offered, and
 the [`folder-manager`](folder-manager.ts.md) folder-pick scan.
 
 Lived at `ui/session-browser.ts` until 2026-07-30. It was never a UI module (its
@@ -78,7 +78,7 @@ metadata discovery only — `listSessionZipsInScenario` never sets it.
 
   Validating the ids rather than just their type is necessary because an invalid
   id fails _silently_ downstream: `cellToLatLng('garbage')` returns a garbage
-  coordinate that mis-frames `map-browser.ts` `fitToCoverage`, and
+  coordinate that mis-frames the map of the recordings, and
   `clusterCellsByZoom` drops invalid cells without complaint. This parse is the
   only place that corruption can surface.
 

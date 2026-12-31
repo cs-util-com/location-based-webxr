@@ -4,10 +4,8 @@
  * This module consolidates commonly used helper functions across multiple
  * test files to reduce code duplication and improve maintainability.
  *
- * Why this file exists: Multiple spec files (enter-ar-flow, setup-modal,
- * map-browser) contained duplicated helper functions for common
- * operations like setting storage/permission states. Centralizing them ensures
- * consistent behavior and easier maintenance.
+ * Several specs bring the start screen into the same states; one way to do it
+ * keeps them alike.
  */
 
 import { expect } from '@playwright/test';
@@ -38,7 +36,7 @@ export const TEST_HOOKS_TIMEOUT_MS = 5_000;
  *
  * Why this helper exists: Playwright's Chromium does not support WebXR.
  * Without this fake, the app enters replay mode on every page load, hiding
- * recording-specific UI elements (settings button, enter-AR flow, etc.) and
+ * everything that belongs to recording and
  * causing all recording-UI e2e tests to time out.
  *
  * @param {import('@playwright/test').Page} page - Playwright page object
@@ -129,7 +127,7 @@ export async function openIncomplete(page) {
  * an `expectedHooks` copy in the guard spec) let a hook go from the app while
  * both stale lists kept requiring it, which hung every spec's `beforeEach`. Keep
  * this list exactly in sync with the `window.testHooks` literal in
- * `src/main.ts`; the guard spec fails with a precise message when it drifts
+ * `src/test-utils/e2e-hooks.ts`; the guard spec fails with a precise message when it drifts
  * in either direction.
  */
 export const REQUIRED_TEST_HOOKS = [
@@ -166,18 +164,4 @@ export async function waitForTestHooks(page) {
     REQUIRED_TEST_HOOKS,
     { timeout: TEST_HOOKS_TIMEOUT_MS }
   );
-}
-
-/**
- * Wait for specific testHooks to be available.
- * Prefer this over a local waitForFunction when a spec only needs a
- * subset of hooks — it keeps the timeout centralised.
- *
- * @param {import('@playwright/test').Page} page
- * @param {(hooks: Record<string, unknown>) => boolean} predicate
- *   Function evaluated in the browser context that receives
- *   `window.testHooks` and returns `true` when the required hooks exist.
- */
-export async function waitForTestHooksSubset(page, predicate) {
-  await page.waitForFunction(predicate, { timeout: TEST_HOOKS_TIMEOUT_MS });
 }
