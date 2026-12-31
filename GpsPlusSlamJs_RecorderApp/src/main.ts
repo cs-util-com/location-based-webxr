@@ -916,10 +916,11 @@ export async function resetForNewRecording(): Promise<void> {
   }
 
   // The scenario's own points lie in the browser's storage, with those the
-  // recording that just ended added to them.
+  // recording that just ended added to them. Not waited for: a big folder is
+  // read for a long time, and the next recording may start meanwhile.
   const scenario = folderManager.getCurrentScenarioName();
   if (!splatScan && scenario) {
-    await folderManager.handleScenarioChange(scenario);
+    void folderManager.handleScenarioChange(scenario);
   }
 
   log.info(

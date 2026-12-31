@@ -3,8 +3,8 @@
  *
  * Reducer cases under test:
  *   - `addRefPointEntry` appends a single observation/imported entry
- *   - `setImportedRefPointEntries` replaces the entries array wholesale
- *     (used by the OPFS sidecar fast-path on startup)
+ *   - `setImportedRefPointEntries` replaces the imported entries and keeps
+ *     the live marks
  *   - `resetRefPoints` restores the initial empty state
  *
  * Why these matter: the slice is the future single source of truth for
@@ -166,24 +166,40 @@ describe('refPoints slice — reducer', () => {
     ]);
   });
 
-  it('setImportedRefPointEntries replaces the entries array wholesale', () => {
-    let state = refPointsReducer(undefined, addRefPointEntry(baseEntry));
+  // Why this test matters: reading a scenario's saved points can take longer
+  // than the start of the next recording. Points that arrive late, or none at
+  // all, must not take away what was marked meanwhile.
+  it('setImportedRefPointEntries replaces the imported entries and keeps the live marks', () => {
+    const before: RefPointEntry = {
+      id: 'cell-old',
+      timestamp: 0,
+      rawGpsPoint: RAW,
+    };
+    let state = refPointsReducer(
+      undefined,
+      setImportedRefPointEntries([before])
+    );
+    state = refPointsReducer(state, addRefPointEntry(baseEntry));
+    const live = state.entries[1]!;
     const imported: RefPointEntry[] = [
       {
         id: 'cell-a',
-        timestamp: 1,
+        timestamp: 0,
         name: 'Bench Corner',
         rawGpsPoint: RAW,
       },
       {
         id: 'cell-b',
-        timestamp: 2,
+        timestamp: 0,
         name: 'Front Door',
         rawGpsPoint: RAW,
       },
     ];
     state = refPointsReducer(state, setImportedRefPointEntries(imported));
-    expect(state.entries).toEqual(imported);
+    expect(state.entries).toEqual([...imported, live]);
+
+    state = refPointsReducer(state, setImportedRefPointEntries([]));
+    expect(state.entries).toEqual([live]);
   });
 
   it('resetRefPoints returns to the initial empty state', () => {

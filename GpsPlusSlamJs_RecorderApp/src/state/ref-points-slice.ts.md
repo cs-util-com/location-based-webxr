@@ -18,7 +18,7 @@ the recorder app.
 | `refPointsReducer`                               | reducer  | Mounted at `state.refPoints`.                                                                                                |
 | `AddRefPointEntryPayload`                        | type     | `RefPointEntry` without `frame`, plus optional `frameMovesSincePose`.                                                        |
 | `addRefPointEntry(payload)`                      | action   | Accepts `AddRefPointEntryPayload` and appends an entry stamped by the reducer.                                               |
-| `setImportedRefPointEntries(entries)`            | action   | Replaces the array wholesale (sidecar startup fast-path).                                                                    |
+| `setImportedRefPointEntries(entries)`            | action   | Replaces the imported entries (`timestamp === 0`); live marks stay, after them.                                              |
 | `resetRefPoints()`                               | action   | Restores empty initial state.                                                                                                |
 | `selectRefPointEntries(state)`                   | selector | Memoised; returns a stable empty sentinel when no entries.                                                                   |
 | `selectKnownAnchorsByCell(state)`                | selector | Memoised; groups by H3 cell `id`; first-non-null `name` per cell wins.                                                       |

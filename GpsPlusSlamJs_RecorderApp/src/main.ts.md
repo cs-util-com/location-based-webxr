@@ -19,7 +19,7 @@ This module is the entry point that runs on page load. It also exports the follo
 - **The soft reset and the imported ref points:** `resetForNewRecording()` reads the imported entries (`selectImportedRefPointEntries`, the `timestamp === 0` sidecar marker) before the reset, because the reset clears the `refPoints` slice.
   - Read folder permission still granted: it sets them on the reset store and the scenario row shows their count. The finished session's own marks are not carried.
   - Permission lost, or no folder: the reset store keeps no points of a folder.
-  - Either way the current scenario's points are then read again from the browser's storage.
+  - Either way the current scenario's points are then read again from the browser's storage; the reset does not wait for that.
 
 ## Internal Flow
 

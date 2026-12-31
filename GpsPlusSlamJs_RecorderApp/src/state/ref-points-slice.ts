@@ -112,6 +112,10 @@ function poseFrame(frameMoves: number, sinceMoves: unknown): number {
     : -1;
 }
 
+/** The one home of the marker of a saved point: it has no time of its own. */
+const isImported = (entry: { timestamp: number }): boolean =>
+  entry.timestamp === 0;
+
 const refPointsSlice = createSlice({
   name: 'refPoints',
   initialState,
@@ -127,8 +131,12 @@ const refPointsSlice = createSlice({
         frame: poseFrame(state.frameMoves ?? 0, frameMovesSincePose),
       } as (typeof state.entries)[number]);
     },
+    /** Saved points can be read late: marks made meanwhile stay. */
     setImportedRefPointEntries(state, action: PayloadAction<RefPointEntry[]>) {
-      state.entries = action.payload as typeof state.entries;
+      state.entries = [
+        ...(action.payload as typeof state.entries),
+        ...state.entries.filter((entry) => !isImported(entry)),
+      ];
     },
     resetRefPoints() {
       return initialState;
@@ -210,13 +218,12 @@ const EMPTY_ANCHORS: readonly KnownGeoAnchor[] = Object.freeze([]);
 /**
  * Returns the *imported* entries, in order: those whose `timestamp === 0`,
  * the sidecar marker written by `loadAndDisplayRefPoints` via
- * `setImportedRefPointEntries`. The one home of that marker. A stable
- * empty sentinel when there are none.
+ * `setImportedRefPointEntries`. A stable empty sentinel when there are none.
  */
 export const selectImportedRefPointEntries = createSelector(
   (state: RefPointsState) => state.entries,
   (entries): readonly RefPointEntry[] => {
-    const imported = entries.filter((e) => e.timestamp === 0);
+    const imported = entries.filter(isImported);
     return imported.length === 0 ? EMPTY_ENTRIES : imported;
   }
 );

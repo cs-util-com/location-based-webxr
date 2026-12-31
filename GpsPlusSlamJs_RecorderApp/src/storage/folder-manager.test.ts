@@ -1492,6 +1492,37 @@ describe('createFolderManager', () => {
       expect(start().scenarios).not.toContain('Elsewhere');
     });
 
+    // Why this test matters: the same holds when the wrong folder cannot be
+    // read, a card pulled out for example: its error is nobody's any more.
+    it('drops a replaced folder whose scenarios could not be read', async () => {
+      const wrong = { name: 'wrong' } as FileSystemDirectoryHandle;
+      const right = { name: 'right' } as FileSystemDirectoryHandle;
+      let failed!: (reason: Error) => void;
+      vi.mocked(listScenariosFromFolder).mockImplementation((folder) =>
+        folder === wrong
+          ? new Promise((_resolve, reject) => (failed = reject))
+          : Promise.resolve([])
+      );
+      vi.mocked(indexRefPointDefinitionsFromFolder).mockResolvedValue(
+        indexResult([])
+      );
+      const { manager, deps } = createFolderManagerWithDefaults();
+
+      vi.mocked(getReadFolderHandle).mockReturnValue(wrong);
+      const first = manager.handleOpenFolder();
+      await vi.waitFor(() =>
+        expect(listScenariosFromFolder).toHaveBeenCalledWith(wrong)
+      );
+      vi.mocked(getReadFolderHandle).mockReturnValue(right);
+      await manager.handleOpenFolder();
+      failed(new Error('gone'));
+      await first;
+
+      const read = vi.mocked(indexRefPointDefinitionsFromFolder).mock.calls;
+      expect(read.map(([folder]) => folder)).toEqual([right]);
+      expect(deps.showError).not.toHaveBeenCalled();
+    });
+
     it('surfaces a non-abort failure on the screen and via the settled callback', async () => {
       vi.mocked(indexRefPointDefinitionsFromFolder).mockRejectedValue(
         new Error('boom')

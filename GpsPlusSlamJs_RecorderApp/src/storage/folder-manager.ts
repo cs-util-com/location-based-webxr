@@ -216,6 +216,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
       dispatch(scenariosFound(allScenarios));
     } catch (err) {
       log.error('Unexpected error during folder scan:', err);
+      if (getReadFolderHandle() !== folderHandle) return await read;
       deps.showError('The scenarios of this folder could not be read.');
     }
 

@@ -2226,7 +2226,22 @@ describe('resetForNewRecording (soft reset)', () => {
     await resetForNewRecording();
 
     expect(setCurrentScenario).toHaveBeenCalledWith('Park');
-    expect(getImportedRefPoints()).toHaveLength(1);
+    await vi.waitFor(() => expect(getImportedRefPoints()).toHaveLength(1));
+  });
+
+  // Why this test matters: a big folder is read for a long time. A reset that
+  // waited for it would swallow the "New Recording" of the next recording.
+  it('is done before the stored points are read', async () => {
+    let opened!: (handle: null) => void;
+    vi.mocked(setCurrentScenario).mockReturnValueOnce(
+      new Promise((resolve) => (opened = resolve))
+    );
+    setCurrentScenarioName('Park');
+
+    await resetForNewRecording();
+
+    expect(setCurrentScenario).toHaveBeenCalledWith('Park');
+    opened(null);
   });
 
   // Why this test matters: The session name must be empty so a new name is
