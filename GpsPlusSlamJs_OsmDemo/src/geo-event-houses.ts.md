@@ -12,6 +12,8 @@ this file adds what the search needs around it.
   - `heatAt(cell)`: the heat in the category, 1 where nothing is mapped. A cell
     nobody has scored is scored now. `undefined` while its map tile is not here,
     and the tile is then among the missing ones.
+    That is asked before the state of the cell: the picture is drawn over the
+    rim of the map, and ground without its tile is then kept as empty.
   - `groundAt(cell)`: `createHouseMap`'s answer for the category.
   - `hexagonOf(cell)`: the 343 small cells of its search hexagon of level 10. It
     scores them and the ground beside them first, because the search compares
@@ -40,6 +42,8 @@ for (const tile of houses.takeMissingTiles()) await fetchTile(tile);
 
 `geo-event-houses.test.ts`: the whole hexagon is scored, heat is scored when it is
 asked for, missing tiles are named once and dropped when a place has its answer.
+Ground that was drawn without its map tile is unknown to `heatAt` and
+`hexagonOf`, so no hall is taken while the ground outside waits for a tile.
 The searches of the whole pipeline are in the same file: an event leaves a house,
-the map tiles that a house reaches into are fetched, one that does not load ends
-the search, and every device gets the same quest in a tile (`demo-pipeline.ts.md`).
+the map tiles that a house reaches into are fetched, one that did not load for the
+picture is asked for again, one that does not load ends the search, and every device gets the same quest in a tile (`demo-pipeline.ts.md`).

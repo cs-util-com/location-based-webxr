@@ -23,7 +23,9 @@ import {
   FETCH_RES,
   FIELD_RES,
   QUARTER_HOUR_MS,
+  SCORE_CHUNK_RES,
   SCORE_DISK_MAX_RADIUS,
+  bestPickForTile,
   eventCandidates,
   nextEventTime,
   parseRuleTable,
@@ -44,6 +46,7 @@ const TABLE = parseRuleTable(
   { source: "test", fetchedAt: 0 },
 );
 
+const TIME = 1_700_000_000_000;
 const HOME = latLngToCell(50.1, 8.6, FETCH_RES);
 const [middleLat, middleLng] = cellToLatLng(HOME);
 const MIDDLE = latLngToCell(middleLat, middleLng, AFFORDANCE_RES);
@@ -158,13 +161,108 @@ describe("searchHousesOf", () => {
     expect(houses.groundAt(MIDDLE)).toBeUndefined();
     expect(houses.takeMissingTiles()).toEqual([HOME]);
   });
+
+  // Why this test matters: a picture is drawn over the rim of the map, also when
+  // the next tile did not load. Its ground is kept as empty then. A search that
+  // believes it never asks for the tile, and has no quest there for ever.
+  it("takes ground without its map tile for unknown, though it was drawn", () => {
+    const index = new AffordanceIndex({ table: TABLE });
+    index.acceptTile(tileOf(HOME, []));
+    const isBeyond = (cell: string) => toFetchTile(cell) !== HOME;
+    // A hexagon at the rim of the tile, and the ground beside it.
+    const edge = cellToChildren(HOME, FIELD_RES).find((hexagon) =>
+      gridDisk(hexagon, 1).some(isBeyond),
+    );
+    if (edge === undefined) throw new Error("no hexagon at the rim");
+    const inside = cellToCenterChild(edge, AFFORDANCE_RES);
+    const [lat, lng] = cellToLatLng(inside);
+    index.update({ lat, lng }, SCORE_DISK_MAX_RADIUS);
+    const beyond = gridDisk(inside, 20).find(isBeyond) ?? "";
+    expect(index.cellState(beyond).state).toBe("empty");
+    const ground = searchHousesOf(index, TABLE, "walkable");
+
+    expect(ground.heatAt(beyond)).toBeUndefined();
+    expect(ground.takeMissingTiles()).toEqual([toFetchTile(beyond)]);
+    ground.hexagonOf(inside);
+    expect(ground.takeMissingTiles()).toContain(toFetchTile(beyond));
+
+    // Its map comes: what was kept as empty is forgotten.
+    index.acceptTile(
+      tileOf(toFetchTile(beyond), [
+        square(1, cellToLatLng(beyond), 0.002, { leisure: "park" }),
+      ]),
+    );
+    expect(ground.heatAt(beyond)).toBe(3);
+  });
+
+  // Why this test matters: a hall counts only where nothing outside fits in its
+  // hexagon. Ground at the rim that fits because of a park in the next map tile
+  // must not be taken for cold only because that tile did not load for once.
+  it("takes no hall while the ground outside waits for a map tile", () => {
+    const placeOf = (cell: string) => {
+      const [lat, lng] = cellToLatLng(cell);
+      return { lat, lng };
+    };
+    /** The ground beside a hexagon at the rim that lies in the next tile. */
+    const beyondOf = (cell: string) =>
+      cellToChildren(cellToParent(cell, FIELD_RES), AFFORDANCE_RES)
+        .flatMap((each) => gridDisk(each, 1))
+        .filter((each) => toFetchTile(each) !== HOME);
+    /** A hall that is known without the next map tile, though near its rim. */
+    const hallAtTheRim = () => {
+      for (const hexagon of cellToChildren(HOME, FIELD_RES)) {
+        const [beyond] = beyondOf(cellToCenterChild(hexagon, AFFORDANCE_RES));
+        if (beyond === undefined) continue;
+        for (const chunk of cellToChildren(hexagon, SCORE_CHUNK_RES)) {
+          const cell = cellToCenterChild(chunk, AFFORDANCE_RES);
+          const at = cellToLatLng(cell);
+          const map = [
+            square(1, at, 0.0003, { building: "yes" }),
+            square(2, at, 0.0001, { leisure: "park" }),
+          ];
+          const index = new AffordanceIndex({ table: TABLE });
+          index.acceptTile(tileOf(HOME, map));
+          const { groundAt } = searchHousesOf(index, TABLE, "walkable");
+          if (groundAt(cell) === "usableHouse")
+            return { index, hall: cell, beyond };
+        }
+      }
+      throw new Error("no such hall");
+    };
+    const { index, hall, beyond } = hallAtTheRim();
+    // The picture is drawn without the next tile.
+    index.update(placeOf(hall), SCORE_DISK_MAX_RADIUS);
+    expect(index.cellState(beyond).state).toBe("empty");
+    const houses = searchHousesOf(index, TABLE, "walkable");
+    const { lat, lng } = placeOf(hall);
+    const pick = () =>
+      bestPickForTile({
+        bbox: { south: lat, north: lat, west: lng, east: lng },
+        globalSeed: 1,
+        eventTime: TIME,
+        toCell: () => hall,
+        toLatLng: placeOf,
+        heatAt: houses.heatAt,
+        neighbours: (cell) => gridDisk(cell, 1),
+        steps: 0,
+        batches: 1,
+        houses,
+      });
+
+    expect(pick()).toBeUndefined();
+    const missing = houses.takeMissingTiles();
+    expect(missing).toContain(toFetchTile(beyond));
+
+    for (const tile of missing) index.acceptTile(tileOf(tile, []));
+    // Nothing outside after all: the hall counts.
+    expect(pick()?.cell).toBe(hall);
+  });
 });
 
 /** `GEO_EVENT_SEED`, mirrored from `demo-pipeline.ts`. */
 const GEO_EVENT_SEED = 20260804;
 
 describe("a geo-event and the houses of the town", () => {
-  const TIME = 1_700_000_000_000;
   const AT = { lat: 50.9413, lng: 6.9583 };
   const PARK = square(1, [AT.lat, AT.lng], 0.05, { leisure: "park" });
 
@@ -498,6 +596,84 @@ describe("a geo-event and the houses of the town", () => {
     const { event } = await pipeline.geoEvent(AT, "walkable", TIME);
     expect(event.picks).toEqual([]);
     expect(asked).toHaveLength(1);
+  });
+
+  const cellAt = ({ lat, lng }: LatLng) =>
+    latLngToCell(lat, lng, AFFORDANCE_RES);
+  /** The tiles and quarter hours of one map tile. */
+  function* tilesInTime(home: string) {
+    for (let quarter = 0; quarter < 96; quarter += 1) {
+      const now = TIME + quarter * QUARTER_HOUR_MS;
+      for (const tile of cellToChildren(home, EVENT_TILE_RES))
+        yield { tile, now };
+    }
+  }
+  /**
+   * The quest of a player whose picture was drawn while a map tile did not load
+   * for once, and of one whose map always loaded.
+   */
+  const withAndWithoutFailure = async (
+    { at, tile, now }: { at: LatLng; tile: string; now: number },
+    home: string,
+    mapOf: (tile: string) => readonly OsmFeature[],
+  ) => {
+    const run = async (fails: boolean) => {
+      const asked: string[] = [];
+      const whole = sourceOf(mapOf, asked);
+      let isOnline = !fails;
+      const pipeline = new DemoPipeline({
+        table: TABLE,
+        source: {
+          ...whole,
+          fetchTile: (each, options) =>
+            isOnline || each === home
+              ? whole.fetchTile(each, options)
+              : Promise.reject(new Error("no connection")),
+        },
+      });
+      await pipeline.update(at, "walkable", undefined, SCORE_DISK_MAX_RADIUS);
+      isOnline = true;
+      asked.length = 0;
+      const { event } = await pipeline.geoEvent(at, "walkable", now);
+      return { asked, quest: questOf(event, tile, now) };
+    };
+    return { online: await run(false), failed: await run(true) };
+  };
+
+  // Why this test matters: a phone loses its connection while the picture is
+  // drawn, and has it back when the player asks for a quest. The player beside
+  // them has a quest there, so they need the same one.
+  it("fetches a map tile that did not load for the picture, and finds the same quest", async () => {
+    const home = latLngToCell(AT.lat, AT.lng, FETCH_RES);
+    const spotAtTheRim = () => {
+      for (const { tile, now } of tilesInTime(home)) {
+        const reach = batchOf(tile, 0, now).flatMap((at) =>
+          gridDisk(cellAt(at), 6),
+        );
+        const beyond = reach.find((cell) => toFetchTile(cell) !== home);
+        if (beyond === undefined) continue;
+        // The player stands beside the first ground that is not here.
+        for (const cell of gridDisk(beyond, 20)) {
+          const [lat, lng] = cellToLatLng(cell);
+          if (
+            toFetchTile(cell) === home &&
+            latLngToCell(lat, lng, EVENT_TILE_RES) === tile
+          )
+            return { at: { lat, lng }, tile, now };
+        }
+      }
+      throw new Error("no such place");
+    };
+
+    const { online, failed } = await withAndWithoutFailure(
+      spotAtTheRim(),
+      home,
+      () => [square(1, cellToLatLng(home), 0.09, { leisure: "park" })],
+    );
+
+    expect(online.quest).toHaveLength(1);
+    expect(failed.asked.length).toBeGreaterThan(0);
+    expect(failed.quest).toEqual(online.quest);
   });
 
   // Why this test matters: the tiles around are searched only on ground that is

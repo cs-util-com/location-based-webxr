@@ -12,6 +12,7 @@ import {
   FIELD_RES,
   type RuleTable,
   SCORE_CHUNK_RES,
+  toFetchTile,
 } from "osm-h3";
 import { createHouseMap } from "osm-h3/houses";
 import {
@@ -45,13 +46,21 @@ export function searchHousesOf(
     unscored.clear();
     return [...tiles];
   };
-  const score = (cells: readonly string[]) => {
-    for (const tile of index.ensureScored(cells).missingTiles)
-      unscored.add(tile);
+  /**
+   * Whether the map tile of a cell is here, which is missing otherwise. Asked
+   * before its state is read: the picture is drawn over the rim of the map, and
+   * the ground there is kept as empty.
+   */
+  const isHere = (cell: string): boolean => {
+    const tile = toFetchTile(cell);
+    if (index.heldTile(tile) !== undefined) return true;
+    unscored.add(tile);
+    return false;
   };
   return {
     heatAt(cell) {
-      if (index.cellState(cell).state === "unknown") score([cell]);
+      if (!isHere(cell)) return undefined;
+      if (index.cellState(cell).state === "unknown") index.ensureScored([cell]);
       const known = index.cellState(cell);
       if (known.state === "unknown") return undefined;
       // Nothing is mapped there: the heat that changes no product.
@@ -66,8 +75,10 @@ export function searchHousesOf(
           gridDisk(chunk, 1),
         ),
       );
-      score(
-        [...chunks].map((chunk) => cellToCenterChild(chunk, AFFORDANCE_RES)),
+      index.ensureScored(
+        [...chunks]
+          .map((chunk) => cellToCenterChild(chunk, AFFORDANCE_RES))
+          .filter(isHere),
       );
       return cellToChildren(hexagon, AFFORDANCE_RES);
     },
