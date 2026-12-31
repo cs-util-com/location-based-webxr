@@ -16,6 +16,7 @@ import {
   permissionsAnswered,
   permissionsAsked,
   permissionQuestionFailed,
+  permissionsRead,
   recordingChosen,
   recordingRead,
   saveFileSettled,
@@ -74,7 +75,10 @@ describe('the file of the next recording', () => {
 
 describe('the permission questions', () => {
   const answer = (allMandatoryReady: boolean) =>
-    permissionsAnswered({ allMandatoryReady } as PermissionCheckResult);
+    permissionsAnswered({
+      webxr: { supported: true, granted: true },
+      allMandatoryReady,
+    } as PermissionCheckResult);
 
   // Why this test matters: the button is off while the browser asks. An answer
   // or a failure that leaves `asking` on would keep it off for good.
@@ -90,6 +94,38 @@ describe('the permission questions', () => {
     expect(after(permissionsAsked(), permissionQuestionFailed())).toMatchObject(
       { asking: false, problem: expect.stringContaining('try again') }
     );
+  });
+
+  const ar = (supported: boolean, granted: boolean | null) =>
+    ({ webxr: { supported, granted } }) as PermissionCheckResult;
+
+  // Why this test matters: the question opens AR for a moment, and any fault
+  // of that moment reads as "not supported". Taken at its word, a phone that
+  // can record would be told that it cannot, with no way to try again.
+  it('keeps a device able to record when AR fails for the question', () => {
+    const state = after(
+      permissionsRead(ar(true, null)),
+      permissionsAnswered(ar(false, null))
+    );
+    expect(state.arProbeFailed).toBe(true);
+    expect(state.permissions?.webxr).toMatchObject({
+      supported: true,
+      granted: false,
+    });
+    const again = startScreenReducer(
+      state,
+      permissionsAnswered(ar(true, true))
+    );
+    expect(again).toMatchObject({ asked: true, arProbeFailed: false });
+  });
+
+  it('believes the check that a device has no AR', () => {
+    const state = after(
+      permissionsRead(ar(false, null)),
+      permissionsAnswered(ar(false, null))
+    );
+    expect(state.permissions?.webxr.supported).toBe(false);
+    expect(state.arProbeFailed).toBe(false);
   });
 });
 

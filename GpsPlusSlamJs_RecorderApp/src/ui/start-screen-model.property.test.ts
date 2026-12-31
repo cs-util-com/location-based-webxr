@@ -44,7 +44,9 @@ const start: fc.Arbitrary<StartScreenState> = fc
     storage: fc.constantFrom('opening', 'ready', 'failed' as const),
     permissions: fc.option(permissions, { nil: null }),
     asking: fc.boolean(),
+    asked: fc.boolean(),
     stillRefused: fc.boolean(),
+    arProbeFailed: fc.boolean(),
     saveFile: fc.constantFrom(
       { status: 'open' } as const,
       { status: 'cancelled' } as const,

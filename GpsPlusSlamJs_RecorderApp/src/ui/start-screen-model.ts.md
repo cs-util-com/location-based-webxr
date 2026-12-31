@@ -35,7 +35,7 @@ The first that applies decides the main button:
 - A list that is being loaded again counts as "checking": its old cards may be about a zip that is complete by now.
 - Every state has words for the button and for the line above it. When the button is off, that line is the reason, and a `problem` waits.
 - A mode lists the same rows in every state; `gone` folds them away. So a row can fold in and out without the others moving in the list.
-- For a scan, a refused location counts as left out. For a recording it is in the way.
+- For a scan, a location that was refused, dismissed or did not come in time counts as left out once the questions were asked. For a recording it is in the way.
 - The storage is a row only when it fails: nothing is asked about it.
 
 ## Example

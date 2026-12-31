@@ -86,8 +86,12 @@ export interface StartScreenState {
   readonly storage: 'opening' | 'ready' | 'failed';
   readonly permissions: PermissionCheckResult | null;
   readonly asking: boolean;
+  /** The questions were answered once, whatever the answers were. */
+  readonly asked: boolean;
   /** The last question ended with something still refused. */
   readonly stillRefused: boolean;
+  /** The device has AR, but it did not start for the last question. */
+  readonly arProbeFailed: boolean;
   readonly saveFile: SaveFileState;
   readonly ar: 'closed' | 'opening' | 'failed';
   readonly arReason: string;
@@ -123,7 +127,9 @@ export const initialStartScreenState: StartScreenState = {
   storage: 'opening',
   permissions: null,
   asking: false,
+  asked: false,
   stillRefused: false,
+  arProbeFailed: false,
   saveFile: { status: 'open' },
   ar: 'closed',
   arReason: '',
@@ -171,12 +177,26 @@ const startScreenSlice = createSlice({
     permissionsAnswered: (
       state,
       action: PayloadAction<PermissionCheckResult>
-    ) => ({
-      ...state,
-      permissions: action.payload,
-      asking: false,
-      stillRefused: !action.payload.allMandatoryReady,
-    }),
+    ) => {
+      const { webxr } = action.payload;
+      // The question opens AR for a moment, and every fault of that moment
+      // reads as "not supported". Only the check knows whether there is AR.
+      const arProbeFailed =
+        state.permissions?.webxr.supported === true && !webxr.supported;
+      return {
+        ...state,
+        permissions: arProbeFailed
+          ? {
+              ...action.payload,
+              webxr: { ...webxr, supported: true, granted: false },
+            }
+          : action.payload,
+        asking: false,
+        asked: true,
+        stillRefused: !action.payload.allMandatoryReady,
+        arProbeFailed,
+      };
+    },
     permissionQuestionFailed: (state) => ({
       ...state,
       asking: false,

@@ -279,6 +279,30 @@ describe('the needs', () => {
     });
   });
 
+  // Why this test matters: indoors no position may come in time, and a
+  // dismissed question reads as open again. A scan needs no position, so it
+  // must not send the person back to a question they answered.
+  it('asks for the location of a scan once, for a walk until it is there', () => {
+    const open = { permissions: permissions({ geolocation: OPEN }) };
+    expect(view({ ...open, mode: 'splat' }).goAct).toBe('ask');
+    const scan = view({ ...open, mode: 'splat', asked: true });
+    expect(scan.goAct).toBe('enter');
+    expect(view({ ...open, asked: true }).goAct).toBe('ask');
+  });
+
+  // Why this test matters: the way out of a passing fault is another try, not
+  // the site settings, where nothing is blocked.
+  it('offers another try when AR did not start for the question', () => {
+    const v = view({
+      permissions: permissions({ webxr: NO }),
+      arProbeFailed: true,
+      stillRefused: true,
+    });
+    expect(v).toMatchObject({ go: 'Try again', goAct: 'ask' });
+    expect(row(v, 'ar').name).toBe('AR did not start');
+    expect(v.hint).not.toContain('blocked');
+  });
+
   // Why this test matters: the compass only makes a recording better. A
   // refused one must not hold it.
   it('never waits for the compass', () => {

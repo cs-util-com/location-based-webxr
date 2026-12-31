@@ -161,8 +161,13 @@ function permissionState(
   };
   const { supported, granted } = { ar, camera, place }[need];
   if (granted === true) return 'ok';
-  if (supported && granted === null) return 'open';
-  return need === 'place' && start.mode === 'splat' ? 'left' : 'blocked';
+  // A scan needs no position: one that did not come in time, or a question
+  // that was dismissed, is not asked again.
+  const optional = need === 'place' && start.mode === 'splat';
+  if (supported && granted === null && !(optional && start.asked)) {
+    return 'open';
+  }
+  return optional ? 'left' : 'blocked';
 }
 
 function storeState({ permissions, storage }: StartScreenState): NeedState {
@@ -298,11 +303,18 @@ function storeRow(
 }
 
 function blockedRow(
-  { permissions }: StartScreenState,
+  { permissions, arProbeFailed }: StartScreenState,
   need: 'ar' | 'camera' | 'place',
   name: string
 ): RowBody {
   const row = { mark: 'cross', tone: 'no' } as const;
+  if (need === 'ar' && arProbeFailed) {
+    return {
+      ...row,
+      name: 'AR did not start',
+      text: 'It may be busy or being updated.',
+    };
+  }
   const missing = {
     ar: false,
     camera: permissions?.camera.supported === false,
@@ -533,13 +545,14 @@ function askWords(start: StartScreenState, splat: boolean): Words {
 }
 
 function blockedWords(start: StartScreenState, splat: boolean): Words {
-  const several =
-    ASKED.filter((n) => needState(start, n) === 'blocked').length > 1;
+  const blocked = ASKED.filter((n) => needState(start, n) === 'blocked');
+  const several = blocked.length > 1;
+  const onlyProbe = !several && blocked[0] === 'ar' && start.arProbeFailed;
   return {
     head: several ? 'Some things are in the way' : 'One thing is in the way',
     hint: start.asking
       ? 'Your browser is asked again.'
-      : start.stillRefused
+      : start.stillRefused && !onlyProbe
         ? 'It is still blocked. Allow it at the sign beside the web address.'
         : cannotRun(splat),
     go: 'Try again',
