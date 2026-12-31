@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { madeSkeleton } from "../../test-support/made-skeleton";
 import { stickOf, type Spot, type SpotName } from "../../theater/skeleton";
 import {
+  mayUndoReplace,
   pageActions,
   pageReducer,
   pageStart,
@@ -252,5 +253,35 @@ describe("a figure that could not be saved", () => {
     );
     const end = pageActions.savingEnded({ key: "sheet:a", saved });
     expect(after(other, end)).toBe(other);
+  });
+});
+
+// Why: Undo of a delete brings a character back onto the canvas, and what was
+// there goes. A picture that is on no other place would be gone for good.
+describe("whether Undo of a delete may replace the canvas", () => {
+  const { pictureAsked, pictureSettled, cutNotSaved } = pageActions;
+  const show = (how: { isAlone?: true }, unsaved?: string): Action =>
+    figureShown({
+      figure: { ...FIGURE, ...how },
+      ...{ guess, kept: null, unsaved },
+    });
+
+  it("may when a character is there", () => {
+    expect(mayUndoReplace(shown)).toBe(true);
+  });
+
+  it("may not beside a figure that is not saved, or that nobody saves", () => {
+    expect(mayUndoReplace(after(shown, show({}, "no room")))).toBe(false);
+    expect(mayUndoReplace(after(shown, cutNotSaved("no room")))).toBe(false);
+    expect(mayUndoReplace(after(shown, show({ isAlone: true })))).toBe(false);
+  });
+
+  it("may only when the last picture that was opened is settled", () => {
+    const two = after(shown, pictureAsked(), pictureAsked());
+    expect(mayUndoReplace(two)).toBe(false);
+    const one = after(two, pictureSettled());
+    // Another figure that comes meanwhile does not end it.
+    expect(mayUndoReplace(after(one, show({})))).toBe(false);
+    expect(mayUndoReplace(after(one, pictureSettled()))).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ What the page is about: the figure, its skeleton with every step back, what is s
 ## Public API
 
 - `pageReducer`, `pageActions`, `pageStart(kept?)`, `SkeletonPageState`.
+- `mayUndoReplace(state)`: whether Undo of a delete may put that character onto the canvas again. Not while a picture that a person opened is on its way (`opening`, counted by `pictureAsked` and `pictureSettled`), and not in the place of a figure that is not saved or never will be.
 
 ## Invariants & assumptions
 

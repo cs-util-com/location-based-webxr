@@ -81,6 +81,8 @@ export interface SkeletonPageState {
   readonly isBusy: boolean;
   /** What that is doing now, in words; empty for nothing in particular. */
   readonly doing: string;
+  /** So many pictures that a person opened are on their way. */
+  readonly opening: number;
   /** What went wrong, in words. */
   readonly trouble: string;
   /** Set for a figure that should be in the library and is not: why, and
@@ -109,7 +111,7 @@ export interface SkeletonPageState {
 
 export const pageStart = (kept: KeptPage = NEW_PAGE): SkeletonPageState => ({
   ...{ figure: null, isBusy: true, doing: "", trouble: "", effects: null },
-  ...{ isKept: true, unsaved: null },
+  ...{ isKept: true, unsaved: null, opening: 0 },
   ...{ guess: null, skeleton: null, past: [], future: [], before: null },
   selected: null,
   ...kept,
@@ -154,6 +156,9 @@ const slice = createSlice({
       ...state,
       doing: payload,
     }),
+    pictureAsked: (state) => ({ ...state, opening: state.opening + 1 }),
+    /** It is on the canvas, or something came between. */
+    pictureSettled: (state) => ({ ...state, opening: state.opening - 1 }),
     troubleRead: (state) => ({ ...state, trouble: "" }),
     figureFailed: (state, { payload }: PayloadAction<string>) => ({
       ...state,
@@ -361,6 +366,15 @@ const slice = createSlice({
     }),
   },
 });
+
+/** Whether Undo of a delete may put that character onto the canvas. A picture
+ *  that is not saved, or not yet, may be nowhere else. */
+export const mayUndoReplace = ({
+  opening,
+  unsaved,
+  figure,
+}: SkeletonPageState): boolean =>
+  opening === 0 && unsaved === null && !figure?.isAlone;
 
 export const pageReducer = slice.reducer;
 export const pageActions = slice.actions;

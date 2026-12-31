@@ -117,6 +117,7 @@ import { createPageSheets } from "./page-sheets";
 import { createPictureFigures } from "./picture-figures";
 import { listenForPictures } from "./picture-ways";
 import {
+  mayUndoReplace,
   pageActions,
   pageReducer,
   pageStart,
@@ -553,12 +554,10 @@ export function startSkeletonPage(root: Document): void {
   const lastOf = (key: string, given: Skeleton | null): Skeleton | null =>
     getState().figure?.key === key ? ownSkeleton() : given;
 
-  /** So many pictures are on their way. */
-  let opening = 0;
   function bring(choice: FigureChoice): void {
-    opening++;
+    dispatch(pageActions.pictureAsked());
     void figures.ask(choice).finally(() => {
-      opening--;
+      dispatch(pageActions.pictureSettled());
       // It took the place of the next one while the figure was deleted.
       const { figure, isBusy, trouble } = getState();
       if (isBusy || !isDeleted(figure?.libraryId)) return;
@@ -724,11 +723,9 @@ export function startSkeletonPage(root: Document): void {
     remove(entry) {
       const isShown = getState().figure?.libraryId === entry.libraryId;
       shelf.remove(entry, () => {
-        // A picture that is not saved, or not yet, may be nowhere else.
-        const { figure, unsaved } = getState();
-        const isElsewhere = unsaved === null && !figure?.isAlone;
-        const isFree = opening === 0 && isElsewhere;
-        if (isShown && isFree) void figures.ask(savedCharacter(entry));
+        if (isShown && mayUndoReplace(getState())) {
+          void figures.ask(savedCharacter(entry));
+        }
       });
       // Who corrects a point of one that goes away would lose it.
       if (isShown) void showAnother();
