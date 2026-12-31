@@ -247,7 +247,7 @@ export function wordsOf(s: LiveState): Words {
               "Making it sharper did not work",
               joined(
                 "Here is your first splat again, as it was.",
-                onceSaved(s),
+                ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
               ),
             )) ??
         afterSave(s) ??
@@ -281,17 +281,22 @@ export function wordsOf(s: LiveState): Words {
         afterSave(s) ??
         words(
           "It had to stop early",
-          s.goal > 1 && s.finished.length > 0
-            ? `${why} What is finished is fine${canGoOn(s) ? ": save it, or reload the page to go on from here." : " and can still be saved."}`
-            : s.kept === null
-              ? `${why} Reload the page to try again.`
-              : orPart(
-                  s,
-                  canGoOn(s)
-                    ? `${why} Your splat is fine: save it, or reload the page to go on from here.`
-                    : `${why} Your splat is fine and can still be saved.`,
-                  PART,
-                ),
+          s.sharper !== null
+            ? joined(
+                ...[why, "Both splats are fine and can still be saved."],
+                ...[saveKeeps(s), neverSaved(s)],
+              )
+            : s.goal > 1 && s.finished.length > 0
+              ? `${why} What is finished is fine${canGoOn(s) ? ": save it, or reload the page to go on from here." : " and can still be saved."}`
+              : s.kept === null
+                ? `${why} Reload the page to try again.`
+                : orPart(
+                    s,
+                    canGoOn(s)
+                      ? `${why} Your splat is fine: save it, or reload the page to go on from here.`
+                      : `${why} Your splat is fine and can still be saved.`,
+                    PART,
+                  ),
         )
       );
     }
@@ -312,22 +317,27 @@ function otherLeft(s: LiveState): string {
     : `Your ${left} splat is still here and not saved.`;
 }
 
+/** Which of the two splats "Save" takes. */
+const saveKeeps = (s: LiveState): string =>
+  `Save keeps the ${s.sharper?.shows ?? "first"} one.`;
+/** That the shown one of two splats is in no file, where that is news. */
+function neverSaved(s: LiveState): string {
+  if (s.sharper?.other.save !== "saved")
+    return canReplace(s) ? "Never saved so far." : "";
+  const other = s.sharper.shows === "first" ? "sharper" : "first";
+  return `Your ${other} splat is saved, this one is not.`;
+}
+
 /** The end of a longer run: which splat the picture shows. */
 function ofTwo(s: LiveState): Words {
   const isFirst = s.sharper?.shows === "first";
-  const never =
-    s.sharper?.other.save === "saved"
-      ? `Your ${isFirst ? "sharper" : "first"} splat is saved, this one is not.`
-      : canReplace(s)
-        ? "Never saved so far."
-        : "";
   return words(
     isFirst ? "This is your first splat" : "This is your sharper splat",
     orPart(
       s,
       joined(
-        `Compare the two. Save keeps the ${isFirst ? "first" : "sharper"} one.`,
-        ...[never, canReplace(s) ? REPLACES : "", onceSaved(s)],
+        ...["Compare the two.", saveKeeps(s), neverSaved(s)],
+        ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
       ),
       PART,
     ),

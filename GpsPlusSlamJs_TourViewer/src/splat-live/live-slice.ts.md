@@ -60,10 +60,11 @@ Example: `store.dispatch(liveActions.paused())`.
   clears it. A run that was over comes back as `ended` with `back: "over"`.
 - A refused graphics card does not take a run that came back away.
 - No recording can be chosen while `earlier` is `looking` or `opening`: it would replace a
-  splat nobody has seen. After another recording was opened it is `left`.
+  splat nobody has seen. After another recording was opened it is `left`
+  where the run that gave way is still stored, else `none`.
 - `earlier` is what the start page tells of an earlier splat (`held`: another tab has a run), `stopped` how often the run
   stopped in a row, `unkept` that nothing of it can be stored just now, `stored`
-  that the disk has confirmed a splat of this run.
+  that the disk has confirmed a splat of this run, and that a save of all of it has not let go of it since.
 - Steps that come in after a tap still count; a late one of the plan is ignored in the
   finish.
 - `kept` is what can be saved of the piece in progress: it never becomes an older splat, start splats (step 0) are
@@ -80,7 +81,8 @@ Example: `store.dispatch(liveActions.paused())`.
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.
   - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`.
-  - `switched` turns the picture's side, only while nothing is saved or exported.
+  - `switched` turns the picture's side once the run is over, also where it failed with both there (a lost
+    picture), only while nothing is saved or exported.
   - A longer run that came back is `returned` with both; Good enough takes the first splat there.
 - `export` is apart from `save`: exporting never counts as saved. While it prepares,
   offers or writes no save starts, and the other way round; a save, a newer splat and the

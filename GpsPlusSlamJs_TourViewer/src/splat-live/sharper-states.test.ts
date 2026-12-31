@@ -20,7 +20,7 @@ import {
   showsAtReturn,
 } from "./live-slice.js";
 import type { RunResult } from "./live-trainer.js";
-import { wordsOf } from "./live-words.js";
+import { earlierLine, wordsOf } from "./live-words.js";
 
 const result = (step: number, heldOutDb: number | null = 21): RunResult => ({
   ...{ step, splats: 9, heldOutDb, atCameraDb: 25, photosUsed: 5 },
@@ -61,6 +61,18 @@ const back = (
     }),
   ];
 };
+/** A finished run of an earlier visit without a longer one. */
+const backOver = [
+  A.earlierRun("opening"),
+  A.cameBack({
+    ...{ step: 8000, until: 8000, over: "itself", stopped: 0 },
+    result: result(8000),
+  }),
+];
+/** The longer run as far as step 9000. */
+const LATER = [
+  ...[A.sharpened({ until: LONG }), step(9000), A.splatShown(9000)],
+];
 const saveIt = [A.saveChanged("saving"), A.saveChanged("saved")];
 const exported = [
   ...[A.exportOpened(), A.exportOffered({ spz: 1, ply: 2 })],
@@ -87,7 +99,7 @@ function offers(actions: readonly Action[]): string {
 }
 
 describe("each state of a splat that is made sharper", () => {
-  const { sharpenOffered, switched, sharperFailed } = A;
+  const { sharpenOffered, switched, sharperFailed, failed } = A;
   const STAYS = /Your first splat stays as it is\.$/;
   it.each<[string, readonly Action[], string, string, RegExp]>([
     [
@@ -225,6 +237,33 @@ describe("each state of a splat that is made sharper", () => {
       /^Here is your first splat again, as it was\.$/,
     ],
     [
+      "failed, of a splat that came back",
+      [...backOver, sharpenOffered(9), ...LATER, sharperFailed("why")],
+      "save, first | Export splat | switch",
+      "Making it sharper did not work",
+      /^Here is your first splat again, as it was\. Another recording takes/,
+    ],
+    [
+      ...(["picture lost, both over", [...both, failed("Lost.")]] as const),
+      "save, sharper | Export splat | switch",
+      "It had to stop early",
+      /^Lost\. Both splats are fine.*Save keeps the sharper one\.$/,
+    ],
+    [
+      "picture lost, turned to the first one",
+      [...both, failed("Lost."), switched()],
+      "save, first | Export splat | switch",
+      "It had to stop early",
+      /^Lost\. Both splats are fine.*Save keeps the first one\.$/,
+    ],
+    [
+      "picture lost, one of them saved",
+      [...both, failed("Lost."), ...saveIt, switched()],
+      "save, first | Export splat | switch",
+      "It had to stop early",
+      /^Lost\. .* Your sharper splat is saved, this one is not\.$/,
+    ],
+    [
       ...(["back in the middle", back(1, null)] as const),
       "go-on | First splat | -",
       "Your splat is still here",
@@ -319,6 +358,31 @@ describe("each state of a splat that is made sharper", () => {
     expect(ways([...it, ...saveIt, switched(), ...saveIt])).toEqual([
       ...[true, false, false],
     ]);
+  });
+
+  // Why this test matters: a start page that speaks of a splat which is not
+  // there sends the person looking for it, and one that is silent hides one.
+  it("says that a splat is left only where one is stored", () => {
+    const next = (actions: readonly Action[]) =>
+      earlierLine(after([...actions, A.opening({ scan: "new" })]));
+    const { switched, saveChanged, keptChanged } = A;
+    const STILL = /splat of your earlier visit is still here/;
+    expect(next([...both, ...saveIt])).toMatch(STILL);
+    expect(next([...both, ...saveIt, switched(), ...saveIt])).toBe("");
+    const nowhere = [A.opening(), A.opened({ pieces: 1 })].concat([
+      ...[A.ended(result(8000)), saveChanged("saving")],
+      saveChanged("unproven"),
+    ]);
+    expect(next(nowhere)).toBe("");
+    expect(next([...nowhere, keptChanged(true)])).toMatch(STILL);
+    // All was saved and went, and the storage takes nothing since.
+    expect(
+      next([
+        ...[...over, ...saveIt, keptChanged(true), ...LATER],
+        ...[keptChanged(false), A.ended(result(LONG, 22))],
+        ...[saveChanged("saving"), saveChanged("unproven")],
+      ]),
+    ).toBe("");
   });
 
   // Why this test matters: the ring that was full begins again, and it must

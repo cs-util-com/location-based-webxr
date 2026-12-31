@@ -72,6 +72,7 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
     one that is on its way.
   - Whatever ends it early (a failure, a lost picture, no card) turns the page back to the first
     splat. A picture of it that arrives after its end changes nothing.
+  - A lost picture takes neither of two finished splats: both can still be turned to and saved.
   - At its end both are there; `switchSplat()` turns the picture, and with it what `pack()` and
     `files()` give. The log has both scores.
   - A run that comes back with both over shows the one that is in no file yet, else the longer one.

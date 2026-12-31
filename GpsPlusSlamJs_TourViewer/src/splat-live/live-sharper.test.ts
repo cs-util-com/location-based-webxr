@@ -315,6 +315,24 @@ describe("a longer run that goes wrong", () => {
   });
 });
 
+// Why this test matters: the device can take the picture's memory back while
+// both are there. Neither is lost by it, so both must be in reach.
+it("can still save both splats when the picture is lost at the end", async () => {
+  const { bed, v } = await over();
+  await sharpen(v);
+  await end(v, LONG, 22);
+  v.run.pictureLost();
+  await idle();
+  expect(v.phase()).toBe("failed");
+  const pictures = v.shown.length;
+  expect(await save(v)).toBe("splat 16000");
+  v.run.switchSplat();
+  expect(await save(v)).toBe("splat 8000");
+  // There is no picture to put it into.
+  expect(v.shown).toHaveLength(pictures);
+  expect(await bed.keys()).toEqual([]);
+});
+
 describe("a longer run after the page died", () => {
   // Why this test matters: both ways must be there, and going on must be the
   // same longer run, not a new one.

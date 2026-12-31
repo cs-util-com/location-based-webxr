@@ -414,7 +414,8 @@ const liveSlice = createSlice({
     /** Whether the newest stored splat outlives a crash. */
     keptChanged(s, a: PayloadAction<boolean>) {
       s.unkept = !a.payload;
-      s.stored ||= a.payload;
+      // A late word of a run that is saved and let go.
+      if (!isLetGo(s)) s.stored ||= a.payload;
     },
     /** A recording was chosen, or a scan of this phone. */
     opening(s, a: PayloadAction<{ scan?: string | undefined } | undefined>) {
@@ -427,7 +428,7 @@ const liveSlice = createSlice({
         const { gpu, scans, ar } = s;
         Object.assign(s, {
           ...{ ...initialLiveState, gpu, scans, ar },
-          earlier: follows ? "none" : "left",
+          earlier: s.stored ? "left" : "none",
         });
       }
       if (s.phase !== "start") return;
@@ -604,7 +605,7 @@ const liveSlice = createSlice({
     switched(s) {
       if (!canSwitch(s)) return;
       turnOver(s);
-      s.failure = null;
+      if (s.phase === "ended") s.failure = null;
       s.walkFailed = false;
       s.export = { status: "closed" };
     },
@@ -625,6 +626,7 @@ const liveSlice = createSlice({
         if (s.phase === "ended") s.failure = null;
       }
       s.save = a.payload;
+      if (isLetGo(s)) s.stored = false;
     },
     /** "Export splat": its files are made, for their sizes. */
     exportOpened(s) {
@@ -762,7 +764,7 @@ export const sharpensOnceSaved = (s: LiveState): boolean =>
   couldSharpen(s) && !isFirstSafe(s) && s.back === null;
 /** Whether the picture can turn from one of the two splats to the other. */
 export const canSwitch = (s: LiveState): boolean =>
-  s.phase === "ended" && s.sharper !== null && isIdle(s);
+  isOver(s) && s.sharper !== null && isIdle(s);
 /** Nothing is on its way that another splat would mix up. */
 const isIdle = (s: LiveState): boolean =>
   !s.sorting && s.save !== "saving" && !busyExport(s);
@@ -793,6 +795,13 @@ export function unsaved(
       : [otherOf(shows)]),
   ];
 }
+
+/** Whether all of the run is in files and nothing of it is left to make, so
+ *  that the storage lets go of it. */
+const isLetGo = (s: LiveState): boolean =>
+  isOver(s) &&
+  unsaved(s).length === 0 &&
+  (s.goal === 1 || nextPiece(s) === null);
 
 /** Whether another recording may take the place of a run that came back: not
  *  once it went on, nor while it is saved or exported, nor once all of it is. */

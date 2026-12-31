@@ -389,6 +389,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const { ply, result } = splat;
     kept = ply;
     finished.set(piece, { source: onePiece.source, ply, result });
+    // Without its memory there is no picture to put it into.
+    if (lost) return;
     await view
       ?.show(ply)
       .catch((err: unknown) =>
@@ -996,6 +998,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     if (phase === "preparing" && standsAt !== piece) return;
     try {
       const mine = (view = newView());
+      lost = false;
       const photo = await deps.decode(at.photo);
       const isPast = (): boolean => view !== mine || begins !== at;
       if (isPast()) return photo.close();

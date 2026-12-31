@@ -39,7 +39,9 @@ What the live page says, from its state alone.
   also after a reload.
 - Where the first splat is neither stored nor saved the card says that it can be made sharper once it is
   saved. Not of a run that came back, whose photos can go with that save.
-- A longer run that failed is told in one sentence without its reason, which is in the log.
+- A longer run that failed is told in one sentence without its reason, which is in the log; of a run that came
+  back also that another recording takes its place. Where the picture is lost with both splats there, the card says
+  that both can still be saved, and which one Save keeps.
 - "As sharp as it gets" is said only where nothing more is offered.
 
 ## Tests
