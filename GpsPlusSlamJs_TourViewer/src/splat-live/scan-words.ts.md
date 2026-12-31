@@ -22,7 +22,8 @@ Example: `scanCard(live, scan, Date.now())?.main?.text === "Make the splat"`.
 - Pure. Nothing here judges the scan.
 - A splat whose chosen file could not be written counts as unsaved: the scan is offered only by the
   way that lets the splat go.
-- **A button that lets an unsaved splat go says so.** Where one of an earlier visit is known but not in
+- **A button that lets an unsaved splat go says so,** and names what goes: this splat, both, or the one
+  of two that is in no file. Where one of an earlier visit is known but not in
   the picture, "Make the splat" and "Open ... again" end with "instead of the old one".
 - Every offer to remove the copy names the file that stays.
 - While something is on its way the card has no button.

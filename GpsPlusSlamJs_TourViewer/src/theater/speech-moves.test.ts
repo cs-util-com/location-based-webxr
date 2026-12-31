@@ -459,6 +459,28 @@ describe("a take that waits and goes on from another", () => {
     },
   );
 
+  // Why this matters: at its stop exactly the least is left of the one that is
+  // cut. After a pull to the right a rounding is missing from that, and the way
+  // back to the stop was shut.
+  it("goes back to its stop when a rounding is missing", () => {
+    const fromS = 8.2358;
+    const missingS = 1e-13;
+    const takes = [
+      take("k", "king", fromS, 3.7, { shownS: 0.3 - missingS }),
+      take("w", "king", fromS + 0.3 - missingS, 3, { waits: { cutsId: "k" } }),
+    ];
+    expect(takes[1]!.startS - fromS).toBeLessThan(0.3);
+    const blocks = {
+      k: [{ fromS: 1.5, toS: 3 }],
+      w: [{ fromS: 0, toS: 2.5 }],
+    };
+    const speech = { takeId: "w", index: 0 };
+    const back = moveOf(takes, blocks, { speech, byS: -2 });
+    expect(back).toMatchObject({ byS: -2, stoppedBy: null });
+    const [cut, waits] = withTimes(takes, back.times);
+    expect(waits!.startS - cut!.startS).toBeCloseTo(0.3, 9);
+  });
+
   // One that is cut before its first word comes along when it begins after the
   // start of the scene, and stays a tenth of a millisecond behind that.
   it.each([

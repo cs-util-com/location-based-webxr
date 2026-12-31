@@ -104,6 +104,7 @@ async function onPage(
     ...{ onAr() {}, onCopyLog() {}, onPause: v.run.pause },
     ...{ onContinue: v.run.goOn, onChoose: v.run.choose },
     ...{ onGoOn: () => void v.run.resume(), onEnough: v.run.goodEnough },
+    ...{ onSharpen: () => void v.run.sharpen(), onSwitch: v.run.switchSplat },
     onSave: () => Promise.resolve(true),
     onExportFiles: () => Promise.reject(new Error("not here")),
     onExport: () => Promise.resolve(true),
@@ -635,6 +636,47 @@ describe("the line of a run", () => {
     p.ref("play").click();
     await vi.waitFor(() => expect(p.live().walks).toBe(true));
     expect(there()).toEqual([true, true]);
+  });
+
+  // Why: the walk shows the splat that was there when it was opened. Left open,
+  // it would be the picture of another one than "Save" takes.
+  it("closes when the splat is made sharper, or the other one is shown", async () => {
+    const longer = plyOf([
+      { position: [0, 0, 0], colour: [0, 1, 0], radiusM: 1 },
+    ]);
+    const v = visit(keptBed(LIVE_DIR), { line: () => LINE });
+    const p = await onPage(v);
+    await v.open("walk.zip");
+    await v.splat(500);
+    await v.end(8000, splat());
+    const walks = async () => {
+      await vi.waitFor(() => expect(p.shows("walk")).toBe(true));
+      p.ref("play").click();
+      await vi.waitFor(() => expect(p.viewer().seen).toBe(true));
+      expect(p.live().walks).toBe(true);
+    };
+    const inPicture = () => v.shown.at(-1)?.arrayBuffer();
+
+    await walks();
+    await v.run.sharpen();
+    await idle();
+    expect(p.live()).toMatchObject({ phase: "preparing", walks: false });
+    expect(p.shows("walk")).toBe(false);
+    expect(await inPicture()).toEqual(splat());
+
+    await v.end(16_000, longer);
+    expect(p.live().sharper?.shows).toBe("first");
+    await walks();
+    v.run.switchSplat();
+    await idle();
+    expect(p.live()).toMatchObject({
+      ...{ walks: false, sharper: { shows: "sharper" } },
+    });
+    expect(await inPicture()).toEqual(longer);
+    await walks();
+    v.run.switchSplat();
+    await idle();
+    expect(await inPicture()).toEqual(splat());
   });
 
   // Why: with a run that came back, all three can be in the picture in turn.

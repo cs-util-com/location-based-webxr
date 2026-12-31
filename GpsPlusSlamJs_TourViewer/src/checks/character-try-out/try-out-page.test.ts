@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Performer } from "../../theater/library-sheet";
+import type { ActedSheet } from "./acted-figure";
 import { phoneRotation } from "./head-angles";
 import { PLAY_S } from "./small-play";
 import type { TryOutDevice } from "./try-out-device";
@@ -55,6 +56,8 @@ function fakeDevice(over: Partial<TryOutDevice> = {}): TryOutDevice {
     has: (id) => made.has(id),
     showOne: (one) => void (last = [one]),
     showPlay: (all) => void (last = all),
+    act: () => undefined,
+    work: () => true,
     jump: () => undefined,
     partAt: (y) => (y < 200 ? "head" : "body"),
     spanPx: () => 400,
@@ -63,6 +66,8 @@ function fakeDevice(over: Partial<TryOutDevice> = {}): TryOutDevice {
     saved: () => Promise.resolve([{ id: "mine", name: "Mine" }]),
     performer: () => Promise.resolve({ sure: "neck" } as Performer),
     paintFace: () => Promise.resolve(),
+    acted: (id) =>
+      Promise.resolve({ key: id, sure: "neck", kept: null } as ActedSheet),
     stage: () => stage,
     sensor: (_page, onState) => ({
       start: () => onState("works"),

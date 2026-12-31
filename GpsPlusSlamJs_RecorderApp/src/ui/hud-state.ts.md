@@ -10,16 +10,13 @@ The recorder HUD's shared mutable state, made explicit as one module. The per-pa
 - `HudCachedElements`: the required UI elements cached once during `initUI()` (fail-fast lookups).
 - `hudState` — one mutable object holding:
   - `callbacks: UICallbacks | null` — set by `initUI()`; null before init.
-  - `permissionsReady: boolean` — permission status for Enter-AR validation (written by the permission panel functions).
-  - `saveLocationSelected: boolean` - storage status for Enter-AR validation.
-  - `unfinishedBlock: 'checking' | 'undecided' | null`: why the unfinished-zips sheet holds Enter AR; set by `setUnfinishedBlock`. Default `checking`, so a page whose sheet never loads (its roots missing, its storage hanging) stays closed.
   - `stopLabel: string`: the Stop button's idle label; set by `initUI()`, `STOP_BUTTON_IDLE_LABEL` unless it is given another word.
   - `cachedElements: HudCachedElements | null` — set by `initUI()`.
 
 ## Invariants & assumptions
 
 - Keep this surface MINIMAL: a field belongs here only when more than one panel genuinely needs it. Panel-local state (e.g. the tracking-quality expand flag, the sync refresh interval) stays in its panel.
-- Writers: `initUI()` (callbacks, cachedElements) and the flag setters (`setPermissionsReady`, `updatePermissionStatus`, `setSaveLocationSelected`, `resetUIForNewRecording`). Readers: `validateEnterButton` and the control functions.
+- Writer: `initUI()`. Readers: the control functions.
 - Not reset between tests automatically — tests that need fresh state use `vi.resetModules()` (existing pattern in `hud.test.ts`).
 
 ## Example
@@ -32,4 +29,4 @@ if (hudState.cachedElements)
 
 ## Tests
 
-No dedicated test file — this is a data module with no behavior; every field is exercised by `hud.test.ts` (init, validation, controls) through the real HUD functions.
+No dedicated test file - this is a data module with no behavior; every field is exercised by `hud.test.ts` (init, controls) through the real HUD functions.

@@ -107,10 +107,12 @@ describe("train", () => {
       b.pass(60_000);
       b.stillness.move(false);
     });
-    const { s, restedS } = await b.run(1900, 100);
+    const { s, restedS, renewedS } = await b.run(1900, 100);
     expect(b.renewals).toHaveLength(3);
     expect(s).toBeCloseTo(19, 5);
     expect(restedS).toBe(0);
+    // What the renewals themselves took is told apart: a longer run pays it too.
+    expect(renewedS).toBeCloseTo(0.3, 5);
   });
 
   // Why this test matters: just after splats were added the picture is clearly

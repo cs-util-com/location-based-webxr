@@ -16,7 +16,7 @@ import {
 } from "../splat-trainer/trainer-adapter.js";
 import type { DecodedPhoto } from "../splat-trainer/worker-train.js";
 import { evenlySpaced } from "gps-plus-slam-app-framework/utils/spacing";
-import { FINISH_STEPS, SETTLE_STEPS } from "./run-plan.js";
+import { FINISH_STEPS, REUSE, SETTLE_STEPS } from "./run-plan.js";
 import { packedPhoto, trainerCamera, trainSize } from "./live-photos.js";
 import type { LiveSwitches } from "./live-switches.js";
 import type { GpuContext } from "./splat-js/context.js";
@@ -45,6 +45,9 @@ export type ToLive =
       readonly bend?: LensBend;
       /** The splat to go on from; without it the run begins. */
       readonly resume?: ResumeFrom;
+      /** A run that was over is made sharper: splats that show nothing are
+       *  moved more often, and more of them at once. */
+      readonly reuse?: true;
     }
   | { readonly type: "pace"; readonly share: number }
   | { readonly type: "moving"; readonly moving: boolean }
@@ -164,6 +167,7 @@ function trainerOptions(
   planned: number,
   /** Steps already made. */
   done = 0,
+  reuse = false,
 ): TrainerOptions {
   const halfUntil = Math.round(SMALL_SHARE * planned);
   return {
@@ -174,6 +178,7 @@ function trainerOptions(
     ...(switches.small && done < halfUntil ? { halfUntil } : {}),
     ...(switches.steps ? { stepSizes: { until: planned, ...STEP_SIZES } } : {}),
     ...(switches.round ? { blobRatio: THIN_LIMIT } : {}),
+    ...(reuse ? { moveCap: REUSE.share } : {}),
   };
 }
 
@@ -280,7 +285,7 @@ export function createLiveTrainer(
   let finish: () => void = () => {};
 
   async function open(message: Extract<ToLive, { type: "open" }>) {
-    const { job, photos, bend, setup, resume } = message;
+    const { job, photos, bend, setup, resume, reuse = false } = message;
     // Built meanwhile, where it is not already; what it throws is met below.
     const building = start(setup);
     building.catch(() => {});
@@ -345,7 +350,9 @@ export function createLiveTrainer(
     const model =
       started?.model ??
       (await takenUp(resume, { ...frame, dilate: trainer.dilate }));
-    trainer.opts = trainerOptions(gpu, setup, job.maxIters, resume?.step);
+    trainer.opts = trainerOptions(
+      ...([gpu, setup, job.maxIters, resume?.step, reuse] as const),
+    );
     trainer.setup(
       model,
       cameras,
@@ -390,6 +397,9 @@ export function createLiveTrainer(
       return which.length === 0 ? null : sum / which.length;
     };
     const planned = job.maxIters;
+    const tending = reuse
+      ? { every: REUSE.every, until: REUSE.until * planned }
+      : { every: REFINE_EVERY, until: Infinity };
     // The AR measurement takes as long as it takes: its run ends only by
     // "Good enough", past the plan with the plan's last step sizes.
     let end = setup.switches.besideAr ? Infinity : planned;
@@ -422,7 +432,7 @@ export function createLiveTrainer(
       tend: (step) =>
         finishFrom !== null || step > planned - SETTLE_STEPS
           ? Promise.resolve(false)
-          : tend(trainer, step),
+          : tend(trainer, step, tending),
     });
     const heldOutDb = await meanDb(heldOut);
     const atCameraDb = await meanDb(evenlySpaced(trained, SCORED_PHOTOS));
@@ -450,9 +460,13 @@ export function createLiveTrainer(
    * Where splats are added, moved and removed between two steps: the library's
    * own rule. True when it did something.
    */
-  async function tend(trainer: GSTrainer, step: number): Promise<boolean> {
-    if (step <= REFINE_FROM || step - trainer.lastRefine < REFINE_EVERY)
-      return false;
+  async function tend(
+    trainer: GSTrainer,
+    step: number,
+    { every, until }: { readonly every: number; readonly until: number },
+  ): Promise<boolean> {
+    if (step <= REFINE_FROM || step >= until) return false;
+    if (step - trainer.lastRefine < every) return false;
     trainer.lastRefine = step;
     const { moved, grown } = await trainer.refine();
     if (moved + grown === 0) return false;

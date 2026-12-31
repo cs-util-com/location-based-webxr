@@ -10,7 +10,11 @@ import {
 } from '@zip.js/zip.js';
 
 import { test as base, expect } from './e2e-test.js';
-import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
+import {
+  fakeWebXRSupport,
+  openIncomplete,
+  waitForTestHooks,
+} from './test-helpers.js';
 
 /**
  * The exact photo positions, added to the zip of a finished recording.
@@ -233,6 +237,7 @@ test.describe('exact photo positions after a recording', () => {
     const next = await open(context, '/?positions=exact');
     expect((await fileBytes(next)).equals(before)).toBe(true);
     expect(await browserCopies(next)).toBe(1);
+    await openIncomplete(next);
     await expect(next.locator('#unfinished-sheet')).toContainText(ZIP);
   });
 
@@ -268,7 +273,8 @@ test.describe('exact photo positions after a recording', () => {
     });
     await newRecording(page).click();
     await expect(page.locator('#setup-modal')).toBeVisible();
-    await expect(page.locator('#enter-ar-hint')).not.toHaveText(/zips/);
+    await expect(page.locator('#start-go')).toHaveText('Allow access');
+    await expect(page.locator('[data-row="unfinished"]')).toBeHidden();
     await expect(page.locator('#unfinished-sheet')).toBeHidden();
     expect(await browserCopies(page)).toBe(0);
     expect((await fileBytes(page)).equals(before)).toBe(true);
@@ -313,6 +319,7 @@ test.describe('exact photo positions after a recording', () => {
     const next = await open(context, '/?positions=exact');
     expect((await fileBytes(next)).equals(before)).toBe(true);
     expect(await browserCopies(next)).toBe(1);
+    await openIncomplete(next);
     await expect(next.locator('#unfinished-sheet')).toContainText(ZIP);
   });
 
@@ -350,6 +357,7 @@ test.describe('exact photo positions after a recording', () => {
     const after = await entriesOf(await fileBytes(next));
     expect([...after.keys()]).toEqual([...before.keys(), ADDED]);
     const sheet = next.locator('#unfinished-sheet');
+    await openIncomplete(next);
     await expect(sheet).toContainText(ZIP);
     expect(await browserCopies(next)).toBe(1);
     await next.evaluate((name) => {
@@ -415,6 +423,7 @@ test.describe('exact photo positions after a recording', () => {
       const next = await open(context, '/?positions=exact');
       await expect(entriesOf(await fileBytes(next))).rejects.toThrow();
       const sheet = next.locator('#unfinished-sheet');
+      await openIncomplete(next);
       await expect(sheet).toContainText(ZIP);
       const NEW = 'walk-again.zip';
       await next.evaluate((name) => {

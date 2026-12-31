@@ -52,6 +52,8 @@ export interface Visit extends Partial<
   readonly gpu?: GpuProbe;
   /** The view cannot show anything. */
   readonly blind?: boolean;
+  /** It cannot show the splats whose text this matches. */
+  readonly cannotShow?: RegExp;
   readonly now?: () => number;
   /** The length of a piece, m. */
   readonly windowM?: number;
@@ -67,6 +69,7 @@ export function visit(
     search = "",
     gpu = { kind: "ready" },
     blind = false,
+    cannotShow,
     now = () => 0,
     onMoving,
     windowM = 8,
@@ -132,7 +135,8 @@ export function visit(
       return {
         ...{ home() {}, repaint() {}, dispose: disposed },
         begin: (_, pose) => void stood.push(pose.position),
-        show: (ply) => {
+        show: async (ply) => {
+          if (cannotShow?.test(await ply.text())) throw new Error("no memory");
           shown.push(ply);
           return blind
             ? Promise.reject(new Error("no memory"))

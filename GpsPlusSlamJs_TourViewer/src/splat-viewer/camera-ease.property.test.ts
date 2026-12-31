@@ -8,7 +8,10 @@ import { expect, it } from "vitest";
 import { eased } from "./camera-ease.js";
 
 it("never overshoots, however long a frame takes, and gets there", () => {
-  const metre = fc.double({ min: -300, max: 300, noNaN: true });
+  // Adding 0 turns -0 into 0: a place has no signed zero.
+  const metre = fc
+    .double({ min: -300, max: 300, noNaN: true })
+    .map((m) => m + 0);
   fc.assert(
     fc.property(
       metre,

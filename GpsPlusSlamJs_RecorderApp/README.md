@@ -58,18 +58,17 @@ SETUP ----------------+                                         |
 - **AR_READY:** the AR session runs and the camera image is visible; nothing is recorded yet.
 - **RECORDING:** GPS and AR data are written to disk.
 - **SUMMARY:** the recording has ended and its statistics are shown while the zip is packaged.
-- **REPLAY_SETUP:** the user opens a folder and chooses a recording.
+- **REPLAY_SETUP:** the page "Older recordings" of the start screen, where the user opens a folder and chooses a recording.
 - **REPLAYING:** the recorded actions are dispatched in their original timing and drawn in 3D.
 
 ### Recording transitions
 
-1. **SETUP to AR_READY**, by "Enter AR". The button is enabled once these conditions hold; its hint names the first one that is missing:
+1. **SETUP to AR_READY**, by "Open AR". The start screen has one main button; it says "Open AR" once these conditions hold, and until then it is the step that is missing:
    - the check for incomplete zips has finished and no such zip waits for a decision (see [Incomplete Zips](#incomplete-zips-setup-state))
    - a save location is chosen
    - location, camera and AR are granted (see [Permission Flow](#permission-flow))
-   - a scenario is selected or a new one has a name
 
-   If the AR session fails to start, the reason is shown and the setup screen stays.
+   If the AR session fails to start, the start screen stays with the reason and "Try again"; the chosen place for the file is kept.
 
 2. **AR_READY to RECORDING**, by "Start Recording". The live store is reset for the new recording (there is one store for all recordings of a page), the GPS and orientation watches and the image and depth capture start, and `startSession` is dispatched.
 3. **RECORDING to SUMMARY**, by "Stop". The sensors and captures stop, pending writes finish, `session.json` is written, the AR session ends, `endSession` is dispatched and the summary opens. The zip is then packaged in the background.
@@ -82,24 +81,24 @@ SETUP ----------------+                                         |
 
 ### Replay transitions
 
-5. **SETUP to REPLAY_SETUP**, automatically when `isWebXRSupported()` returns `false`. The save location, permissions, settings, notes and "Enter AR" are hidden, and "Open Recordings Folder" becomes the entry point.
-6. **REPLAY_SETUP to REPLAYING**, by "Start Replay" or by choosing a recording in the map browser. The zip is loaded into memory and played into a store that writes nothing (`NullStorageBackend`).
+5. **SETUP to REPLAY_SETUP**, by the row "Older recordings", on a phone with AR as on a computer. Where `isWebXRSupported()` returns `false`, opening a recordings folder is the main button, since recording is not possible there.
+6. **REPLAY_SETUP to REPLAYING**, by "Replay" with the chosen recording's time. The zip is loaded into memory, while the button says so and nothing else can start, and played into a store that writes nothing (`NullStorageBackend`).
 
 ### UI Elements per State
 
-| UI element              | SETUP                             | AR_READY                          | RECORDING              | SUMMARY |
-| ----------------------- | --------------------------------- | --------------------------------- | ---------------------- | ------- |
-| Setup screen            | visible                           | hidden                            | hidden                 | hidden  |
-| AR camera view          | hidden                            | visible                           | visible                | hidden  |
-| Start Recording         | hidden                            | visible                           | hidden                 | hidden  |
-| Stop, pulsing indicator | hidden                            | hidden                            | visible                | hidden  |
-| Mark Point              | hidden                            | hidden                            | visible                | hidden  |
-| Measure                 | hidden                            | hidden                            | visible                | hidden  |
-| Map buttons (+, -, map) | hidden                            | visible                           | visible                | hidden  |
-| Summary panel           | hidden                            | hidden                            | hidden                 | visible |
-| Status text             | "Grant permissions to continue"\* | "AR active - Tap Start to record" | "Recording: {session}" |         |
+| UI element              | SETUP                       | AR_READY                          | RECORDING              | SUMMARY |
+| ----------------------- | --------------------------- | --------------------------------- | ---------------------- | ------- |
+| Start screen            | visible                     | hidden                            | hidden                 | hidden  |
+| AR camera view          | hidden                      | visible                           | visible                | hidden  |
+| Start Recording         | hidden                      | visible                           | hidden                 | hidden  |
+| Stop, pulsing indicator | hidden                      | hidden                            | visible                | hidden  |
+| Mark Point              | hidden                      | hidden                            | visible                | hidden  |
+| Measure                 | hidden                      | hidden                            | visible                | hidden  |
+| Map buttons (+, -, map) | hidden                      | visible                           | visible                | hidden  |
+| Summary panel           | hidden                      | hidden                            | hidden                 | visible |
+| Status text             | covered by the start screen | "AR active - Tap Start to record" | "Recording: {session}" |         |
 
-\* The setup status changes with the progress, up to the scenario name with its number of reference points. While recording it shows "Waiting for GPS signal..." until the first fix, and after 30 s without one an error advises to move outdoors.
+While recording, the status text shows "Waiting for GPS signal..." until the first fix, and after 30 s without one an error advises to move outdoors.
 
 - While [measuring](#measuring), the shutter takes the place of Stop, Mark Point and the map buttons; "Exit measuring" brings them back.
 - The status line also shows GPS accuracy (green below 10 m, yellow below 30 m, red above), AR tracking, sync, compass heading, QR status, frame count and tracking quality. Tapping it opens the log panel.
@@ -108,18 +107,17 @@ SETUP ----------------+                                         |
 - `?positions=exact` adds a line to the summary: the exact photo positions, calculated after the recording (see [Session Summary Panel](#session-summary-panel-summary-state)).
 - `?surveyPoints=1` adds a note below the status while recording: the number of official boundary marks around you, their source, a warning and the state of the loading (see [Survey points](#survey-points)).
 
-| UI element                    | REPLAY_SETUP                  | REPLAYING                           |
-| ----------------------------- | ----------------------------- | ----------------------------------- |
-| Setup screen (replay variant) | visible                       | hidden                              |
-| Scenario and session list     | visible once a folder is open | hidden                              |
-| Start Replay                  | enabled once a session is set | hidden                              |
-| 3D view                       | hidden                        | visible (Three.js without WebXR)    |
-| Play / Pause / Resume         | hidden                        | visible                             |
-| Speed presets                 | hidden                        | visible (0.1x to 10x)               |
-| Progress                      | hidden                        | visible ("Action 45/111")           |
-| Camera mode                   | hidden                        | visible ("Orbit" / "Free Fly")      |
-| Map buttons, marker legend    | hidden                        | visible                             |
-| Status text                   | "Replay Mode" with a hint     | "Replaying: {file}", then its state |
+| UI element                 | REPLAY_SETUP                  | REPLAYING                           |
+| -------------------------- | ----------------------------- | ----------------------------------- |
+| Start screen               | visible                       | hidden                              |
+| Recordings, map and choice | visible once a folder is open | hidden                              |
+| 3D view                    | hidden                        | visible (Three.js without WebXR)    |
+| Play / Pause / Resume      | hidden                        | visible                             |
+| Speed presets              | hidden                        | visible (0.1x to 10x)               |
+| Progress                   | hidden                        | visible ("Action 45/111")           |
+| Camera mode                | hidden                        | visible ("Orbit" / "Free Fly")      |
+| Map buttons, marker legend | hidden                        | visible                             |
+| Status text                | covered by the start screen   | "Replaying: {file}", then its state |
 
 ### Scan for a splat (`?for=splat`)
 
@@ -132,7 +130,7 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
   - "A little slower." when the filters held all photos back for 2 s
 - **In the room** only the reconstructed mesh is drawn, as lines. A spot's lines start pale, get clearer with photos from several sides, and turn green and thin once at least 8 photos saw it from directions far enough apart (a spread of 20 degrees). Standing still turns nothing green. New surface appears at most once a second. Nothing says that the scan as a whole is enough. The recording does not contain this count.
 - **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
-- **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, measuring, the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on, and a question left open in the setup is not asked again over the camera picture.
+- **Not there:** on the start screen the settings, the page "About", the scenario and the older recordings; while scanning the status rows, reference points, measuring and the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on, and a question left open in the setup is not asked again over the camera picture.
 - **The summary** offers **Continue** first. It opens the splat page, which starts to make the splat of this scan by itself.
   - Until the scan is safe in the chosen file and handed over it says "Saving your scan...". For the splat page the zip is copied once more into the browser's private storage, so no file has to be chosen there.
   - When that copy fails, Continue is there all the same and the splat page asks for the file.
@@ -175,9 +173,9 @@ The code starts in [`src/recording/photo-positions-job.ts`](src/recording/photo-
 
 A recording is written to the browser's own storage (OPFS) while it runs and into the zip file chosen as its save location. The recorder lists each recording until a read-back of that zip proves it complete; Stop takes it off the list only then. Sharing a zip is no such proof.
 
-Anything still listed when the setup screen opens shows on a blocking sheet, and Enter AR stays disabled until each recording has a decision. The browser may clear its storage at any time, so the sheet comes first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
+Anything still listed when the start screen opens is its first row, and the main button leads to those recordings instead of to a new one until each has a decision. The browser may clear its storage at any time, so they come first: a zip completed from the browser copy is the only way back to a recording whose final save failed.
 
-While the list has not been read, the hint says "Checking for incomplete zips…". A Start tapped in that moment starts nothing: it reads the list again, then says to tap Start again once no zip waits for a decision, or asks for that decision first.
+While the list has not been read, the hint says "Checking for incomplete zips." and "Open AR" is off. When the browser's storage cannot be read, the main button checks again. A Start tapped in that moment starts nothing: it reads the list again, then says to tap Start again once no zip waits for a decision, or asks for that decision first.
 
 **The cards:**
 
@@ -207,34 +205,37 @@ While the list has not been read, the hint says "Checking for incomplete zips…
 - A copy that could not be freed is listed under "Zip complete, copy kept" with the reason and is tried again after the next scan.
 - Every release first marks the recording as released in the list and then deletes the browser copy. If it fails before the mark, nothing is deleted and the card stays open. If it fails after the mark, part of the copy may be gone, so the card counts as decided and the rest is removed at the next check for incomplete zips.
 
-The exact wording, notices and edge cases are in the sidecars of [`src/ui/unfinished-sheet.ts`](src/ui/unfinished-sheet.ts.md) (the sheet), [`src/recording/unfinished-sheet-actions.ts`](src/recording/unfinished-sheet-actions.ts.md) (scan, freeing, completion) and [`src/recording/complete-zip.ts`](src/recording/complete-zip.ts.md) (the zip write).
+The exact wording, notices and edge cases are in the sidecars of [`src/ui/unfinished-sheet.ts`](src/ui/unfinished-sheet.ts.md) (their page), [`src/recording/unfinished-sheet-actions.ts`](src/recording/unfinished-sheet-actions.ts.md) (scan, freeing, completion) and [`src/recording/complete-zip.ts`](src/recording/complete-zip.ts.md) (the zip write).
 
 ### Permission Flow
 
-All permissions are asked for in SETUP, so that no prompt interrupts the user after "Enter AR".
+All permissions are asked for in SETUP, so that no prompt interrupts the user after "Open AR".
 
-1. **On load** the app reads the state of file storage, WebXR, camera and location without prompting, shows a row for each, and follows later changes. The File Storage row is about the browser's own storage, which needs no prompt.
-2. **"Grant Permissions"** asks in this order:
+1. **On load** the app reads the state of file storage, WebXR, camera and location without prompting, and follows later changes. AR, camera and location each have a row while they are not granted; granted ones fold into small signs beside the headline, and a tap there unfolds them. The browser's own storage needs no prompt and has a row only when it cannot be opened.
+2. **"Allow access"** asks in this order, by one tap:
    1. **AR and depth sensing**, by starting a short probe session with `depth-sensing` and ending it at once. Whether depth sensing is permitted cannot be queried; only starting a session triggers ARCore's "3D map" prompt. The browser remembers the answer, so the real session does not prompt again.
    2. **Camera**
    3. **Device orientation** (only a browser with its own permission for it prompts; Android needs none)
    4. **Location**, last, so that it does not interrupt the AR and camera prompts. Once granted, a GPS watch starts at once, so the first fix of a recording comes sooner.
-3. **"Choose Save Location"** opens the save dialog for the zip. This is the write permission for the recording.
+3. **"Choose where to save"** opens the save dialog for the zip. This is the write permission for the recording.
 
 - AR, camera and location are mandatory. A scan for a splat asks for the location too, but goes on without it: a splat needs none. Depth sensing is optional: without it, the session starts and records no depth.
-- A denied permission shows on its row with the advice to enable it in the browser settings, and Enter AR stays disabled. The button stays available until everything is granted, so a probe that failed for another reason, such as busy hardware, can be repeated.
+- A denied permission shows on its row with the way to allow it. "Try again" asks once more, since a probe can also fail for another reason, such as busy hardware.
 - **Failed writes:** if a write fails during a recording, a message says "Save failed - check folder permissions". Failed writes are counted and shown in the summary.
 
 ---
 
 ## Recording
 
-### Setup screen
+### Start screen
 
-- **Save location** (required): the save dialog suggests `{YYYY-MM-DD}_{HH-MM-SS}utc.zip`. Each recording is one new zip file.
-- **Folder with earlier recordings** (optional, only read): the app finds the scenarios in it and imports the reference points of all its zips. An import never blocks Enter AR. The section opens by itself when the chosen scenario has no saved reference points.
-- **Scenario and session** (optional): choose an existing scenario or type a new name, and add notes for this session.
-- **Settings:** what is captured, how often and what is drawn. They are stored in the browser; a setting saved earlier keeps its value when the defaults change, until "Reset to Defaults". All options, ranges and defaults are in [`src/state/recording-options.ts`](src/state/recording-options.ts.md).
+One calm list with one main button, which is always the step that is due. While it is off, the line above it says why. A first visit adds a sentence on what the app does. The normal recorder and the [scan for a splat](#scan-for-a-splat-forsplat) are two lists of rows for the same screen.
+
+- **Place for the file** (required): the save dialog suggests `{YYYY-MM-DD}_{HH-MM-SS}utc.zip`. Each recording is one new zip file. A tap on its row changes the place.
+- **Older recordings** (optional): opens a folder with earlier recordings, only to read it. The app lists them, shows them on a map and [replays](#replay) them. It also finds the scenarios in the folder and imports the reference points of all its zips. An import never holds "Open AR".
+- **Scenario** (optional): choose an existing scenario or name a new one, and add notes for this recording. When the page opens, the first saved scenario is chosen and its reference points are loaded; without one it is the default scenario. A scenario without saved reference points says so, and its page leads to the folder that brings them back.
+- **Settings:** what is captured, how often and what is drawn, in groups, on every device. They are stored in the browser; a setting saved earlier keeps its value when the defaults change, until "Reset to defaults". All options, ranges and defaults are in [`src/state/recording-options.ts`](src/state/recording-options.ts.md).
+- **About and legal notice:** what the app is for, how reference points help, and the legal notice.
 
 ### Scenarios and sessions
 
@@ -286,7 +287,7 @@ interface RefPointObservation {
 - They show live how well the alignment matches earlier sessions: when the spheres sit on the physical spots, the alignment is good.
 - They remind the user where points were marked, so that they can be found and marked again.
 
-"Clear Reference Point Cache" in Settings deletes the stored points of every scenario; opening the folder with the recordings imports them again.
+"Clear reference point cache" in Settings asks first, then deletes the stored points of every scenario; opening the folder with the recordings imports them again.
 
 #### Where a reference point is shown
 
@@ -379,13 +380,14 @@ After the alignment, each reference point must come out at the same global coord
 
 ## Replay Mode
 
-Without WebXR AR the app shows the replay screen instead of a dead end. A notice (`#unsupported-platform-notice`) explains why recording is not available there and that Chrome on Android with ARCore is needed.
+A replay starts from the page "Older recordings", on a phone with AR as on a computer. Without WebXR AR that page is all the start screen leads to: a row says that recording needs Chrome on an Android phone with AR.
 
 **Choosing a recording:**
 
-- "Open Recordings Folder" scans a folder for zips. A map browser then shows the recordings on a map and in a list; a tap on a map tile narrows the list to that place, and each recording plays from the list. When zips lack the stored map coverage, a button offers to write it into them, so that they are indexed faster next time. Nothing is written without that tap and Chrome's write permission.
-- The replay screen offers the same recordings by scenario and session, newest first, with a preview of the GPS path. The sessions of a zip without a scenario name appear under "Default Scenario".
-- **Ignore loop closures** replays the session without its recorded loop-closure corrections (`gpsData/revisitCorrectionReceived`); relocalizations still apply. With the stats overlay on, its revisit row says how many were ignored. The box is read at each start, also for a recording started from the map browser.
+- "Open recordings folder" reads a folder with zips. Its recordings are shown on a map and in a list, newest first, and can be chosen while the rest is still being read. A tap on a place of the map, a scenario or a part of the file name narrows the list. Choosing a recording draws its GPS path.
+- When zips lack the stored map data, a button offers to write it into them, so that they are read faster next time. Nothing is written without that tap and Chrome's write permission.
+- **Ignore loop closures** replays the recording without its recorded loop-closure corrections (`gpsData/revisitCorrectionReceived`); relocalizations still apply. With the stats overlay on, its revisit row says how many were ignored. The switch is read at each start.
+- A replay is left by loading the page again.
 
 **During a replay:**
 
@@ -520,7 +522,7 @@ pnpm run bench             # benchmarks
 ### Tests
 
 - **Unit (Vitest):** store and slices, the schema of the recorded actions (a changed schema breaks the replay of old recordings), storage, zip export and the UI modules. Integration tests replay real recordings; those that need a local recording look for it in `TestData/` and skip themselves when it is absent.
-- **End to end (Playwright, desktop browser):** the setup screen, settings, the way into AR, the summary, incomplete zips, the map browser and the replay. The specs are in [`playwright-tests/`](playwright-tests/).
+- **End to end (Playwright, desktop browser):** the start screen and its pages, settings, the way into AR, the summary, incomplete zips, the older recordings with their map, and the replay. The specs are in [`playwright-tests/`](playwright-tests/).
 - **On the phone:** everything that needs AR or real sensors, see [Testing on the phone](#testing-on-the-phone).
 
 ### Code analysis
@@ -535,7 +537,7 @@ The app is plain HTML with Tailwind CSS (built by Vite) on top of WebXR and Thre
 
 ```
 GpsPlusSlamJs_RecorderApp/
-  index.html           setup screen, HUD, summary and settings
+  index.html           start screen, HUD, summary and settings
   config/              Vite, Vitest, ESLint, stylelint, jscpd, dependency-cruiser
   playwright-tests/    end-to-end tests
   styles/              stylesheets
@@ -552,7 +554,7 @@ GpsPlusSlamJs_RecorderApp/
     survey-points/     official boundary points around the user (`?surveyPoints=1`)
     storage/           OPFS, zip and folder access, finding, loading and migrating recordings,
                        reference point files
-    ui/                HUD, setup, settings, map browser, summary, dialogs
+    ui/                start screen and its pages, HUD, summary, dialogs
     visualization/     reference points, measurements, frame tiles, occupancy stack, worker client of the occluder
     workers/           occlusion mesher, revisit correction
     timing/            alignment-timing.html

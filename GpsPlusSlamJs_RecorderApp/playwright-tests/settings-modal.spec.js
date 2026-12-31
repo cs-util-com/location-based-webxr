@@ -23,9 +23,14 @@ test.describe('Settings Modal', () => {
     // localStorage is already empty — no need for addInitScript to clear it.
     await page.goto('/');
     // Wait for settings button to be visible (indicates app initialized)
-    const settingsButton = page.locator('#btn-settings');
+    const settingsButton = page.locator('[data-row="settings"] button');
     await settingsButton.waitFor({ state: 'visible' });
     const settingsModal = page.locator('#settings-modal');
+
+    const openGroup = async (key) => {
+      await page.locator(`[data-act="group:${key}"]`).click();
+      await expect(page.locator(`#settings-${key}`)).toBeVisible();
+    };
 
     await test.step('hidden by default, opens from its button', async () => {
       await expect(settingsModal).toHaveClass(/hidden/);
@@ -36,27 +41,17 @@ test.describe('Settings Modal', () => {
       await expect(settingsModal).toBeVisible();
     });
 
-    await test.step('lies above the setup modal', async () => {
-      const settingsZIndex = await settingsModal.evaluate(
-        (el) => window.getComputedStyle(el).zIndex
-      );
-      const setupZIndex = await page
-        .locator('#setup-modal')
-        .evaluate((el) => window.getComputedStyle(el).zIndex);
-
-      expect(parseInt(settingsZIndex)).toBeGreaterThan(parseInt(setupZIndex));
+    await test.step('covers the list and keeps it out of reach', async () => {
+      await expect(page.locator('#start-main')).toHaveAttribute('inert');
     });
 
     await test.step('the defaults', async () => {
       await expect(page.locator('#depth-enabled')).toBeChecked();
       await expect(page.locator('#images-enabled')).toBeChecked();
-      // 0.2s since the 2026-07-16 evening on-device framerate/mesh trade-off
-      // passes; equals the framework DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS.
+      // The framework's DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS.
       await expect(page.locator('#depth-interval-value')).toHaveText('0.2s');
-      // 24×24 since the 2026-07-16 evening on-device framerate/mesh
-      // trade-off pass (the sweep-derived 64 hurt the framerate); equals the
-      // framework DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE shared with the
-      // PhysicsDemo.
+      // The framework's DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE; a finer grid
+      // costs frames on a phone.
       await expect(page.locator('#depth-grid-value')).toHaveText('24×24');
       // 1.0s: one capture per revisit correction ingest interval.
       await expect(page.locator('#images-interval-value')).toHaveText('1.0s');
@@ -93,9 +88,11 @@ test.describe('Settings Modal', () => {
     await test.step('saved options persist after a reload', async () => {
       // Open settings and modify
       await settingsButton.click();
-      await page.locator('#depth-enabled').uncheck();
+      await openGroup('photos');
       await page.locator('#images-quality').fill('0.5');
       await page.locator('#images-quality').dispatchEvent('input');
+      await openGroup('depth');
+      await page.locator('#depth-enabled').uncheck();
       await page.locator('#btn-settings-save').click();
 
       // Reload page

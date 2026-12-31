@@ -10,6 +10,7 @@ import {
   canStartNext,
   canTrain,
   type LiveState,
+  unsaved,
 } from "./live-slice.js";
 import type { Words } from "./live-words.js";
 import { automatic, type ScanState, waitsBeside } from "./scan-slice.js";
@@ -215,8 +216,16 @@ export const insteadText = (live: LiveState, scan: ScanState): string | null =>
   canLetGo(live) &&
   !live.sorting &&
   canTrain(live)
-    ? "Use the new scan, and let this splat go"
+    ? `Use the new scan, and let ${thoseThatGo(live)} go`
     : null;
+/** What of the run is in no file, or all of it where nothing is left out. */
+function thoseThatGo(live: LiveState): string {
+  const [one, two] = unsaved(live);
+  if (one === undefined || two !== undefined) return "both splats";
+  return one === (live.sharper?.shows ?? "first")
+    ? "this splat"
+    : `the ${one} splat`;
+}
 
 /** On the start page without a scan: one waits in the recorder. */
 export const unfinishedLine = (live: LiveState, scan: ScanState): string =>

@@ -322,7 +322,7 @@ describe("what cannot be used", () => {
   // what the newer page stores.
   it("leaves a newer page's record and all files alone", async () => {
     const bed = await left();
-    await change(bed, () => ({ version: 3, what: "ever" }));
+    await change(bed, () => ({ version: 4, what: "ever" }));
     await bed.write("something-new", "x");
     const keys = await bed.keys();
     const keeper = keeperIn(bed.tab());

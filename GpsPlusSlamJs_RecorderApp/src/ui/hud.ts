@@ -5,7 +5,6 @@
  */
 
 import { getRequiredElement } from '../utils/dom-helpers';
-import { DEFAULT_SCENARIO } from '../storage/session-zip-naming';
 
 // The HUD shared mutable state (host callbacks, permission/storage flags,
 // cached required elements) and the UICallbacks contract live in
@@ -16,12 +15,6 @@ import {
   STOP_BUTTON_IDLE_LABEL,
   type UICallbacks,
 } from './hud-state';
-import {
-  showNewScenarioSection,
-  hideNewScenarioSection,
-  hideSetupModal,
-  showSetupModal,
-} from './hud-setup-panel';
 
 export type { UICallbacks } from './hud-state';
 
@@ -39,11 +32,6 @@ function nameStopButton(btnStop: HTMLElement, word?: string): void {
 export function initUI(cbs: UICallbacks, stopWord?: string): void {
   hudState.callbacks = cbs;
 
-  // Critical setup modal elements - app cannot function without these
-  const btnEnterAR = getRequiredElement<HTMLButtonElement>('btn-enter-ar');
-  const scenarioSelect =
-    getRequiredElement<HTMLSelectElement>('scenario-select');
-
   // Recording controls - core functionality
   const btnStart = getRequiredElement('btn-start');
   const btnStop = getRequiredElement('btn-stop');
@@ -58,8 +46,6 @@ export function initUI(cbs: UICallbacks, stopWord?: string): void {
 
   // Cache required elements for use in other functions
   hudState.cachedElements = {
-    btnEnterAR,
-    scenarioSelect,
     btnStart,
     btnStop,
     btnRefPoint,
@@ -69,36 +55,6 @@ export function initUI(cbs: UICallbacks, stopWord?: string): void {
 
   // Optional elements - graceful degradation allowed
   const btnMap = document.getElementById('btn-map');
-  const btnRequestPermissions = document.getElementById(
-    'btn-request-permissions'
-  );
-
-  // Optional external backup buttons
-  const btnOpenFolder = document.getElementById('btn-open-folder');
-  const btnChooseSave = document.getElementById('btn-choose-save');
-
-  // Wire up events for external backup buttons (optional)
-  btnOpenFolder?.addEventListener('click', () => {
-    void hudState.callbacks?.onOpenFolder();
-  });
-
-  btnChooseSave?.addEventListener('click', () => {
-    void hudState.callbacks?.onChooseSaveLocation();
-  });
-
-  btnEnterAR.addEventListener('click', () => {
-    void hudState.callbacks
-      ?.onEnterAR()
-      .then(() => {
-        hideSetupModal();
-        showArReadyControls();
-      })
-      .catch(() => {
-        // Error already handled by main.ts handleEnterAR try/catch.
-        // Ensure setup modal stays visible so user can retry.
-        showSetupModal();
-      });
-  });
 
   btnStart.addEventListener('click', () => {
     void hudState.callbacks?.onStartRecording();
@@ -130,49 +86,6 @@ export function initUI(cbs: UICallbacks, stopWord?: string): void {
   btnZoomOut?.addEventListener('click', () => {
     hudState.callbacks?.onMapZoomOut();
   });
-
-  // Permission request button
-  btnRequestPermissions?.addEventListener('click', () => {
-    void hudState.callbacks?.onRequestPermissions();
-  });
-
-  // Scenario dropdown logic — show/hide via the shared helpers (quality-review
-  // D-5: the section toggling used to be copied across this handler and
-  // populateScenarios and had already drifted).
-  scenarioSelect.addEventListener('change', () => {
-    if (scenarioSelect.value === '__new__') {
-      showNewScenarioSection();
-    } else {
-      hideNewScenarioSection(scenarioSelect);
-
-      // Notify main.ts about scenario change
-      if (scenarioSelect.value) {
-        hudState.callbacks?.onScenarioChange(scenarioSelect.value);
-      }
-    }
-    validateEnterButton();
-  });
-
-  // New scenario name input - revalidate on typing
-  const newScenarioName = document.getElementById(
-    'new-scenario-name'
-  ) as HTMLInputElement | null;
-  // Pre-fill with the canonical default scenario so users can tap "Enter AR"
-  // without typing when no existing scenarios are found (UX 2026-05-03).
-  // Sourced from `DEFAULT_SCENARIO` so the canonical name lives in exactly
-  // one place; HTML cannot import a TS constant directly.
-  if (newScenarioName && newScenarioName.value === '') {
-    newScenarioName.value = DEFAULT_SCENARIO;
-  }
-  newScenarioName?.addEventListener('input', () => {
-    validateEnterButton();
-  });
-
-  // Initialize help section collapsed state from localStorage
-  initHelpSection();
-
-  // Set initial hint state
-  validateEnterButton();
 }
 
 /**
@@ -187,26 +100,6 @@ export function updateStatus(text: string): void {
 }
 
 /**
- * Update the folder-status display text.
- */
-export function updateFolderStatus(text: string): void {
-  const el = document.getElementById('folder-status');
-  if (el) {
-    el.textContent = text;
-  }
-}
-
-/**
- * Update the save-status display text.
- */
-export function updateSaveStatus(text: string): void {
-  const el = document.getElementById('save-status');
-  if (el) {
-    el.textContent = text;
-  }
-}
-
-/**
  * Show an error message
  */
 export function showError(message: string): void {
@@ -214,32 +107,6 @@ export function showError(message: string): void {
   if (statusText) {
     statusText.textContent = message;
     statusText.className = 'text-red-400';
-  }
-
-  // Also show WebXR warning in modal if relevant
-  const warning = document.getElementById('webxr-warning');
-  if (warning && message.toLowerCase().includes('webxr')) {
-    warning.textContent = message;
-    warning.classList.remove('hidden');
-  }
-}
-
-/**
- * Reveal the prominent unsupported-platform notice in the setup modal.
- *
- * When `immersive-ar` WebXR is unavailable the app drops into replay mode
- * (see `switchToReplayMode`), which suppresses the recording setup UI. This
- * banner states the cause (the browser lacks the AR tracking the recorder
- * needs, typically iOS) and the fix (open it in Chrome on Android), while
- * noting replay still works. The copy itself lives in `index.html`
- * (`#unsupported-platform-notice`); this only unhides it.
- *
- * Defensive: a no-op when the element is absent (e.g. trimmed test fixtures).
- */
-export function showUnsupportedPlatformNotice(): void {
-  const notice = document.getElementById('unsupported-platform-notice');
-  if (notice) {
-    notice.classList.remove('hidden');
   }
 }
 
@@ -326,25 +193,22 @@ export {
   hideQrStatus,
 } from './hud-status-rows';
 
-/**
- * Options for resetUIForNewRecording.
- */
-interface ResetUIOptions {
-  /** If true, keep the folder-selected state (read folder handle persists). */
-  keepFolder: boolean;
+/** Take the start screen away: AR is open, or a replay runs. */
+export function hideSetupModal(): void {
+  document.getElementById('setup-modal')?.classList.add('hidden');
+}
+
+/** Show the start screen again. What it shows is in the store. */
+export function showSetupModal(): void {
+  document.getElementById('setup-modal')?.classList.remove('hidden');
 }
 
 /**
- * Reset HUD state for a new recording session.
- *
- * Returns the UI to the SETUP screen: shows the setup modal, hides
- * recording/AR controls, clears the save location (each session needs a
- * new ZIP), and optionally preserves folder selection state.
- *
- * Retains read permission on new recording.
+ * Back to the start screen for the next recording: the controls of the last
+ * one are hidden. What the start screen asks again is the store's
+ * (`nextRecordingPrepared`).
  */
-export function resetUIForNewRecording(options: ResetUIOptions): void {
-  // Show setup modal, hide recording controls
+export function resetUIForNewRecording(): void {
   showSetupModal();
   if (hudState.cachedElements) {
     hudState.cachedElements.btnStart.classList.add('hidden');
@@ -352,23 +216,6 @@ export function resetUIForNewRecording(options: ResetUIOptions): void {
     hudState.cachedElements.btnRefPoint.classList.add('hidden');
     hudState.cachedElements.recordingIndicator.classList.add('hidden');
   }
-
-  // Always clear save location (new session = new ZIP)
-  hudState.saveLocationSelected = false;
-  const saveStatus = document.getElementById('save-status');
-  if (saveStatus) {
-    saveStatus.textContent = '';
-  }
-
-  // Conditionally clear the folder status display
-  if (!options.keepFolder) {
-    const folderStatus = document.getElementById('folder-status');
-    if (folderStatus) {
-      folderStatus.textContent = '';
-    }
-  }
-
-  validateEnterButton();
 }
 
 /**
@@ -517,121 +364,4 @@ export function setStopButtonBusy(busy: boolean, busyLabel?: string): void {
  */
 export function hideRecordingControls(): void {
   showArReadyControls();
-}
-
-// ---------------------------------------------------------------------------
-// Enter-AR readiness gate (button validation, permission rows, save-location
-// flags) — lives in hud-enter-ar-gate.ts (simplify-loop Area 5 stage C2).
-// Re-exported here so every HUD consumer keeps this single seam.
-// ---------------------------------------------------------------------------
-
-// validateEnterButton is also called internally (initUI wiring,
-// resetUIForNewRecording, populateScenarios), hence import + re-export.
-import { validateEnterButton } from './hud-enter-ar-gate';
-
-// ---------------------------------------------------------------------------
-// Setup modal, scenario picker + folder-import section — live in
-// hud-setup-panel.ts (simplify-loop Area 5 stage C3). Re-exported here so
-// every HUD consumer keeps this single seam; the modal/scenario helpers are
-// also imported for initUI's wiring below.
-// ---------------------------------------------------------------------------
-
-export {
-  showSetupModal,
-  populateScenarios,
-  setFolderImportExpanded,
-  setFolderImportProgress,
-  type FolderImportProgressState,
-} from './hud-setup-panel';
-
-export {
-  validateEnterButton,
-  updatePermissionStatus,
-  setPermissionsReady,
-  setSaveLocationSelected,
-  getSaveLocationSelected,
-} from './hud-enter-ar-gate';
-
-// --- Help Section ---
-
-/**
- * localStorage keys for the help section.
- * ⚠️ Also defined in playwright-tests/help-section.spec.js — keep in sync!
- */
-const HELP_COLLAPSED_KEY = 'gps-recorder-help-collapsed';
-/** Set once the help section has been shown to this user at least once. */
-const HELP_SEEN_KEY = 'gps-recorder-help-seen';
-
-/**
- * Initialize the collapsible help section.
- *
- * **Show the manual once.** The section explains key
- * concepts (scenario, session, reference points) and is open **only on the very
- * first launch** so a first-time user sees it. On every **subsequent** start it
- * defaults to **collapsed** so the actual task — not a wall of help text — is the
- * first thing a returning user sees. (Previously it was open-until-manually-
- * collapsed, so a user who never closed it got the full help on every start —
- * the reported "always open also on future starts".)
- *
- * Precedence: an explicit collapse preference wins; otherwise first-time → open,
- * returning → collapsed. An explicit user toggle is still persisted via the
- * `toggle` listener.
- */
-function initHelpSection(): void {
-  const helpSection = document.getElementById(
-    'help-section'
-  ) as HTMLDetailsElement | null;
-  if (!helpSection) {
-    // Help section not in DOM - graceful degradation
-    return;
-  }
-
-  // `localStorage` can throw on ANY access (not just writes) in private-browsing
-  // modes, sandboxed iframes without allow-same-origin, or when storage is
-  // disabled by policy. `initHelpSection` runs synchronously inside `initUI`,
-  // which `main.ts` calls unguarded during bootstrap, so an escaping throw would
-  // crash the whole app at startup. Guard every access (mirroring the
-  // recording-options load/save/reset helpers): on failure we keep index.html's
-  // shipped `open` default and skip the read-once "seen" write.
-  let explicitlyCollapsed = false;
-  let seenBefore = false;
-  try {
-    explicitlyCollapsed = localStorage.getItem(HELP_COLLAPSED_KEY) === 'true';
-    seenBefore = localStorage.getItem(HELP_SEEN_KEY) === 'true';
-  } catch {
-    // Storage unavailable — degrade to the first-time-user default (open).
-  }
-
-  // Collapse for everyone except a genuine first-time user (no prior visit and
-  // no explicit preference). `index.html` ships the section with a static
-  // `open` attribute, so we only ever need to remove it.
-  if (explicitlyCollapsed || seenBefore) {
-    helpSection.removeAttribute('open');
-  }
-
-  // Remember that this user has now seen the help, so the next start defaults
-  // to collapsed even if they never explicitly close it.
-  try {
-    localStorage.setItem(HELP_SEEN_KEY, 'true');
-  } catch {
-    // Persisting the "seen" flag is best-effort; ignore storage failures.
-  }
-
-  // Persist an explicit user toggle (so a deliberate expand/collapse is honoured
-  // over the returning-user default).
-  helpSection.addEventListener('toggle', () => {
-    const isNowOpen = helpSection.open;
-    try {
-      if (isNowOpen) {
-        // User expanded - remove the collapsed flag
-        localStorage.removeItem(HELP_COLLAPSED_KEY);
-      } else {
-        // User collapsed - remember this preference
-        localStorage.setItem(HELP_COLLAPSED_KEY, 'true');
-      }
-    } catch {
-      // Persisting the toggle preference is best-effort; a storage failure must
-      // not propagate out of the DOM event handler.
-    }
-  });
 }

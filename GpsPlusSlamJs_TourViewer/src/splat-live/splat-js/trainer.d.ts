@@ -12,6 +12,9 @@ export interface TrainerOptions {
   readonly halfUntil?: number;
   /** The most a splat's longest axis may be of its shortest; over 1. */
   readonly blobRatio?: number;
+  /** The share of the splats that is moved at most each time; 0.05 when
+   *  absent. */
+  readonly moveCap?: number;
   readonly stepSizes?: {
     readonly until: number;
     readonly scale: readonly [number, number];
