@@ -219,6 +219,30 @@ describe("a sheet that is closed", () => {
     });
   });
 
+  // Why: a message with a button that does nothing is one that nobody gets rid
+  // of. The settings of before are the character that is on the device.
+  it.each(["the settings of before", "one that cuts nothing after them"])(
+    "that failed is no trouble any more after %s",
+    async (way) => {
+      const { move, recut, desk, cut, state } = deskWith();
+      recut.mockRejectedValueOnce(new Error("no room"));
+      move(soft(60));
+      desk.finish();
+      await quiet();
+      expect(state().unsaved).not.toBeNull();
+      move(CUT_CHOICE_DEFAULTS);
+      if (way !== "the settings of before") {
+        await quiet();
+        cut.mockRejectedValueOnce(new Error("Nobody is in it."));
+        move(soft(120));
+      }
+      desk.finish();
+      await quiet();
+      expect(recut).toHaveBeenCalledTimes(1);
+      expect(state()).toMatchObject({ isBusy: false, unsaved: null });
+    },
+  );
+
   it("is saved also when another figure is asked for right after it", async () => {
     const all = deskWith();
     const { move, cut, recut, desk, said, asking, state, close } = all;

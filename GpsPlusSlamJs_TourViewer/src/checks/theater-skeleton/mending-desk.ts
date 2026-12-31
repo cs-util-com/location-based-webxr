@@ -86,12 +86,19 @@ export function createMendingDesk({
       ? ownSkeleton()
       : keptSkeleton(savedFigure(libraryId), storage);
 
+  /** A cut that could not be saved is not wanted any more. */
+  const nothingToSave = (): void => void dispatch(pageActions.cutTaken());
+
   function finish(): void {
     const { figure } = state();
     const { picture } = mending();
     const libraryId = figure?.libraryId;
     if (saving !== null || cuts === null || picture === null) return;
-    if (libraryId === undefined || !isOther(picture, picture.saved)) return;
+    if (libraryId === undefined) return;
+    if (!isOther(picture, picture.saved)) {
+      nothingToSave();
+      return;
+    }
     const own = cuts;
     const { talk, saved } = picture;
     const { name } = figure!;
@@ -103,7 +110,10 @@ export function createMendingDesk({
         dispatch(mendingActions.cutLeft(own.id));
         const now: CutState = { cut: choice, talk };
         // The new settings did not cut it, or are the old ones again.
-        if (!isOther(now, saved)) return null;
+        if (!isOther(now, saved)) {
+          nothingToSave();
+          return null;
+        }
         tell("Saving the new cut…");
         const skeleton = lastOf(libraryId);
         const found = await pictures.recut({

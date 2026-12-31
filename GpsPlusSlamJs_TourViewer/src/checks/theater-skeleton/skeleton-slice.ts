@@ -206,8 +206,10 @@ const slice = createSlice({
         effects: null,
       };
     },
-    /** Its new cut is a character of this device, and on the canvas. */
-    cutTaken: (state) => ({ ...state, unsaved: null }),
+    /** No new cut waits to be saved: it is a character of this device and on the
+     *  canvas, or the settings are those of before again. */
+    cutTaken: (state) =>
+      state.unsaved?.isCut ? { ...state, unsaved: null } : state,
     /** One that no movement and no edge of the figure comes from. */
     drawingMarked: (
       state,
