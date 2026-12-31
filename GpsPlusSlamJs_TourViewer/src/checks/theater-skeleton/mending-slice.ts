@@ -13,6 +13,7 @@ import {
   type TalkChoice,
 } from "../../characters/maker-draft";
 import type { FrameCheck } from "../../characters/sheet-check";
+import type { SheetBox } from "../../theater/carried-skeleton";
 
 export type TalkCheck = Pick<FrameCheck, "jitter" | "bodyDiff">;
 
@@ -22,11 +23,17 @@ export interface CutState {
   readonly talk: TalkChoice;
 }
 
+/** The cut that a character has. */
+interface SavedCut extends CutState {
+  /** Where it has the first drawing in the sheet. */
+  readonly first: SheetBox;
+}
+
 interface OpenPicture extends CutState {
   /** Each picture that is opened has another number. */
   readonly id: number;
   /** As the character on this device has it. */
-  readonly saved: CutState;
+  readonly saved: SavedCut;
   /** The last settings that cut the picture. */
   readonly good: CutChoice;
   /** One more for each new cut, so that a view draws it. */
@@ -79,18 +86,19 @@ const slice = createSlice({
     pictureOpened: (
       state,
       {
-        payload: { id, talk, check },
+        payload: { id, talk, check, first },
       }: PayloadAction<{
         readonly id: number;
         readonly talk: TalkChoice;
         readonly check: TalkCheck;
+        readonly first: SheetBox;
       }>,
     ) => {
       const cut = CUT_CHOICE_DEFAULTS;
       return {
         ...state,
         picture: {
-          ...{ id, cut, talk, check, saved: { cut, talk } },
+          ...{ id, cut, talk, check, saved: { cut, talk, first } },
           ...{ good: cut, version: 0, line: NO_LINE },
         },
       };
@@ -135,7 +143,7 @@ const slice = createSlice({
       state,
       {
         payload: { id, saved },
-      }: PayloadAction<{ readonly id: number; readonly saved: CutState }>,
+      }: PayloadAction<{ readonly id: number; readonly saved: SavedCut }>,
     ) => changed(state, id, () => ({ saved })),
   },
 });

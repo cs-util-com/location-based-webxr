@@ -131,6 +131,19 @@ const isBottom = (v: unknown): boolean =>
     typeof (v as Partial<Record<string, unknown>>).isBackTheWrongWay ===
       "boolean");
 
+/** Where a drawing is in the picture. */
+function isBox(v: unknown): boolean {
+  if (typeof v !== "object" || v === null) {
+    return false;
+  }
+  const { x0, x1, y0, y1 } = v as Partial<Record<string, unknown>>;
+  return (
+    [x0, x1, y0, y1].every(Number.isSafeInteger) &&
+    (x0 as number) <= (x1 as number) &&
+    (y0 as number) <= (y1 as number)
+  );
+}
+
 function isResult(v: unknown): v is SheetAnalysis {
   if (typeof v !== "object" || v === null) {
     return false;
@@ -144,6 +157,7 @@ function isResult(v: unknown): v is SheetAnalysis {
     typeof r.check === "object" &&
     r.check !== null &&
     (r.mode === "alpha" || r.mode === "white") &&
+    isBox(r.first) &&
     Array.isArray(r.gaps) &&
     typeof r.size === "object" &&
     r.size !== null &&

@@ -71,6 +71,23 @@ describe("a figure whose picture gets another edge", () => {
     );
   });
 
+  // Why: a sword that a new cut brings back is another edge of the same body.
+  it("goes by where the figure of before is in the new pictures", () => {
+    const oldRest = { crown: 0.5, feet: 1, middle: 0 };
+    const all = after(
+      ...([shown, ...dragged("handR", [-0.3, 0.55])] as const),
+      ...dragged("handR", [-0.3, 0.775]),
+      undone(),
+      pageActions.figureChanged({ figure: next, guess: other, oldRest }),
+    );
+    expect(all.skeleton!.points.handR[1]).toBeCloseTo(0.75, 9);
+    expect(after(all, redone()).skeleton!.points.handR[1]).toBeCloseTo(
+      0.875,
+      9,
+    );
+    expect(after(all, undone()).skeleton).toBe(other);
+  });
+
   it("keeps what is selected and the view", () => {
     const view = { x: 3, y: 1, px: 77 };
     const point = { is: "point", name: "handR" } as const;

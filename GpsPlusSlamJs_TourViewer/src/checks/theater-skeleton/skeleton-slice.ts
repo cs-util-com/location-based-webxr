@@ -180,14 +180,17 @@ const slice = createSlice({
       ...{ effects: null, isBusy: false, trouble: "", isKept: true },
     }),
     /** The same figure with other pictures: a drawing was left out, or the sheet
-     *  cut anew. Its skeleton and every step back come along. */
+     *  cut anew. Its skeleton and every step back come along. `oldRest`: where
+     *  the figure of before stands in the new pictures, for one whose edge is
+     *  another one now. */
     figureChanged: (
       given,
       {
-        payload: { figure, guess },
+        payload: { figure, guess, oldRest = figure.rest },
       }: PayloadAction<{
         readonly figure: ShownFigure;
         readonly guess: Skeleton;
+        readonly oldRest?: Rest | undefined;
       }>,
     ) => {
       // The guess is known by being the same object, which a draft is not.
@@ -195,7 +198,7 @@ const slice = createSlice({
       const old = state.figure;
       if (old === null || state.skeleton === null) return state;
       const moved = (one: Skeleton): Skeleton =>
-        one === state.guess ? guess : carried(one, old.rest, figure.rest);
+        one === state.guess ? guess : carried(one, old.rest, oldRest);
       return {
         ...state,
         ...{ figure, guess, skeleton: moved(state.skeleton) },

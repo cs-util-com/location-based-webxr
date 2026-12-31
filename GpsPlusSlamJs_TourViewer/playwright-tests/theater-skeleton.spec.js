@@ -1351,6 +1351,97 @@ for (const way of ["a picture that is refused", "the same one in the list"]) {
   });
 }
 
+/** Where the right hand is from the belt of the guard, in heights of its
+ *  resting drawing, whatever the edges of that and of its picture are.
+ *  @param {Page} page */
+const handFromBelt = (page) =>
+  ask(page, (p) => {
+    const { figure, skeleton } = p.state();
+    const { crown, feet, middle } = figure.rest;
+    const drawing = /** @type {HTMLCanvasElement} */ (
+      document.querySelector(".drawing-name")?.previousElementSibling
+    );
+    const { width, height } = drawing;
+    const { data } = /** @type {CanvasRenderingContext2D} */ (
+      drawing.getContext("2d")
+    ).getImageData(0, 0, width, height);
+    let [sumX, sumY, count] = [0, 0, 0];
+    for (let i = 0; i < width * height; i++) {
+      const [r, g, b, a] = data.subarray(4 * i, 4 * i + 4);
+      const isBelt =
+        Math.abs(Number(r) - 232) + Math.abs(Number(g) - 193) < 12 &&
+        Math.abs(Number(b) - 90) < 12;
+      if (!isBelt || a !== 255) continue;
+      sumX += (i % width) + 0.5;
+      sumY += Math.floor(i / width) + 0.5;
+      count++;
+    }
+    const [x, y] = skeleton.points.handR;
+    return {
+      width,
+      x: (x - middle) / (feet - crown) - (sumX / count - width / 2) / height,
+      y: (y - crown) / (feet - crown) - sumY / count / height,
+    };
+  });
+
+/** Why this test matters: to bring back a sword that the first cut took for a
+ *  shadow is what the settings are for. It moves the edge of the drawing and
+ *  nothing of the body, which the points belong to. */
+test("a sword that a new cut brings back moves no point", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await openSheet(page, { isPale: true });
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await isReady(page);
+  await correctHand(page);
+  const before = /** @type {any} */ (await handFromBelt(page));
+  const isOnBody = async () => {
+    const now = /** @type {any} */ (await handFromBelt(page));
+    // The points of a figure of 500 pixels are within one of them.
+    expect(Math.abs(now.x - before.x)).toBeLessThan(0.002);
+    expect(Math.abs(now.y - before.y)).toBeLessThan(0.002);
+    return now;
+  };
+  const isPressed = async (/** @type {string} */ name) => {
+    await page.getByRole("button", { name }).click();
+    await expect(page.getByRole("button", { name })).toBeDisabled();
+  };
+  const panel = page.locator("#drawing");
+  const switchShadow = async () => {
+    const id = await ask(page, (p) => p.state().figure.libraryId);
+    await openDrawing(page, 0);
+    await panel.getByText("Adjust the cut").click();
+    await panel.getByText("Remove a ground shadow").click();
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect
+      .poll(() => ask(page, (p) => p.state().figure.libraryId), {
+        timeout: 20_000,
+      })
+      .not.toBe(id);
+    await isReady(page);
+  };
+  await switchShadow();
+  const wide = await isOnBody();
+  expect(wide.width).toBeGreaterThan(before.width + 20);
+  // Undo goes to the guess of this picture, and Redo to the same spot.
+  await isPressed("Undo");
+  await isPressed("Redo");
+  await isOnBody();
+
+  await switchShadow();
+  const back = await isOnBody();
+  expect(back.width).toBe(before.width);
+  expect(back.x).toBeCloseTo(before.x, 6);
+  expect(back.y).toBeCloseTo(before.y, 6);
+  await page.reload();
+  await isReady(page);
+  await isOnBody();
+});
+
 /** Three pictures that each fail with a long reason: two are told in notes, the
  *  last one, which was asked for, on the page. @param {Page} page */
 async function threeFaults(page) {

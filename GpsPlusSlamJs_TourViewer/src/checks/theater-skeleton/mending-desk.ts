@@ -106,8 +106,14 @@ export function createMendingDesk({
         if (!isOther(now, saved)) return null;
         tell("Saving the new cut…");
         const skeleton = lastOf(libraryId);
-        const found = await pictures.recut({ libraryId, skeleton, cut, talk });
-        dispatch(mendingActions.cutSaved({ id: own.id, saved: now }));
+        const found = await pictures.recut({
+          ...{ libraryId, skeleton, cut, talk, before: saved.first },
+        });
+        dispatch(
+          mendingActions.cutSaved({
+            ...{ id: own.id, saved: { ...now, first: cut.first } },
+          }),
+        );
         onRecord({ libraryId: found.libraryId! }, true);
         return found;
       },
@@ -139,8 +145,10 @@ export function createMendingDesk({
       }
       const id = ++count;
       cuts = createNewCuts(id, source, { cutter: spawnCutter(), dispatch });
-      const { check } = source.cut;
-      dispatch(mendingActions.pictureOpened({ id, talk: SHEET_TALK, check }));
+      const { check, first } = source.cut;
+      dispatch(
+        mendingActions.pictureOpened({ id, talk: SHEET_TALK, check, first }),
+      );
     },
     good: () => cuts?.good() ?? null,
     cuts: () => cuts,

@@ -23,7 +23,12 @@ import { pageActions, pageReducer } from "./skeleton-slice";
 const analysis = (name: string) =>
   ({
     ...{ name, specks: 0, check: { jitter: false, bodyDiff: 0 } },
+    first: { x0: 0, x1: name.length, y0: 0, y1: 9 },
   }) as unknown as SheetAnalysis;
+const REPLACES = {
+  ...{ key: "saved:old", isStillThere: false },
+  rest: { crown: 0, feet: 1, middle: 0 },
+};
 const FILE = new File(["a sheet"], "guard.png");
 const soft = (edgeSoft: number): CutChoice => ({
   ...CUT_CHOICE_DEFAULTS,
@@ -59,9 +64,7 @@ function deskWith(source = { file: FILE, cut: analysis("first") }) {
   );
   const close = vi.fn();
   const recut = vi.fn<PictureFigures["recut"]>(() =>
-    Promise.resolve(
-      found("new", { replaces: { key: "saved:old", isStillThere: false } }),
-    ),
+    Promise.resolve(found("new", { replaces: REPLACES })),
   );
   const leaveOut = vi.fn<PictureFigures["leaveOut"]>();
   const [redraw, taken] = [vi.fn(), vi.fn()];
@@ -155,6 +158,7 @@ describe("a sheet that is closed", () => {
     expect(recut).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         ...{ libraryId: "old", cut: analysis("soft 60"), talk: "steady" },
+        before: analysis("first").first,
       }),
     );
     expect(state().figure!.libraryId).toBe("new");
@@ -162,6 +166,12 @@ describe("a sheet that is closed", () => {
     await quiet();
     expect(recut).toHaveBeenCalledTimes(1);
     expect(desk.isSaving("old")).toBe(false);
+    // The next one begins where this one had the drawing.
+    move(soft(7));
+    await quiet();
+    desk.finish();
+    await quiet();
+    expect(recut.mock.calls[1]![0].before).toEqual(analysis("soft 60").first);
   });
 
   it("saves nothing when nothing is other than before", async () => {
@@ -245,7 +255,7 @@ describe("a sheet that is closed", () => {
     expect(taken).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         ...{ libraryId: "new" },
-        replaces: { key: "saved:old", isStillThere: false },
+        replaces: REPLACES,
       }),
     );
   });

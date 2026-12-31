@@ -8,6 +8,7 @@
 
 import type { SaveRequest } from "../../characters/character-library";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
+import type { Rest } from "../../theater/carried-skeleton";
 import { characterOf } from "../../theater/characters";
 import type { FoundHead } from "../../theater/head-finder";
 import {
@@ -46,6 +47,8 @@ export interface FoundFigure {
   readonly replaces?: {
     readonly key: string;
     readonly isStillThere: boolean;
+    /** Where that one stood, in the pictures of this one. */
+    readonly rest: Rest;
   };
   /** Said once it is there. */
   readonly news?: string;

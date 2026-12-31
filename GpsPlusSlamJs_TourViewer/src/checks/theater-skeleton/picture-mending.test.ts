@@ -88,6 +88,8 @@ async function bytesOf({ store }: Page, id: string) {
   });
   return Promise.all(all);
 }
+/** How the sheet talks, and where its first drawing was before. */
+const STEADY = { talk: "steady", before: cutOf(16).first } as const;
 const settled = () => new Promise((done) => setTimeout(done, 20));
 /** Another cut, whose mouths are of another red. */
 function otherCut(poses: 4 | 8 | 16 = 16, h = 8): SheetAnalysis {
@@ -163,7 +165,13 @@ describe("a new cut of a character", () => {
     const { figures, libraryId, record, all, skeletonOf, library } = page;
     await library.leaveOut(libraryId, STEP, true);
     const found = await figures.recut({
-      ...{ libraryId, skeleton: WITH, cut: otherCut(), talk: "drawn" },
+      ...{
+        libraryId,
+        skeleton: WITH,
+        cut: otherCut(),
+        ...STEADY,
+        talk: "drawn",
+      },
     });
     const [now, ...others] = await all();
     expect(others).toEqual([]);
@@ -195,7 +203,7 @@ describe("a new cut of a character", () => {
   it("without a back carries the points to the other edge", async () => {
     const { figures, libraryId, all, skeletonOf } = await rita();
     await figures.recut({
-      ...{ libraryId, skeleton: WITH, cut: otherCut(4), talk: "steady" },
+      ...{ libraryId, skeleton: WITH, cut: otherCut(4), ...STEADY },
     });
     const [now] = await all();
     expect(now!.bottomRow).toBeUndefined();
@@ -209,7 +217,7 @@ describe("a new cut of a character", () => {
     const which = { libraryId, skeleton: WITH };
     await figures.leaveOut({ ...which, index: 8, isOut: true });
     await figures.leaveOut({ ...which, index: STEP, isOut: true });
-    await figures.recut({ ...which, cut: otherCut(8), talk: "steady" });
+    await figures.recut({ ...which, cut: otherCut(8), ...STEADY });
     const [now] = await all();
     expect(now!.actions).toBeUndefined();
     expect(now!.bottomRow).toEqual([1, null, 1, 1]);
@@ -221,11 +229,26 @@ describe("a new cut of a character", () => {
     const which = { libraryId, skeleton: WITH };
     await Promise.all([
       figures.leaveOut({ ...which, index: BACK, isOut: true }),
-      figures.recut({ ...which, cut: otherCut(), talk: "steady" }),
+      figures.recut({ ...which, cut: otherCut(), ...STEADY }),
     ]);
     const [now] = await all();
     expect(now!.bottomRow![0]).toBeNull();
     expect(handOf(skeletonOf(now!.libraryId))).toEqual([-0.2, 0.5]);
+  });
+
+  // Why: a plume that the cut brings back is a new crown, and not a taller body.
+  it("leaves a point on its pixel when the drawing has another edge", async () => {
+    const { figures, libraryId, all, skeletonOf } = await rita();
+    const first = { x0: 0, x1: 9, y0: 0, y1: 19 };
+    const found = await figures.recut({
+      ...{ libraryId, skeleton: WITH, cut: { ...otherCut(), first } },
+      ...{ ...STEADY, before: { ...first, y0: 10 } },
+    });
+    const [now] = await all();
+    // Half way between the crown of before, at 0.75, and the feet.
+    expect(handOf(skeletonOf(now!.libraryId))![1]).toBeCloseTo(0.875, 9);
+    expect(handOf(found.skeleton!)![1]).toBeCloseTo(0.875, 9);
+    expect(found.replaces!.rest).toMatchObject({ crown: 0.75, feet: 1 });
   });
 
   // Why: the save takes seconds, and who waits goes on correcting.
@@ -238,7 +261,7 @@ describe("a new cut of a character", () => {
       return write(id, file, blob);
     });
     const found = await figures.recut({
-      ...{ libraryId, skeleton: WITH, cut: otherCut(), talk: "steady" },
+      ...{ libraryId, skeleton: WITH, cut: otherCut(), ...STEADY },
     });
     const [now] = await all();
     expect(skeletonOf(now!.libraryId)).toEqual(WITHOUT);
@@ -258,7 +281,7 @@ describe("a new cut of a character", () => {
       page.store.closeAtWriteOf(at);
       void page.figures.recut({
         ...{ libraryId: page.libraryId, skeleton: WITH },
-        ...{ cut: otherCut(), talk: "steady" },
+        ...{ cut: otherCut(), ...STEADY },
       });
       await settled();
       const later = pageOn(page.store, page.skeletons);
@@ -275,7 +298,7 @@ describe("a new cut of a character", () => {
       const before = await bytesOf(page, libraryId);
       const which = { libraryId, skeleton: WITH };
       const again = () =>
-        figures.recut({ ...which, cut: otherCut(), talk: "steady" });
+        figures.recut({ ...which, cut: otherCut(), ...STEADY });
       store.failNextWriteOf(at);
       await expect(again()).rejects.toThrow("no room");
       expect(await all()).toEqual([record]);
@@ -292,7 +315,7 @@ describe("a new cut of a character", () => {
     const { figures, libraryId, store, all, skeletonOf } = page;
     vi.spyOn(store, "remove").mockRejectedValueOnce(new Error("in use"));
     const { news, replaces } = await figures.recut({
-      ...{ libraryId, skeleton: WITH, cut: otherCut(), talk: "steady" },
+      ...{ libraryId, skeleton: WITH, cut: otherCut(), ...STEADY },
     });
     expect(news).toContain("still there");
     expect(replaces!.isStillThere).toBe(true);
@@ -304,7 +327,7 @@ describe("a new cut of a character", () => {
     const { figures, libraryId, library, all } = await rita();
     await library.remove(libraryId);
     const work = figures.recut({
-      ...{ libraryId, skeleton: WITH, cut: otherCut(), talk: "steady" },
+      ...{ libraryId, skeleton: WITH, cut: otherCut(), ...STEADY },
     });
     await expect(work).rejects.toThrow("no longer");
     expect(await all()).toEqual([]);
@@ -317,7 +340,13 @@ describe("a new cut of a character", () => {
     // As large as a file has to have them.
     const cut = otherCut(16, 1024);
     const moved = skeletonOf(libraryId);
-    await figures.recut({ libraryId, skeleton: moved, cut, talk: "steady" });
+    await figures.recut({
+      libraryId,
+      skeleton: moved,
+      cut,
+      talk: "steady",
+      before: cut.first,
+    });
     const [now] = await all();
     const { file } = await characterFile(library, now!.libraryId);
     const { skeleton, bottom } = await readCharacterFile(file);

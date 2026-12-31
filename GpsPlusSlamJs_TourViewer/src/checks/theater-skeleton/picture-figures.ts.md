@@ -11,7 +11,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
   - `keep(key, skeleton)`: keeps the skeleton of a figure, `null` for the guess, and says whether the browser did. The page keeps all of them this way, so that a save under way hears of each.
   - `saveAgain(key, request, skeleton, room?)`: saves what could not be saved, once `room` has resolved. Other pictures do not wait for that. Rejects as the library's `save` does.
   - `leaveOut({ libraryId, skeleton, index, isOut })`: writes into the record that a drawing is left out or taken in, and gives the record and the figure as it is then (`null` where only the mark changes).
-  - `recut({ libraryId, skeleton, cut, talk })`: saves another cut as a new character in place of the old one, and gives its figure.
+  - `recut({ libraryId, skeleton, cut, talk, before })`: saves another cut as a new character in place of the old one, and gives its figure. `before` is where the old cut had the first drawing in the sheet.
 - `SHEET_TALK`: how a sheet talks that was just opened.
 - `accept` is the flow of an import (`character-import.ts`), which asks for a missing name; `null` means that nothing came of it and the person knows.
 - What cannot be opened rejects with the name of the file and the reason.
@@ -27,7 +27,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
 - What is corrected from a failed save on goes with the character that the next try makes, however that is started, also the way back to the guess and also what the small storage had no room for. Then it is forgotten here: the next character of the same file begins anew. When there is no room for it, the record says `isSkeletonLost` and it stays under the file's key.
 - A save that fails gives the figure with `unsaved`: its request and the reason. Nothing of it is in the library, so the next try leaves one character. Where the browser keeps none at all, nobody is asked to open the file again.
 - A character's file without its record cannot be told from a drawing and is cut as one.
-- `leaveOut` and `recut` wait for their turn as pictures do. Both carry the skeleton over by the crown, the feet and the middle of the resting drawing when the edge of the figure moves: only the mouths and the back make that edge.
+- `leaveOut` and `recut` wait for their turn as pictures do. Both carry the skeleton over by the crown, the feet and the middle of the resting drawing when the edge of the figure moves: only the mouths and the back make that edge. A new cut can also give the resting drawing itself another edge, so `recut` goes by where the old edge was in the sheet.
 - `leaveOut` writes the record first, then the skeleton. All pictures stay.
 - `recut` takes the name, the time and what is left out from the old character, writes the skeleton with the new one, and removes the old one last. When that cannot be removed both are there, and the words say so. A drawing that was left out and is not found by the new cut is gone.
 - The same file opened twice makes two characters.

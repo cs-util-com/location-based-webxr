@@ -27,7 +27,7 @@ import { createCutClient } from "../../characters/cut-client";
 import { createDeviceLibrary } from "../../characters/device-library";
 import { spawnCutWorker } from "../../characters/spawn-cut-worker";
 import { pageStorage } from "../../page-storage";
-import { restIn } from "../../theater/carried-skeleton";
+import { restIn, type Rest } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
@@ -436,7 +436,8 @@ export function startSkeletonPage(root: Document): void {
     };
   }
   /** The figure on the canvas gets other pictures, and stays where it is.
-   *  `as`: what it is called from now on. */
+   *  `as`: what it is called from now on. `oldRest`: where the one of before
+   *  stands in them, if not at their edge. */
   function changeFigure(
     found: Pick<FoundFigure, "sheet" | "sure" | "drawings">,
     as: {
@@ -444,10 +445,15 @@ export function startSkeletonPage(root: Document): void {
       readonly name: string;
       readonly libraryId: string;
     },
+    oldRest?: Rest,
   ): void {
     fingers.letGo();
     const { guess, ...shape } = put(found);
-    dispatch(pageActions.figureChanged({ figure: { ...as, ...shape }, guess }));
+    dispatch(
+      pageActions.figureChanged({
+        ...{ figure: { ...as, ...shape }, guess, oldRest },
+      }),
+    );
     const isKept = pictures.keep(as.key, ownSkeleton());
     dispatch(pageActions.keepingTried(isKept || ownSkeleton() === null));
   }
@@ -459,7 +465,7 @@ export function startSkeletonPage(root: Document): void {
       return false;
     }
     const { key, name, libraryId } = found;
-    changeFigure(found, { key, name, libraryId: libraryId! });
+    changeFigure(found, { key, name, libraryId: libraryId! }, replaces.rest);
     // What a finger left just now may still be under the old one.
     if (!replaces.isStillThere) pictures.keep(replaces.key, null);
     dispatch(pageActions.cutTaken());

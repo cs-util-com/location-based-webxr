@@ -28,7 +28,13 @@ import { isBrokenSheet, whyNotCut } from "../../characters/cut-words";
 import type { TalkChoice } from "../../characters/maker-draft";
 import { canvasOf } from "../../characters/maker-preview";
 import { CUT_PHASES, type SheetAnalysis } from "../../characters/sheet-analyze";
-import { carried, restIn, type Rest } from "../../theater/carried-skeleton";
+import {
+  carried,
+  restIn,
+  restOfOldEdge,
+  type Rest,
+  type SheetBox,
+} from "../../theater/carried-skeleton";
 import {
   keepSkeleton,
   keptSkeleton,
@@ -86,9 +92,12 @@ export interface PictureFigures {
     readonly figure: DrawnFigureSheet | null;
   }>;
   /** Saves another cut of its sheet in place of a character: under a new id,
-   *  with its name, its marks and its skeleton. Rejects, with words to show,
-   *  and then the old one is as it was. */
-  recut(which: Mended & NewCut): Promise<FoundFigure>;
+   *  with its name, its marks and its skeleton. `before`: where its cut had the
+   *  first drawing in the sheet. Rejects, with words to show, and then the old
+   *  one is as it was. */
+  recut(
+    which: Mended & NewCut & { readonly before: SheetBox },
+  ): Promise<FoundFigure>;
 }
 
 const WAITING = "The picture before this one comes first…";
@@ -379,7 +388,7 @@ export function createPictureFigures({
         return { rec, figure };
       });
     },
-    recut({ libraryId, skeleton, cut, talk }) {
+    recut({ libraryId, skeleton, cut, talk, before }) {
       const key = savedFigure(libraryId);
       newest.set(key, skeleton);
       return inTurn(async () => {
@@ -397,7 +406,7 @@ export function createPictureFigures({
         );
         const request = { ...pictures, leftOut };
         const figure = await figureOf(request);
-        const to = restOf(figure);
+        const to = restOfOldEdge(restOf(figure), cut.first, before);
         const fitting = (one: Skeleton | null): Skeleton | null =>
           one && carried(one, from, to);
         const own = newestOf(key);
@@ -422,7 +431,7 @@ export function createPictureFigures({
         return {
           ...{ ...figure, key: savedFigure(rec.libraryId), name },
           ...{ libraryId: rec.libraryId, skeleton: fitting(now) },
-          replaces: { key, isStillThere: isOldThere === true },
+          replaces: { key, isStillThere: isOldThere === true, rest: to },
           news: `Saved with the new cut: ${name}${afterImport({ note: "" }, lost)}${old}`,
         };
       });

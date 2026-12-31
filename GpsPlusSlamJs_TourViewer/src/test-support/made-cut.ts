@@ -21,6 +21,7 @@ export function cutOf(poses: 4 | 8 | 16, h = 8): SheetAnalysis {
   return {
     ...{ frames: four(10), steadyFrames: four(20), mode: "alpha", gaps: [] },
     ...{ size: { w: 2 * h, h }, specks: 0 },
+    first: { x0: 0, x1: h / 4 - 1, y0: 0, y1: h - 1 },
     check: {} as SheetAnalysis["check"],
     ...(poses > 4 && {
       bottom: {

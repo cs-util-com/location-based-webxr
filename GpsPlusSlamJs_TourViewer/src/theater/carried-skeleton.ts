@@ -28,6 +28,29 @@ export function restIn(idle: Pixels): Rest {
   };
 }
 
+/** Where a drawing is in its sheet, with its last column and row. */
+export interface SheetBox {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+}
+
+/** A new cut can give the resting drawing another edge, a sword that it brings
+ *  back, while nothing of the body moves in the sheet. `to`: the drawing as it
+ *  is cut now, which is at `now` in the sheet. Gives where the edge that it had
+ *  at `before` is in that picture. */
+export function restOfOldEdge(to: Rest, now: SheetBox, before: SheetBox): Rest {
+  const { crown, feet, middle } = to;
+  const scale = (feet - crown) / (now.y1 + 1 - now.y0);
+  const sideways = (before.x0 + before.x1 - now.x0 - now.x1) / 2;
+  return {
+    crown: crown + (before.y0 - now.y0) * scale,
+    feet: feet + (before.y1 - now.y1) * scale,
+    middle: middle + sideways * scale,
+  };
+}
+
 /** Each point on the same spot of the resting drawing as before; the same
  *  object when that did not move. */
 export function carried(skeleton: Skeleton, from: Rest, to: Rest): Skeleton {
