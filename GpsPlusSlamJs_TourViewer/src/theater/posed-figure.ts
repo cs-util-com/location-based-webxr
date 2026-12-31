@@ -104,6 +104,7 @@ export function geometryOf(
   { uvOf }: Pick<FigureLook, "uvOf">,
 ): SkinGeometry {
   const { count, x, y, below, index, bones, shares, held, ties } = skin;
+  const { legLayers } = skin;
   const uv = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) {
     uv.set(uvOf(x[i]!, 1 - y[i]! - below), 2 * i);
@@ -116,10 +117,14 @@ export function geometryOf(
     layers[BONE.head] = LAYER.head;
     for (const limb of LIMBS) {
       // Seen from behind, what was before the body is behind it.
+      if (legLayers && limb.startsWith("leg")) continue;
       const layer = layerOf(limb) * (isAway ? -1 : 1);
       layers[BONE[limb]] = layers[BONE[limb] + 1] = layer;
     }
     const z = new Float32Array(count);
+    legLayers?.forEach((layer, i) => {
+      z[i] = layer * LAYER.apart * (isAway ? -1 : 1);
+    });
     for (let k = 0; k < count * MOST_BONES; k++) {
       z[Math.floor(k / MOST_BONES)]! +=
         layers[bones[k]!]! * shares[k]! * LAYER.apart;

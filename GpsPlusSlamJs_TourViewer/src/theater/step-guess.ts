@@ -22,8 +22,18 @@ interface StepPlace {
   readonly above: number;
 }
 
+/** What the figure wears about its legs, in places of the step's picture. */
+export interface Clothes {
+  /** Where the middle of each leg comes out of them. */
+  readonly out: Readonly<Record<Side, Spot>>;
+  /** How much nearer a place is to a tip that hangs free between the legs than
+   *  to the legs; less than 0 where it is one of theirs. */
+  readonly between: (at: Spot) => number;
+}
+
 export interface StepSkeleton {
   readonly skeleton: Skeleton;
+  readonly clothes: Clothes;
   readonly feet: StepFeet;
 }
 
@@ -41,9 +51,6 @@ const LEG = {
 /** The ankle is where the leg is thinnest between these over the lowest of its
  *  foot: one that stands on its toes has it higher. */
 const ANKLE = { least: 0.05, most: 0.11 } as const;
-/** A leg turns so far over where it comes out of the clothes, and is no shorter
- *  than that. */
-const HIP = { over: 0.08, leg: 0.16 } as const;
 /** No foot is painted tipped further, radians. */
 const MOST_TIP = 0.6;
 /** The feet of a step are so far apart. */
@@ -139,10 +146,10 @@ interface SeenFoot extends PaintedFoot {
   readonly at: Spot;
   /** How much further its toes reach to the right than its heel to the left. */
   readonly toRight: number;
-  /** The row where the leg goes over into the body. */
-  readonly top: number;
-  /** The middle of the leg at a row, if it is seen there. */
-  readonly legAt: (row: number) => number | null;
+  /** The middle of the leg where it goes over into the body, in cells. */
+  readonly out: Spot;
+  /** Its stretch at a row, if it is seen there. */
+  readonly legAt: (row: number) => Run | undefined;
 }
 
 function footOf({ h }: Ground, { bottom, rows }: SeenLeg): SeenFoot {
@@ -181,12 +188,9 @@ function footOf({ h }: Ground, { bottom, rows }: SeenLeg): SeenFoot {
   const high = ((solesY + 1 - ankle[1]) * Math.cos(tip)) / h;
   return {
     ...{ at: ankle, tip, ankle: clamp(high, 0.03, ANKLE.most) },
-    top: bottom - rows.length,
+    out: [middle(rows.at(-1)!), bottom - rows.length + 1],
     toRight: right - ankle[0] - (ankle[0] - left),
-    legAt(row) {
-      const run = rows[bottom - Math.round(row)];
-      return run ? middle(run) : null;
-    },
+    legAt: (row) => rows[bottom - Math.round(row)],
   };
 }
 
@@ -213,30 +217,53 @@ export function seenStep(pixels: Pixels): SeenStep | null {
   };
 }
 
+function clothesOf({ ground, feet: { R, L } }: SeenStep): Clothes {
+  const ankles = Math.min(R.at[1], L.at[1]);
+  const hangs = new Map<number, readonly Run[]>();
+  /** What stands free between the two legs at a row. */
+  const hangsAt = (row: number): readonly Run[] => {
+    let own = hangs.get(row);
+    if (own === undefined) {
+      const right = R.legAt(row)?.[1] ?? 0;
+      const left = L.legAt(row)?.[0] ?? ground.w;
+      own = runsAt(ground, row).filter(([a, b]) => a >= right && b <= left);
+      hangs.set(row, own);
+    }
+    return own;
+  };
+  const from = (x: number, runs: readonly Run[]): number =>
+    Math.min(...runs.map(([a, b]) => Math.max(a - x, x - b)));
+  return {
+    out: { R: toSpot(ground, ...R.out), L: toSpot(ground, ...L.out) },
+    between(at) {
+      const [x, y] = toCell(ground, at);
+      const row = Math.floor(y);
+      const legs = [R.legAt(row), L.legAt(row)].filter((run) => !!run);
+      if (row < 0 || row >= ankles || legs.length === 0) return -Infinity;
+      const tip = from(x, hangsAt(row));
+      return tip === Infinity ? -Infinity : (from(x, legs) - tip) / ground.h;
+    },
+  };
+}
+
 /** The skeleton of that drawing for the figure whose own one is `front`. */
 export function stepSkeleton(
-  { ground, feet, guess }: SeenStep,
+  step: SeenStep,
   front: Skeleton,
   { high, above }: StepPlace,
 ): StepSkeleton {
+  const { ground, feet, guess } = step;
   const of = (y: number): number => (y + above) / high;
   const { points } = front;
   const { points: own } = guess;
-  // Under a skirt the legs begin lower than the body bends: what hangs before
-  // them hardly moves then.
-  const outOf = (feet.R.top + feet.L.top) / 2;
-  const ankles = Math.min(feet.R.at[1], feet.L.at[1]);
-  const over = [outOf, ankles].map((row) => toSpot(ground, 0, row)[1]);
-  const hipY = Math.max(
-    of(points.hips[1]),
-    Math.min(over[0]! - HIP.over, over[1]! - HIP.leg),
-  );
-  const hipsY = lerp(of(points.hips[1]), hipY, 0.5);
+  // Also under a skirt the legs turn where the body bends, not where they come
+  // out of it: the cloth goes with them then.
+  const hipY = of(points.hips[1]);
   const mid = own.neck[0];
   const stands = (feet.R.at[0] + feet.L.at[0]) / 2;
   const standsX = toSpot(ground, stands, 0)[0];
   // The body leans from over the feet to the neck.
-  const hips: Spot = [lerp(standsX, mid, 0.6), hipsY];
+  const hips: Spot = [lerp(standsX, mid, 0.6), hipY];
   const half = (a: Spot, b: Spot): number =>
     ((Math.abs(b[0] - a[0]) / 2) * NARROWER) / high;
   const hipWide = half(points.hipR, points.hipL);
@@ -250,9 +277,9 @@ export function stepSkeleton(
     const straight = lerp(hip[0], ankle[0], 0.52);
     // Both ways to it are wrong a little: between them is best.
     const kneeX =
-      seen === null
+      seen === undefined
         ? straight
-        : lerp(straight, toSpot(ground, seen, 0)[0], 0.5);
+        : lerp(straight, toSpot(ground, middle(seen), 0)[0], 0.5);
     return { hip, knee: [kneeX, kneeY] as Spot, ankle };
   };
   const [legR, legL] = [legOf("R"), legOf("L")];
@@ -279,5 +306,8 @@ export function stepSkeleton(
     held: {},
   };
   const painted = ({ ankle, tip }: SeenFoot): PaintedFoot => ({ ankle, tip });
-  return { skeleton, feet: { R: painted(feet.R), L: painted(feet.L) } };
+  return {
+    ...{ skeleton, clothes: clothesOf(step) },
+    feet: { R: painted(feet.R), L: painted(feet.L) },
+  };
 }

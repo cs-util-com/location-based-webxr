@@ -73,6 +73,10 @@ export interface FigureSkin {
   /** 1 for each triangle that may fold but not tear, since a limb that passes
    *  lies over it. Missing where nothing may. */
   readonly seams?: Uint8Array;
+  /** How far before or behind the body, which is 0, each point of the legs and
+   *  of what hangs about them lies, as `posed-figure.ts` counts it. Missing
+   *  where the skeleton says it. */
+  readonly legLayers?: Float32Array;
   /** How far down its leg a point is, times its share of that leg. */
   readonly down: Readonly<Record<"legR" | "legL", Float32Array>>;
   /** From where it hangs over its bend to its end. */

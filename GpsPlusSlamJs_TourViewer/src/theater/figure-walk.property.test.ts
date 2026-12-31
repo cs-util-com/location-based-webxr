@@ -39,8 +39,10 @@ const front = (() => {
 })();
 const stepOf = (how: Parameters<typeof stepFigure>[0]) => {
   const seen = seenStep(stepFigure(how))!;
-  const { skeleton, feet } = stepSkeleton(seen, front.skeleton, AS_IT_IS);
-  return { skin: createStepSkin(seen.ground, skeleton), feet };
+  const { skeleton, feet, clothes } = stepSkeleton(
+    ...([seen, front.skeleton, AS_IT_IS] as const),
+  );
+  return { skin: createStepSkin(seen.ground, skeleton, clothes), feet };
 };
 const step = stepOf({ rear: -0.2, front: 0.35 });
 const skirted = stepOf({ rear: -0.2, front: 0.35, skirt: 50 });

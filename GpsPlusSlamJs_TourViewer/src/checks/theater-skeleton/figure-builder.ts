@@ -148,8 +148,12 @@ export function createFigureBuilder(
   }
   function* measureWalk(skeleton: Skeleton, strength: number) {
     const { seen, frame, look: stepLook } = step!;
-    const { skeleton: bones, feet } = stepSkeleton(seen, skeleton, frame);
-    const skin = createStepSkin(seen.ground, bones);
+    const {
+      skeleton: bones,
+      feet,
+      clothes,
+    } = stepSkeleton(seen, skeleton, frame);
+    const skin = createStepSkin(seen.ground, bones, clothes);
     const geometry = geometryOf(skin, bones.limbs, stepLook);
     yield;
     const found = yield* measureStep(
