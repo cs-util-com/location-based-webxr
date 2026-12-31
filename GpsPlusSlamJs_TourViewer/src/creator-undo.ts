@@ -203,7 +203,9 @@ export function undoSettle(deps: {
       ...back,
     });
   });
-  follow(deps.changed);
+  follow(() => {
+    deps.changed();
+  });
   return deps.sayWritten(undone.backedUp, (ok) => ({
     text: [
       ok

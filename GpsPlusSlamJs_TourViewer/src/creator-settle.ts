@@ -1307,7 +1307,7 @@ export function wireCreatorSettle(deps: {
       logged[i]?.movedWithCode.push(...moved);
     });
     /** Record the settle; one that `waits` has applied nothing yet. */
-    const log = (waits: boolean): void => {
+    const logThis = (waits: boolean): void => {
       logSettle(
         visit,
         trigger,
@@ -1376,7 +1376,7 @@ export function wireCreatorSettle(deps: {
         if (!landed) return;
         decided(decisions.filter((d) => d.applied));
         writeLog();
-        log(false);
+        logThis(false);
         offerSettle(taken);
       });
     } else {
@@ -1391,7 +1391,7 @@ export function wireCreatorSettle(deps: {
       deps.previews.sync();
       placeEarlierObjects();
     }
-    log(taken?.held === true);
+    logThis(taken?.held === true);
   }
 
   /** What the settle of `input` makes, its stored codes kept where they
