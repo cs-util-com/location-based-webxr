@@ -762,6 +762,312 @@ describe("a geo-event and the houses of the town", () => {
     expect(questOf(event, tile, now)).toHaveLength(1);
   });
 
+  /** The same features, each with an id of its own. */
+  const numbered = (features: readonly OsmFeature[]): OsmFeature[] =>
+    features.map((feature, i) => ({ ...feature, id: i + 1 }));
+  /**
+   * Asks for a quest in the middle of a tile, with one map tile here. In the
+   * given rest of the search the picture of another one is drawn.
+   */
+  const questWhile = async (scene: {
+    readonly home: string;
+    readonly tile: string;
+    readonly now: number;
+    readonly mapOf: (mapTile: string) => readonly OsmFeature[];
+    readonly comes?: { readonly mapTile: string; readonly inRest: number };
+    readonly isServed?: (mapTile: string) => boolean;
+    /** The picture of a tile that is refused is drawn before the refusal. */
+    readonly drawOnFailure?: boolean;
+  }) => {
+    const { home, tile, now, mapOf, comes, isServed } = scene;
+    const middleOf = (cell: string) => {
+      const [lat, lng] = cellToLatLng(cell);
+      return { lat, lng };
+    };
+    const asked: string[] = [];
+    const whole = sourceOf(mapOf, asked);
+    let clock = 0;
+    let rests = 0;
+    const draw = (mapTile: string) =>
+      pipeline.update(middleOf(mapTile), "walkable", undefined, 0);
+    const pipeline: DemoPipeline = new DemoPipeline({
+      table: TABLE,
+      source: {
+        ...whole,
+        fetchTile: async (each, options) => {
+          if (isServed?.(each) ?? true) return whole.fetchTile(each, options);
+          asked.push(each);
+          if (scene.drawOnFailure === true) await draw(each);
+          throw new Error("no connection");
+        },
+      },
+      // A new picture drops the scores of the old one.
+      maxChunks: 1,
+      // Each look at the clock is a second later: every step fills a piece.
+      monotonicNow: () => (clock += 1000),
+      rest: async () => {
+        rests += 1;
+        // Nothing here takes so many: a search without an end fails instead.
+        if (rests > 1000) throw new Error("the search does not end");
+        if (comes?.inRest === rests) await draw(comes.mapTile);
+      },
+    });
+    await draw(home);
+    // In no rest at all, but before the search.
+    if (comes?.inRest === 0) await draw(comes.mapTile);
+    asked.length = 0;
+    const { event } = await pipeline.geoEvent(middleOf(tile), "walkable", now);
+    return { asked, event, quest: questOf(event, tile, now), rests };
+  };
+  const mapTilesOf = (places: readonly LatLng[]) =>
+    new Set(places.flatMap((at) => gridDisk(cellAt(at), 6)).map(toFetchTile));
+
+  // Why this test matters: a download takes up to a minute and a half, and the
+  // tiles around are not worth one. When a map tile comes for the picture, the
+  // search starts again and must not take a neighbour's missing tile for one of
+  // the player's own.
+  it("downloads nothing for a neighbour when a map tile comes in the last search", async () => {
+    const home = latLngToCell(AT.lat, AT.lng, FETCH_RES);
+    const scene = {
+      home,
+      tile: cellToCenterChild(home, EVENT_TILE_RES),
+      now: TIME,
+      mapOf: () => [],
+    };
+    const calm = await questWhile(scene);
+    expect(calm.asked).toEqual([]);
+    // The neighbours do wait for map tiles.
+    expect(calm.event.tilesSearched).toBeLessThan(7);
+
+    for (const mapTile of gridDisk(home, 1).slice(1)) {
+      const late = await questWhile({
+        ...scene,
+        comes: { mapTile, inRest: calm.rests },
+      });
+      expect(late.asked).toEqual([mapTile]);
+    }
+  });
+
+  /** The first ten places need one more map tile, and the second ten a third. */
+  const tileAtTheCorner = () => {
+    const home = latLngToCell(AT.lat, AT.lng, FETCH_RES);
+    for (const { tile, now } of tilesInTime(home)) {
+      const first = mapTilesOf(batchOf(tile, 0, now));
+      const second = mapTilesOf(batchOf(tile, 1, now));
+      const [next] = [...first].filter((each) => each !== home);
+      if (next === undefined || !first.has(home) || first.size !== 2) continue;
+      if ([...second].every((each) => first.has(each))) continue;
+      const map = parksPastTheFirst(tile, now);
+      if (map.length > 0) return { home, tile, now, next, mapOf: () => map };
+    }
+    throw new Error("no such tile");
+  };
+
+  // Why this test matters: a player walks while the search rests, and the
+  // picture loads the very map tile the search has just asked for. The search
+  // has to go on from there, or the player beside them has a quest and they
+  // have none.
+  it("goes on when the map tile it waits for comes in its own rest", async () => {
+    const { next, ...scene } = tileAtTheCorner();
+    const calm = await questWhile(scene);
+    expect(calm.asked[0]).toBe(next);
+    expect(calm.asked.length).toBeGreaterThan(1);
+    expect(calm.quest).toHaveLength(1);
+
+    const late = await questWhile({
+      ...scene,
+      comes: { mapTile: next, inRest: 1 },
+    });
+    expect(late.asked).toEqual(calm.asked);
+    expect(late.quest).toEqual(calm.quest);
+  });
+
+  // Why this test matters: the picture can load the same map tile while the
+  // search still downloads it. When the search's own download fails then, the
+  // tile is here all the same, and the search has to go on with it.
+  it("goes on when its own download fails and the picture has the tile", async () => {
+    const { next, home, tile, now, mapOf } = tileAtTheCorner();
+    const calm = await questWhile({ home, tile, now, mapOf });
+    let tries = 0;
+    const late = await questWhile({
+      home,
+      tile,
+      now,
+      mapOf,
+      isServed: (each) => each !== next || ++tries > 1,
+      drawOnFailure: true,
+    });
+    expect(tries).toBe(2);
+    expect(late.asked).toEqual([next, ...calm.asked]);
+    expect(late.quest).toEqual(calm.quest);
+  });
+
+  const isAllIn = (home: string, places: readonly LatLng[]) =>
+    [...mapTilesOf(places)].every((each) => each === home);
+  const parkAt = ({ lat, lng }: LatLng) =>
+    square(0, [lat, lng], 0.0003, { leisure: "park" });
+  /** Large enough to reach over a rim that is near. */
+  const houseAt = ({ lat, lng }: LatLng) =>
+    square(0, [lat, lng], 0.0012, { building: "yes" });
+  /** The other map tile under a house at a place, when there is just one. */
+  const beyondHouseAt = (home: string, place: LatLng) => {
+    const corners = houseAt(place).geometry as readonly LatLng[];
+    const under = new Set(corners.map((at) => toFetchTile(cellAt(at))));
+    under.delete(home);
+    return under.size === 1 ? [...under][0] : undefined;
+  };
+  /**
+   * Good ground on the second ten places, and a house that reaches into a map
+   * tile that is not here. Only a third one, far away, names a park in it, on
+   * one of the first ten places.
+   */
+  function* parksFromFarAway() {
+    const home = latLngToCell(AT.lat, AT.lng, FETCH_RES);
+    for (const { tile, now } of tilesInTime(home)) {
+      const first = batchOf(tile, 0, now);
+      if (!isAllIn(home, [...first, ...batchOf(tile, 1, now)])) continue;
+      const map = parksPastTheFirst(tile, now);
+      if (map.length === 0) continue;
+      for (const place of first) {
+        const own = beyondHouseAt(home, place);
+        if (own === undefined) continue;
+        const scene = (elsewhere: readonly OsmFeature[], other = own) => {
+          const far = gridDisk(home, 1).find(
+            (each) => each !== home && each !== own && each !== other,
+          );
+          const before = numbered([...map, houseAt(place), ...elsewhere]);
+          const after = numbered([...before, parkAt(place)]);
+          const mapOf = (each: string) => (each === far ? after : before);
+          return { home, tile, now, far: far ?? "", mapOf };
+        };
+        yield { home, tile, now, own, scene };
+      }
+    }
+  }
+  const parkFromFarAway = () => {
+    for (const { scene } of parksFromFarAway()) return scene([]);
+    throw new Error("no such house");
+  };
+  /** The same, and a quest beside it waits for a map tile named before. */
+  const twoHousesThatWait = () => {
+    for (const { home, tile, now, own, scene } of parksFromFarAway()) {
+      const mine = [...batchOf(tile, 0, now), ...batchOf(tile, 1, now)];
+      for (const beside of gridDisk(tile, 1)) {
+        const places = batchOf(beside, 0, now);
+        if (beside === tile || !isAllIn(home, places)) continue;
+        for (const place of places) {
+          const other = beyondHouseAt(home, place);
+          // The tiles that houses wait for are named in the order of their ids.
+          if (other === undefined || !(other < own)) continue;
+          const isApart = mine.every(
+            ({ lat, lng }) =>
+              Math.abs(lat - place.lat) > 0.003 ||
+              Math.abs(lng - place.lng) > 0.004,
+          );
+          if (!isApart) continue;
+          return {
+            other,
+            ...scene([parkAt(place), houseAt(place)], other),
+          };
+        }
+      }
+    }
+    throw new Error("no such houses");
+  };
+
+  // Why this test matters: a map tile that comes between two batches changes
+  // what the batches before it would have found. What the new map needs is only
+  // known when the search of the player's own tile runs again.
+  it("asks for what the new map needs when a map tile comes between two batches", async () => {
+    const { far, ...scene } = parkFromFarAway();
+    const known = await questWhile({
+      ...scene,
+      comes: { mapTile: far, inRest: 0 },
+    });
+    expect(known.asked.length).toBeGreaterThan(0);
+    expect(known.quest).toHaveLength(1);
+
+    const late = await questWhile({
+      ...scene,
+      comes: { mapTile: far, inRest: 1 },
+    });
+    expect(late.asked).toEqual([far, ...known.asked]);
+    expect(late.quest).toEqual(known.quest);
+  });
+
+  // Why this test matters: a map tile that comes during the last search can
+  // make the player's own tile need more map. A neighbour's missing tile that
+  // does not load must not stand before it: the quest would be lost.
+  it("asks for the player's own map tile, not for a neighbour's that does not load", async () => {
+    const { far, other, ...scene } = twoHousesThatWait();
+    const known = await questWhile({
+      ...scene,
+      comes: { mapTile: far, inRest: 0 },
+    });
+    expect(known.asked.length).toBeGreaterThan(0);
+    expect(known.asked).not.toContain(other);
+    expect(known.quest).toHaveLength(1);
+    const calm = await questWhile(scene);
+    expect(calm.asked).toEqual([]);
+
+    const late = await questWhile({
+      ...scene,
+      comes: { mapTile: far, inRest: calm.rests },
+      isServed: (each) => each !== other,
+    });
+    expect(late.asked).toEqual([far, ...known.asked]);
+    expect(late.quest).toEqual(known.quest);
+  });
+
+  // Why this test matters: a player who keeps walking brings one map tile after
+  // the other, and each starts the search again. It has to end when no more
+  // come, also when a tile it needs never loads.
+  it("ends when a map tile comes in every rest until none is left", async () => {
+    const { home, tile, now, next, mapOf } = tileAtTheCorner();
+    const around = gridDisk(home, 2).filter((each) => each !== home);
+    const asked: string[] = [];
+    const whole = sourceOf(mapOf, asked);
+    const coming = around.filter((each) => each !== next);
+    let clock = 0;
+    let rests = 0;
+    const pipeline: DemoPipeline = new DemoPipeline({
+      table: TABLE,
+      source: {
+        ...whole,
+        fetchTile: (each, options) => {
+          if (each !== next) return whole.fetchTile(each, options);
+          asked.push(each);
+          return Promise.reject(new Error("no connection"));
+        },
+      },
+      monotonicNow: () => (clock += 1000),
+      rest: async () => {
+        rests += 1;
+        if (rests > 1000) throw new Error("the search does not end");
+        const mapTile = coming.shift();
+        if (mapTile === undefined) return;
+        const [lat, lng] = cellToLatLng(mapTile);
+        await pipeline.update({ lat, lng }, "walkable", undefined, 0);
+      },
+    });
+    const [homeLat, homeLng] = cellToLatLng(home);
+    await pipeline.update(
+      { lat: homeLat, lng: homeLng },
+      "walkable",
+      undefined,
+      0,
+    );
+    const [lat, lng] = cellToLatLng(tile);
+    const { event } = await pipeline.geoEvent({ lat, lng }, "walkable", now);
+
+    expect(coming).toEqual([]);
+    expect(questOf(event, tile, now)).toEqual([]);
+    // Once for each tile that came, and once more, at most.
+    const tries = asked.filter((each) => each === next).length;
+    expect(tries).toBeGreaterThan(0);
+    expect(tries).toBeLessThanOrEqual(around.length);
+  });
+
   // Why this test matters: the tiles around are searched only on ground that is
   // here already. What is shown there has to be the quest that a player in that
   // tile sees, so a tile whose second ten places need more map shows none yet.

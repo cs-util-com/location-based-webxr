@@ -960,24 +960,25 @@ export class DemoPipeline {
    * for a tile farther out, so a device without that one rates the ground without
    * the area and can find another event (`demo-pipeline.ts.md`).
    *
+   * 1. **Prepare.** The search of the user's own tile runs, in pieces: between
+   *    two batches other messages have their turn, and an ended search stops.
+   *    Before the climbs of a batch, all ground they can reach is scored. Where a
+   *    map tile is missing for it, or for a house, the search stops and names the
+   *    tile, which is fetched, and the search runs again. So a later batch costs
+   *    something only when the batches before it gave no place.
+   * 2. **Search** the tiles around as well, with NO DOWNLOAD.
    *
-   * 1. **Prepare.** The search of the user's own tile runs, in pieces: between two
-   *    batches other messages have their turn, and an ended search stops. Before the climbs of a
-   *    batch, all ground they can reach is scored. Where a map tile is missing
-   *    for it, or for a house, the search stops and names the tile, which is
-   *    fetched, and the search runs again. So a later batch costs something only
-   *    when the batches before it gave no place.
-   * 2. **Search** the tiles around as well, with NO DOWNLOAD. When a map tile comes
-   *    from elsewhere meanwhile, all of it runs again on the new map.
+   * When a map tile comes from elsewhere in either step, the search runs again
+   * on the new map.
    *
    * **A tile that does not load ends the search**, and the user's tile has no
    * event. Judging the rest of a batch, or the next batch, would give this device
    * another event than its neighbour.
    *
    * **The downloads are bounded**: a tile is asked for once, and one that did not
-   * load again only when another tile came while the search ran. The ground that all
-   * batches of an event tile can reach lies in 3 map tiles at most (checked on
-   * 39,000 event tiles). Only houses that the best places wait for can add to
+   * load again only when another tile came while the search ran. The ground that
+   * all batches of an event tile can reach lies in 3 map tiles at most (checked
+   * on 39,000 event tiles). Only houses that the best places wait for can add to
    * them.
    */
   async geoEvent(
@@ -1025,7 +1026,7 @@ export class DemoPipeline {
 
     // The heat as well as the houses, both over the index of this pipeline.
     const ground = searchHousesOf(this.index, this.table, category);
-    /** The cells whose heat the search read: what has to be pinned. */
+    /** The cells whose heat the search read. They are counted, not held. */
     const read = new Set<string>();
     let isGroundHere = true;
     /**
@@ -1106,6 +1107,8 @@ export class DemoPipeline {
       climbsStarted = 0;
       heatLookups = 0;
       prepareMs = 0;
+      // What another search waited for is not what this one needs.
+      ground.takeMissingTiles();
       return inPieces(stepsIn(each), {
         signal: signal ?? new AbortController().signal,
         rest: this.rest,
@@ -1118,29 +1121,36 @@ export class DemoPipeline {
     // it, so it is searched whatever it costs.
     const ensureStart = nowMs();
     let tilesFetched = 0;
-    /** Whether the tile came. One that does not must not fail the call. */
-    const bring = async (missing: string): Promise<boolean> => {
+    /** Asks for a tile. One that does not come must not fail the call. */
+    const bring = async (missing: string): Promise<void> => {
       throwIfAborted(signal);
       // It came, and its ground is still missing: asking again will not help.
-      if (this.loaded.has(missing)) return false;
+      if (this.loaded.has(missing)) return;
       try {
         const result = await this.source.fetchTile(missing, { signal });
         this.index.acceptTile(result);
         this.loaded.set(missing, result);
         // COUNTED ON SUCCESS ONLY: a tile that failed is not work done.
         tilesFetched += 1;
-        return true;
       } catch {
         throwIfAborted(signal);
-        return false;
       }
     };
+    /**
+     * Searches the user's own tile until it needs no more map, or what it needs
+     * does not load. A map tile can also come from elsewhere, in a rest or during
+     * a download, even the one that is waited for: then all is asked anew. Each
+     * further round needs a tile that was not here before, so this ends.
+     */
     const bringAllForTheCentre = async (): Promise<void> => {
-      for (;;) {
+      let held: number;
+      do {
+        held = this.loaded.size;
         await searchIn([tile]);
+        if (this.loaded.size !== held) continue;
         const [missing] = ground.takeMissingTiles();
-        if (missing === undefined || !(await bring(missing))) return;
-      }
+        if (missing !== undefined) await bring(missing);
+      } while (this.loaded.size !== held);
     };
 
     // The neighbours: near an edge, your own tile's event can be 500 m away while
@@ -1168,7 +1178,8 @@ export class DemoPipeline {
     const climbMs = Math.max(0, nowMs() - lastStart - prepareMs);
     const ensureMs = lastStart - ensureStart + prepareMs;
     /**
-     * The chunks THIS SEARCH read, all pinned at once to count them.
+     * The chunks THIS SEARCH read. They are pinned only here, for a moment and
+     * all at once, to count them: the search itself holds none.
      *
      * `stats.chunksPinnedPeak` cannot answer this: it is a session-lifetime
      * maximum that is deliberately never reset, so after two searches it
@@ -1192,11 +1203,9 @@ export class DemoPipeline {
          * is that the index's counter can never answer this question.
          *
          * `evictBeyond` is called from `update()` and from nowhere else, so the
-         * cap is never tested while a search's pins are held: by the time the
-         * next eviction runs — the very refresh this search triggers (W1) — the
-         * pins are released and the reading belongs to something else. Reading
-         * the index's field reported a value the search could not have caused,
-         * and it is sticky, so a second cheaper search inherited it.
+         * index never tests its cap while the pins above are held. Its field
+         * reports a value this search did not cause, and it is sticky, so a
+         * second cheaper search would inherit it.
          *
          * That matters because W7's stated prediction is about exactly this
          * number. Comparing THIS search's pinned set against the cap in force
