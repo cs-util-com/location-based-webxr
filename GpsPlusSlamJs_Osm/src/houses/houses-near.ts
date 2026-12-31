@@ -117,9 +117,10 @@ export class HousesNear {
 
     const around = this.buildingsIn(owner.box, tiles);
     if ("missing" in around) return around;
-    const own =
-      around.value.find(({ key }) => key === owner.key)?.feature ??
-      owner.feature;
+    // A tile that only the rest of the house touches can have the last word, and
+    // say that it is no building or stands elsewhere.
+    const own = around.value.find(({ key }) => key === owner.key)?.feature;
+    if (own === undefined) return { value: { id, pieces: [] } };
     const features = around.value
       .filter(({ key }) => key !== owner.key)
       .map(({ feature }) => feature);
@@ -192,6 +193,7 @@ interface Building {
 
 /** The buildings of one tile, by where they are. */
 interface Shelf {
+  /** Everything the tile has, buildings or not. */
   readonly keys: ReadonlySet<OsmFeatureKey>;
   touching(box: Bbox): Iterable<Building>;
 }
@@ -216,11 +218,13 @@ function makeShelf(tile: OsmTileResult): Shelf {
   const wide: Building[] = [];
   const bySquare = new Map<string, Building[]>();
   for (const feature of tile.features) {
+    const key = featureKey(feature);
+    // Also of what is no building here: the copy in a lower tile can be one.
+    keys.add(key);
     const kind = kindOf(feature);
     const box = kind === undefined ? null : roughBounds(feature);
     if (kind === undefined || box === null) continue;
-    const building = { key: featureKey(feature), feature, box, kind };
-    keys.add(building.key);
+    const building = { key, feature, box, kind };
     if (isWide(box)) {
       wide.push(building);
       continue;

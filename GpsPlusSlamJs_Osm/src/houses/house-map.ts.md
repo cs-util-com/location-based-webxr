@@ -101,6 +101,6 @@ function allowedIn(
 ## Tests
 
 - `house-map.test.ts`: yards, areas in one and in two houses, parts, roofs, the
-  limit of 7 tenths, single cells, missing tiles, the early no, no early yes.
+  limit of 7 tenths, single cells, a house gone in one tile, missing tiles, the early no, no early yes.
 - `house-map.property.test.ts`: places of a whole small town with map objects in
   another order and with tiles coming in another order. None moves.

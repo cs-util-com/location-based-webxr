@@ -339,6 +339,35 @@ describe("while map tiles are missing", () => {
     expect(answers).toEqual(["outside", "outside"]);
   });
 
+  // Why this test matters: a house that was torn down is no building any more in
+  // the tile that has the last word. The older copy must not block the ground,
+  // also where the ground asked for touches only the tile with the older one.
+  it("frees the ground of what is no building in the higher tile", () => {
+    const walls = [-150, -150, 150, 150] as const;
+    const town = new LittleTown(AT_THE_RIM).draw(house, walls, 7);
+    const gone = new LittleTown(AT_THE_RIM).draw(lawn, walls, 7).features;
+    const cells = gridDisk(town.cellAt(0, 0), 14);
+    const needed = mapOf(town, town.indexOf([]));
+    // The tiles around each cell alone, and those around the whole house.
+    const around = cells.map((cell) => {
+      needed.groundAt(cell);
+      return needed.takeMissingTiles();
+    });
+    const highest = [...new Set(around.flat())].sort().at(-1) ?? "";
+    expect(around.some((tiles) => !tiles.includes(highest))).toBe(true);
+    const tiles = town
+      .tiles()
+      .map((tile) =>
+        tile.tile === highest ? { ...tile, features: gone } : tile,
+      );
+    const groundIn = (index = town.indexOf()) => {
+      const houses = mapOf(town, index);
+      return new Set(cells.map((cell) => houses.groundAt(cell)));
+    };
+    expect(groundIn()).toEqual(new Set(["house"]));
+    expect(groundIn(town.indexOf(tiles))).toEqual(new Set(["outside"]));
+  });
+
   // Why this test matters: an answer hangs on the tiles around the ground, and
   // never on another tile that only some people hold.
   it("does not hang on tiles that lie elsewhere", () => {
