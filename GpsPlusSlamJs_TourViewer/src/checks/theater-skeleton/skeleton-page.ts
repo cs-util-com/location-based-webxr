@@ -31,6 +31,7 @@ import { pageStorage } from "../../page-storage";
 import { restIn, type Rest } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
+import { seedOf } from "../../theater/figure-gait";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
 import {
   ACTS,
@@ -62,6 +63,7 @@ import {
   type Spot,
   type Skeleton,
   type SpotName,
+  SIDES,
 } from "../../theater/skeleton";
 import { guessHeld, withGuessedHeld } from "../../theater/held-guess";
 import { guessSkeleton } from "../../theater/skeleton-guess";
@@ -79,6 +81,7 @@ import {
   type View,
 } from "./canvas-view";
 import {
+  copyAsked,
   aroundAll,
   copyPlaces,
   drawingPlaces,
@@ -352,13 +355,29 @@ export function startSkeletonPage(root: Document): void {
     };
     return centred(state.size, free, middle, px);
   }
+  /** One copy, as large as the screen has room for. */
+  function viewOfCopy(state: SkeletonPageState, id: PoseId): View {
+    const { x, y } = placesOf(state)[id];
+    const half = (state.figure?.aspect ?? 0.5) / 2 + ARM_OUT;
+    const what = { left: x - half, right: x + half, top: y + 1.1 };
+    return centred(
+      ...([state.size, free, { x, y: y + 0.5 }] as const),
+      fitIn({ ...what, bottom: y - 0.1 }),
+    );
+  }
+  /** The one that the address asks for is what the page opens at. */
+  const asked = copyAsked(root.defaultView!.location.search);
   /** The view as it was set by the page itself; a person's own stays when the
    *  screen is turned. */
   let ownView: View | null = null;
   let isAloneSeen = false;
   const seeFigure = (isAlone = false): void => {
     isAloneSeen = isAlone;
-    ownView = viewOfFigure(getState(), isAlone);
+    const state = getState();
+    ownView =
+      asked !== null && !isAlone
+        ? viewOfCopy(state, asked)
+        : viewOfFigure(state, isAlone);
     dispatch(pageActions.viewed(ownView));
   };
   function fit(): void {
@@ -390,8 +409,9 @@ export function startSkeletonPage(root: Document): void {
   function put({
     sheet,
     sure,
+    key,
     drawings = NO_DRAWINGS,
-  }: Pick<FoundFigure, "sheet" | "sure" | "drawings">) {
+  }: Pick<FoundFigure, "key" | "sheet" | "sure" | "drawings">) {
     const pixels = pixelsOf(sheet.pictures.idle);
     const guess = guessSkeleton(pixels, sheet.layout, sure);
     look = createFigureLook(sheet);
@@ -402,7 +422,26 @@ export function startSkeletonPage(root: Document): void {
         layout: sheet.layout,
       }),
     }));
-    stage.show(look, own);
+    const { step } = drawings;
+    const stepLook =
+      step &&
+      createFigureLook({
+        pictures: { idle: step.picture },
+        layout: sheet.layout,
+      });
+    stage.show(look, [
+      ...own,
+      ...(step && stepLook
+        ? [
+            {
+              id: "walking" as const,
+              isBent: true,
+              look: stepLook,
+              frame: step.frame,
+            },
+          ]
+        : []),
+    ]);
     overlay.show(drawings.shown);
     drawn = drawings.shown;
     body = groundOf(pixels, BODY.rows);
@@ -427,6 +466,11 @@ export function startSkeletonPage(root: Document): void {
           ...one,
           pixels: pixelsOf(one.picture),
         })),
+      {
+        seed: seedOf(key),
+        unsure: SIDES.filter((side) => !guess.limbs[`arm${side}`].swings),
+        ...(step && stepLook && { step: { ...step, look: stepLook } }),
+      },
     );
     return {
       ...{ guess, aspect: look.aspect, rest: restIn(pixels) },
@@ -454,7 +498,7 @@ export function startSkeletonPage(root: Document): void {
     oldRest?: Rest,
   ): void {
     fingers.letGo();
-    const { guess, ...shape } = put(found);
+    const { guess, ...shape } = put({ ...found, key: as.key });
     dispatch(
       pageActions.figureChanged({
         ...{ figure: { ...as, ...shape }, guess, oldRest },

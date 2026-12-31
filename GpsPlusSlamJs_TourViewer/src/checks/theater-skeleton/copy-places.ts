@@ -29,6 +29,9 @@ const COLUMN = { least: 0.62, air: 0.12 } as const;
 /** The names stand between the still one and those beside it. */
 const NAMES_WIDE = 0.42;
 
+/** Half to the side its steps are seen, and the drawing of one. */
+const WALKS_DEG = 48;
+
 /** Upright: three to a row, above and below. Else beside it and behind. */
 const TALL: readonly (readonly [column: number, row: number])[] = [
   ...([
@@ -85,10 +88,19 @@ export function copyPlaces(
     POSES.map(({ id }, i) => {
       const [c, row] = (isTall ? TALL : WIDE)[i]!;
       const beside = isTall ? 0 : Math.sign(c) * NAMES_WIDE;
-      const place = { x: c * column + beside, y: row * ROW, turnDeg: 0 };
+      const place = {
+        ...{ x: c * column + beside, y: row * ROW },
+        turnDeg: id === "walking" ? WALKS_DEG : 0,
+      };
       return [id, moved[id] ?? place];
     }),
   ) as Record<PoseId, CopyPlace>;
+}
+
+/** The copy that the address of the page asks for: `?show=walking`. */
+export function copyAsked(search: string): PoseId | null {
+  const asked = new URLSearchParams(search).get("show");
+  return POSES.find(({ id }) => id === asked)?.id ?? null;
 }
 
 /** How large the drawings of a sheet are against the figure, and the room of

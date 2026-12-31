@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { scaledImage } from "../../characters/rgba-image";
+import { stepFigure } from "../../test-support/step-figure";
 import { madeSkeleton } from "../../test-support/made-skeleton";
 import { cutTo, pixelsOfDrawn } from "../../test-support/shape-pixels";
 import type { Pixels } from "../../theater/figure-picture";
@@ -12,6 +13,7 @@ import type { FigureLimits } from "../../theater/figure-player";
 import type * as FigurePoses from "../../theater/figure-poses";
 import { planSheet } from "../../theater/library-sheet";
 import { withPoint, type Skeleton } from "../../theater/skeleton";
+import { seenStep } from "../../theater/step-guess";
 import { DRAWN_FIGURES } from "./drawn-figures";
 import {
   createFigureBuilder,
@@ -154,4 +156,26 @@ it("keeps the mesh and measures again for another strength", () => {
   expect(work.work(1000)!.geometry).toBe(fine.geometry);
   measured(work);
   expect(found[1]).not.toEqual(found[0]);
+});
+
+// Why: whoever drags the slider looks at the walk. If the drawing of the step
+// went away until all is measured again, the figure would jump to its front.
+it("keeps the drawing of a step for another strength, not for another skeleton", () => {
+  const small = scaledImage(stepFigure(), 120 / 420) as Pixels;
+  const seen = seenStep(small)!;
+  const step = { seen, look, frame: { high: 1, above: 0, under: 0 } };
+  const work = createFigureBuilder(pixels, look, (l) => found.push(l), [], {
+    ...{ seed: 3, step },
+  });
+  work.want(first, 1, false);
+  expect(measured(work).own.has("walking")).toBe(false);
+  while (!work.isDone()) work.work(1000);
+  work.want(first, 1.8, true);
+  const kept = work.work(1000)!.own.get("walking");
+  expect(kept).toBeDefined();
+  work.want(first, 1.6, false);
+  expect(work.work(1000)!.own.get("walking")).toBe(kept);
+  while (!work.isDone()) work.work(1000);
+  work.want(other, 1.6, false);
+  expect(work.work(1000)!.own.size).toBe(0);
 });
