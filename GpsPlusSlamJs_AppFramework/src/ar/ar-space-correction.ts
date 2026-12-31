@@ -300,6 +300,19 @@ export function jumpTransform(
   jump: RelocalizationJump,
   mode: CompensationMode = CAMERA_MOTION_COMPENSATION
 ): Pose {
+  const inR = rawJumpTransform(jump, mode);
+  return {
+    position: webxrToNUE(inR.position),
+    rotation: webxrQuaternionToNUE(inR.rotation),
+  };
+}
+
+/** The same jump in the raw WebXR frame, for what is kept there (the
+ *  occupancy grid). */
+export function rawJumpTransform(
+  jump: RelocalizationJump,
+  mode: CompensationMode = CAMERA_MOTION_COMPENSATION
+): Pose {
   const before =
     compensationVerdict(jump, mode).compensated &&
     jump.prevPose !== null &&
@@ -312,11 +325,7 @@ export function jumpTransform(
           jump.t
         )
       : jump.lastPose;
-  const inR = composeRigid(jump.newPose, invertRigid(before));
-  return {
-    position: webxrToNUE(inR.position),
-    rotation: webxrQuaternionToNUE(inR.rotation),
-  };
+  return composeRigid(jump.newPose, invertRigid(before));
 }
 
 /**

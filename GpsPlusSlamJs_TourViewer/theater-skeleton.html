@@ -27,6 +27,17 @@
         type="button"
         aria-haspopup="dialog"
       ></button>
+      <button
+        id="rename"
+        class="btn btn--icon"
+        type="button"
+        aria-haspopup="dialog"
+        hidden
+      >
+        <svg viewBox="0 0 24 24">
+          <path d="m5 19 1-4L16 5l3 3L9 18zM14 7l3 3" />
+        </svg>
+      </button>
       <button id="undo" class="btn btn--icon" type="button" aria-label="Undo">
         <svg viewBox="0 0 24 24">
           <path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3" />
@@ -49,7 +60,15 @@
         </svg>
       </button>
     </header>
-    <p id="status" role="status" aria-live="polite" hidden></p>
+    <div id="lines">
+      <p id="status" role="status" aria-live="polite" hidden></p>
+      <section id="unsaved" aria-label="Not saved" hidden>
+        <p role="alert"></p>
+        <button class="btn btn--prose btn--accent" type="button">
+          Save it again
+        </button>
+      </section>
+    </div>
     <div id="dock">
       <button id="see" class="btn" type="button" aria-label="Show everything">
         <svg viewBox="0 0 24 24">
@@ -92,13 +111,99 @@
       <button id="open-file" class="deed" type="button">
         Open a picture file
       </button>
+      <button id="paste" class="deed" type="button">Paste a picture</button>
+      <p class="dim">
+        A sheet of 4, 8 or 16 drawings, one figure alone, or the file of a
+        character. You can also drop it on this page.
+      </p>
+      <button id="new-one" class="deed" type="button">New character</button>
       <h3>Your characters</h3>
       <div id="saved"></div>
+      <button id="import" class="deed" type="button">
+        Import a character file
+      </button>
       <h3>Built in</h3>
       <div id="built-in"></div>
       <h3>Drawn</h3>
       <div id="drawn"></div>
       <input id="file" type="file" accept="image/*" hidden />
+      <input id="character-file" type="file" accept="image/*" hidden />
+    </dialog>
+    <dialog id="one" class="from-below" aria-labelledby="one-title">
+      <header>
+        <h2 id="one-title"></h2>
+        <button class="btn close" type="button" aria-label="Close">
+          &#x2715;
+        </button>
+      </header>
+      <button id="one-name" class="deed" type="button"></button>
+      <button id="one-file" class="deed" type="button">Save as file</button>
+      <button id="one-delete" class="deed" type="button">Delete</button>
+      <p class="dim">Tours keep their own copy.</p>
+    </dialog>
+    <dialog id="name-it" class="from-below" aria-labelledby="name-title">
+      <header>
+        <h2 id="name-title"></h2>
+        <button class="btn close" type="button" aria-label="Close">
+          &#x2715;
+        </button>
+      </header>
+      <form id="naming">
+        <label for="name">Name</label>
+        <input
+          id="name"
+          type="text"
+          maxlength="40"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder="For example: Ranger Rita"
+        />
+        <button class="btn btn--prose btn--accent" type="submit">Save</button>
+      </form>
+      <p class="field-msg" role="alert" hidden></p>
+    </dialog>
+    <dialog id="new" class="from-below" aria-labelledby="new-title">
+      <header>
+        <h2 id="new-title">New character</h2>
+        <button class="btn close" type="button" aria-label="Close">
+          &#x2715;
+        </button>
+      </header>
+      <label for="description">Describe your character in a few words</label>
+      <textarea
+        id="description"
+        maxlength="2000"
+        rows="3"
+        placeholder="For example: a friendly fox park ranger with a green hat, flat cartoon style"
+      ></textarea>
+      <button id="copy-prompt" class="btn btn--prose btn--accent" type="button">
+        Copy the prompt
+      </button>
+      <p id="copy-note" aria-live="polite" hidden></p>
+      <p class="dim">
+        Paste it into your image AI, which makes a picture with sixteen
+        drawings. Then open, paste or drop that picture here. Send it as a file,
+        not as a photo, so that it keeps its see-through background.
+      </p>
+      <pre
+        id="prompt"
+        tabindex="0"
+        aria-label="The prompt for the image AI"
+      ></pre>
+      <p class="dim">
+        This page does not send your prompt anywhere: you copy it and paste it
+        yourself.
+        <a href="/legal/#privacy" target="_blank" rel="noopener">Privacy</a>
+      </p>
+    </dialog>
+    <dialog id="asks" class="from-below" aria-label="Import a character file">
+      <header>
+        <button class="btn close" type="button" aria-label="Close">
+          &#x2715;
+        </button>
+      </header>
+      <div class="errcard" role="alert" hidden></div>
+      <div class="askcard" hidden></div>
     </dialog>
     <dialog id="menu" class="from-below" aria-labelledby="menu-title">
       <header>
@@ -118,6 +223,9 @@
       </button>
       <textarea readonly hidden aria-label="The skeleton as JSON"></textarea>
     </dialog>
+    <div id="notes">
+      <div id="offers"></div>
+    </div>
     <script type="module">
       import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
       import { startSkeletonPage } from "./src/checks/theater-skeleton/skeleton-page.ts";

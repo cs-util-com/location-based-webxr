@@ -45,6 +45,7 @@ import {
   TOUR_HISTORY_LIMIT,
   type LevelText,
   type SettleChange,
+  type SettleKept,
   type StationEdit,
   type TourDocumentState,
   type TourRestore,
@@ -131,10 +132,10 @@ type DocumentRename =
 
 /**
  * A settle's changes, collected before they reach the document and then
- * taken as ONE step with the codes the settle re-minted (plan M3b, Q-D):
- * one undo takes the whole settle back, and the draft follows it in one
- * write round (still several writes: the records, the settings, the
- * codes - not one atomic backup).
+ * taken as ONE change with the codes the settle re-minted: one undo takes
+ * the whole settle back (or leads to its `kept` state, a step of its own
+ * before it), and the draft follows it in one write round (still several
+ * writes: the records, the settings, the codes - not one atomic backup).
  * The settle reads the document through it as its changes so far leave
  * it - the station rule reads the frames as they stand when an object
  * moves - and nothing reaches the store before `commit`. Synchronous: the
@@ -152,14 +153,18 @@ export interface SettleBatch {
   /** An object moved, its AR placement kept (`moved`); false for an id
    *  the document lacks. */
   move(object: TourObject): boolean;
+  /** The changes so far, in order. */
+  readonly changes: readonly SettleChange[];
   /** The changes and the settle's codes (`levels` saved, the hand after
    *  them) as one step named `what`; null when it took none (nothing
    *  moved and no code's text changed), and for a batch committed
-   *  already. */
+   *  already. With `kept` an undo of it leads there, not to the state
+   *  before (`settleApplied`): still one change, one round of writes. */
   commit(
     codes: {
       readonly levels: readonly LevelText[];
       readonly hand: LevelText | null;
+      readonly kept?: SettleKept | undefined;
     },
     what: string,
   ): DocumentChange | null;
@@ -286,7 +291,7 @@ export interface CreatorDocument {
     geo: QrGeoPose,
     what: string,
   ): DocumentChange | null;
-  /** A settle's changes, taken as one step at its `commit` (plan M3b). */
+  /** A settle's changes, taken as one change at its `commit`. */
   settleBatch(): SettleBatch;
   /** The tour's name (the phone's one detail, plan W2), checked as the
    *  desktop's details form checks it (`detailsChange`: at most 80
@@ -331,7 +336,8 @@ export interface CreatorDocument {
   revision(): number;
   /** A save of the open tour landed `written` in the document
    *  (`saved`, dispatched by the save, `tour-document-save.ts`): the AR
-   *  placements of the entries it took out go with them, and the station
+   *  placements of the entries it took out go with them (not those of what
+   *  still waits for the draft question: no file has it), and the station
    *  anchors of the stations it carried. */
   saveLanded(written: TourManifest): void;
   /** The Finish takes the page's save slot: it runs, and the last
@@ -838,6 +844,7 @@ export function createCreatorDocument(
       const changes: SettleChange[] = [];
       let committed = false;
       return {
+        changes,
         state: () => staged,
         objects: () => objectsOf(staged),
         moveStation(stationId, geo) {
@@ -860,7 +867,7 @@ export function createCreatorDocument(
           );
           return true;
         },
-        commit({ levels, hand }, what) {
+        commit({ levels, hand, kept }, what) {
           if (committed) return null;
           committed = true;
           const before = state();
@@ -870,6 +877,7 @@ export function createCreatorDocument(
               codes: levels,
               hand,
               what,
+              ...(kept === undefined ? {} : { kept }),
             }),
           );
           if (taken.held !== true && state().revision === before.revision) {
@@ -958,10 +966,13 @@ export function createCreatorDocument(
       !takenBack.has(taken),
     revision: () => state().revision,
     saveLanded(written) {
-      const kept = new Set(state().placed.map((p) => p.object.id));
-      for (const id of [...placements.keys()]) {
-        if (!kept.has(id)) placements.delete(id);
+      const hosted = new Set(documentObjects(state()).map((o) => o.object.id));
+      for (const { object } of state().placed) hosted.delete(object.id);
+      // The file has the pose a waiting move would come back to.
+      for (const [id, waits] of waitingMoves) {
+        if (hosted.delete(id)) waits.landed = undefined;
       }
+      for (const id of hosted) placements.delete(id);
       // A station the write carried is the file's from now on, as its
       // written items are: a later settle re-poses it no more.
       for (const station of written.stations) {

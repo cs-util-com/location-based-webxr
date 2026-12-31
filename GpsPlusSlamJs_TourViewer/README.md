@@ -164,7 +164,8 @@ that step.
          "×" closes it, and so does letting it go at the lower edge.
      - **"More"** has "Move to the ring" - for a photo, a sign or a model as
        well as a pin, which keeps facing the way it faced - and "Delete". What
-       hangs keeps its height over the ground; what stands is put on it.
+       hangs, or was raised by more than 0.3 m, keeps its height over the
+       ground; what stands is put on it.
      - "×" on the card, or a tap on nothing, goes back to placing.
    - **Changing a station:** the line above the buttons names the station you
      stand in. A tap on it opens the same sheet with the station's name,
@@ -300,6 +301,24 @@ which opens the Recorder as a scan for a splat (`/recorder/?for=splat`) in the s
 "I have a recording or a splat" beside it opens a file. A phone that can scan but not
 make the splat is told so before the scan. Without AR the main way is "Open a zip file", and
 the page says where one can scan. A splat of an earlier visit that waits to be saved comes before all of this.
+
+**A scan of this phone comes by itself.** "Continue" in the Recorder opens the page with
+`?scan={id}`, and the splat starts without a tap and without a file dialog. The Recorder leaves a
+copy of the recording in the browser's private storage for that, after it is safe in the
+person's own file (`storage/scan-handover` of the framework).
+
+- It starts by itself once: only for this address, only at the first try, and only where no
+  splat of an earlier visit is there or may be there. Every other time it waits for "Make the splat".
+- **A splat that was never saved comes first.** The card says that a new scan waits; it starts at a tap
+  once the splat is saved, or at a tap that says it lets the splat go. Where the chosen file could
+  not be written the splat counts as not saved, although a download was started instead.
+- A visit without the address finds the scan too, also days later, with "Remove this scan". A
+  browser that cannot make splats offers "Share the recording" instead.
+- Where the copy is missing or damaged the page opens the person's own file again, by itself where the
+  browser remembers it, else with the file dialog.
+- **The copy goes in three cases:** the splats of all its pieces were saved, a newer scan is complete,
+  or the person removed it. The file the person saved is never touched.
+- A scan that never became a file waits in the Recorder; the start page says so.
 
 It is one 3D view from the first moment: it opens on the recording's first photo, then shows the start splats, then the splat as it gets
 sharper, and one can look round in it all the time; after a double tap on a thing one finger
@@ -552,7 +571,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
   (`/tour/theater-skeleton.html`, linked from nothing), a page on which a
   person puts the points of a figure's rough skeleton where they belong, while
   copies of it walk, talk, strike and turn beside it. It opens a sheet of the
-  character maker with all its drawings, and bends those that have the stance of
+  character maker with all its drawings, saves it at once as a character of the
+  device, holds the library of those characters, and bends those that have the stance of
   the first one (`theater/stance.ts`). What it rests on is made to last:
   `theater/skeleton.ts` has the points and their rules,
   `theater/skeleton-guess.ts` makes the first one, `theater/held-guess.ts` finds

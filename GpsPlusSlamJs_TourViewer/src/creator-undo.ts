@@ -19,6 +19,7 @@
 import type { CreatorDocument } from "./creator-document.js";
 import { FINISH_RUNS_WAIT } from "./finish-status.js";
 import {
+  follow,
   NOT_BACKED_UP,
   SAVED_AT_NEXT_FINISH,
   type WrittenOutcome,
@@ -147,21 +148,16 @@ function settleUndoneSentence(target: string, codes: number): string {
     : `Undone: ${target} - the code and everything that moved with it are back where they were.`;
 }
 
-/** Added when the step had corrected the visit's own items too: a creator
- *  who meant the code learns that they lost their correction. */
-const ITEMS_UNCORRECTED =
-  "The items placed, moved or turned in that visit lost their correction too: they are as you left them.";
-
 /**
  * The strip's tap on a settle's step: the document's undo,
- * which takes back the codes' texts with the stations and objects the
- * settle moved in ONE step (the hand letting go of the codes it took back
- * is `creator-codes.ts`'s listener). Logged (`tourAuthoring/settleUndone`),
- * then `changed` brings the scene and the readout along, and `sayWritten`
- * names what was undone once its draft writes settled - what actually went back,
- * that the visit's own items stand uncorrected again when they do,
- * and that the next Finish saves it when a Finish already wrote the
- * change. Null when the document refused (a Finish rebuilds) or had
+ * which takes back the codes' texts with the stations and objects that
+ * moved with them, the visit's own items to where the settle puts them
+ * with the codes kept, in ONE step (the hand letting go of the codes it
+ * took back is `creator-codes.ts`'s listener). Logged
+ * (`tourAuthoring/settleUndone`), then `changed` brings the scene and the
+ * readout along, and `sayWritten` names what was undone once its draft
+ * writes settled - what actually went back, and that the next Finish saves
+ * it when a Finish already wrote the change. Null when the document refused (a Finish rebuilds) or had
  * nothing to take back - said in words for a refusal.
  */
 export function undoSettle(deps: {
@@ -172,9 +168,6 @@ export function undoSettle(deps: {
   readonly visit: number;
   /** The visit whose settle took the step (its `settled` action's). */
   readonly settledVisit: number;
-  /** The items placed, moved or turned in that visit, which the step
-   *  corrected. */
-  readonly settledItems: readonly string[];
   /** A Finish wrote the tour since the settle: the zip has the change. */
   readonly written: boolean;
   log(payload: SettleUndoneLog): void;
@@ -201,23 +194,23 @@ export function undoSettle(deps: {
     return null;
   }
   const back = wentBack(before, tour.state());
-  deps.log({
-    arVisitIndex: deps.visit,
-    settledVisitIndex: deps.settledVisit,
-    atMs: Date.now(),
-    what: target,
-    ...back,
+  follow(() => {
+    deps.log({
+      arVisitIndex: deps.visit,
+      settledVisitIndex: deps.settledVisit,
+      atMs: Date.now(),
+      what: target,
+      ...back,
+    });
   });
-  deps.changed();
-  const uncorrected = back.objects.some((o) =>
-    deps.settledItems.includes(o.id),
-  );
+  follow(() => {
+    deps.changed();
+  });
   return deps.sayWritten(undone.backedUp, (ok) => ({
     text: [
       ok
         ? settleUndoneSentence(target, back.levelIds.length)
         : `Undone: ${target}, but ${NOT_BACKED_UP}`,
-      ...(uncorrected ? [ITEMS_UNCORRECTED] : []),
       ...(deps.written ? [SAVED_AT_NEXT_FINISH] : []),
     ].join(" "),
     failed: !ok,

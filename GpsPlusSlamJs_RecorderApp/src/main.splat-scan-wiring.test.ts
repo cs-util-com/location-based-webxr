@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import './test-utils/main-module-stubs';
 import type * as recorderStoreModule from './state/recorder-store';
+import type { ArSessionResources } from './ar/ar-session-resources';
 import type { RecorderStore } from './state/recorder-store';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
 import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
@@ -84,6 +85,16 @@ vi.mock('./recording/perf-sample-sources', () => ({
   createBatteryReader: () => () => null,
   wirePerfSampleFrames: () => () => {},
 }));
+const { clearBroken } = vi.hoisted(() => ({
+  clearBroken: vi.fn(() => Promise.resolve()),
+}));
+vi.mock(
+  'gps-plus-slam-app-framework/storage/scan-handover',
+  async (original) => ({
+    ...(await original<object>()),
+    clearBrokenHandOvers: clearBroken,
+  })
+);
 vi.mock('./ui/hud');
 vi.mock('./ui/toast');
 vi.mock('./ui/confirm-dialog');
@@ -150,6 +161,10 @@ const callbacks = () =>
   harness.initAR.mock.calls.at(-1)![3] as ArSessionCallbacks;
 const wiredOptions = (): unknown =>
   (harness.wireArScene.mock.calls.at(-1)![0] as { options: unknown }).options;
+
+const wiredCoverage = (): unknown =>
+  (harness.wireArScene.mock.calls.at(-1)![0] as { viewCoverage: unknown })
+    .viewCoverage;
 
 async function settle(): Promise<void> {
   for (let i = 0; i < 25; i++) {
@@ -262,11 +277,33 @@ describe('?for=splat', () => {
     expect(deps.getRecordingOptions()).toEqual(expected);
     expect(deps.quietGps).toBe(true);
     expect(deps.startPhotoPositions).toBeUndefined();
+    expect(deps.handOverScan).toBeTypeOf('function');
+    expect(clearBroken).toHaveBeenCalledOnce();
     expect(scenario.set).toHaveBeenLastCalledWith('Splat scans');
     expect(hud.populateScenarios).toHaveBeenLastCalledWith([]);
     expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBe('Done');
     expect(app().dataset.scanFor).toBe('splat');
     expect(localStorage.getItem(STORAGE_KEY)).toBe(OWN);
+  });
+
+  // Why: a photo counts from the moment it is captured, also before the first
+  // GPS fix, when the store keeps none.
+  it('draws the lines that turn green, and tells them of each photo', async () => {
+    await open('?for=splat');
+    expect(wiredCoverage()).toBe(true);
+    // The recording carries the options: they do not know of the lines.
+    const { occupancy } = (
+      harness.sessionDeps as RecordingSessionDeps
+    ).getRecordingOptions();
+    expect(occupancy.occluderDebugStyle).toBe('wireframe');
+    const { resources } = harness.wireArScene.mock.calls.at(-1)![0] as {
+      resources: ArSessionResources;
+    };
+    const onCapture = vi.fn();
+    resources.viewCoverage = { onCapture };
+    const image = photo(1);
+    callbacks().imageCapture!.onCaptured(image);
+    expect(onCapture.mock.calls).toEqual([[image]]);
   });
 
   // Why: these two are facts with a line of their own; the recorder's error
@@ -351,6 +388,10 @@ describe('any other address', () => {
         visualization: { frameTiles: true },
       });
       expect(deps.quietGps).toBe(false);
+      // It writes nothing for the splat page, and does not look there.
+      expect(deps.handOverScan).toBeUndefined();
+      expect(clearBroken).not.toHaveBeenCalled();
+      expect(wiredCoverage()).toBe(false);
       expect(scenario.set).not.toHaveBeenCalled();
       expect(hud.populateScenarios).toHaveBeenLastCalledWith(['Park']);
       expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();

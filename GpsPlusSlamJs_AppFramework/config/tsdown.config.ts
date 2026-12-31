@@ -97,6 +97,8 @@ const entryFiles = [
   // missing entry breaks Vite resolution at runtime).
   'src/ar/elevation-offset-estimator.ts',
   'src/ar/occupancy-grid.ts',
+  // Photos per surface cell; a consumer that draws them deep-imports it.
+  'src/ar/view-coverage.ts',
   // Pure voxel→surface mesher — deep-importable (the `./ar/*` wildcard
   // advertises this subpath), so it must be built per-file.
   'src/ar/occupancy-mesher.ts',
@@ -350,6 +352,12 @@ const entryFiles = [
   // picked-file handles): deep imports through the ./storage/* wildcard,
   // so per-file entries.
   'src/storage/folder-locks.ts',
+  // The hand-over of a scan between the recorder and the splat page, and the
+  // file handles that both keep - deep-imported by apps.
+  'src/storage/scan-handover.ts',
+  'src/storage/kept-file-handles.ts',
+  'src/storage/scan-file-handles.ts',
+  'src/storage/unfinished-scans.ts',
   'src/storage/orphan-session-metadata.ts',
   'src/storage/repair-session-folder.ts',
   'src/storage/key-value-db.ts',
@@ -357,6 +365,7 @@ const entryFiles = [
 
   // test-utils/ (advertised in `exports`; consumed by RecorderApp tests)
   'src/test-utils/browser-mocks.ts',
+  'src/test-utils/stepped-storage.ts',
   'src/test-utils/zip-round-trip-helpers.ts',
   'src/test-utils/pointer-gestures.ts',
   // Synthetic depth samples at exact world points — consumed by the OsmDemo's

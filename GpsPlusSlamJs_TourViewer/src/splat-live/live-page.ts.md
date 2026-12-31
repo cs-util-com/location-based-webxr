@@ -30,7 +30,7 @@ progress and a card of words above it.
   that moved less than 10 px), and when the page becomes visible again.
 - A walk of several pieces is asked about on the same card and control: "Make all" and "Only
   the first" (`onChoose`).
-- "Save now" stands quietly in the card while the run is held and a piece is finished, but not
+- "Save now" stands quietly in the card while the run is held and a piece is finished, but not while a scan opens in its place, nor
   while a chosen file is looked into.
 - The second button takes no tap in the first 600 ms after its action changed, also where
   it was there before with another one: "Good enough" comes where "Pause" was, and a
@@ -50,6 +50,13 @@ progress and a card of words above it.
     long walk becomes several splats in one file.
   - not known yet, or still looking for a splat of an earlier visit: only the quiet way, so that no main button changes under the finger.
   - after a refusal: "Open a zip file".
+- **A scan of this phone that waits** takes the start page's words and its main button
+  (`scan-words.ts`); a scan anew and a file are quiet ways then. Its two buttons take no tap in the
+  first 600 ms after they came or changed.
+- Beside a run that is there the scan is told of in the card. "Start the new scan" is the round
+  button once the splat is saved; before, and after a save that is unproven, a quiet way in the card
+  says that it lets the splat go. That one takes no tap in its first 600 ms either.
+- `scan()` is the state of that scan, `onScan(does)` hears the taps, `clock()` is the time of day.
 - One button opens a recording and a saved splat.
 - A run of an earlier visit comes first: "Scan something new" is only a quiet link in its card,
   while `canReplace` and where the device can scan.

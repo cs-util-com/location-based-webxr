@@ -79,7 +79,7 @@ import { requestPersistentStorage } from '../storage/storage-space';
 import {
   selectSessionExport,
   stopReset,
-  zipDelivered,
+  zipShared,
 } from '../state/session-export-slice';
 import { selectSavingPositions } from '../state/photo-positions-slice';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
@@ -188,6 +188,8 @@ export interface RecordingSessionDeps {
   quietGps?: boolean;
   /** See `StopRecordingDeps`; absent when it is switched off. */
   startPhotoPositions?: StopRecordingDeps['startPhotoPositions'];
+  /** See `StopRecordingDeps`; only a scan for a splat has it. */
+  handOverScan?: StopRecordingDeps['handOverScan'];
 }
 
 export interface RecordingSessionHandlers {
@@ -853,7 +855,7 @@ export function createRecordingSessionHandlers(
     // stays listed with its browser copy (a share proves nothing about the
     // zip that arrived).
     if (await shareSessionZip(kept.blob, state.zipFilename ?? 'session.zip')) {
-      deps.getStore().dispatch(zipDelivered(kept.sessionName));
+      deps.getStore().dispatch(zipShared(kept.sessionName));
       recordingDelivered();
     }
   }

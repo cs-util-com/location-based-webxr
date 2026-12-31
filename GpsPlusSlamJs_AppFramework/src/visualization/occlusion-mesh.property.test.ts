@@ -37,6 +37,7 @@ const STYLES = [
   'depth-shaded',
   'wireframe',
   'depth-shaded-wireframe',
+  'view-coverage',
 ] as const;
 
 const MATCAP_BASED: readonly OccluderDebugStyle[] = [
@@ -110,15 +111,24 @@ describe('OcclusionMesh.setDebugStyle — properties', () => {
           expect(depthMesh!.renderOrder).toBeLessThan(0);
 
           // (2) Exactly the skins the current style implies exist.
-          const wantShaded = style !== 'off' && style !== 'wireframe';
+          const wantShaded = MATCAP_BASED.includes(style);
+          const wantLines = style === 'view-coverage';
           const wantWire =
             style === 'wireframe' || style === 'depth-shaded-wireframe';
           const shaded = byName(parent, 'occupancy-occluder-debug');
           const wire = byName(parent, 'occupancy-occluder-debug-wireframe');
           expect(shaded !== undefined).toBe(wantShaded);
           expect(wire !== undefined).toBe(wantWire);
+          const lines = byName(parent, 'occupancy-occluder-view-coverage');
+          expect(lines !== undefined).toBe(wantLines);
+          // Its corners are its own, but it draws the triangles that hide.
+          expect(
+            lines === undefined ||
+              (lines.geometry.getIndex()?.count ?? 0) / 3 ===
+                occluder.getTriangleCount()
+          ).toBe(true);
           expect(meshes(parent)).toHaveLength(
-            1 + (wantShaded ? 1 : 0) + (wantWire ? 1 : 0)
+            1 + (wantShaded ? 1 : 0) + (wantWire ? 1 : 0) + (wantLines ? 1 : 0)
           );
 
           // (3) Every present skin shares the occluder's geometry object

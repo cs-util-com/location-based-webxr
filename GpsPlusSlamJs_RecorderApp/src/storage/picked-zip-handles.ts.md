@@ -6,8 +6,7 @@ Keeps the handle of the zip file the user picked for each recording, across relo
 
 ## Public API
 
-- `PickedZipHandles`: `remember(key, handle)`, `recall(key)` (the handle or null), `forget(key)`. The key is the recording's `sessionLockKey` (scenario and session name), the same key as the recordings list and the unfinished-zips cards: a session name alone may repeat across scenarios.
-- `createPickedZipHandles(store)`: over a framework `KeyValueStore` (`key-value-db.ts`), or null for none.
+- `PickedZipHandles`, the framework's `KeptFileHandles` (`storage/kept-file-handles.ts`): `remember(key, handle)`, `recall(key)` (the handle or null), `forget(key)`. The key is the recording's `sessionLockKey` (scenario and session name), the same key as the recordings list and the unfinished-zips cards: a session name alone may repeat across scenarios.
 - `pickedZipHandles`: the app's instance (opened on first use).
 
 ## Invariants and defensive measures
@@ -18,4 +17,4 @@ Keeps the handle of the zip file the user picked for each recording, across relo
 
 ## Tests
 
-`picked-zip-handles.test.ts`: the round trip and forget; a failing store, a null store and a stored value that is no file handle.
+The framework's `kept-file-handles.test.ts`; what completing and releasing do with a handle is in `recording/unfinished-recordings.test.ts`.

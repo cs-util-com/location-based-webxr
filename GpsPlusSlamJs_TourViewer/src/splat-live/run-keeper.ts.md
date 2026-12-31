@@ -10,7 +10,7 @@ write after the other, under a lock.
 - `createRunKeeper({ nav, now, log, logText, onKept }) -> RunKeeper`; `nav` is `navigator` in
   the page, `onKept(kept)` hears whether a crash would leave every splat of the run.
   - `look(onRun?)` - what an earlier visit left (`Found` of `kept-run.ts`), `held` when another
-    tab has a run, or `unavailable`. `onRun` is called once a run is known to lie there.
+    tab has a run, `unreadable` when the browser does not say whether one has, or `unavailable`. `onRun` is called once a run is known to lie there.
   - `begin(start, recording?)` - a new run trains its first piece; the recording is for the
     pieces after it.
   - `next(start)` - the run goes on with this piece, a new one or one that was found.
@@ -20,7 +20,7 @@ write after the other, under a lock.
     every one that is not yet".
   - `goOn()` - notes a try; `enough()` - ends the piece with the newest splat it has. One
     the disk does not have yet is stored for it, and until then the piece counts as on its way.
-  - `saved()` - deletes the run for good; nothing is stored after it until the next `begin`.
+  - `saved(first?)` - deletes the run for good, once `first` is over, whatever came of it, or after 5 s; nothing is stored after it until the next `begin`.
 
 Example: `keeper.begin(start); keeper.splat(newest);`
 

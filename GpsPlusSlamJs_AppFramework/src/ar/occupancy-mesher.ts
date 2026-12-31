@@ -64,6 +64,9 @@ export interface OccupancyMeshResult {
   readonly indices: Uint32Array;
   /** One AABB per unique occupied cell. */
   readonly aabbs: readonly Aabb[];
+  /** Per vertex the packed key (`cell-key.ts`) of the cell it lies on; only
+   *  with {@link MeshOccupiedCellsOptions.includeVertexCells}. */
+  readonly vertexCells?: Float64Array;
 }
 
 /**
@@ -138,6 +141,13 @@ export interface MeshOccupiedCellsOptions {
    * (2026-07-17 performance pass). Default `true`.
    */
   readonly includeAabbs?: boolean;
+  /**
+   * Also return `vertexCells`: for each vertex the cell it lies on, so that
+   * something known per cell can be drawn on the surface. It is the nearest,
+   * by measured point, of the up to 8 cells the vertex is the mean of.
+   * `'smooth'` only; the other modes ignore it. Default `false`.
+   */
+  readonly includeVertexCells?: boolean;
 }
 
 /** Resolve the effective mesher mode from the options. */
@@ -352,8 +362,14 @@ export function meshOccupiedCells(
           cellSizeM
         )
       : resolveCellPoints(uniqueCells, cellSizeM, options?.getCellPoint);
-    const geometry = buildSmooth(occupied, uniqueCells, cellSizeM, points);
-    return { positions: geometry.positions, indices: geometry.indices, aabbs };
+    const geometry = buildSmooth(
+      occupied,
+      uniqueCells,
+      cellSizeM,
+      points,
+      options?.includeVertexCells ?? false
+    );
+    return { ...geometry, aabbs };
   }
 
   const positions: number[] = [];
@@ -576,8 +592,9 @@ function buildSmooth(
   occupied: PackedKeyHash,
   uniqueCells: readonly GridCell[],
   cellSizeM: number,
-  points: CellPoints
-): { positions: Float32Array; indices: Uint32Array } {
+  points: CellPoints,
+  includeVertexCells: boolean
+): Pick<OccupancyMeshResult, 'positions' | 'indices' | 'vertexCells'> {
   // PERFORMANCE (2026-07-17 performance pass): this builder runs on
   // every occluder re-mesh at the 200 ms reconstruction cadence and profiled
   // ~65% inside Map/Set operations. It therefore works entirely on the flat
@@ -596,6 +613,35 @@ function buildSmooth(
   let posLen = 0;
   let indices = new Uint32Array(8192 * 3);
   let idxLen = 0;
+  const vertexCells: number[] = [];
+
+  /** The nearest to a vertex among the occupied corners of its dual cell. */
+  const nearestCorner = (
+    dkey: number,
+    vx: number,
+    vy: number,
+    vz: number
+  ): number => {
+    let nearest = -1;
+    let best = Infinity;
+    for (let corner = 0; corner < 8; corner++) {
+      const key =
+        dkey +
+        (corner & 1) * CELL_KEY_STRIDE_X +
+        ((corner >> 1) & 1) * CELL_KEY_STRIDE_Y +
+        (corner >> 2);
+      const ord = occupied.get(key);
+      if (ord === -1) continue;
+      // Squared, without the slow `Math.hypot`: this runs per vertex and cell.
+      const far =
+        (px[ord]! - vx) ** 2 + (py[ord]! - vy) ** 2 + (pz[ord]! - vz) ** 2;
+      if (far < best) {
+        best = far;
+        nearest = key;
+      }
+    }
+    return nearest;
+  };
 
   // One welded vertex per boundary dual cell (key = its min-corner cell `b`),
   // created lazily and positioned at the mean of its OCCUPIED corner cells'
@@ -657,6 +703,7 @@ function buildSmooth(
     positions[posLen + 2] = vz;
     posLen += 3;
     vertexIndex.set(dkey, idx);
+    if (includeVertexCells) vertexCells.push(nearestCorner(dkey, vx, vy, vz));
     return idx;
   };
 
@@ -712,6 +759,9 @@ function buildSmooth(
   return {
     positions: positions.slice(0, posLen),
     indices: indices.slice(0, idxLen),
+    ...(includeVertexCells
+      ? { vertexCells: Float64Array.from(vertexCells) }
+      : {}),
   };
 }
 

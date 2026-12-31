@@ -4,9 +4,12 @@
  * skeleton would let a figure fold.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { scaledImage } from "../../characters/rgba-image";
 import { madeSkeleton } from "../../test-support/made-skeleton";
 import { cutTo, pixelsOfDrawn } from "../../test-support/shape-pixels";
+import type { Pixels } from "../../theater/figure-picture";
 import type { FigureLimits } from "../../theater/figure-player";
+import type * as FigurePoses from "../../theater/figure-poses";
 import { planSheet } from "../../theater/library-sheet";
 import { withPoint, type Skeleton } from "../../theater/skeleton";
 import { DRAWN_FIGURES } from "./drawn-figures";
@@ -16,8 +19,18 @@ import {
   type FigureBuilder,
 } from "./figure-builder";
 
+// One movement is enough for the order of the work: each more is measured for
+// up to a second on a slow machine, and the measuring has tests of its own.
+vi.mock("../../theater/figure-poses", async (original) => {
+  const all = await original<typeof FigurePoses>();
+  return { ...all, POSES: all.POSES.filter(({ id }) => id === "strike") };
+});
+
 const whole = pixelsOfDrawn(DRAWN_FIGURES[0]!);
-const pixels = cutTo(whole, planSheet([whole])!.box);
+const cut = cutTo(whole, planSheet([whole])!.box);
+// Small, since the work grows with the square of the rows, and all here is
+// about the order of it. More rows than the coarse mesh looks at.
+const pixels = scaledImage(cut, 120 / cut.height) as Pixels;
 const look = {
   hasMouths: false,
   uvOf: (x: number, y: number) => [x, y] as const,

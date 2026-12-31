@@ -197,7 +197,7 @@ export interface ObjectListHandlers {
   editText(id: string, text: string): void;
   move(id: string): void;
   remove(id: string): void;
-  /** Undo the last delete (the note's "Undo"). */
+  /** Undo the last delete (the note's "Undo delete"). */
   undo(): void;
   /** The card's X: let the selection go. */
   deselect(): void;
@@ -406,9 +406,10 @@ export function createObjectListView(
   note.className = "object-list-note";
   note.dataset["testid"] = "object-list-note";
   note.setAttribute("aria-live", "polite");
-  // Undo sits with the outcome it undoes, outside the live
+  // Undo sits with the delete's outcome and names the delete: another
+  // change's failed backup can take that note's place. Outside the live
   // region so a screen reader announces the outcome, not the button.
-  const undo = button("Undo", "object-undo", () => {
+  const undo = button("Undo delete", "object-undo", () => {
     handlers?.undo();
   });
   const noteLine = doc.createElement("div");

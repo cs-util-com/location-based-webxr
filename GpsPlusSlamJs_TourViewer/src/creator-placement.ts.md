@@ -36,7 +36,7 @@ each placement.
     in), `encodeFrameJpeg` (the photo's bytes).
   - `settledVisit(visit)` - the settle record of a visit that already
     settled; `lateArrival(visit, photo)` logs a photo minted through it as
-    that settle's late arrival; `settleLate(visit, id)` settles an item
+    that settle's late arrival; `settleLate(visit, id, placed)` settles an item
     that waited for the draft question and landed after its visit's settle;
     told of every item placed, it does nothing while the visit runs
     (`creator-settle.ts` owns the settle).
@@ -70,6 +70,10 @@ each placement.
   - `countLine()` - " · N items placed" for the readout: only objects
     the zip does not carry (an edit of a hosted object is not a placement),
     or "" with none.
+  - `holdsText()` - a typed text stands in the form, or is on its way back
+    into it, and nowhere else: leaving the tour asks first.
+  - `reset()` - a tour closed: the texts typed in it go, the field's and
+    those on their way back.
 
 ## Invariants & assumptions
 
@@ -86,6 +90,10 @@ each placement.
     (a picture, a video). The recording's record keeps the ring's own place.
   - **One Undo**, while nothing came after it: the item goes, and with it a
     station it started. It is that visit's: the visit's end lets it go.
+  - **It is said, offered and selected though the scene cannot be drawn**, and
+    a photo and the Undo likewise: an error of the recording's log or of the
+    drawing is logged and not thrown on (`object-editing.ts` `follow`), for the
+    tour has the item.
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
   returns null for it, as for one that landed (else the reason it did not):
@@ -112,6 +120,7 @@ each placement.
   second tap cannot make it twice. Refused, it stands in the open form again.
   One that waited and is not made (Restore, "Not now") comes back into the
   field; while other words stand there it waits for the next empty form.
+  One whose tour closed is gone: its words are not the next tour's.
 - A pin's pick opens when the document takes it: at Save, or, for one that
   waited for the draft question, when it lands in the visit it was placed
   in. A station the item started takes the item's moment as its own
@@ -265,12 +274,12 @@ each placement.
 
 `creator-placement.test.ts`: an item of any kind at the ring (where it
 stands, its facing from any side and in any frame, its selection, its Undo,
-the refusals) and the form in each view of a short text.
+its words though the scene cannot be drawn, the refusals) and the form in each view of a short text.
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (pins and
 photos placed rigid, the late-arriving photo and its one step in the
 history, the gate),
 `creator-setup.test.ts` (a text that waits for the draft question: saved
-once, said, given back; "New station here": the armed state and a second
+once, said, given back, gone with its tour; "New station here": the armed state and a second
 tap, a pin within R starting its own station with the note, the one-shot,
 the arm kept when nothing was placed, the undo, the visit's end),
 `authoring-settle.test.ts` ("New station here" and a photo: the arm taken

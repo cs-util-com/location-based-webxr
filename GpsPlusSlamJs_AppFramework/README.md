@@ -382,6 +382,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `createEnvironmentMesh({ parent, mesh, feed, ... })` from [`ar/environment-mesh`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/environment-mesh.ts.md): The reconstructed surface as one unit (grid, mesh and depth feed with one lifetime), for occlusion, picking or a physics collider. Start here; the parts below are what it is built from.
   - `OccupancyGrid`: Voxel occupancy accumulated from the depth stream.
   - `meshOccupiedCells(cells, cellSizeM, options?)`: Turns a sparse voxel set into a face-culled surface + AABB list.
+  - `ViewCoverage` from [`ar/view-coverage`](https://github.com/cs-util-com/location-based-webxr/blob/main/GpsPlusSlamJs_AppFramework/src/ar/view-coverage.ts.md): Keeps per cell how many photos saw it and from how far apart.
   - `bresenham3d(...)`: Voxel ray traversal.
 - **Replay scene**
   - `initReplayScene(container)` / `disposeReplayScene()`: Create and tear down a 3D replay scene with orbit/FPS controls.
@@ -500,6 +501,12 @@ Modules that connect the store to the scene and the maps, kept out of `state/` b
   - `loadEntriesFromSubdir(zip, subdir)`: Read entries written by a contributor on import/replay.
   - `loadSessionMetadataFromBlob(blob)` / `loadGpsPathFromBlob(blob)` / `readZipEntries(zip)`: Metadata, GPS path, raw entries.
 
+- **Between two pages of one site**
+  - `handOverScan(nav, scan)` / `findScan(nav, asked)` / `takeScan(nav, id)` (`…/storage/scan-handover`): a second copy of a recording's zip in the browser's storage, for the page that makes a splat of it. Its record is written last and makes it exist.
+  - `createKeptFileHandles(store)` (`…/storage/kept-file-handles`): file handles kept across reloads.
+  - `scanFileHandles()` (`…/storage/scan-file-handles`): the file a person chose for a scan, for the page that makes the splat.
+  - `hasUnfinishedScan(nav)` (`…/storage/unfinished-scans`): whether the recorder still has a scan that never became a zip. Reads only.
+
 ### `osm-bridge/`: Persistent OSM Tile Store
 
 OPFS-backed persistence for the OpenStreetMap data that the repository's `osm-h3` library caches. The store interface is declared structurally, so the framework does not depend on that library.
@@ -535,7 +542,7 @@ H3-based proximity matching for GPS-anchored points.
   - `createWayfindingHud(options)` / `validateWayfindingHudOptions(...)`: Frustum-locked target indicators (edge arrows for off-screen targets, on-screen rings, distance labels, hysteresis deadband) parented to the camera.
   - `computeTargetPlacement(...)` / `formatDistanceLabel(...)` / `getHudFrustumExtents(...)`: The pure seam the HUD is built on.
 - **Occupancy & occlusion**
-  - `OcclusionMesh`: Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`.
+  - `OcclusionMesh`: Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`. Its `'view-coverage'` style draws the surface as lines that turn from pale to green by a level per cell.
   - `OccupancyCubesVisualizer` / `pickNearestSubset(...)`: Instanced debug cubes of the occupancy grid.
 - **Markers & overlays**
   - `GpsEventVisualizer`: Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes and snapshots that arrive then are not built later; the alignment-snapshot positions are still kept.

@@ -21,6 +21,7 @@ The pure math of the AR-space correction: the rigid jump `D` an ARCore relocaliz
 - `poseToMatrix4(p)`: column-major 4x4 (three.js `fromArray` order); `multiplyMatrix4(a, b)`: `a * b`.
 - Internal `extrapolatePose(prev, tPrev, last, tLast, t)` (used by `jumpTransform`): the camera pose at `t` at constant rates (position linear, orientation at a constant angular rate: `q = (q_last q_prev^-1)^s q_last`, `s = (t - tLast) / (tLast - tPrev)`); frame-invariant.
 - `jumpTransform(jump, mode?: CompensationMode)`: `D`. Uncompensated `D = B * P_a * P_b^-1 * B^-1` (`P_a = newPose`, `P_b = lastPose`); compensated, `P_b` is replaced by the camera pose extrapolated to `t`. Which one is used is `compensationVerdict`'s call. A gap over 500 ms (ratio 15 at 30 Hz, 30 at 60 Hz, 45 at 90 Hz) falls back to the uncompensated form in every mode: an observation is never refused for it, so a replayed one that breaks the feed's gap rule keeps its jump.
+- `rawJumpTransform(jump, mode?)`: the same `D` in the raw WebXR frame (`P_a * P_b^-1`), for what is kept there, such as the counts of [view-coverage.ts](view-coverage.ts.md).
 - `correctionTrack(jumps)`: `Delta(0..n)`, computed backwards (`Delta(e) = Delta(e+1) ∘ D_e`).
 - `epochAt(times, capturedAt)`: the number of times `<= capturedAt` (binary search; an item at exactly `t` belongs to the new segment). Throws `TypeError` for a NaN or non-number capture time; `Infinity` gives `n`.
 - `shownLocalMatrix(delta, parentToGroup, xRaw)`: `P^-1 * Delta * P * X_raw`. Throws `RangeError` for a non-invertible `P`.

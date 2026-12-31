@@ -92,7 +92,7 @@
       "name": "U3 decision not logged when nothing settled",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "      if (logged.length > 0 || spots.logged.length > 0) {",
+      "from": "      if (logged.length > 0 || spotsToLog.length > 0) {",
       "to": "      if (false) {"
     },
     {
@@ -178,14 +178,14 @@
       "name": "result screen outcome not recorded",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "        if (d.reapplied) continue;\n",
+      "from": "        if (reapplied) continue;\n",
       "to": "        if (d !== null) continue;\n"
     },
     {
       "name": "applied decision not kept for a re-settle",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "      if (d.applied) appliedCodes.set(d.code.id, { visit, plan: d.plan });",
+      "from": "          appliedCodes.set(d.code.id, { visit, plan: made, reapplied });",
       "to": ""
     },
     {
@@ -199,7 +199,7 @@
       "name": "move boundary not set",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "        movedInVisit.set(d.plan.levelId, visit);",
+      "from": "            changed(levelId) === \"move\" ||",
       "to": ""
     },
     {
