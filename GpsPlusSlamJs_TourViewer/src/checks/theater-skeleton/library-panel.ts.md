@@ -18,7 +18,7 @@ The sheets of the characters of this device: the list, what can be done with one
 - A character whose new cut is being saved is not renamed, deleted or shown: another one takes its place in a moment. The page says so.
 - The keyboard focus stays in the list when its rows are made anew: at the same character, at the one in the place of a deleted one, or at "New character" when none is left.
 - A name that is refused stays in its field, with the reason below it.
-- The description is that of the maker page (`draft-storage.ts`): read when the sheet opens, written with each letter.
+- The description is that of the maker page (`draft-storage.ts`): read when the sheet opens, written with each letter. Where the last write failed it is not read: the words on the page are all there is.
 - When the browser does not copy the prompt, its text is selected.
 - The small picture of a character never changes, so it is read once.
 

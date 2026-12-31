@@ -268,13 +268,15 @@ export function createLibraryPanel(
     setText(copy, "Copy the prompt");
     setLine(copied, "");
   });
+  /** Whether the storage has what was written here. */
+  let isStored = true;
   text.addEventListener("input", () => {
     describe(charactersActions.described(text.value));
-    keepDescription(text.value);
+    isStored = keepDescription(text.value);
   });
   button("#new-one").addEventListener("click", () => {
     // It may have been written on the other page meanwhile.
-    describe(charactersActions.described(storedDescription()));
+    if (isStored) describe(charactersActions.described(storedDescription()));
     sheets.open(sheet("#new"));
   });
   copy.addEventListener("click", () => {

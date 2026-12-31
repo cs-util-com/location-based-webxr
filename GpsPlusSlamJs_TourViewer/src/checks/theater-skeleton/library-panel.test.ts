@@ -5,11 +5,18 @@
  * wrong one.
  */
 import { readFileSync } from "node:fs";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { CharacterLibrary } from "../../characters/character-library";
 import type { CharacterRecord } from "../../characters/character-record";
+import { keepDescription } from "../../characters/draft-storage";
+import { charactersActions } from "./characters-slice";
 import { createLibraryPanel } from "./library-panel";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 const character = (libraryId: string, name: string, autoName: boolean) =>
   ({ libraryId, name, autoName }) as CharacterRecord;
@@ -19,6 +26,7 @@ function panelOf(
   isSaving = (_id: string) => false,
 ) {
   const [remove, say, choose] = [vi.fn(), vi.fn(), vi.fn()];
+  const describe = vi.fn();
   const page = readFileSync("theater-skeleton.html", "utf8");
   document.body.innerHTML = new DOMParser().parseFromString(
     page,
@@ -34,7 +42,7 @@ function panelOf(
     shelf: { rename, refresh: () => Promise.resolve() },
     sheets: { open: () => {}, closeAll: () => {}, isAnyOpen: () => true },
     state,
-    ...{ describe: () => {}, choose, remove, isSaving, say },
+    ...{ describe, choose, remove, isSaving, say },
   });
   return {
     panel,
@@ -42,6 +50,7 @@ function panelOf(
     remove,
     say,
     choose,
+    describe,
     draw: () => panel.draw(state()),
   };
 }
@@ -125,4 +134,33 @@ it("one that is being saved gets no name and is neither deleted nor shown", () =
     "Guide 1 is being saved. Try it again in a moment.",
     true,
   );
+});
+
+/**
+ * Why this test matters: a description is a paragraph that somebody thought
+ * about. Where the browser has no room for it, it is on the page only, and the
+ * empty text of the storage must not take its place.
+ */
+it("a description that found no room is still there when the sheet opens again", () => {
+  const { describe } = panelOf(() => []);
+  const text = document.querySelector<HTMLTextAreaElement>("#description")!;
+  const type = (words: string): void => {
+    text.value = words;
+    text.dispatchEvent(new Event("input"));
+  };
+  const open = () => document.querySelector<HTMLElement>("#new-one")!.click();
+  const { described } = charactersActions;
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  type("a red fox");
+  open();
+  expect(describe).toHaveBeenLastCalledWith(described("a red fox"));
+
+  // With room again the words of the other page count, as they do otherwise.
+  full.mockRestore();
+  type("a red fox in boots");
+  keepDescription("a bear");
+  open();
+  expect(describe).toHaveBeenLastCalledWith(described("a bear"));
 });
