@@ -16,6 +16,7 @@ import {
   selectStartScreen,
   startPageClosed,
 } from '../state/start-screen-slice';
+import { plural } from './plural';
 import { el, pageFrame, say, startRow } from './start-elements';
 import { scenarioOf, type StartPageView } from './start-screen';
 
@@ -116,7 +117,7 @@ export function createScenarioPage(
                 ? ''
                 : points === 0
                   ? 'no reference points saved'
-                  : `${points} reference point${points === 1 ? '' : 's'}`,
+                  : plural(points, 'reference point'),
             act: `scenario:${one}`,
             checked: one === chosen,
             quiet: true,

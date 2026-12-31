@@ -23,6 +23,7 @@ import {
 import type { RecordingOptions } from '../state/recording-options';
 import type { StartIcon } from './start-icons';
 import { formatBytes } from './format-bytes';
+import { plural } from './plural';
 import { photosSummary } from './settings-summaries';
 
 /** Why a start is refused while a zip needs a decision. */
@@ -239,10 +240,6 @@ function openNeed(start: StartScreenState): NextStep | null {
   if (asked.includes('blocked')) return 'blocked';
   if (asked.includes('open')) return 'ask';
   return isSettled(needState(start, 'file')) ? null : 'file';
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 type RowBody = Omit<StartRow, 'gone' | 'key'>;

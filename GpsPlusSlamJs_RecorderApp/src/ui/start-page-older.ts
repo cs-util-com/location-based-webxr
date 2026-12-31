@@ -18,6 +18,7 @@ import {
   type RecordingSummary,
 } from '../state/start-screen-slice';
 import type { OlderRecordings } from './older-recordings';
+import { plural } from './plural';
 import { createRecordingsMap, type RecordingsMap } from './recordings-map';
 import { el, fadeEnd, pageFrame, say, startRow } from './start-elements';
 import type { StartPageView } from './start-screen';
@@ -29,9 +30,6 @@ export interface OlderPageDeps {
   readonly openFolder: () => Promise<void>;
   readonly replay: (id: number) => Promise<void>;
 }
-
-const plural = (count: number, one: string): string =>
-  `${count} ${one}${count === 1 ? '' : 's'}`;
 
 /** When a recording was made, in the reader's own way of writing it. */
 function recordedText(recording: RecordingSummary): string {
