@@ -363,6 +363,7 @@ add after a surprise.
 
 - A picture of the longer run was still on its way when that run failed. The page asked only after the wait whether a longer run is there; by then there was none, so the late picture passed for the first run's and took the place of its finished splat, which had a score. Tests that let one thing end before the next never showed it, a property test over any order of words did.
 - Rule: what an awaited result belongs to is read before the `await`, and the reducer refuses a late one of something that is over.
+
 ## A change that waits is not the last step yet
 
 - While the question about older work is open, a change returns at once and
