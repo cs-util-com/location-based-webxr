@@ -1,6 +1,6 @@
 # character-file.ts
 
-**Purpose:** a character of the library as one file, given away by the maker and by the page of the skeletons with the same words.
+**Purpose:** a character of the library as one file, given away with words for what became of it.
 
 ## Public API
 

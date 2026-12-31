@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from "@zip.js/zip.js";
 
-import { makeCharacter } from "./character-sheet.js";
+import { drawGuardSheet, drawSheet, makeCharacter } from "./character-sheet.js";
 import {
   installTourViewerArFakes,
   lockFixtureCode,
@@ -19,6 +19,7 @@ import {
   openZip,
 } from "./editor3d-fixture.js";
 import { fileCommand, save } from "./editor-menus.js";
+import { editorTour, openThroughChooser } from "./editor-tours.js";
 import { serveZip } from "./serve-zip.js";
 import { stationBlocks } from "./tour-fixture.mjs";
 
@@ -111,13 +112,10 @@ test("the add menu's Character: made in the maker over the editor, standing in t
   await expect(dialog).toBeVisible();
   await expect(page.locator("#characters-maker-frame")).toHaveAttribute(
     "src",
-    /characters\.html\?in=editor&start=new$/,
+    /theater-skeleton\.html\?in=editor&start=new$/,
   );
   const maker = page.frameLocator("#characters-maker-frame");
   await makeCharacter(maker, page, "Ranger Rita");
-  await expect(maker.locator("#savedBox")).toContainText(
-    "Go back to your tour with the button at the top",
-  );
   // Every toast the page shows from here on, so the short working toast
   // is seen even when it is gone before an assertion could look.
   await page.evaluate(() => {
@@ -497,4 +495,155 @@ test("a character added with the add menu is drawn at a free spot, selected with
       { timeout: 20_000 },
     )
     .toBe(4);
+});
+
+// Why: Escape and Back are pressed without a look at what is open. One that
+// takes the maker away with a name half typed, or in the middle of a save,
+// costs the character; and on a phone nothing of the maker may lie under the
+// dialog's own bar.
+test("the maker over the editor: whole on a phone and a desktop, Escape goes one step back, and Back brings what is still being saved", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => {
+    // @ts-expect-error - absent in this browser for the test.
+    delete window.showOpenFilePicker;
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await answerHosts(page);
+  await gotoEditor(page);
+  await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
+  await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
+  await expect(page.locator("body")).toHaveAttribute("data-view", "3d", {
+    timeout: 60_000,
+  });
+  await fileCommand(page, "characters");
+  await page.locator("#characters-make").click();
+  const dialog = page.locator("#characters-maker");
+  const maker = page.frameLocator("#characters-maker-frame");
+  const [sheet, list] = [maker.locator("#new"), maker.locator("#who")];
+  await expect(sheet).toBeVisible();
+  await expect(maker.locator("body:not([data-busy])")).toBeVisible({
+    timeout: 60_000,
+  });
+
+  // The sheet that opened by itself has the keyboard.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  await makeCharacter(maker, page, "Ranger Rita");
+  await maker.locator("#rename").click();
+  await maker.locator("#name").press("Escape");
+  await expect(maker.locator("#name-it")).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 740, height: 360 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(size);
+    const frame = maker.locator("html");
+    await expect
+      .poll(() =>
+        frame.evaluate((html) => {
+          const [wide, high] = [innerWidth, innerHeight];
+          const seen = ["#figure", "#rename", "#more", "#see", "#tray"].map(
+            (id) => html.querySelector(id)?.getBoundingClientRect(),
+          );
+          return (
+            html.scrollWidth <= wide &&
+            seen.every(
+              (b) =>
+                b !== undefined &&
+                b.left >= 0 &&
+                b.top >= 0 &&
+                b.right <= wide &&
+                b.bottom <= high,
+            )
+          );
+        }),
+      )
+      .toBe(true);
+    const box = await page.locator("#characters-maker-frame").boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height);
+    expect(box?.width).toBeGreaterThan(size.width - 2);
+
+    await maker.locator("#figure").click();
+    await expect(list).toBeVisible();
+    await expect(list.locator("#in-editor")).toBeVisible();
+    await expect(list.locator("#to-editor")).toBeHidden();
+    // Its cross stands at the edge of the sheet, also held sideways.
+    await expect
+      .poll(() =>
+        list.evaluate((all) => {
+          const cross = all.querySelector("header button");
+          if (cross === null) return Infinity;
+          return (
+            all.getBoundingClientRect().right -
+            cross.getBoundingClientRect().right
+          );
+        }),
+      )
+      .toBeLessThan(40);
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(dialog).toBeVisible();
+  }
+
+  // A point's panel, then nothing: that one is for the dialog.
+  const point = maker.locator(".name:visible").first();
+  await point.click();
+  await expect(maker.locator("#panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(maker.locator("#panel")).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  // A picture that cannot be opened: "Back" waits for that, too, and stays, so
+  // that the reason is read.
+  const back = page.locator("#characters-maker-back");
+  const trouble = maker.locator("#status.bad");
+  const isOut = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  await maker.locator("#file").setInputFiles({
+    name: "too-long-a-sword.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(isOut, "base64"),
+  });
+  await back.click();
+  await expect(trouble).toContainText("cell of its own", {
+    timeout: 30_000,
+  });
+  await expect(back).toHaveText(/Back to the tour/);
+  await expect(dialog).toBeVisible();
+
+  // A second picture is still being cut when "Back" is pressed.
+  const b64 = String(await page.evaluate(drawSheet));
+  await maker.locator("#file").setInputFiles({
+    name: "second.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(b64, "base64"),
+  });
+  await back.click();
+  await expect(back).toHaveText("Saving...");
+  await expect(dialog).toBeHidden({ timeout: 60_000 });
+  const onDevice = page.locator("#characters-lib li");
+  await expect(onDevice).toHaveCount(2, { timeout: 30_000 });
+  await expect(onDevice.filter({ hasText: "Ranger Rita" })).toHaveCount(1);
+  await expect(onDevice.filter({ hasText: "Guide 1" })).toHaveCount(1);
+
+  // "Rename or delete" begins with the list. With nothing open Escape leaves,
+  // as it does without a frame.
+  await page.locator("#characters-manage").click();
+  await expect(maker.locator("body:not([data-busy])")).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(list).toBeVisible();
+  await expect(list).toContainText("Ranger Rita");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await maker.locator("#figure").focus();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });

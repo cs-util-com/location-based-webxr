@@ -2,11 +2,17 @@
  * Why these tests matter: these are the numbers the person reads. They must
  * be right for known marks, and doubtful where the tracking moved.
  */
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { UnknownAction } from '@reduxjs/toolkit';
 import { webxrToNUE, type Vector3 } from 'gps-plus-slam-app-framework/core';
 import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
+import {
+  bellCurve,
+  turnedBy,
+} from 'gps-plus-slam-app-framework/test-utils/aim-rays';
 import { distance } from 'gps-plus-slam-app-framework/utils/spacing';
+import { dot, sub, unitOf } from 'gps-plus-slam-app-framework/utils/vector3';
 import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
 import { pointActions, raysAt } from '../test-utils/measuring-rays';
 import {
@@ -15,7 +21,7 @@ import {
   rayFired,
   retakeStarted,
 } from './measurements-slice';
-import { selectMeasurementsView } from './measurements-view';
+import { selectMeasurementsView, type SegmentView } from './measurements-view';
 
 const CORNERS: Vector3[] = [
   [0, 1, -3],
@@ -130,5 +136,111 @@ describe('selectMeasurementsView', () => {
     expect(selectMeasurementsView(store.getState())).toBe(first);
     store.dispatch(lineFinished());
     expect(selectMeasurementsView(store.getState())).not.toBe(first);
+  });
+
+  describe('the error of a length', () => {
+    /** Both ends shot from 2 m, three rays over a little more than 10
+     *  degrees, looking along -z. */
+    const near = { fromM: 2, arcDeg: 10.5 };
+    const START: Vector3 = [0, 1, 0];
+    const lengthTo = (...end: Vector3): SegmentView => {
+      const view = viewAfter(
+        ...pointActions(START, near),
+        ...pointActions(end, near)
+      );
+      return view.active!.segments[0]!;
+    };
+
+    // Why: a width measured from the front is good to a few centimetres even
+    // when nobody could say how far away it is.
+    it('is small across the view and large along it', () => {
+      const across = lengthTo(1.87, 1, 0);
+      const along = lengthTo(0, 1, -1.87);
+      expect(across.lengthM).toBeCloseTo(1.87, 6);
+      expect(along.lengthM).toBeCloseTo(1.87, 6);
+      expect(across.errorM).toBeLessThan(0.03);
+      expect(along.errorM).toBeGreaterThan(0.25);
+    });
+
+    // Why: it may only be more exact than the two points taken at their
+    // worst, whatever way the length runs.
+    it('is never larger than both points at their worst', () => {
+      const metres = fc.double({ min: -3, max: 3, noNaN: true });
+      fc.assert(
+        fc.property(fc.tuple(metres, metres, metres), (end) => {
+          const view = viewAfter(
+            ...pointActions(START, near),
+            ...pointActions(end, { fromM: 3, arcDeg: 40 })
+          );
+          const [a, b] = view.active!.points;
+          const { errorM } = view.active!.segments[0]!;
+          expect(errorM).toBeGreaterThan(0);
+          expect(errorM).toBeLessThanOrEqual(
+            Math.hypot(a!.errorM, b!.errorM) * (1 + 1e-6)
+          );
+        }),
+        { numRuns: 50 }
+      );
+    });
+
+    // Why: over few degrees the depth of both ends is open, which tilts a
+    // short line and makes it longer. Read along the true line instead of the
+    // measured one, "10 cm ± 2 cm" would hold in a third of the tries.
+    it.each([0.05, 0.1, 0.5, 1.87])('holds for a length of %f m', (lengthM) => {
+      const random = bellCurve(3);
+      const shaky = (mark: Vector3): UnknownAction[] =>
+        raysAt(mark, { ...near, arcDeg: 12, count: 4 }).map((ray, i) =>
+          rayFired({
+            ray: {
+              ...ray,
+              origin: ray.origin.map(
+                (v) => v + 0.01 * random()
+              ) as unknown as Vector3,
+              direction: turnedBy(
+                ray.direction,
+                0.3 * random(),
+                0.3 * random()
+              ),
+            },
+            completesPoint: i === 3,
+          })
+        );
+      const segments = Array.from(
+        { length: 200 },
+        () =>
+          viewAfter(...shaky(START), ...shaky([lengthM, 1, 0])).active!
+            .segments[0]
+      ).filter((s) => s !== undefined);
+      const kept = segments.filter(
+        (s) => Math.abs(s.lengthM - lengthM) <= s.errorM
+      );
+      expect(segments.length).toBeGreaterThan(150);
+      expect(kept.length / segments.length).toBeGreaterThan(0.9);
+    });
+
+    // Why: a relocalization turns the points. An error that kept its old
+    // direction would swap the good and the bad one.
+    it('turns with its points', () => {
+      const end: Vector3 = [1.87, 1, 0];
+      const quarter = Math.SQRT1_2;
+      const turn = relocalizationObserved({
+        t: 2000,
+        tLast: 1990,
+        lastPose: { position: [0, 1, 0], rotation: [0, 0, 0, 1] },
+        tPrev: null,
+        prevPose: null,
+        newPose: { position: [0, 1, 0], rotation: [0, quarter, 0, quarter] },
+      });
+      const view = viewAfter(
+        ...pointActions(START, near),
+        ...pointActions(end, near),
+        turn
+      );
+      const [segment] = view.active!.segments;
+      const before = lengthTo(...end);
+      const wayOf = (s: SegmentView) => unitOf(sub(s.to, s.from));
+      expect(Math.abs(dot(wayOf(segment!), wayOf(before)))).toBeLessThan(0.01);
+      expect(segment!.errorM).toBeCloseTo(before.errorM, 6);
+    });
   });
 });

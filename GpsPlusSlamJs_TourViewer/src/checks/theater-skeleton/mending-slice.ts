@@ -10,9 +10,10 @@ import { CUTTING, NO_LINE, type CutLine } from "../../characters/cut-controls";
 import {
   CUT_CHOICE_DEFAULTS,
   type CutChoice,
-  type TalkChoice,
-} from "../../characters/maker-draft";
+} from "../../characters/cut-settings";
+import type { TalkChoice } from "../../characters/talk-choice";
 import type { FrameCheck } from "../../characters/sheet-check";
+import type { Ground } from "./backdrop-choice";
 import type { SheetBox } from "../../theater/carried-skeleton";
 
 export type TalkCheck = Pick<FrameCheck, "jitter" | "bodyDiff">;
@@ -51,10 +52,13 @@ export interface MendingState {
   readonly saving: { readonly libraryId: string; readonly name: string } | null;
   /** The picture on the canvas; `null` when there is only the character. */
   readonly picture: OpenPicture | null;
+  /** What stands behind the drawings in the sheets. */
+  readonly ground: Ground;
 }
 
 const start: MendingState = {
   ...{ drawing: null, isMarking: false, saving: null, picture: null },
+  ground: "split",
 };
 
 /** The picture of the state, unless it is another one by now. */
@@ -103,6 +107,10 @@ const slice = createSlice({
         },
       };
     },
+    groundChosen: (state, { payload }: PayloadAction<Ground>) => ({
+      ...state,
+      ground: payload,
+    }),
     pictureClosed: (state) => ({ ...state, picture: null }),
     cutMoved: (
       state,

@@ -11,7 +11,7 @@ import {
   CUT_CHOICE_DEFAULTS,
   cutSettingsFor,
   type CutChoice,
-} from "../../characters/maker-draft";
+} from "../../characters/cut-settings";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { mendingActions, type MendingAction } from "./mending-slice";
 

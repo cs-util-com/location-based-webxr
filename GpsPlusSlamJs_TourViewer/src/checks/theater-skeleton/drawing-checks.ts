@@ -7,7 +7,7 @@
 
 import { ALWAYS_IN } from "../../characters/character-record";
 import { NO_BACK, WRONG_HAND } from "../../characters/cut-notes";
-import type { TalkChoice } from "../../characters/maker-draft";
+import type { TalkChoice } from "../../characters/talk-choice";
 import { talkWords } from "../../characters/talk-choice";
 import type { TalkCheck } from "./mending-slice";
 import type { ShownFigure } from "./skeleton-slice";

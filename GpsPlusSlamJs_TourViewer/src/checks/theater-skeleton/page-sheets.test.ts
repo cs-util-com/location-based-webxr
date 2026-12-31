@@ -43,3 +43,18 @@ it("the notes go into the sheet that opens, and back as each closes", () => {
   expect(notes.parentElement).toBe(document.body);
   expect(sheets.isAnyOpen()).toBe(false);
 });
+
+/** Why this test matters: Escape goes one step back. One that closes two sheets,
+ *  or says that it closed one where none is, shuts what is around the page. */
+it("the uppermost sheet closes first, until none is open", () => {
+  const [low, top] = [
+    one<HTMLDialogElement>("#low"),
+    one<HTMLDialogElement>("#top"),
+  ];
+  const sheets = createPageSheets([low, top], one("#notes"));
+  sheets.open(low);
+  sheets.open(top);
+  expect([sheets.closeTop(), low.open, top.open]).toEqual([true, true, false]);
+  expect([sheets.closeTop(), low.open]).toEqual([true, false]);
+  expect(sheets.closeTop()).toBe(false);
+});
