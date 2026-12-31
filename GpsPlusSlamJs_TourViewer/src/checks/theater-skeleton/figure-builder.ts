@@ -12,8 +12,10 @@ import {
   createFigurePlayer,
   measureLimits,
   measureOwn,
+  measureStep,
   type FigureLimits,
   type FigurePlayer,
+  type StepLimits,
 } from "../../theater/figure-player";
 import { createSkin } from "../../theater/figure-skin";
 import {
@@ -21,10 +23,11 @@ import {
   type FigureLook,
   type SkinGeometry,
 } from "../../theater/posed-figure";
-import type { ActId } from "../../theater/figure-poses";
+import type { ActId, PoseId } from "../../theater/figure-poses";
+import { stepSkeleton } from "../../theater/step-guess";
 import type { Skeleton } from "../../theater/skeleton";
 import type { Frame } from "./drawing-place";
-import { skeletonIn } from "./figure-drawings";
+import { skeletonIn, type StepDrawing } from "./figure-drawings";
 
 /** Rows of the picture that are looked at while a finger moves. */
 const COARSE_ROWS = 80;
@@ -35,7 +38,7 @@ export interface BuiltFigure {
   readonly player: FigurePlayer | null;
   /** The meshes of the drawings that are bent in place of the first one, as
    *  far as they are made. None while a finger moves a point. */
-  readonly own: ReadonlyMap<ActId, SkinGeometry>;
+  readonly own: ReadonlyMap<PoseId, SkinGeometry>;
 }
 
 /** A drawing in the stance of the first one. */
@@ -44,6 +47,15 @@ export interface BentDrawing {
   readonly pixels: Pixels;
   readonly look: Pick<FigureLook, "uvOf">;
   readonly frame: Frame;
+}
+
+/** What the walk of a figure has of its own. */
+export interface OwnWalk {
+  /** For `chance`: the same character always walks the same way. */
+  readonly seed: number;
+  readonly step?: Pick<StepDrawing, "seen" | "frame"> & {
+    readonly look: Pick<FigureLook, "uvOf">;
+  };
 }
 
 export interface FigureBuilder {
@@ -61,6 +73,7 @@ export function createFigureBuilder(
   look: Pick<FigureLook, "uvOf" | "hasMouths">,
   onLimits: (limits: FigureLimits) => void,
   bent: readonly BentDrawing[] = [],
+  { seed, step }: OwnWalk = { seed: 1 },
 ): FigureBuilder {
   const bentGrounds = bent.map((one) => groundOf(one.pixels));
   const grounds: Record<"coarse" | "fine", Ground> = {
@@ -79,8 +92,11 @@ export function createFigureBuilder(
     readonly geometry: SkinGeometry;
   } | null = null;
   let limits: FigureLimits | null = null;
-  let measuring: ReturnType<typeof measureLimits> | null = null;
-  const own = new Map<ActId, SkinGeometry>();
+  let measuring: Generator<undefined, FigureLimits> | null = null;
+  /** The step comes before the bent ones. */
+  let stepping: Generator<undefined, StepLimits> | null = null;
+  let stepped: StepLimits | null = null;
+  const own = new Map<PoseId, SkinGeometry>();
   /** The next of the bent ones, once the first drawing is measured. */
   let next = 0;
   /** Its mesh, while it is measured. */
@@ -102,7 +118,8 @@ export function createFigureBuilder(
       player:
         limits &&
         createFigurePlayer(geometry.skin, skeleton.limbs, {
-          ...{ strength, limits, hasMouths },
+          ...{ strength, limits, hasMouths, seed },
+          ...(stepped && { step: stepped }),
         }),
     };
   }
@@ -115,13 +132,26 @@ export function createFigureBuilder(
       skeletonIn(skeleton, one.frame),
     );
     making = geometryOf(skin, skeleton.limbs, one.look);
-    measuring = measureOwn(skin, skeleton.limbs, strength, limits!, one.id);
+    measuring = measureOwn(skin, strength, limits!, one.id);
+  }
+  function* measureWalk(skeleton: Skeleton, strength: number) {
+    const { seen, frame, look: stepLook } = step!;
+    const { skeleton: bones, feet } = stepSkeleton(seen, skeleton, frame);
+    const skin = createSkin(seen.ground, bones);
+    const geometry = geometryOf(skin, bones.limbs, stepLook);
+    yield;
+    const found = yield* measureStep(
+      ...([skin, feet, skeleton.limbs, strength, limits!, seed] as const),
+    );
+    own.set("walking", geometry);
+    return found;
   }
   function measured(value: FigureLimits): void {
     limits = value;
     measuring = null;
     if (making === null) {
       next = 0;
+      if (step) stepping = measureWalk(wanted!.skeleton, wanted!.strength);
       onLimits(value);
       return;
     }
@@ -138,7 +168,7 @@ export function createFigureBuilder(
         wanted.isMoving === isMoving;
       if (isSame) return;
       wanted = { skeleton, strength, isMoving };
-      measuring = making = null;
+      measuring = making = stepping = null;
       next = bent.length;
       isNew = true;
     },
@@ -150,6 +180,7 @@ export function createFigureBuilder(
         if (isMoving && begin < restsUntil) return null;
         isNew = false;
         own.clear();
+        stepped = null;
         if (made?.skeleton !== skeleton || made.isFine === isMoving) {
           const ground = isMoving ? grounds.coarse : grounds.fine;
           const skin = createSkin(ground, skeleton);
@@ -161,16 +192,26 @@ export function createFigureBuilder(
         // While a finger moves a point it bears about what it bore before.
         if (!isMoving) {
           const { skin } = made.geometry;
-          measuring = measureLimits(skin, skeleton.limbs, strength);
+          measuring = measureLimits(skin, skeleton.limbs, strength, seed);
         }
         return built();
+      }
+      const until = begin + ms;
+      if (stepping !== null) {
+        do {
+          const { done, value } = stepping.next();
+          if (!done) continue;
+          stepping = null;
+          stepped = value;
+          return built();
+        } while (performance.now() < until);
+        return null;
       }
       if (measuring === null) {
         if (next >= bent.length) return null;
         beginNext(skeleton, strength);
         return null;
       }
-      const until = begin + ms;
       do {
         const { done, value } = measuring.next();
         if (!done) continue;
@@ -180,6 +221,10 @@ export function createFigureBuilder(
       return null;
     },
     isDone: () =>
-      wanted !== null && !isNew && measuring === null && next >= bent.length,
+      wanted !== null &&
+      !isNew &&
+      stepping === null &&
+      measuring === null &&
+      next >= bent.length,
   };
 }

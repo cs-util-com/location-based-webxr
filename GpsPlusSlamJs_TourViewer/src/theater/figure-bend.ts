@@ -9,6 +9,7 @@
 
 import { MathUtils } from "three";
 import { BONE, BONES, MOST_BONES, type FigureSkin } from "./figure-skin";
+import { bendWalk, type WalkPose } from "./figure-walk";
 import { LIMBS, type LimbName, type Spot } from "./skeleton";
 
 /** One limb against how it was drawn, radians, counter-clockwise as the
@@ -41,6 +42,8 @@ export interface Moment {
   /** How much taller the head and the whole of it are, as when it speaks. */
   readonly stretch: number;
   readonly rise: number;
+  /** All of a walk; then of the others only `turn` and `headTurn` count. */
+  readonly walk?: WalkPose;
 }
 
 const HANGS: LimbTurn = Object.freeze({ upper: 0, lower: 0 });
@@ -128,6 +131,11 @@ export function bendFigure(
   m: Moment,
   out: Float32Array,
 ): number {
+  if (m.walk !== undefined) {
+    // Its feet are where the ground is, some nearer and some farther.
+    bendWalk(skin, m.walk, out);
+    return 0;
+  }
   const { count, x, y, bones, shares, head, room, down } = skin;
   const { neck, hips, headH, joints } = skin;
   const { nod } = m;

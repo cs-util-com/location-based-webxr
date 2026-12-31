@@ -31,6 +31,7 @@ import { pageStorage } from "../../page-storage";
 import { restIn, type Rest } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
+import { seedOf } from "../../theater/figure-gait";
 import { isMovable, type FigurePlayer } from "../../theater/figure-player";
 import {
   ACTS,
@@ -387,8 +388,9 @@ export function startSkeletonPage(root: Document): void {
   function put({
     sheet,
     sure,
+    key,
     drawings = NO_DRAWINGS,
-  }: Pick<FoundFigure, "sheet" | "sure" | "drawings">) {
+  }: Pick<FoundFigure, "key" | "sheet" | "sure" | "drawings">) {
     const pixels = pixelsOf(sheet.pictures.idle);
     const guess = guessSkeleton(pixels, sheet.layout, sure);
     look = createFigureLook(sheet);
@@ -399,7 +401,26 @@ export function startSkeletonPage(root: Document): void {
         layout: sheet.layout,
       }),
     }));
-    stage.show(look, own);
+    const { step } = drawings;
+    const stepLook =
+      step &&
+      createFigureLook({
+        pictures: { idle: step.picture },
+        layout: sheet.layout,
+      });
+    stage.show(look, [
+      ...own,
+      ...(step && stepLook
+        ? [
+            {
+              id: "walking" as const,
+              isBent: true,
+              look: stepLook,
+              frame: step.frame,
+            },
+          ]
+        : []),
+    ]);
     overlay.show(drawings.shown);
     drawn = drawings.shown;
     body = groundOf(pixels, BODY.rows);
@@ -424,6 +445,10 @@ export function startSkeletonPage(root: Document): void {
           ...one,
           pixels: pixelsOf(one.picture),
         })),
+      {
+        seed: seedOf(key),
+        ...(step && stepLook && { step: { ...step, look: stepLook } }),
+      },
     );
     return {
       ...{ guess, aspect: look.aspect, rest: restIn(pixels) },
@@ -451,7 +476,7 @@ export function startSkeletonPage(root: Document): void {
     oldRest?: Rest,
   ): void {
     fingers.letGo();
-    const { guess, ...shape } = put(found);
+    const { guess, ...shape } = put({ ...found, key: as.key });
     dispatch(
       pageActions.figureChanged({
         ...{ figure: { ...as, ...shape }, guess, oldRest },

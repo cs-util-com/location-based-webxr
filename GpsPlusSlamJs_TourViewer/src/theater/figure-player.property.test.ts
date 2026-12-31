@@ -199,7 +199,7 @@ it.each([
     const strength = STRENGTH.most;
     let limits = limitsOf(skin, limbs, strength);
     for (const id of ACTS) {
-      const measuring = measureOwn(own, limbs, strength, limits, id);
+      const measuring = measureOwn(own, strength, limits, id);
       for (;;) {
         const { done, value } = measuring.next();
         if (!done) continue;

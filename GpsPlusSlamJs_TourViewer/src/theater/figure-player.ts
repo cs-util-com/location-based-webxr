@@ -24,6 +24,8 @@ import {
   type PoseKey,
 } from "./figure-poses";
 import { BONE, MOST_BONES, type FigureSkin } from "./figure-skin";
+import { walkPose, type StepFeet, type WalkAsk } from "./figure-walk";
+import { WALK_SECONDS } from "./figure-gait";
 import {
   LIMBS,
   SIDES,
@@ -73,6 +75,9 @@ interface Range {
 }
 
 const { clamp, degToRad } = MathUtils;
+/** From and to where the drawing of a step is seen in place of the one from the
+ *  front, degrees to either side. */
+const STEP_SEEN = { from: 24, to: 100 } as const;
 /** Nobody turns a limb further. */
 const FARTHEST = degToRad(175);
 /** Halvings of the way to a joint's limit. */
@@ -89,6 +94,14 @@ const ASIDE = Array.from({ length: 7 }, (_, n) => ((n + 1) * Math.PI) / 4);
 /** The same with something stiff in its hand: right after it has turned its
  *  back it is as narrow as it gets that way round, and can fold there alone. */
 const ASIDE_HELD = [45, 90, 101, 135, 180, 225, 259, 270, 315].map(degToRad);
+/** The drawing of a step is looked at between these, and at so many moments of
+ *  so many strides, each a little later in its step than the last: chance makes
+ *  some of them longer. */
+const STEP_ASIDE = [STEP_SEEN.from, 48, 72, 90, STEP_SEEN.to].map(degToRad);
+const STRIDES = { looks: 24, over: 11.3 } as const;
+/** An arm with something in its hand swings so much of its way, also when it is
+ *  held still for the thing's sake. */
+const LADEN = 0.4;
 /** Turned this far it counts as seen from one of them. Up to there it is
  *  looked at in steps: an arm that is borne at both ends can still fold
  *  between them. */
@@ -205,13 +218,15 @@ interface Wanted {
   readonly lift: Moment["lift"];
 }
 
+const isWalk = ({ isWalk: is }: Pose): boolean => is === true;
+
 const soft = (k: number): number => k * k * (3 - 2 * k);
 
 /** What a voice does to a figure without mouths, at full loudness. */
 const LOUDEST = { stretch: 0.08, rise: 0.012 } as const;
 
 /** How much of a movement a figure bears: of what the head does alone, and of
- *  all the rest. */
+ *  all the rest. In a walk `head` is all above the hips, and `rest` the legs. */
 interface Follow {
   readonly head: number;
   readonly rest: number;
@@ -248,7 +263,12 @@ export interface FigureLimits {
   /** The one that goes farther, and the one that strikes. Chosen from the first
    *  drawing for all of them: another one would be measured with one arm and
    *  bent by the other. */
-  readonly arms: { readonly free: Side; readonly holder: Side };
+  readonly arms: {
+    readonly free: Side;
+    readonly holder: Side;
+    /** Those with something in their hand. */
+    readonly laden: readonly Side[];
+  };
   /** Of each movement, for each step from ahead to the side. */
   readonly follow: Readonly<Record<PoseId, readonly Follow[]>>;
   /** Whether a limb ever comes to lie over the rest of the figure, so that
@@ -262,6 +282,8 @@ interface PoseMoment {
   readonly loud: number;
   /** Its own drawing is seen now, where the figure has one. */
   readonly isOwn: boolean;
+  /** That drawing is seen the other way round. */
+  readonly isMirrored?: true;
 }
 
 const byJoint = <T>(of: (joint: Joint) => T): Record<Joint, T> =>
@@ -312,18 +334,17 @@ function armsOf(
   /** The arm with something in its hand, or at least one that is held still as
    *  if it had, or one with much more beyond its hand: a blade is too wide to
    *  be taken for something held. Else the one that goes farther. */
-  const laden = SIDES.filter((side) => skin.held.some((h) => h.side === side));
+  const held = SIDES.filter((side) => skin.held.some((h) => h.side === side));
+  const far = beyond(skin);
   const stiff = SIDES.filter((side) => !limbs[`arm${side}`].swings);
   const holder =
-    [laden, stiff, beyond(skin)].find(({ length }) => length === 1)?.[0] ??
-    free;
-  return { free, holder };
+    [held, stiff, far].find(({ length }) => length === 1)?.[0] ?? free;
+  return { free, holder, laden: held.length > 0 ? held : far };
 }
 
 /** The movements for one figure, still without what it bears as a whole. */
 function scriptOf(
   skin: FigureSkin,
-  limbs: Skeleton["limbs"],
   strength: number,
   {
     ranges,
@@ -339,12 +360,12 @@ function scriptOf(
   function anglesOf(
     limb: LimbName,
     key: ArmKey | LegKey | undefined,
-    ahead: number,
+    way: number,
   ): readonly [number, number] {
     if (key === undefined) return [0, 0];
     if ("swing" in key) {
       const [upper, lower] = key.swing;
-      const by = strength * ahead;
+      const by = strength * way;
       return [degToRad(upper) * by, degToRad(lower) * by];
     }
     const side = limb.endsWith("R") ? -1 : 1;
@@ -358,26 +379,20 @@ function scriptOf(
   /** One key for this figure. All is written for a free right arm: with the
    *  left one it is the other way round. */
   function keyOf(pose: Pose, key: PoseKey, heading: number): Wanted {
-    const isWalk = pose.isWalk === true;
     const lead = pose.isByHolder === true ? holder : free;
-    const isTurned = lead === "L" && !isWalk;
+    const isTurned = lead === "L";
     const way = isTurned ? -1 : 1;
     const turn = way * degToRad(key.turn ?? 0) + heading;
-    // Towards the viewer a walk only lifts the feet.
-    const ahead = isWalk ? Math.sin(turn) : way;
     const keys: Record<LimbName, ArmKey | LegKey | undefined> = {
       armR: lead === "R" ? key.free : key.other,
       armL: lead === "L" ? key.free : key.other,
       legR: isTurned ? key.legL : key.legR,
       legL: isTurned ? key.legR : key.legL,
     };
-    const isStill = (limb: LimbName): boolean => isWalk && !limbs[limb].swings;
-    const angles = byLimb((limb) =>
-      isStill(limb) ? ([0, 0] as const) : anglesOf(limb, keys[limb], ahead),
-    );
+    const angles = byLimb((limb) => anglesOf(limb, keys[limb], way));
     const liftOf = (leg: "legR" | "legL"): number => {
       const of = keys[leg] as LegKey | undefined;
-      return isStill(leg) ? 0 : (of?.lift ?? 0) * strength;
+      return (of?.lift ?? 0) * strength;
     };
     return {
       turn,
@@ -424,9 +439,7 @@ function scriptOf(
    *  limit. All of its ways shrink alike: one that stopped at its limit
    *  would stand still in the middle of a movement. */
   function sharesOf(pose: Pose): Record<Joint, number> {
-    const all = [0, ...(pose.isWalk ? ASIDE : [])].flatMap((heading) =>
-      pose.keys.map((key) => keyOf(pose, key, heading).joints),
-    );
+    const all = pose.keys.map((key) => keyOf(pose, key, 0).joints);
     return byJoint((joint) => {
       const { least, most } = ranges[joint];
       const low = Math.min(...all.map((joints) => joints[joint]));
@@ -464,22 +477,72 @@ function scriptOf(
   return { wantedAt, sharesOf, momentOf };
 }
 
-/** How much of one movement is borne, for each step from ahead to the side.
- *  `onLook` sees the mesh at each moment that was looked at. */
+/** The most of a movement that is borne at every one of `looks`. `onLook` sees
+ *  the mesh at each of them, then. */
+function* mostOf<Look>(
+  skin: FigureSkin,
+  given: readonly Look[],
+  momentOf: (look: Look, now: Follow) => Moment,
+  out: Float32Array,
+  onLook: () => void = () => {},
+): Generator<undefined, Follow> {
+  const looks = [...given];
+  const isFineAt = (now: Follow): boolean => {
+    const bad = looks.findIndex(
+      (look) => !isBorne(skin, momentOf(look, now), BEARABLE.whole, out),
+    );
+    // What looked broken first is mostly broken with a little less too.
+    if (bad > 0) looks.unshift(...looks.splice(bad, 1));
+    return bad < 0;
+  };
+  function* most(of: (k: number) => Follow): Generator<undefined, Follow> {
+    let k = 1;
+    for (let n = 0; n < TRIES; n++) {
+      const now = of(k);
+      const isFine = isFineAt(now);
+      yield;
+      if (isFine) return now;
+      k *= LESS;
+    }
+    return of(0);
+  }
+  // First what the head does alone, then the rest of the body on top;
+  // mostly all of it is borne at once.
+  const whole = { head: 1, rest: 1 };
+  let found: Follow = whole;
+  if (!isFineAt(whole)) {
+    const { head } = yield* most((k) => ({ head: k, rest: 0 }));
+    found = yield* most((k) => ({ head, rest: k }));
+  }
+  for (const look of looks) {
+    bendFigure(skin, momentOf(look, found), out);
+    onLook();
+  }
+  yield;
+  return found;
+}
+
+/** From where a figure is looked at for one of the steps from ahead to the
+ *  side, and how often. */
+const sidesOf = ({ held }: FigureSkin) =>
+  [
+    { headings: [0], count: LOOKS },
+    { headings: [STEP, -STEP], count: LOOKS },
+    { headings: [2 * STEP, -2 * STEP], count: LOOKS },
+    { headings: held.length > 0 ? ASIDE_HELD : ASIDE, count: LOOKS_ASIDE },
+  ] as const;
+
+/** How much of one movement is borne, for each step from ahead to the side. */
 function* followOf(
   skin: FigureSkin,
   script: ReturnType<typeof scriptOf>,
   pose: Pose,
   out: Float32Array,
-  onLook: () => void = () => {},
+  onLook?: () => void,
 ): Generator<undefined, readonly Follow[]> {
   const shares = script.sharesOf(pose);
-  const aside = skin.held.length > 0 ? ASIDE_HELD : ASIDE;
-  /** The most of it that is borne at every look from there. */
-  function* followFrom(
-    headings: readonly number[],
-    count: number,
-  ): Generator<undefined, Follow> {
+  const steps: Follow[] = [];
+  for (const { headings, count } of sidesOf(skin)) {
     // Also at each key: there it goes farthest, for a moment only.
     const parts = new Set([
       ...Array.from({ length: count }, (_, n) => n / count),
@@ -488,47 +551,112 @@ function* followOf(
     const looks = headings.flatMap((heading) =>
       [...parts].map((part) => script.wantedAt(pose, part, heading)),
     );
-    const isFineAt = (now: Follow): boolean => {
-      const bad = looks.findIndex((want) => {
-        const m = script.momentOf(want, shares, now, false);
-        return !isBorne(skin, m, BEARABLE.whole, out);
-      });
-      // What looked broken first is mostly broken with a little less too.
-      if (bad > 0) looks.unshift(...looks.splice(bad, 1));
-      return bad < 0;
-    };
-    function* most(of: (k: number) => Follow): Generator<undefined, Follow> {
-      let k = 1;
-      for (let n = 0; n < TRIES; n++) {
-        const now = of(k);
-        const isFine = isFineAt(now);
-        yield;
-        if (isFine) return now;
-        k *= LESS;
-      }
-      return of(0);
-    }
-    // First what the head does alone, then the rest of the body on top;
-    // mostly all of it is borne at once.
-    const whole = { head: 1, rest: 1 };
-    let found: Follow = whole;
-    if (!isFineAt(whole)) {
-      const { head } = yield* most((k) => ({ head: k, rest: 0 }));
-      found = yield* most((k) => ({ head, rest: k }));
-    }
-    for (const want of looks) {
-      bendFigure(skin, script.momentOf(want, shares, found, false), out);
-      onLook();
-    }
-    yield;
-    return found;
+    const momentOf = (want: Wanted, now: Follow): Moment =>
+      script.momentOf(want, shares, now, false);
+    steps.push(yield* mostOf(skin, looks, momentOf, out, onLook));
   }
-  return besides([
-    yield* followFrom([0], LOOKS),
-    yield* followFrom([STEP, -STEP], LOOKS),
-    yield* followFrom([2 * STEP, -2 * STEP], LOOKS),
-    yield* followFrom(aside, LOOKS_ASIDE),
-  ]);
+  return besides(steps);
+}
+
+/** What a walk needs to know of one drawing. */
+interface Walker {
+  readonly seed: number;
+  readonly strength: number;
+  readonly narrow: number;
+  readonly swings: WalkAsk["swings"];
+  readonly feet?: StepFeet;
+}
+interface WalkLook {
+  readonly second: number;
+  readonly heading: number;
+}
+const walkAt =
+  (skin: FigureSkin, walker: Walker) =>
+  ({ second, heading }: WalkLook, { head, rest }: Follow): Moment => {
+    const walk = walkPose(skin, {
+      ...walker,
+      ...{ second, heading, upper: head, legs: rest },
+    });
+    const { R, L } = walk.arms;
+    return {
+      ...AT_REST,
+      ...{ turn: heading, headTurn: heading, walk },
+      limbs: {
+        ...AT_REST.limbs,
+        armR: { upper: R, lower: 0 },
+        armL: { upper: L, lower: 0 },
+      },
+    };
+  };
+const strides = (headings: readonly number[], looks: number): WalkLook[] =>
+  headings.flatMap((heading) =>
+    Array.from({ length: looks }, (_, n) => ({
+      ...{ heading, second: (n * STRIDES.over * WALK_SECONDS) / looks },
+    })),
+  );
+
+/** The same for a walk. */
+function* followWalk(
+  skin: FigureSkin,
+  walker: Walker,
+  out: Float32Array,
+  onLook?: () => void,
+): Generator<undefined, readonly Follow[]> {
+  const momentOf = walkAt(skin, walker);
+  const steps: Follow[] = [];
+  for (const { headings } of sidesOf(skin)) {
+    const looks = strides(headings, STRIDES.looks);
+    steps.push(yield* mostOf(skin, looks, momentOf, out, onLook));
+  }
+  return besides(steps);
+}
+
+/** How much each limb takes part in a walk. */
+const swingsOf = (
+  limbs: Skeleton["limbs"],
+  laden: readonly Side[],
+): WalkAsk["swings"] =>
+  byLimb((limb) => {
+    if (laden.some((side) => limb === `arm${side}`)) return LADEN;
+    return limbs[limb].swings ? 1 : 0;
+  });
+
+/** The drawing of a step, and how much of the walk it bears. */
+export interface StepLimits {
+  readonly skin: FigureSkin;
+  readonly walker: Walker;
+  readonly follow: Follow;
+}
+
+/** Measures the drawing of a step on the mesh `skin`. `limbs` are those of the
+ *  figure, whose hands `limits` knows: the thing it holds can be in the other
+ *  hand there. */
+export function* measureStep(
+  skin: FigureSkin,
+  feet: StepFeet,
+  limbs: Skeleton["limbs"],
+  strength: number,
+  limits: Pick<FigureLimits, "arms">,
+  seed = 1,
+): Generator<undefined, StepLimits> {
+  const laden = beyond(skin);
+  const was = limits.arms.laden;
+  const isSwapped =
+    laden.length === 1 && was.length === 1 && laden[0] !== was[0];
+  const own = isSwapped
+    ? { ...limbs, armR: limbs.armL, armL: limbs.armR }
+    : limbs;
+  const walker: Walker = {
+    ...{ seed, strength, narrow: 0, feet },
+    swings: swingsOf(own, laden),
+  };
+  const follow = yield* mostOf(
+    skin,
+    strides(STEP_ASIDE, STRIDES.looks),
+    walkAt(skin, walker),
+    new Float32Array(2 * skin.count),
+  );
+  return { skin, walker, follow };
 }
 
 /**
@@ -539,21 +667,27 @@ export function* measureLimits(
   skin: FigureSkin,
   limbs: Skeleton["limbs"],
   strength: number,
+  seed = 1,
 ): Generator<undefined, FigureLimits> {
   const out = new Float32Array(2 * skin.count);
   const ranges = yield* rangesOf(skin, out);
   const narrow = narrowOf(skin, out);
   const arms = armsOf(skin, limbs, ranges);
-  const script = scriptOf(skin, limbs, strength, { ranges, narrow, arms });
+  const script = scriptOf(skin, strength, { ranges, narrow, arms });
   const seesOverlap = overlapsIn(skin);
   const overlaps = byLimb(() => false);
+  const onLook = (): void => {
+    for (const limb of LIMBS) {
+      overlaps[limb] = overlaps[limb] || seesOverlap[limb](out);
+    }
+  };
+  const swings = swingsOf(limbs, arms.laden);
+  const walker: Walker = { seed, strength, narrow, swings };
   const follow: Partial<Record<PoseId, readonly Follow[]>> = {};
   for (const pose of POSES) {
-    follow[pose.id] = yield* followOf(skin, script, pose, out, () => {
-      for (const limb of LIMBS) {
-        overlaps[limb] = overlaps[limb] || seesOverlap[limb](out);
-      }
-    });
+    follow[pose.id] = isWalk(pose)
+      ? yield* followWalk(skin, walker, out, onLook)
+      : yield* followOf(skin, script, pose, out, onLook);
   }
   return {
     ...{ ranges, narrow, arms, overlaps },
@@ -568,14 +702,13 @@ export function* measureLimits(
  */
 export function* measureOwn(
   skin: FigureSkin,
-  limbs: Skeleton["limbs"],
   strength: number,
   limits: FigureLimits,
   id: PoseId,
 ): Generator<undefined, FigureLimits> {
   const out = new Float32Array(2 * skin.count);
   const pose = POSES.find((one) => one.id === id)!;
-  const script = scriptOf(skin, limbs, strength, limits);
+  const script = scriptOf(skin, strength, limits);
   const own = yield* followOf(skin, script, pose, out);
   const least = limits.follow[id].map(({ head, rest }, n) => ({
     head: Math.min(head, own[n]!.head),
@@ -589,8 +722,9 @@ export function limitsOf(
   skin: FigureSkin,
   limbs: Skeleton["limbs"],
   strength: number,
+  seed?: number,
 ): FigureLimits {
-  const measuring = measureLimits(skin, limbs, strength);
+  const measuring = measureLimits(skin, limbs, strength, seed);
   for (;;) {
     const { done, value } = measuring.next();
     if (done) return value;
@@ -621,13 +755,19 @@ export function createFigurePlayer(
     strength,
     limits,
     hasMouths,
+    seed = 1,
+    step,
   }: {
     readonly strength: number;
     readonly limits: FigureLimits;
     readonly hasMouths: boolean;
+    /** Each character walks its own way: the same one always the same. */
+    readonly seed?: number;
+    /** The drawing of a step, for a walk that is seen from the side. */
+    readonly step?: StepLimits;
   },
 ): FigurePlayer {
-  const script = scriptOf(skin, limbs, strength, limits);
+  const script = scriptOf(skin, strength, limits);
   const poses = new Map(
     POSES.map((pose) => [
       pose.id,
@@ -638,8 +778,32 @@ export function createFigurePlayer(
       },
     ]),
   );
+  const { arms, narrow } = limits;
+  const walker: Walker = {
+    ...{ seed, strength, narrow, swings: swingsOf(limbs, arms.laden) },
+  };
+  const [walk, stepped] = [
+    walkAt(skin, walker),
+    step && walkAt(step.skin, step.walker),
+  ];
   return (id, second, heading) => {
     const { pose, shares, follow } = poses.get(id)!;
+    if (isWalk(pose)) {
+      const round = Math.atan2(Math.sin(heading), Math.cos(heading));
+      const aside = Math.abs(MathUtils.radToDeg(round));
+      const isOwn =
+        stepped && aside >= STEP_SEEN.from && aside <= STEP_SEEN.to - 1e-6;
+      if (isOwn) {
+        const look = { second, heading: Math.abs(round) };
+        const moment = stepped(look, step!.follow);
+        return {
+          ...{ moment, loud: 0, isOwn },
+          ...(round < 0 && { isMirrored: true }),
+        };
+      }
+      const moment = walk({ second, heading }, followAt(follow, heading));
+      return { moment, loud: 0, isOwn: false };
+    }
     const part = (((second / pose.seconds) % 1) + 1) % 1;
     const want = script.wantedAt(pose, part, heading);
     const now = followAt(follow, heading);
