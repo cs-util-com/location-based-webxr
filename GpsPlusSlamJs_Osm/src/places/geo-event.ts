@@ -343,6 +343,11 @@ export interface EventHouses {
    * usable house counts only where none of them would do outside.
    */
   hexagonOf(cell: string): Iterable<string>;
+  /**
+   * Told when a place has its answer: what the calls above waited for until
+   * then is not needed. Not told for the place the search stops at undecided.
+   */
+  answered?(): void;
 }
 
 /**
@@ -358,10 +363,13 @@ function mayBeAt(
 ): boolean | undefined {
   if (houses === undefined) return true;
   const ground = houses.groundAt(cell);
-  if (ground !== "usableHouse") {
-    return ground === undefined ? undefined : ground === "outside";
-  }
-  return hasNothingOutside(cell, houses, passes);
+  if (ground === undefined) return undefined;
+  const isAllowed =
+    ground === "usableHouse"
+      ? hasNothingOutside(cell, houses, passes)
+      : ground === "outside";
+  if (isAllowed !== undefined) houses.answered?.();
+  return isAllowed;
 }
 
 function hasNothingOutside(

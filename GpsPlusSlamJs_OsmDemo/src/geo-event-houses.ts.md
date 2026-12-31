@@ -14,6 +14,8 @@ rule itself is `osm-h3/houses`; this file adds what the search needs around it.
     the heat of each with its neighbours.
   - `takeMissingTiles()`: the tiles that answers waited for since the last call,
     for houses and for scores.
+  - `answered()`: the search calls it when a place has its answer. The tiles named
+    on the way to it are dropped: each would be a download for nothing.
 
 ## Invariants & assumptions
 
@@ -33,5 +35,5 @@ for (const tile of houses.takeMissingTiles()) await fetchTile(tile);
 ## Tests
 
 `geo-event-houses.test.ts`: the whole hexagon is scored, missing tiles are named
-once, an event leaves a house, and the map tiles that a house reaches into are
+once and dropped when a place has its answer, an event leaves a house, and the map tiles that a house reaches into are
 fetched.

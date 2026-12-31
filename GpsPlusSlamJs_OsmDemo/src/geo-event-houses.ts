@@ -21,6 +21,8 @@ import {
 } from "h3-js";
 
 export interface SearchHouses extends EventHouses {
+  /** Forgets the tiles that were named on the way to an answer. */
+  answered(): void;
   /** The tiles that have to come before every place asked for has an answer. */
   takeMissingTiles(): readonly string[];
 }
@@ -32,6 +34,11 @@ export function searchHousesOf(
 ): SearchHouses {
   const houses = createHouseMap({ index, table });
   const unscored = new Set<string>();
+  const takeMissingTiles = () => {
+    const tiles = new Set([...houses.takeMissingTiles(), ...unscored]);
+    unscored.clear();
+    return [...tiles];
+  };
   return {
     groundAt: (cell) => houses.groundAt(cell, category),
     hexagonOf(cell) {
@@ -48,10 +55,7 @@ export function searchHousesOf(
       for (const tile of missingTiles) unscored.add(tile);
       return cellToChildren(hexagon, AFFORDANCE_RES);
     },
-    takeMissingTiles() {
-      const tiles = new Set([...houses.takeMissingTiles(), ...unscored]);
-      unscored.clear();
-      return [...tiles];
-    },
+    answered: takeMissingTiles,
+    takeMissingTiles,
   };
 }

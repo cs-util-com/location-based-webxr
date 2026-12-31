@@ -52,15 +52,23 @@ const HITS_KEPT = 65536;
 
 export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
   const near = new HousesNear(index);
-  const missing = new Set<string>();
+  let missing: ReadonlySet<string> = new Set();
   const groups = new Map<string, SettledRatings>();
   const hits = new Map<string, number>();
   const largest = new Map<string, number>();
   const usable = new Map<string, Map<string, boolean>>();
 
   const isMissing = (tiles: readonly string[]): undefined => {
-    for (const tile of tiles) missing.add(tile);
+    missing = new Set([...missing, ...tiles]);
     return undefined;
+  };
+
+  /** Drops the tiles named on the way to an answer that came without them. */
+  const namingIfOpen = <T>(ask: () => T | undefined): T | undefined => {
+    const before = missing;
+    const answer = ask();
+    if (answer !== undefined) missing = before;
+    return answer;
   };
 
   const housesAt = (chunk: string): readonly House[] | undefined => {
@@ -181,9 +189,13 @@ export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
       const over = houses.filter((house) => isIn(house, { x: lng, y: lat }));
       if (over.length === 0) return "outside";
       if (purpose === undefined) return "house";
-      const answers = over.map((house) => isUsable(house, cell, purpose));
-      if (answers.includes(true)) return "usableHouse";
-      return answers.includes(undefined) ? undefined : "house";
+      return namingIfOpen(() => {
+        const answers = over.map((house) =>
+          namingIfOpen(() => isUsable(house, cell, purpose)),
+        );
+        if (answers.includes(true)) return "usableHouse";
+        return answers.includes(undefined) ? undefined : "house";
+      });
     },
 
     isInHouse({ lat, lng }) {
@@ -195,7 +207,7 @@ export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
       const tiles = [...missing].filter(
         (tile) => index.heldTile(tile) === undefined,
       );
-      missing.clear();
+      missing = new Set();
       return tiles.sort();
     },
   };

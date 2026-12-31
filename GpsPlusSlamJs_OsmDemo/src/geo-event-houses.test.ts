@@ -108,6 +108,25 @@ describe("searchHousesOf", () => {
     expect(houses.hexagonOf(MIDDLE)).toHaveLength(343);
     expect(houses.takeMissingTiles()).toEqual([HOME]);
   });
+
+  // Why this test matters: a tile is a download over a phone's connection. The
+  // hexagon of a usable hall can reach over the rim of the map, and the first
+  // warm place in front of its door decides without what lies there.
+  it("names no tile for a place that has its answer", () => {
+    const houses = searchHousesOf(
+      new AffordanceIndex({ table: TABLE }),
+      TABLE,
+      "walkable",
+    );
+
+    expect(houses.groundAt(MIDDLE)).toBeUndefined();
+    houses.hexagonOf(MIDDLE);
+    houses.answered();
+    expect(houses.takeMissingTiles()).toEqual([]);
+    // It is named again for the next place that waits for it.
+    expect(houses.groundAt(MIDDLE)).toBeUndefined();
+    expect(houses.takeMissingTiles()).toEqual([HOME]);
+  });
 });
 
 describe("a geo-event and the houses of the town", () => {

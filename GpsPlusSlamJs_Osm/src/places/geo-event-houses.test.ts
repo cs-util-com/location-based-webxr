@@ -17,9 +17,14 @@ interface Street {
   readonly warm: Readonly<Record<number, number>>;
   readonly ground?: (cell: number) => GroundAnswer | undefined;
   readonly scan?: boolean;
+  /** Told when a place has its answer. */
+  readonly answered?: () => void;
 }
 
-function eventIn({ warm, ground, scan = false }: Street, eventTime = 0) {
+function eventIn(
+  { warm, ground, scan = false, answered }: Street,
+  eventTime = 0,
+) {
   return newGeoEventFor({
     user: { lat: 0, lng: 0 },
     tiles: [{ bbox }],
@@ -48,6 +53,7 @@ function eventIn({ warm, ground, scan = false }: Street, eventTime = 0) {
       : {
           houses: {
             groundAt: (cell) => ground(numberOf(cell)),
+            ...(answered === undefined ? {} : { answered }),
             hexagonOf: (cell) => {
               const first = Math.floor(numberOf(cell) / HEXAGON) * HEXAGON;
               return Array.from({ length: HEXAGON }, (_, i) =>
@@ -117,6 +123,40 @@ describe.each([
       expect(event.picks).toEqual([]);
       expect(event.tilesSearched).toBe(0);
     }
+  });
+
+  // Why this test matters: a tile is a download. What an answer was looked for
+  // with is not needed any more once the answer is there.
+  it("says when a place has its answer, and only then", () => {
+    let isWaiting = false;
+    const run = (ground: (cell: number) => GroundAnswer | undefined) => {
+      isWaiting = false;
+      return eventIn({
+        ...street,
+        ground: (cell) => {
+          const answer = ground(cell);
+          if (answer === undefined) isWaiting = true;
+          return answer;
+        },
+        answered: () => {
+          isWaiting = false;
+        },
+      });
+    };
+    // Usable hills with an unknown cell and a warm place outside behind it.
+    const known = run((cell) =>
+      cell % HEXAGON === 12
+        ? undefined
+        : cell % HEXAGON === 13
+          ? "outside"
+          : "usableHouse",
+    );
+    expect(known.tilesSearched).toBe(1);
+    expect(isWaiting).toBe(false);
+
+    const open = run(() => undefined);
+    expect(open.tilesSearched).toBe(0);
+    expect(isWaiting).toBe(true);
   });
 
   // Why this test matters: an app without houses must not notice any of this.

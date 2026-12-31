@@ -22,7 +22,8 @@ chest, an enemy and a quest keep to the same rule. Entry point `osm-h3/houses`.
 - `isInHouse({ lat, lng })`: the same for a point, `undefined` while unknown. A
   cell can lie half in a house, so whoever moves a point within a cell asks here.
 - `takeMissingTiles()`: the tiles that answers of `undefined` waited for since
-  the last call, sorted, without those that have come since.
+  the last call, sorted, without those that have come since. A certain answer
+  names none, even when the walk over its area touched missing map.
 
 ## Invariants & assumptions
 

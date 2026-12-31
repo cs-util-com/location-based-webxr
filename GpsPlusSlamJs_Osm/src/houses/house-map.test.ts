@@ -190,7 +190,11 @@ describe("while map tiles are missing", () => {
   });
 
   /** A house well inside its tile, and a lawn that runs on to the next one. */
-  const townWithLawn = (lawnFrom: number, houseFrom = 300) => {
+  const townWithLawn = (
+    lawnFrom: number,
+    houseFrom = 300,
+    { halfM = 15, atM = 330 } = {},
+  ) => {
     const town = new LittleTown(AT_THE_RIM);
     const tiles = town.tiles();
     // Which way the tile around the middle of the disk lies.
@@ -218,8 +222,8 @@ describe("while map tiles are missing", () => {
     };
     town
       .draw(house, box(houseFrom, 360, 30))
-      .draw(lawn, box(lawnFrom, 350, 15));
-    const at = town.cellAt(x * 330, y * 330);
+      .draw(lawn, box(lawnFrom, 350, halfM));
+    const at = town.cellAt(x * atM, y * atM);
     const early = town.tiles().filter(({ tile }) => tile === own);
     return { town, at, early };
   };
@@ -232,6 +236,18 @@ describe("while map tiles are missing", () => {
     expect(houses.groundAt(at, "trade")).toBe("house");
     expect(houses.takeMissingTiles()).toEqual([]);
     expect(mapOf(town).groundAt(at, "trade")).toBe("house");
+  });
+
+  // Why this test matters: a tile is a download. The walk over an area can
+  // touch missing map before it is certain, and that map is not needed then.
+  it("names no tile for an answer that is certain without it", () => {
+    const { town, at, early } = townWithLawn(-300, 120, {
+      halfM: 300,
+      atM: 130,
+    });
+    const houses = mapOf(town, town.indexOf(early));
+    expect(houses.groundAt(at, "trade")).toBe("house");
+    expect(houses.takeMissingTiles()).toEqual([]);
   });
 
   // Why this test matters: a small area can still turn out either way there.

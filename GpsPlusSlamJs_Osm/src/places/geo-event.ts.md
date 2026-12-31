@@ -32,7 +32,9 @@ neighbours, steps, threshold?, batches?, houses?, onUndecided? })`: the best
     have less loaded" rather than looking broken.
 - `EventHouses`: what a search asks about houses: `groundAt(cell)` for the kind
   of ground that is searched, and `hexagonOf(cell)`, the cells of its search
-  hexagon. `createHouseMap` of `osm-h3/houses` answers the first.
+  hexagon. `createHouseMap` of `osm-h3/houses` answers the first. The optional
+  `answered()` is told when a place has its answer, so that map tiles named on
+  the way to it are not fetched.
 - `QUARTER_HOUR_MS`.
 
 Everything takes its inputs injected — no H3, no affordance index, no knowledge
