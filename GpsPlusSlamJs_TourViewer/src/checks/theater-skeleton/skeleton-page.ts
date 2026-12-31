@@ -856,6 +856,11 @@ export function startSkeletonPage(root: Document): void {
   for (const over of ["pointerup", "pointercancel"] as const) {
     host.addEventListener(over, ({ pointerId }) => fingers.up(pointerId));
   }
+  // A browser sends a click after a tap. By then a sheet can be open under that
+  // finger, which would close by it or take it for one of its buttons.
+  host.addEventListener("touchend", (event) => {
+    if (event.cancelable) event.preventDefault();
+  });
   host.addEventListener(
     "wheel",
     (event) => {

@@ -15,6 +15,7 @@ Runs `theater-skeleton.html`: wires the store, the fingers, the stage, the names
 - A skeleton is kept when a step ends, never during a drag. One that is the guess is not kept. When the browser does not keep it, the page says so and names the way to copy it. That line stays, and has no ✕: only what went wrong once can be tapped away.
 - A kept skeleton from before anything could be held gets what the picture shows. "Something stiff" begins with that as well, or else with a stick straight up through the hand.
 - A drawing opens only while no figure is fetched or saved.
+- A tap with a finger on the canvas sends no click: the sheet that it opens comes up under that finger, and the click would close it or press a button in it.
 - "Show the figure" goes as near as all names need, whatever of the copies is out of sight then.
 - With a sheet that has a strike the first view shows its copy together with the figure, where the figure stays 112 pixels high or more and no arm of the three is cut off: on a phone held upright and on a desktop, not on a phone held sideways.
 - What went wrong with a file goes away by a tap on it.

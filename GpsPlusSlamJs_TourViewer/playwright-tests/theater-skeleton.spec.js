@@ -2,7 +2,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { expect, test } from "@playwright/test";
-import { drawGuardSheet, drawSheet, makeCharacter } from "./character-sheet.js";
+import {
+  drawGuardSheet,
+  drawSheet,
+  drawTwoRows,
+  makeCharacter,
+} from "./character-sheet.js";
 
 /**
  * Why this test matters: the rules of the skeleton have unit tests, but only a
@@ -1400,4 +1405,143 @@ test("a broken picture does not keep a deleted character on the canvas", async (
     timeout: 20_000,
   });
   await expect(page.locator("#figure")).not.toHaveText("Guide 1");
+});
+
+test.describe("with a finger", () => {
+  test.use({ hasTouch: true });
+
+  /** A saved sheet of 8, all of it in sight. @param {Page} page
+   *  @param {{width: number, height: number}} size */
+  async function sheetOfEight(page, size) {
+    await page.setViewportSize(size);
+    await page.goto("/theater-skeleton.html");
+    await isReady(page);
+    const b64 = String(await page.evaluate(drawTwoRows));
+    await drop(page, [{ name: "eight.png", b64 }]);
+    await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+      timeout: 20_000,
+    });
+    await isReady(page);
+  }
+  /** @param {Page} page @param {number} index */
+  const drawingAt = (page, index) =>
+    page.evaluate(
+      (i) => /** @type {any} */ (window).__skeleton.drawingAt(i),
+      index,
+    );
+  /** @param {Page} page @param {{x: number, y: number}} at */
+  const tap = (page, { x, y }) => page.touchscreen.tap(x, y);
+
+  /** Why this test matters: the sheet of a drawing comes up under the finger
+   *  that asked for it. The click that a browser sends after a tap belongs to
+   *  the canvas; beside the sheet it closes it at once. */
+  test("a tap opens each drawing, whose sheet stays", async ({ page }) => {
+    test.slow();
+    await sheetOfEight(page, { width: 360, height: 640 });
+    const panel = page.locator("#drawing");
+    const close = panel.getByRole("button", { name: "Close" });
+    const all = page.getByRole("button", { name: "Show everything" });
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      if (await all.isVisible()) await all.click();
+      await tap(page, await drawingAt(page, index));
+      // A click of that tap comes before this one, which needs an open sheet.
+      await close.tap({ timeout: 3000 });
+      await expect(panel).toBeHidden();
+    }
+  });
+
+  /** Why this test matters: a drawing can lie where the button to leave it out
+   *  comes up. Nobody pressed that one, and the character is changed. */
+  test("a tap where the button to leave it out comes up leaves nothing out", async ({
+    page,
+  }) => {
+    test.slow();
+    await sheetOfEight(page, { width: 1024, height: 768 });
+    const panel = page.locator("#drawing");
+    const close = panel.getByRole("button", { name: "Close" });
+    const all = page.getByRole("button", { name: "Show everything" });
+    if (await all.isVisible()) await all.click();
+    await tap(page, await drawingAt(page, 5));
+    const deed = panel.getByRole("button", { name: "Leave it out" });
+    const box = /** @type {any} */ (await deed.boundingBox());
+    await close.tap();
+    await expect(panel).toBeHidden();
+    const to = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const from = await drawingAt(page, 5);
+    const ground = { x: 500, y: 90 };
+    await drag(page, ground, {
+      x: ground.x + to.x - from.x,
+      y: ground.y + to.y - from.y,
+    });
+    await page.mouse.up();
+    const now = await drawingAt(page, 5);
+    expect(Math.hypot(now.x - to.x, now.y - to.y)).toBeLessThan(2);
+    await tap(page, to);
+    await expect(panel.locator("h2")).toHaveText("step");
+    await close.tap();
+    await expect(panel).toBeHidden();
+    await expect(
+      page.locator('.drawing-name[data-note="left out"]'),
+    ).toHaveCount(0);
+    expect(
+      await ask(page, (p) =>
+        p.state().figure.drawings.some((/** @type {any} */ one) => one.isOut),
+      ),
+    ).toBe(false);
+  });
+
+  /** Why this test matters: whoever takes the click of a tap away can take the
+   *  tap, the drag or the pinch with it. */
+  test("points and copies are tapped and dragged, and two fingers zoom", async ({
+    page,
+  }) => {
+    test.slow();
+    await sheetOfEight(page, { width: 360, height: 640 });
+    const cdp = await page.context().newCDPSession(page);
+    /** @param {"touchStart" | "touchMove" | "touchEnd"} type
+     *  @param {readonly {x: number, y: number}[]} at */
+    const touch = (type, ...at) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: at.map(({ x, y }, id) => ({ x, y, id })),
+      });
+    const selected = () => ask(page, (p) => p.state().selected);
+    const all = page.getByRole("button", { name: "Show everything" });
+    if (await all.isVisible()) await all.click();
+    await page.getByRole("button", { name: "Show the figure" }).click();
+
+    const hand = /** @type {any} */ (
+      await ask(page, (p) => p.pointAt("handR"))
+    );
+    await tap(page, hand);
+    await expect.poll(selected).toEqual({ is: "point", name: "handR" });
+    await touch("touchStart", hand);
+    await touch("touchMove", { x: hand.x + 10, y: hand.y - 20 });
+    await touch("touchMove", { x: hand.x + 20, y: hand.y - 40 });
+    await touch("touchEnd");
+    await expect
+      .poll(() => ask(page, (p) => p.pointAt("handR").y))
+      .toBeCloseTo(hand.y - 40, 0);
+    expect(await ask(page, (p) => p.state().past.length)).toBe(1);
+
+    await all.click();
+    const copy = /** @type {any} */ (
+      await ask(page, (p) => p.copyAt("turning"))
+    );
+    await tap(page, copy);
+    await expect.poll(selected).toEqual({ is: "copy", id: "turning" });
+
+    const px = () => ask(page, (p) => p.state().view.px);
+    const before = /** @type {number} */ (await px());
+    const [left, right] = [
+      { x: 140, y: 300 },
+      { x: 220, y: 300 },
+    ];
+    await touch("touchStart", left);
+    await touch("touchStart", left, right);
+    await touch("touchMove", { ...left, x: 100 }, { ...right, x: 260 });
+    await touch("touchEnd");
+    await expect.poll(px).toBeCloseTo(before * 2, 0);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
 });
