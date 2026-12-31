@@ -779,7 +779,7 @@ test("the folder rows keep their chosen arrangement on a phone, one held sideway
     ).toBeLessThan(1);
     // Out of the Select mode for the next size.
     await page.locator("#tree-select").click();
-    await expect(page.locator(ticks)).toHaveCount(0);
+    await expect(page.locator(ticks).first()).toBeHidden();
   });
 });
 

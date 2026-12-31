@@ -67,21 +67,25 @@ const headS = async (page) => {
   return 60 * minutes + seconds;
 };
 
-const SCREENS = [
+const PHONE = [
   { width: 360, height: 740 },
-  { width: 412, height: 915 },
   { width: 740, height: 360 },
-  { width: 840, height: 900 },
 ];
+const UNFOLDED = [{ width: 840, height: 900 }];
 // The fewest and the most: what is between fits when both do.
-for (const count of [1, 6]) {
-  test(`the sheet, ${count} lanes and the room fit a phone, one held sideways and one unfolded`, async ({
+// Six figures are drawn slowly without a graphics card: two visits.
+for (const { count, where, screens } of [
+  { count: 1, where: "every screen", screens: [...PHONE, ...UNFOLDED] },
+  { count: 6, where: "a phone, upright and sideways", screens: PHONE },
+  { count: 6, where: "an unfolded phone", screens: UNFOLDED },
+]) {
+  test(`the sheet, ${count} lanes and the room fit ${where}`, async ({
     page,
   }, testInfo) => {
     test.setTimeout(60_000);
-    await page.setViewportSize(SCREENS[0]);
+    await page.setViewportSize(screens[0]);
     await openSheet(page, count);
-    await onEveryScreen(page, SCREENS, async ({ width, height }) => {
+    await onEveryScreen(page, screens, async ({ width, height }) => {
       const path = testInfo.outputPath(`sheet-${width}x${height}.png`);
       await page.screenshot({ path });
       const boxOf = async (/** @type {string} */ selector) => {

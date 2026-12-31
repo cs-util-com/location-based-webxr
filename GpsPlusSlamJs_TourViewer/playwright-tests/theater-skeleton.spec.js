@@ -858,7 +858,8 @@ const undoOf = (/** @type {Page} */ page) =>
 
 /** Why this test matters: whoever deletes a character to make room for a sheet
  *  taps "Save it again" at once. Until Undo is gone there is no room, so it was
- *  refused, and the next character deleted in vain. */
+ *  refused, and the next character deleted in vain. What was corrected before
+ *  has to be saved with it. */
 test("saving again waits for the room of a deleted character", async ({
   page,
 }) => {
@@ -896,6 +897,8 @@ test("saving again waits for the room of a deleted character", async ({
   await openSheet(page, {});
   const again = page.locator("#unsaved button");
   await expect(again).toBeVisible({ timeout: 20_000 });
+  await isReady(page);
+  const corrected = await correctHand(page);
   const rows = await listed(page);
   const close = page.locator("#who .close");
   await removeListed(page, "Guide 1");
@@ -917,11 +920,15 @@ test("saving again waits for the room of a deleted character", async ({
   await expect(page.locator("#unsaved")).toBeHidden({ timeout: 20_000 });
   await expect(page.locator("#figure")).toHaveText("Guide 1");
   await expect(await listed(page)).toHaveText(["Guide 1"]);
+  // What was corrected before the save is with the character.
+  await page.reload();
+  await isReady(page);
+  expect(await handsOf(page)).toEqual(corrected);
 });
 
 /** Why this test matters: a pasted picture that is not saved is nowhere but on
  *  the canvas. Undo of an older delete put the deleted character there. */
-test("Undo of a delete leaves a figure that is not saved, or still being saved", async ({
+test("Undo of a delete leaves a figure that is still being saved, or not saved", async ({
   page,
 }) => {
   test.slow();
@@ -931,21 +938,8 @@ test("Undo of a delete leaves a figure that is not saved, or still being saved",
   const figure = page.locator("#figure");
   await expect(figure).toHaveText("Guide 1", { timeout: 20_000 });
   await holdUndo(page);
-  await refuseWrites(page);
-  await listed(page);
-  await removeListed(page, "Guide 1");
-  await openSheet(page, {});
-  const card = page.locator("#unsaved");
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  await undoOf(page).click();
-  await release(page);
-  await isReady(page);
-  await expect(card).toBeVisible();
-  await expect(figure).toHaveText("guard");
-  await expect(await listed(page)).toHaveText(["Guide 1"]);
-
-  // The same with a save that has begun.
   await holdWrites(page);
+  await listed(page);
   await removeListed(page, "Guide 1");
   await openSheet(page, {});
   await expect(page.locator("#status")).toHaveText("Saving…", {
@@ -955,6 +949,19 @@ test("Undo of a delete leaves a figure that is not saved, or still being saved",
   await release(page);
   await isReady(page);
   await expect(figure).toHaveText("Guide 2");
+  await expect(await listed(page)).toHaveText(["Guide 2", "Guide 1"]);
+
+  // The same with one for which there is no room.
+  await refuseWrites(page);
+  await removeListed(page, "Guide 2");
+  await openSheet(page, {});
+  const card = page.locator("#unsaved");
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await undoOf(page).click();
+  await release(page);
+  await isReady(page);
+  await expect(card).toBeVisible();
+  await expect(figure).toHaveText("guard");
   await expect(await listed(page)).toHaveText(["Guide 2", "Guide 1"]);
 });
 
