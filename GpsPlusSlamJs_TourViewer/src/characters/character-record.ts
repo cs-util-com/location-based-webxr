@@ -50,6 +50,10 @@ export interface CharacterRecord {
   readonly bottomRow?: BottomSizes;
   /** There are drawings below the lower row, in pictures of their own. */
   readonly actions?: ActionSizes;
+  /** Drawings that a person left out and can take in again, for their pictures
+   *  are still there: the size that each had in `bottomRow` (0 to 3) or in
+   *  `actions` (4 to 11), where it is `null` now. */
+  readonly leftOut?: readonly (number | null)[];
 }
 
 export type ImportedRecord =
@@ -90,11 +94,56 @@ function sizesOf(v: unknown, count: number): (number | null)[] | undefined {
 export const bottomSizesOf = (v: unknown): BottomSizes | undefined =>
   sizesOf(v, 4);
 
-/** What a record says of the drawings below the upper row. */
+/** What a record says of the drawings below the upper row, those that were left
+ *  out included. */
 function lowerIn(v: Readonly<Record<string, unknown>>) {
   const bottomRow = bottomSizesOf(v.bottomRow);
   const actions: ActionSizes | undefined = sizesOf(v.actions, 8);
-  return { ...(bottomRow && { bottomRow }), ...(actions && { actions }) };
+  const leftOut = sizesOf(v.leftOut, 12);
+  return {
+    ...(bottomRow && { bottomRow }),
+    ...(actions && { actions }),
+    ...(leftOut && { leftOut }),
+  };
+}
+
+/** How many drawings of a sheet cannot be left out: a character is its upper
+ *  row. */
+export const ALWAYS_IN = 4;
+
+/** Which drawings of `POSE_NAMES` a person left out and can take in again. */
+export const leftOutOf = ({
+  leftOut = [],
+}: Pick<CharacterRecord, "leftOut">): number[] =>
+  leftOut.flatMap((size, i) => (size === null ? [] : [ALWAYS_IN + i]));
+
+/** The record with drawing `index` of `POSE_NAMES` left out, or taken in
+ *  again; as it was where that changes nothing. Throws for a drawing that it
+ *  does not have. A row of which nothing is left is no row. */
+export function withDrawing(
+  record: CharacterRecord,
+  index: number,
+  isOut: boolean,
+): CharacterRecord {
+  const { bottomRow, actions, leftOut, ...others } = record;
+  const none = (count: number): null[] => Array<null>(count).fill(null);
+  const taken = [...(bottomRow ?? none(4)), ...(actions ?? none(8))];
+  const out = [...(leftOut ?? none(12))];
+  const i = index - ALWAYS_IN;
+  const [from, to] = isOut ? [taken, out] : [out, taken];
+  const size = from[i] ?? null;
+  if (size === null) {
+    if ((to[i] ?? null) !== null) return record;
+    throw new Error("This character does not have that drawing.");
+  }
+  to[i] = size;
+  from[i] = null;
+  const lower = {
+    bottomRow: taken.slice(0, 4),
+    actions: taken.slice(4),
+    leftOut: out,
+  };
+  return { ...others, ...lowerIn(lower) };
 }
 
 /** A full library record, or null when any field is missing or wrong. */
@@ -174,9 +223,11 @@ export function importedRecordOf(v: unknown): ImportedRecord {
   if (v.format > CHARACTER_FORMAT) return { kind: "newer" };
   if (v.format !== CHARACTER_FORMAT) return { kind: "unreadable" };
   const skeleton = versionedIn(v.skeleton);
+  // What was left out is not in a file.
+  const { leftOut: _none, ...lower } = lowerIn(v);
   return {
     kind: "ok",
-    ...lowerIn(v),
+    ...lower,
     ...(skeleton && { skeleton }),
     name: typeof v.name === "string" ? cappedName(v.name) : "",
     steady: v.steady === true,

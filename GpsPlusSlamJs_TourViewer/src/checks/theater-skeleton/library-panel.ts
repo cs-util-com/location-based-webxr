@@ -35,6 +35,7 @@ import {
   type CharactersState,
 } from "./characters-slice";
 import type { PageSheets } from "./page-sheets";
+import { beingSaved } from "./skeleton-words";
 
 export interface LibraryPanel {
   /** Puts what is known now into the sheets. */
@@ -54,6 +55,7 @@ export function createLibraryPanel(
     describe,
     choose,
     remove,
+    isSaving,
     say,
   }: {
     readonly library: () => Promise<CharacterLibrary>;
@@ -65,6 +67,8 @@ export function createLibraryPanel(
     ) => void;
     readonly choose: (entry: CharacterRecord) => void;
     readonly remove: (entry: CharacterRecord) => void;
+    /** Whether a new cut of that one is on its way, which takes its place. */
+    readonly isSaving: (libraryId: string) => boolean;
     readonly say: (words: string, isError?: boolean) => void;
   },
 ): LibraryPanel {
@@ -74,6 +78,13 @@ export function createLibraryPanel(
     elementIn<HTMLButtonElement>(root, id);
   const entryOf = (libraryId: string): CharacterRecord | undefined =>
     state().entries?.find((one) => one.libraryId === libraryId);
+
+  /** Says so when it can be neither changed nor shown now. */
+  function isFree({ libraryId, name }: CharacterRecord): boolean {
+    const isBusy = isSaving(libraryId);
+    if (isBusy) say(beingSaved(name), true);
+    return !isBusy;
+  }
 
   // ---- the pictures of the list ----
   const thumbs = new Map<string, Promise<string>>();
@@ -116,7 +127,7 @@ export function createLibraryPanel(
   button("#one-delete").addEventListener("click", () => {
     const entry = entryOf(chosen);
     one.close();
-    if (entry !== undefined) remove(entry);
+    if (entry !== undefined && isFree(entry)) remove(entry);
   });
 
   // ---- its name ----
@@ -126,7 +137,7 @@ export function createLibraryPanel(
   let named = "";
   function askName(libraryId: string): void {
     const entry = entryOf(libraryId);
-    if (entry === undefined) return;
+    if (entry === undefined || !isFree(entry)) return;
     named = libraryId;
     // Another one may come onto the canvas behind it.
     const { name, autoName } = entry;
@@ -155,6 +166,28 @@ export function createLibraryPanel(
 
   // ---- the list ----
   const list = elementIn(root, "#saved");
+  /** Nothing has the keyboard focus any more. */
+  const isFocusLost = (): boolean => root.activeElement === root.body;
+  const moreOf = (libraryId: string): HTMLElement | null =>
+    list.querySelector(`[data-id="${libraryId}"] .btn`);
+  nameIt.addEventListener("close", () => {
+    // The row that it was opened from may be made anew by now.
+    if (isFocusLost()) moreOf(named)?.focus();
+  });
+  /** The keyboard focus stays where it was in the list, and with a row that is
+   *  gone at the one in its place. */
+  function fill(rows: readonly HTMLElement[]): void {
+    const held = root.activeElement;
+    const at = [...list.children].findIndex((row) => row.contains(held));
+    const kind = held?.matches(".open") ? ".open" : ".btn";
+    const id = (list.children[at] as HTMLElement | undefined)?.dataset["id"];
+    list.replaceChildren(...rows);
+    if (at < 0) return;
+    const row =
+      rows.find(({ dataset }) => dataset["id"] === id) ??
+      rows[Math.min(at, rows.length - 1)];
+    (row?.querySelector<HTMLElement>(kind) ?? button("#new-one")).focus();
+  }
   function rowOf(entry: CharacterRecord, isMade: boolean): HTMLElement {
     const { libraryId, name, autoName, createdAtIso } = entry;
     const row = root.createElement("div");
@@ -181,6 +214,7 @@ export function createLibraryPanel(
     words.append(called, about);
     open.append(picture, words);
     open.addEventListener("click", () => {
+      if (!isFree(entry)) return;
       sheets.closeAll();
       choose(entry);
     });
@@ -211,20 +245,14 @@ export function createLibraryPanel(
       readonly made: readonly string[];
     }) => {
       if (why !== "") {
-        list.replaceChildren(
-          note(`The characters on this device could not be read: ${why}`),
-        );
+        fill([note(`The characters on this device could not be read: ${why}`)]);
       } else if (entries === null) {
-        list.replaceChildren(note("Looking for your characters…"));
+        fill([note("Looking for your characters…")]);
       } else if (entries.length === 0) {
-        list.replaceChildren(
-          note("No characters are saved on this device yet."),
-        );
+        fill([note("No characters are saved on this device yet.")]);
       } else {
-        list.replaceChildren(
-          ...entries.map((entry) =>
-            rowOf(entry, made.includes(entry.libraryId)),
-          ),
+        fill(
+          entries.map((entry) => rowOf(entry, made.includes(entry.libraryId))),
         );
       }
     },
@@ -241,13 +269,15 @@ export function createLibraryPanel(
     setText(copy, "Copy the prompt");
     setLine(copied, "");
   });
+  /** Whether the storage has what was written here. */
+  let isStored = true;
   text.addEventListener("input", () => {
     describe(charactersActions.described(text.value));
-    keepDescription(text.value);
+    isStored = keepDescription(text.value);
   });
   button("#new-one").addEventListener("click", () => {
     // It may have been written on the other page meanwhile.
-    describe(charactersActions.described(storedDescription()));
+    if (isStored) describe(charactersActions.described(storedDescription()));
     sheets.open(sheet("#new"));
   });
   copy.addEventListener("click", () => {

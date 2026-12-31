@@ -9,13 +9,16 @@ const idleLabel = new WeakMap<HTMLButtonElement, string>();
 /**
  * Runs `work` while `button` shows `label`, is disabled and `aria-busy`.
  * Runs can overlap on one button: the idle label is taken from the first
- * and the button comes back when the last has settled, success or failure.
+ * and the button comes back when the last has settled, success or failure. It
+ * has the keyboard focus then as before, unless that went elsewhere: a
+ * disabled button loses it.
  */
 export async function busy<T>(
   button: HTMLButtonElement | null,
   label: string,
   work: () => Promise<T>,
 ): Promise<T> {
+  const hadFocus = button !== null && document.activeElement === button;
   if (button) {
     const n = busyCount.get(button) ?? 0;
     if (n === 0) idleLabel.set(button, button.textContent ?? "");
@@ -34,6 +37,8 @@ export async function busy<T>(
         button.disabled = false;
         button.textContent = idleLabel.get(button) ?? "";
         button.removeAttribute("aria-busy");
+        const isLost = document.activeElement === document.body;
+        if (hadFocus && isLost) button.focus({ preventScroll: true });
       }
     }
   }

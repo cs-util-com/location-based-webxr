@@ -6,7 +6,11 @@
  * Sidecar: `figure-drawings.ts.md`.
  */
 
-import type { SaveRequest } from "../../characters/character-library";
+import { isBackTheWrongWay } from "../../characters/back-check";
+import type {
+  CharacterAction,
+  SaveRequest,
+} from "../../characters/character-library";
 import { POSE_NAMES } from "../../characters/character-record";
 import { ACTION_SCALE } from "../../characters/sheet-align";
 import { sheetCells } from "../../character-canvas";
@@ -24,7 +28,7 @@ import {
   type Performer,
 } from "../../theater/library-sheet";
 import type { SavedCharacters } from "../../theater/saved-characters";
-import type { Skeleton, Spot } from "../../theater/skeleton";
+import { withSpots, type Skeleton } from "../../theater/skeleton";
 import {
   AS_IT_IS,
   SAME_STANCE,
@@ -34,6 +38,10 @@ import {
 } from "../../theater/stance";
 import { feetOf, placeOver, type Frame } from "./drawing-place";
 
+/** The first drawing of the lower row, and of the eight below it. */
+const [LOWER, SQUARES] = [4, 8] as const;
+const BACK = LOWER;
+
 /** One drawing of the sheet in its cell. */
 interface SheetDrawing {
   /** Which one, from 0. */
@@ -41,6 +49,8 @@ interface SheetDrawing {
   readonly picture: HTMLCanvasElement;
   /** A pixel of it is so many of the first drawing. */
   readonly scale: number;
+  /** Left out: it is only shown, and nothing is made of it. */
+  readonly isOut?: boolean;
 }
 
 /** A drawing without the air around it. Lengths are heights of the figure. */
@@ -50,6 +60,8 @@ export interface ShownDrawing {
   readonly picture: HTMLCanvasElement;
   readonly wide: number;
   readonly high: number;
+  /** A person left it out and can take it in again. */
+  readonly isOut?: true;
 }
 
 /** A drawing that a movement shows in place of the first one. */
@@ -66,6 +78,8 @@ interface OwnDrawing {
 export interface FigureDrawings {
   readonly shown: readonly ShownDrawing[];
   readonly own: readonly OwnDrawing[];
+  /** What the figure holds is probably in the wrong hand in its back. */
+  readonly isBackTheWrongWay?: boolean;
 }
 export const NO_DRAWINGS: FigureDrawings = Object.freeze({
   shown: [],
@@ -73,26 +87,10 @@ export const NO_DRAWINGS: FigureDrawings = Object.freeze({
 });
 
 /** The skeleton of the figure for a picture that reaches further. */
-export function skeletonIn(
+export const skeletonIn = (
   skeleton: Skeleton,
   { high, above }: Frame,
-): Skeleton {
-  const moved = ([x, y]: Spot): Spot => [x / high, (y + above) / high];
-  const { points, held } = skeleton;
-  const all = <T extends object>(of: T): T =>
-    Object.fromEntries(
-      Object.entries(of).map(([name, spot]) => [name, moved(spot as Spot)]),
-    ) as T;
-  return {
-    ...skeleton,
-    points: all(points),
-    ...(held && {
-      held: Object.fromEntries(
-        Object.entries(held).map(([side, thing]) => [side, all(thing)]),
-      ),
-    }),
-  };
-}
+): Skeleton => withSpots(skeleton, ([x, y]) => [x / high, (y + above) / high]);
 
 /** `drawing` over the first one, whose figure is in `box` of `cell`. */
 function placedOver(
@@ -112,7 +110,7 @@ function placedOver(
 }
 
 function shownOf(
-  { index, picture, scale }: SheetDrawing,
+  { index, picture, scale, isOut }: SheetDrawing,
   { h }: Box,
 ): ShownDrawing {
   const { left, right, top, bottom } = edgesOf(pixelsOf(picture));
@@ -122,6 +120,7 @@ function shownOf(
     ...{ index, name: POSE_NAMES[index]!, picture: canvas },
     wide: (canvas.width * scale) / h,
     high: (canvas.height * scale) / h,
+    ...(isOut && { isOut }),
   };
 }
 
@@ -144,7 +143,7 @@ function drawingsOf(
     const poses: readonly Pose[] = POSES;
     const wanted = poses.find((pose) => pose.id === id)?.own?.drawing;
     const drawing = drawings.find(({ index }) => index === wanted);
-    if (drawing === undefined) return [];
+    if (drawing === undefined || drawing.isOut) return [];
     const picture = pixelsOf(drawing.picture);
     const other = { picture, scale: drawing.scale, feet: feetOf(picture) };
     const { share, fit } = stanceOf(first, other, layout);
@@ -152,10 +151,15 @@ function drawingsOf(
     const placed = placedOver(cell, box, drawing, isBent ? fit : AS_IT_IS);
     return [{ id, share, isBent, ...placed }];
   });
-  return { shown: drawings.map((one) => shownOf(one, box)), own };
+  const back = drawings.find(({ index }) => index === BACK);
+  return {
+    ...{ shown: drawings.map((one) => shownOf(one, box)), own },
+    isBackTheWrongWay:
+      back !== undefined && isBackTheWrongWay(cell, pixelsOf(back.picture)),
+  };
 }
 
-type Drawings = Pick<SavedCharacters, "picturesOf" | "actionOf">;
+type Drawings = Pick<SavedCharacters, "picturesOf" | "actionOf" | "leftOutOf">;
 
 export interface DrawnFigureSheet extends Pick<Performer, "sheet" | "sure"> {
   readonly drawings: FigureDrawings;
@@ -165,7 +169,7 @@ function figureOf(
   mouths: readonly HTMLCanvasElement[],
   drawings: readonly SheetDrawing[],
 ): DrawnFigureSheet {
-  const back = drawings.find(({ index }) => index === 4);
+  const back = drawings.find(({ index, isOut }) => index === BACK && !isOut);
   const performer = performerIn(
     mouths,
     back && asTall(back.picture, 1 / back.scale),
@@ -176,40 +180,80 @@ function figureOf(
 
 /** The pictures of a character that is about to be saved, as `figureOfSaved`
  *  reads them: what is shown is what opens the next time. */
-export const drawingsToSave = ({
+export function drawingsToSave({
   frames,
   bottom,
   actions,
-}: Pick<SaveRequest, "frames" | "bottom" | "actions">): Drawings => ({
-  picturesOf: () => Promise.resolve({ frames, ...(bottom && { bottom }) }),
-  actionOf: (_id, i) => Promise.resolve(actions?.[i] ?? null),
-});
+  leftOut = [],
+}: Pick<SaveRequest, "frames" | "bottom" | "actions" | "leftOut">): Drawings {
+  const sizes = bottom?.sizes.map((size, i) =>
+    leftOut.includes(LOWER + i) ? null : size,
+  );
+  const lower = bottom && sizes && { ...bottom, sizes };
+  /** Drawing `index` of those below the upper row. */
+  const drawn = (index: number): CharacterAction | null => {
+    if (index >= SQUARES) return actions?.[index - SQUARES] ?? null;
+    const size = bottom?.sizes[index - LOWER] ?? null;
+    return size === null ? null : { size, picture: bottom!.picture };
+  };
+  const unless = (index: number, isOut: boolean) =>
+    Promise.resolve(leftOut.includes(index) === isOut ? drawn(index) : null);
+  return {
+    picturesOf: () =>
+      Promise.resolve({ frames, ...(lower && { bottom: lower }) }),
+    actionOf: (_id, i) => unless(SQUARES + i, false),
+    leftOutOf: (_id, index) => unless(index, true),
+  };
+}
 
-/** The figure of a saved character with all of its drawings. Rejects when it
+/** So many of the drawings say how a figure is cut out: a skeleton needs no
+ *  more of them. */
+export const SHAPE_DRAWINGS = BACK + 1;
+
+/** The figure of a saved character with all of its drawings, or the first
+ *  `most` of them. `leftOut`: those
+ *  that are to be left out in place of the ones that are now. Rejects when it
  *  is gone or cannot be read. */
 export async function figureOfSaved(
   library: Drawings,
   id: string,
+  leftOut?: readonly number[],
+  most: number = POSE_NAMES.length,
 ): Promise<DrawnFigureSheet> {
   const { frames, bottom } = await library.picturesOf(id);
   const upper = await cutOut(frames, sheetCells);
-  const lower = bottom ? await cutOut(bottom.picture, sheetCells) : [];
-  const drawings: SheetDrawing[] = [
-    ...upper.map((picture, index) => ({ index, picture, scale: 1 })),
-    ...lower.flatMap((picture, i) => {
-      const size = bottom!.sizes[i] ?? null;
-      return size === null ? [] : [{ index: 4 + i, picture, scale: 1 / size }];
-    }),
-  ];
+  const taken = bottom ? await cutOut(bottom.picture, sheetCells) : [];
+  const drawings: SheetDrawing[] = upper.map((picture, index) => ({
+    ...{ index, picture, scale: 1 },
+  }));
+  const add = (
+    index: number,
+    picture: HTMLCanvasElement,
+    size: number,
+    isOutNow: boolean,
+  ): void => {
+    const isOut = leftOut?.includes(index) ?? isOutNow;
+    const scale = 1 / (index < SQUARES ? size : ACTION_SCALE * size);
+    drawings.push({ index, picture, scale, isOut });
+  };
   // One after the other: each that is decoded costs memory.
-  for (let index = 8; index < POSE_NAMES.length; index++) {
-    const one = await library.actionOf(id, index - 8);
+  for (let index = LOWER; index < most; index++) {
+    const size = bottom?.sizes[index - LOWER] ?? null;
+    const own = taken[index - LOWER];
+    if (size !== null && own !== undefined) {
+      add(index, own, size, false);
+      continue;
+    }
+    const action =
+      index < SQUARES ? null : await library.actionOf(id, index - SQUARES);
+    const one = action ?? (await library.leftOutOf(id, index));
     if (one === null) continue;
-    const [picture] = await cutOut(one.picture, (w, h) => [
-      { x: 0, y: 0, w, h },
-    ]);
-    const scale = 1 / (ACTION_SCALE * one.size);
-    drawings.push({ index, picture: picture!, scale });
+    const [picture] = await cutOut(one.picture, (w, h) =>
+      index < SQUARES
+        ? [sheetCells(w, h)[index - LOWER]!]
+        : [{ x: 0, y: 0, w, h }],
+    );
+    add(index, picture!, one.size, action === null);
   }
   return figureOf(upper.slice(0, 3), drawings);
 }

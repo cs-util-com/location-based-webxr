@@ -502,7 +502,8 @@ dialog a {
 .field-msg {
   margin-top: 8px;
 }
-#asks header {
+#asks header,
+#talk header {
   justify-content: flex-end;
 }
 :is(.errcard, .askcard) {
@@ -558,23 +559,57 @@ dialog a {
   text-decoration: underline;
 }
 
-/* In the uppermost sheet, or on the page. */
+/* In the uppermost sheet, or on the page, where they cover no button. */
 #notes {
   position: fixed;
-  inset: auto 12px calc(16px + env(safe-area-inset-bottom));
+  inset: auto 12px calc(8px + var(--dock-high, 200px));
   z-index: 2;
   display: grid;
   grid-auto-rows: max-content;
   justify-items: center;
   gap: 8px;
   /* Several faults with long reasons are more than a phone is high. */
-  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  max-height: max(
+    96px,
+    calc(
+      100dvh - var(--dock-high, 200px) - var(--lines-high, 0px) - 80px -
+        env(safe-area-inset-top)
+    )
+  );
   overflow-y: auto;
   pointer-events: none;
 }
-/* Above the sheet, whose buttons are at the lower edge. */
+/* Above the sheet, which is so much less high then. */
 dialog > #notes {
-  inset: calc(12px + env(safe-area-inset-top)) 12px auto;
+  inset: calc(8px + env(safe-area-inset-top)) 12px auto;
+  max-height: 40dvh;
+}
+.from-below {
+  max-height: min(
+    88dvh,
+    calc(100dvh - var(--notes-high, 0px) - 16px - env(safe-area-inset-top))
+  );
+}
+/* Beside the card. */
+@media (orientation: landscape) and (width < 1100px) {
+  #lines {
+    top: calc(12px + env(safe-area-inset-top));
+    right: calc(300px + env(safe-area-inset-right));
+  }
+}
+
+@media (orientation: landscape) {
+  :not(dialog) > #notes {
+    right: calc(300px + env(safe-area-inset-right));
+    bottom: 16px;
+    max-height: calc(100dvh - 90px - var(--lines-high, 0px));
+  }
+}
+
+@media (orientation: landscape) and (width >= 1100px) {
+  :not(dialog) > #notes {
+    inset-inline: 360px;
+  }
 }
 #notes .toast {
   display: flex;
@@ -588,6 +623,11 @@ dialog > #notes {
     var(--theater-below);
   overflow-wrap: anywhere;
   pointer-events: auto;
+}
+/* Words alone, with nothing to press or to scroll: whoever taps means what is
+   behind them. In a sheet that would be its ground, which closes it. */
+:not(dialog) > #notes > .toast:not(.bad) {
+  pointer-events: none;
 }
 #notes .toast.bad {
   background: var(--state-warn);
@@ -615,4 +655,169 @@ dialog > #notes {
   background: var(--theater-veil);
   font-size: var(--size-read);
   pointer-events: none;
+}
+
+/* ---- one drawing of the sheet ---- */
+
+.drawing-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+}
+.drawing-name:not([data-note=""])::after {
+  content: attr(data-note);
+  display: block;
+  color: var(--accent);
+}
+.drawing-name[data-out]::after {
+  color: var(--theater-dim);
+}
+main > canvas[data-out] {
+  opacity: 0.3;
+}
+#look {
+  display: grid;
+  gap: 6px;
+  background: var(--theater-below);
+}
+#look canvas {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-small);
+}
+#large {
+  max-height: 44dvh;
+  /* All of it, from the crown to the feet, also in a low window. */
+  object-fit: contain;
+}
+#drawing[data-out] #large {
+  opacity: 0.5;
+}
+#look > :not(#large) {
+  display: none;
+}
+/* Beside the sliders, whichever of them is moved. */
+#drawing:has(#adjust[open]) #look {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px 0;
+}
+#drawing:has(#adjust[open]) #look > canvas {
+  display: block;
+}
+#drawing:has(#adjust[open]) #large {
+  grid-row: 1 / 3;
+  height: 100%;
+}
+#drawing-check {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  background: var(--theater-card-open);
+}
+#leave-out {
+  margin-top: 8px;
+}
+#adjust > summary {
+  display: flex;
+  align-items: center;
+  list-style: none;
+}
+#adjust > summary::after {
+  content: "\25BE";
+  margin-left: auto;
+}
+#adjust[open] > summary::after {
+  content: "\25B4";
+}
+#cut-controls {
+  display: grid;
+  gap: 12px;
+}
+.rng {
+  display: grid;
+  gap: 2px;
+}
+.rng .lbl {
+  display: flex;
+  justify-content: space-between;
+}
+.rng input {
+  width: 100%;
+  min-height: var(--tap);
+  accent-color: var(--accent);
+}
+.rng.off {
+  opacity: 0.5;
+}
+:is(.rng .hint, .cut-status, .choice .why, #talk .small) {
+  color: var(--theater-dim);
+  font-size: var(--size-body);
+}
+.cut-status {
+  min-height: 1.35em;
+}
+.cut-status.bad {
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  color: var(--ink-on-danger);
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+}
+.check-line input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+#cutReset {
+  min-height: var(--tap);
+  letter-spacing: 0;
+  text-transform: none;
+}
+#talk-choice h3 {
+  margin: calc(-6px - var(--tap)) calc(var(--tap) + 8px) 0 0;
+  line-height: var(--tap);
+  color: inherit;
+  font-size: 1.25rem;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0;
+}
+.choice {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--theater-line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice canvas {
+  width: 100%;
+  border-radius: var(--radius-small);
+}
+.choice b {
+  font-weight: inherit;
+}
+.choice:has(input:checked) {
+  border-color: var(--accent);
+}
+.choice:has(input:focus-visible) {
+  outline: var(--line-strong) solid var(--ink);
+  outline-offset: 2px;
 }

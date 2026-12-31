@@ -152,6 +152,27 @@ export function spotsOf({
   return all;
 }
 
+/** The skeleton with each spot where `moved` puts it. */
+export function withSpots(
+  skeleton: Skeleton,
+  moved: (spot: Spot) => Spot,
+): Skeleton {
+  const { points, held } = skeleton;
+  const all = <T extends object>(of: T): T =>
+    Object.fromEntries(
+      Object.entries(of).map(([name, spot]) => [name, moved(spot as Spot)]),
+    ) as T;
+  return {
+    ...skeleton,
+    points: all(points),
+    ...(held && {
+      held: Object.fromEntries(
+        Object.entries(held).map(([side, thing]) => [side, all(thing)]),
+      ),
+    }),
+  };
+}
+
 /** What goes along when a point is moved. */
 const TAKES: Partial<Record<PointName, readonly PointName[]>> = {
   hips: ["hipR", "hipL"],

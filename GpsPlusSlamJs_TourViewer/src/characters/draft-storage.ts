@@ -30,15 +30,19 @@ export function storedDraft(
   }
 }
 
-/** Where the browser keeps nothing, the page works without memory. */
+/** Whether it was written. Where the browser keeps nothing, the page works
+ *  without memory. */
 export function keepDraft(
   draft: MakerDraft,
   storage: DraftStorage | null = pageStorage(),
-): void {
+): boolean {
+  if (storage === null) return false;
   try {
-    storage?.setItem(DRAFT_KEY, JSON.stringify(draft));
+    storage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    return true;
   } catch {
     // Private mode, or no room.
+    return false;
   }
 }
 
@@ -53,14 +57,15 @@ export const storedDescription = (
   storage: DraftStorage | null = pageStorage(),
 ): string => openDraft(storage).desc;
 
-/** Writes only the description: all else of the draft stays as it was. */
+/** Writes only the description: all else of the draft stays as it was. Whether
+ *  it is there now. */
 export function keepDescription(
   text: string,
   storage: DraftStorage | null = pageStorage(),
-): void {
+): boolean {
   const draft = openDraft(storage);
   const desc = text.slice(0, DESC_MAX);
-  if (desc === draft.desc) return;
+  if (desc === draft.desc) return storage !== null;
   // The prompt that was copied had other words.
-  keepDraft({ ...draft, desc, copiedAt: 0 }, storage);
+  return keepDraft({ ...draft, desc, copiedAt: 0 }, storage);
 }

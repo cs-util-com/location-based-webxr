@@ -15,7 +15,8 @@ import {
 import type { CharacterRecord } from "../../characters/character-record";
 import { CutFailed, type CutClient } from "../../characters/cut-client";
 import { canvasOf, pngOf } from "../../characters/maker-preview";
-import type { RgbaImage } from "../../characters/rgba-image";
+import { withoutChunks } from "../../characters/png-text";
+import { blankImage, type RgbaImage } from "../../characters/rgba-image";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { memoryLibraryStore } from "../../characters/test-support/memory-library-store";
 import {
@@ -29,6 +30,7 @@ import {
   keptSkeleton,
   savedFigure,
 } from "../../theater/kept-skeleton";
+import { cutOf } from "../../test-support/made-cut";
 import type { Skeleton } from "../../theater/skeleton";
 import type { DrawnFigureSheet } from "./figure-drawings";
 import type { FoundFigure } from "./figure-source";
@@ -36,35 +38,6 @@ import { createPictureFigures } from "./picture-figures";
 
 installPixelCanvas();
 
-/** A drawing with a figure in the middle of see-through ground. */
-function drawing(w: number, h: number, red: number): RgbaImage {
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let y = h * 0.2; y < h * 0.95; y++) {
-    for (let x = w * 0.3; x < w * 0.7; x++) {
-      data.set([red, 0, 0, 255], (Math.floor(y) * w + Math.floor(x)) * 4);
-    }
-  }
-  return { width: w, height: h, data };
-}
-/** What the cut makes of a sheet; its steady mouths differ from those drawn. */
-function cutOf(poses: 4 | 8 | 16, h = 8): SheetAnalysis {
-  const four = (red: number, high = h) =>
-    [0, 1, 2, 3].map((n) => drawing(h / 2, high, red + n));
-  const eight = [...four(100, h / 2), ...four(110, h / 2)];
-  return {
-    ...{ frames: four(10), steadyFrames: four(20), mode: "alpha", gaps: [] },
-    ...{ size: { w: 2 * h, h }, specks: 0 },
-    check: {} as SheetAnalysis["check"],
-    ...(poses > 4 && {
-      bottom: {
-        ...{ frames: four(50), sizes: [1, 1, 1, 1], isBackTheWrongWay: false },
-      },
-    }),
-    ...(poses > 8 && {
-      actions: { frames: eight, sizes: [1, 1, 1, 1, 1, 1, 1, 0.5] },
-    }),
-  };
-}
 const FIGURE = { sheet: {}, sure: "neck" } as unknown as DrawnFigureSheet;
 const FILE = new File(["a sheet"], "guard.png", { lastModified: 7 });
 const KEY = `sheet:guard.png:${FILE.size}:7`;
@@ -100,6 +73,39 @@ function page({
     skeletonOf: (id: string) => keptSkeleton(savedFigure(id), skeletons),
   };
 }
+/** One that another device gave away. */
+async function givenAway(poses: 4 | 8 | 16, name = "Rita"): Promise<File> {
+  const { frames, bottom, actions } = cutOf(poses, 1024);
+  const wide = async (all: readonly RgbaImage[]) => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [2048, 1024];
+    const pen = canvas.getContext("2d")!;
+    all.forEach((one, i) => pen.drawImage(canvasOf(one), 512 * i, 0));
+    return pngOf(canvas);
+  };
+  const request: SaveRequest = {
+    ...{ name, steady: false, describedAs: "a ranger" },
+    frames: await wide(frames),
+    image: await pngOf(canvasOf(frames[0]!)),
+    ...(bottom && {
+      bottom: { sizes: bottom.sizes, picture: await wide(bottom.frames) },
+    }),
+    ...(actions && {
+      actions: await Promise.all(
+        actions.frames.map(async (one, i) => ({
+          size: actions.sizes[i]!,
+          picture: await pngOf(canvasOf(one)),
+        })),
+      ),
+    }),
+    skeleton: corrected(),
+  };
+  const other = createCharacterLibrary(
+    ...[memoryLibraryStore(), undefined, memoryStorage()],
+  );
+  const { libraryId } = await other.save(request);
+  return (await characterFile(other, libraryId)).file;
+}
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
 describe("a sheet that is opened", () => {
@@ -121,8 +127,8 @@ describe("a sheet that is opened", () => {
     expect(data[(6 * 16 + 1) * 4]).toBe(20);
   });
 
-  // Why: before sheets were saved, the page kept their skeletons under the
-  // file. These are hours of somebody's work.
+  // Why: a device can have a skeleton under the key of a file whose sheet is no
+  // character: hours of somebody's work, which nothing else would find.
   it("takes the skeleton over that was kept for its file", async () => {
     const { open, skeletons, skeletonOf } = page();
     keepSkeleton(KEY, corrected(), skeletons);
@@ -324,6 +330,48 @@ describe("a point that is corrected while its sheet is saved again", () => {
     expect(kept).toEqual(corrected(-0.1));
   });
 
+  // Why: the import failed, the person went back to the guess, and that is what
+  // the canvas shows from then on. The skeleton inside of the file must not
+  // come back on the device alone.
+  it("stays the guess when the file with its own skeleton is opened again", async () => {
+    const all = page();
+    const file = await givenAway(4);
+    const key = `sheet:${file.name}:${file.size}:${file.lastModified}`;
+    all.store.failNextWriteOf("image.png");
+    expect((await all.open(file))!.skeleton).toEqual(corrected());
+    all.figures.keep(key, null);
+    const found = (await all.open(file))!;
+    expect(found.skeleton).toBeNull();
+    expect(all.skeletonOf(found.libraryId!)).toBeNull();
+  });
+
+  // Why: the canvas shows the corrected point after that, so the page has to
+  // say that the device does not have it.
+  it("is said to be lost when the small storage was full all along", async () => {
+    const all = await failed();
+    all.skeletons.isFull = true;
+    keepSkeleton(KEY, null, all.skeletons);
+    all.figures.keep(KEY, corrected(-0.1));
+    const found = (await all.open())!;
+    expect(found.skeleton).toEqual(corrected(-0.1));
+    expect(found.news).toContain("skeleton could not be kept");
+  });
+
+  // Why: what was chosen for a sheet counts until that sheet is a character.
+  // A later one of the same file begins anew.
+  it("does not go on to the next character of the same file", async () => {
+    const all = await failed();
+    await all.figures.saveAgain(KEY, all.request, corrected());
+    const found = (await all.open())!;
+    expect(all.skeletonOf(found.libraryId!)).toBeNull();
+    // One that was chosen while it was saved.
+    duringSave(all, () => all.figures.keep(KEY, corrected()));
+    await all.open();
+    vi.restoreAllMocks();
+    const third = (await all.open())!;
+    expect(all.skeletonOf(third.libraryId!)).toBeNull();
+  });
+
   it("is on the figure when that save fails as well", async () => {
     const all = await failed();
     duringSave(all, () => all.figures.keep(KEY, corrected(-0.1)), true);
@@ -357,40 +405,6 @@ describe("a picture that is no sheet", () => {
 });
 
 describe("the file of a character", () => {
-  /** One that another device gave away. */
-  async function givenAway(poses: 4 | 8 | 16, name = "Rita"): Promise<File> {
-    const { frames, bottom, actions } = cutOf(poses, 1024);
-    const wide = async (all: readonly RgbaImage[]) => {
-      const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [2048, 1024];
-      const pen = canvas.getContext("2d")!;
-      all.forEach((one, i) => pen.drawImage(canvasOf(one), 512 * i, 0));
-      return pngOf(canvas);
-    };
-    const request: SaveRequest = {
-      ...{ name, steady: false, describedAs: "a ranger" },
-      frames: await wide(frames),
-      image: await pngOf(canvasOf(frames[0]!)),
-      ...(bottom && {
-        bottom: { sizes: bottom.sizes, picture: await wide(bottom.frames) },
-      }),
-      ...(actions && {
-        actions: await Promise.all(
-          actions.frames.map(async (one, i) => ({
-            size: actions.sizes[i]!,
-            picture: await pngOf(canvasOf(one)),
-          })),
-        ),
-      }),
-      skeleton: corrected(),
-    };
-    const other = createCharacterLibrary(
-      ...[memoryLibraryStore(), undefined, memoryStorage()],
-    );
-    const { libraryId } = await other.save(request);
-    return (await characterFile(other, libraryId)).file;
-  }
-
   // Why: cut as a sheet it comes without its name, and the skeleton that
   // somebody corrected is gone without a word.
   it.each([4, 8, 16] as const)(
@@ -411,6 +425,52 @@ describe("the file of a character", () => {
     },
   );
 
+  // Why: many ways of sending a picture drop what it says beside its pixels.
+  // Cut as a sheet, three small figures over one another are one drawing.
+  it("of 16 drawings is one also when it lost its record", async () => {
+    const { open, cut } = page();
+    const whole = new Uint8Array(await (await givenAway(16)).arrayBuffer());
+    const bare = new File(
+      [new Uint8Array(withoutChunks(whole, "tEXt"))],
+      "a.png",
+    );
+    const { news } = (await open(bare))!;
+    expect(cut).not.toHaveBeenCalled();
+    expect(news).toMatch(/^Imported .*Only its upper four poses were taken/);
+  });
+
+  // Why: 2:3 is what an image AI draws, and a program that enlarges makes it as
+  // large as a character's file. Such a sheet has to become all 16.
+  it.each(
+    [
+      [768, 768, 768, 768],
+      [1024, 1024, 512, 512],
+      [900, 900, 636, 636],
+    ].flatMap((rows) =>
+      [0.88, 0.92, 0.95, 0.97, 0.99].map((feet) => ({ rows, feet })),
+    ),
+  )(
+    "is not a sheet of its size with rows of $rows and feet at $feet",
+    async ({ rows, feet }) => {
+      const { open, cut } = page();
+      const image = blankImage(2048, 3072);
+      let top = 0;
+      for (const high of rows) {
+        for (let y = top + high * 0.05; y < top + high * feet; y++) {
+          for (let x = 0; x < 2048; x++) {
+            // The middle third of each cell.
+            const i = (Math.floor(y) * 2048 + x) * 4;
+            if (Math.abs((x % 512) - 256) < 85) image.data.fill(255, i, i + 4);
+          }
+        }
+        top += high;
+      }
+      const sheet = await pngOf(canvasOf(image));
+      await open(new File([sheet], "sheet.png"));
+      expect(cut).toHaveBeenCalledTimes(1);
+    },
+  );
+
   // Why: that correction was made on this device, after the file came here.
   it("goes with the skeleton that was corrected here since", async () => {
     const { open, skeletons, skeletonOf } = page();
@@ -427,7 +487,8 @@ describe("the file of a character", () => {
       ...{ cutter: { cut }, library: () => Promise.resolve(library) },
       ...{ storage: null, say: () => {}, accept: () => Promise.resolve(null) },
     });
-    expect(await figures.take(FILE).load(() => {})).toBeNull();
+    const file = await givenAway(4);
+    expect(await figures.open(file).load(() => {})).toBeNull();
     expect(await names()).toEqual([]);
   });
 });

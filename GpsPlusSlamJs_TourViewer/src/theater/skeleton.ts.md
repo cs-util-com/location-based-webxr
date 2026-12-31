@@ -13,6 +13,7 @@ The rough skeleton of a flat figure: its fifteen points, what its hands hold, wh
 - `withHeld(skeleton, side, thing | null)`, `stickOf(end, tip)`, `plainHeld(skeleton, side)`: a thing in a hand, one that is no wider than a stick, and what is put into a hand when the picture shows nothing.
 - `spotsOf(skeleton)`: every point that can be moved and where it is, the three of each held thing included (`HELD_POINTS`). `withPoint` moves them as well.
 - `outOf(held, spot)`: how far a place is outside of a thing, 0 or less within. `HELD_THICK` is half of what a stick is thick.
+- `withSpots(skeleton, moved)`: a copy with every spot, those of held things included, where `moved` puts it. Nothing is kept inside of the picture.
 - `isUnsure(skeleton, name)`, `limbOf(name)`, `handOf(limb)`.
 - `skeletonIn(value) -> Skeleton | null`: checks what comes from a storage or a file. `null` when any point, setting or certainty is missing or no number in range. Nothing throws.
 

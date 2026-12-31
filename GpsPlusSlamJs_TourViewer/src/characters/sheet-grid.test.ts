@@ -220,7 +220,9 @@ describe("a picture of four or eight drawings", () => {
     ],
   ] as const)("is cut byte for byte as before: %s", (_, spec, hash) => {
     const { image } = rowSheet({ width: 1024, raisedBy: 0.05, ...spec });
-    const { frames, steadyFrames, bottom, ...rest } = analyzeSheet(image, S);
+    const cut = analyzeSheet(image, S);
+    // `first` is no picture: it says where the first drawing was found.
+    const { frames, steadyFrames, bottom, first: _first, ...rest } = cut;
     const all = createHash("sha256");
     for (const f of [...frames, ...steadyFrames, ...(bottom?.frames ?? [])]) {
       all.update(f.data);

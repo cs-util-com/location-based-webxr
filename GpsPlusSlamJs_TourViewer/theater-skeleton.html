@@ -109,7 +109,7 @@
         </button>
       </header>
       <button id="open-file" class="deed" type="button">
-        Open a picture file
+        Open a picture or a character file
       </button>
       <button id="paste" class="deed" type="button">Paste a picture</button>
       <p class="dim">
@@ -119,15 +119,11 @@
       <button id="new-one" class="deed" type="button">New character</button>
       <h3>Your characters</h3>
       <div id="saved"></div>
-      <button id="import" class="deed" type="button">
-        Import a character file
-      </button>
       <h3>Built in</h3>
       <div id="built-in"></div>
       <h3>Drawn</h3>
       <div id="drawn"></div>
       <input id="file" type="file" accept="image/*" hidden />
-      <input id="character-file" type="file" accept="image/*" hidden />
     </dialog>
     <dialog id="one" class="from-below" aria-labelledby="one-title">
       <header>
@@ -205,6 +201,42 @@
       <div class="errcard" role="alert" hidden></div>
       <div class="askcard" hidden></div>
     </dialog>
+    <dialog id="drawing" class="from-below" aria-labelledby="drawing-title">
+      <header>
+        <h2 id="drawing-title"></h2>
+        <button class="btn close" type="button" aria-label="Close">
+          &#x2715;
+        </button>
+      </header>
+      <div id="look">
+        <canvas id="large" width="640" height="640"></canvas>
+        <canvas id="feet-dark" width="320" height="200"></canvas>
+        <canvas id="feet-light" width="320" height="200"></canvas>
+      </div>
+      <p id="drawing-check" hidden></p>
+      <p id="is-out" class="dim" hidden></p>
+      <p id="why-it-stays" class="dim" hidden></p>
+      <button id="leave-out" class="deed" type="button"></button>
+      <details id="adjust" hidden>
+        <summary class="deed">Adjust the cut</summary>
+        <p class="dim">
+          Look for a rim around the figure and for dots at its feet. All
+          drawings are cut anew. The cut is saved when you close this.
+        </p>
+        <div id="cut-controls"></div>
+      </details>
+      <p id="no-picture" class="dim" hidden>
+        To change the cut, open its picture again: it becomes a new character.
+      </p>
+    </dialog>
+    <dialog id="talk" class="from-below" aria-label="How it talks">
+      <header>
+        <button class="btn close" type="button" aria-label="Close">
+          &#x2715;
+        </button>
+      </header>
+      <div id="talk-choice"></div>
+    </dialog>
     <dialog id="menu" class="from-below" aria-labelledby="menu-title">
       <header>
         <h2 id="menu-title">More</h2>
@@ -212,6 +244,15 @@
           &#x2715;
         </button>
       </header>
+      <button
+        id="how-it-talks"
+        class="deed"
+        type="button"
+        aria-haspopup="dialog"
+        hidden
+      >
+        How it talks
+      </button>
       <button id="to-guess" class="deed" type="button">
         Back to the guess
       </button>
