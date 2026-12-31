@@ -32,7 +32,11 @@ import { restIn, type Rest } from "../../theater/carried-skeleton";
 import { groundOf, type Ground } from "../../theater/figure-ground";
 import type { Moment } from "../../theater/figure-bend";
 import { seedOf } from "../../theater/figure-gait";
-import { isMovable, type FigurePlayer } from "../../theater/figure-player";
+import {
+  isMovable,
+  movesUnasked,
+  type FigurePlayer,
+} from "../../theater/figure-player";
 import {
   ACTS,
   POSES,
@@ -156,8 +160,9 @@ const NOT_KEPT =
   "This browser does not keep the skeleton. You can copy it in the menu.";
 /** Words about something that went wrong stay for so long. */
 const TROUBLE_MS = 9000;
-/** Between two frames the limits are measured for so long. */
-const WORK_MS = 8;
+/** Between two frames the limits are measured for so long. A slow phone needs
+ *  much longer for the frame itself: with 8 it was ready half as fast. */
+const WORK_MS = 30;
 
 type Hit =
   | { readonly is: "name" | "point"; readonly name: SpotName }
@@ -455,7 +460,11 @@ export function startSkeletonPage(root: Document): void {
         const effects = Object.fromEntries(
           LIMBS.map((limb) => [
             limb,
-            { swings: isMovable(limits, limb), front: limits.overlaps[limb] },
+            {
+              swings: isMovable(limits, limb),
+              front: limits.overlaps[limb],
+              movesUnasked: movesUnasked(limits, limb),
+            },
           ]),
         ) as Effects;
         dispatch(pageActions.effectsFound(effects));
@@ -684,6 +693,8 @@ export function startSkeletonPage(root: Document): void {
       dispatch(pageActions.savingEnded({ key, saved }));
       if (getState().figure?.key === saved.key) {
         toSave = null;
+        // As after a reload.
+        builder?.walkAs(seedOf(saved.key));
         dispatch(pageActions.keepingTried(isSkeletonLost === undefined));
       }
       dispatch(charactersActions.saved(libraryId));

@@ -200,12 +200,6 @@ const drop = (page, files) =>
 /** The smallest sheet, which is the quickest to cut. @param {Page} page */
 const smallSheet = (page) => page.evaluate(drawSheet).then(String);
 
-/**
- * Why this test matters: the drawings go through a worker, three textures and
- * three meshes before a strike shows its own face. Only the page shows that a
- * strike in the stance of the first drawing is bent, that a lunge is shown as
- * it is and says so, and that a sheet that was refused is no figure.
- */
 // Why: whoever is sent the link sees the walk at once, on a phone, without a tap.
 test("the address opens the page at its walking copy", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
@@ -221,6 +215,12 @@ test("the address opens the page at its walking copy", async ({ page }) => {
   expect(px).toBeGreaterThan(180);
 });
 
+/**
+ * Why this test matters: the drawings go through a worker, three textures and
+ * three meshes before a strike shows its own face. Only the page shows that a
+ * strike in the stance of the first drawing is bent, that a lunge is shown as
+ * it is and says so, and that a sheet that was refused is no figure.
+ */
 test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words", async ({
   page,
 }) => {
@@ -571,8 +571,14 @@ test("a save that fails can be repeated, with what was corrected", async ({
   });
   await expect(page.locator("#figure")).toBeFocused();
   await expect(card).toBeHidden();
+  // It walks by the key that it has from now on, as after a reload.
+  const walk = () =>
+    ask(page, (p) => p.momentOf("walking", 0.4).limbs.armR.upper);
+  await isReady(page);
+  const walked = await walk();
   await page.reload();
   await isReady(page);
+  expect(await walk()).toBe(walked);
   expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
     corrected,
   );

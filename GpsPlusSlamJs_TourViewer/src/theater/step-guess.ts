@@ -8,7 +8,14 @@
 
 import { lowerMedian } from "gps-plus-slam-app-framework/utils/median";
 import { MathUtils } from "three";
-import { groundOf, toCell, toSpot, type Ground } from "./figure-ground";
+import {
+  groundOf,
+  runsIn,
+  toCell,
+  toSpot,
+  type Ground,
+  type Run,
+} from "./figure-ground";
 import type { Pixels } from "./figure-picture";
 import type { StepFeet, PaintedFoot } from "./figure-walk";
 import { findHead } from "./head-finder";
@@ -52,21 +59,6 @@ const LEAST_STEP = 0.1;
 const NARROWER = 0.8;
 
 const { clamp, lerp } = MathUtils;
-type Run = readonly [from: number, to: number];
-
-function runsAt({ w, solid }: Ground, y: number): Run[] {
-  const runs: Run[] = [];
-  let from = -1;
-  for (let x = 0; x <= w; x++) {
-    const isOn = x < w && solid[y * w + x] === 1;
-    if (isOn && from < 0) from = x;
-    if (!isOn && from >= 0) {
-      runs.push([from, x]);
-      from = -1;
-    }
-  }
-  return runs;
-}
 const wide = ([from, to]: Run): number => to - from;
 const middle = ([from, to]: Run): number => (from + to) / 2;
 const isOver = (a: Run, b: Run): boolean => a[0] < b[1] && b[0] < a[1];
@@ -76,39 +68,48 @@ const isOver = (a: Run, b: Run): boolean => a[0] < b[1] && b[0] < a[1];
 interface SeenLeg {
   readonly bottom: number;
   readonly rows: readonly Run[];
+  /** In so many of them the other leg is seen beside it. */
+  readonly parted: number;
 }
 
 /** The two legs from left to right; `null` when they are not seen apart. */
 function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
   const { h } = ground;
   let bottom = h - 1;
-  while (bottom > 0 && runsAt(ground, bottom).length === 0) bottom--;
+  while (bottom > 0 && runsIn(ground, bottom).length === 0) bottom--;
   const start = Math.round(bottom - LEG.sole * h);
-  const own = runsAt(ground, start)
+  const own = runsIn(ground, start)
     .filter((run) => wide(run) >= LEG.thin * h)
     .sort((a, b) => wide(b) - wide(a))
     .slice(0, 2)
     .sort((a, b) => a[0] - b[0]);
   if (own.length < 2) return null;
   const [a, b] = own as [Run, Run];
-  const down = (from: Run): Run[] => {
+  const down = (from: Run, other: Run) => {
     const rows: Run[] = [];
-    let now = from;
+    let [now, beside, parted] = [from, other, 0];
     for (let y = start + 1; y <= bottom; y++) {
-      const next = runsAt(ground, y)
-        .filter((run) => isOver(run, now))
-        .sort((p, q) => wide(q) - wide(p))[0];
+      const runs = runsIn(ground, y);
+      const widestAt = (last: Run): Run | undefined =>
+        runs
+          .filter((run) => isOver(run, last))
+          .sort((p, q) => wide(q) - wide(p))[0];
+      const next = widestAt(now);
       if (next === undefined) break;
+      const its = widestAt(beside);
+      // Feet that touch are one again.
+      if (next !== its) parted++;
       rows.push(next);
       now = next;
+      beside = its ?? beside;
     }
-    return rows;
+    return { rows, parted };
   };
   const up = (from: Run, other: Run): Run[] => {
     const rows = [from];
     let [now, beside] = [from, other];
     for (let y = start - 1; y > bottom - LEG.highest * h; y--) {
-      const runs = runsAt(ground, y);
+      const runs = runsIn(ground, y);
       const next = runs.find((run) => isOver(run, now));
       const its = runs.find((run) => isOver(run, beside));
       if (next === undefined || next === its) break;
@@ -124,13 +125,15 @@ function legsIn(ground: Ground): readonly [SeenLeg, SeenLeg] | null {
     [a, b],
     [b, a],
   ].map(([one, other]): SeenLeg => {
-    const lower = down(one!);
+    const lower = down(one!, other!);
+    const upper = up(one!, other!);
     return {
-      bottom: start + lower.length,
-      rows: [...lower.reverse(), ...up(one!, other!)],
+      bottom: start + lower.rows.length,
+      rows: [...lower.rows.reverse(), ...upper],
+      parted: lower.parted + upper.length,
     };
   });
-  const isParted = legs.every(({ rows }) => rows.length >= LEG.parted * h);
+  const isParted = legs.every(({ parted }) => parted >= LEG.parted * h);
   return isParted ? (legs as unknown as [SeenLeg, SeenLeg]) : null;
 }
 
@@ -276,7 +279,7 @@ export function stepSkeleton(
       legL: { swings: true, front: false },
     },
     sure: guess.sure,
-    held: {},
+    held: guess.held ?? {},
   };
   const painted = ({ ankle, tip }: SeenFoot): PaintedFoot => ({ ankle, tip });
   return { skeleton, feet: { R: painted(feet.R), L: painted(feet.L) } };
