@@ -12,6 +12,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
   - `saveAgain(key, request, skeleton, room?)`: saves what could not be saved, once `room` has resolved. Other pictures do not wait for that. Rejects as the library's `save` does.
   - `leaveOut({ libraryId, skeleton, index, isOut })`: writes into the record that a drawing is left out or taken in, and gives the record and the figure as it is then (`null` where only the mark changes).
   - `recut({ libraryId, skeleton, cut, talk, before })`: saves another cut as a new character in place of the old one, and gives its figure. `before` is where the old cut had the first drawing in the sheet.
+  - `idle()`: resolves when no picture is on its way any more.
 - `SHEET_TALK`: how a sheet talks that was just opened.
 - `accept` is the flow of an import (`character-import.ts`), which asks for a missing name; `null` means that nothing came of it and the person knows.
 - What cannot be opened rejects with the name of the file and the reason.

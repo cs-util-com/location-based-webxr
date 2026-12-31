@@ -281,9 +281,10 @@ None. Entry point only, loaded by `index.html`.
 - **`?furniture=off`** boots the street furniture layer off
   (`initialLayers`); a read-only boot override like `?roofs=off`. The status
   line counts the built lamps and bollards as `N furniture`.
-- **Four trials of the light around the city, off without their keys:** `?cityhaze=` and
-  `?fartown=` (`surroundingsAtBoot`) make the `CitySurroundings` that the view and
-  the globe are given and that `drawCity` hands the placed city; `?streetlight=`
+- **The fog around the city:** `?cityhaze=` (`surroundingsAtBoot`, `m4` without the
+  key) makes the `CitySurroundings` that the view and the globe are given and that
+  `drawCity` hands the placed city.
+- **Two trials of the light at night, off without their keys:** `?streetlight=`
   (`streetLightAtBoot`) makes the `NightStreets` for the view and sends
   `nightStreets` with every build request; `?nightbase=` (`nightBaseAtBoot`) makes
   the `NightBase` for the view and the globe.

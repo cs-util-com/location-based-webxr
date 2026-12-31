@@ -41,15 +41,17 @@ describe('measurementList', () => {
     expect(measurementsAsText(items).split('\n')).toEqual([
       'Measurements',
       '1. Line: 5.00 m',
+      expect.stringMatching(/^ {3}About ± \d+ cm\.$/),
       '   Height difference: 3.00 m',
       '   Level distance: 4.00 m',
-      expect.stringMatching(/^ {3}About ± \d+ cm\.$/),
       '2. Line of 3 points: 3.00 m',
-      '   Parts: 2.00 m, 1.00 m',
+      expect.stringMatching(/^ {3}Parts: 2\.00 m ± \d cm, 1\.00 m ± \d+ cm$/),
       '3. Level area, from above: 1.00 m²',
       '   Area of the surface: 1.00 m²',
       '   Length around: 5.24 m',
-      '   Sides: 2.00 m, 1.00 m, 2.24 m',
+      expect.stringMatching(
+        /^ {3}Sides: 2\.00 m ± \d cm, 1\.00 m ± \d+ cm, 2\.24 m ± \d+ cm$/
+      ),
     ]);
   });
 
@@ -60,7 +62,9 @@ describe('measurementList', () => {
       ...pointActions(C, { frame: 1, count: 5, arcDeg: 20 })
     );
     expect(item!.details).toEqual([
-      'Parts: 2.00 m, 1.00 m (weak, not certain)',
+      expect.stringMatching(
+        /^Parts: 2\.00 m ± \d cm, 1\.00 m \(weak, not certain\)$/
+      ),
       'A weak point is in it, so it is less exact.',
       'Not certain: the view jumped in between.',
     ]);
@@ -69,5 +73,13 @@ describe('measurementList', () => {
   it('leaves out what has no size', () => {
     expect(listAfter()).toEqual([]);
     expect(listAfter(...line(A), pointActions(B)[0]!)).toEqual([]);
+  });
+
+  // Why: the error is that of the two points. Across a move of the tracking
+  // it would vouch for a length that nobody can vouch for.
+  it('gives a length across a move of the tracking no error', () => {
+    const [item] = listAfter(...line(A), ...pointActions(B, { frame: 1 }));
+    expect(item!.details.join()).not.toContain('±');
+    expect(item!.details.join()).toMatch(/Not certain/);
   });
 });

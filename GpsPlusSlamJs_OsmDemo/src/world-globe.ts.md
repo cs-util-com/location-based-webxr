@@ -20,10 +20,12 @@ the globe is wanted or a link will want it for certain.
   (`cloudsBefore`, `clouds3d=before`, to compare). The fixed clouds start with
   scattered ones over the place, the same through its day
   (`fairCloudOffsetRad`), so no hour of a link has an empty sky by chance.
-- `surroundings` ([`city-surroundings.ts`](./city-surroundings.ts.md)), on a page
-  that tries them: its layer goes into the globe's haze, its patch onto every
-  tile after the hole's, and it gets the ground's gain and the matrix from the
-  globe's world each frame.
+- `surroundings` ([`city-surroundings.ts`](./city-surroundings.ts.md)), unless the
+  fog is off: its layer goes into the globe's haze, it hears of every loaded tile of the
+  relief,
+  and in each frame it gets the ground's gain, the matrix from the globe's world,
+  the land's heights and how much of the relief is drawn. A frame without the
+  globe has no fog.
 - `nightBase` ([`night-base.ts`](./night-base.ts.md)), on a page that tries it: its
   tone curve goes onto every tile, as onto the city.
 - `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without heights,

@@ -27,7 +27,7 @@ export const PROJECTS = /** @type {const} */ (["dom", "webgl"]);
  * - lane (1 or 2 for a dom spec, 1 to 5 for a webgl spec): the CI job that
  *   runs the spec (see `LANES`). Each dom lane about half of the dom
  *   project (the CI full run of 2026-12-28), each webgl lane about a
- *   fifth of the 3D specs by the CI full run of 2026-11-19 (see the
+ *   fifth of the 3D specs by the seconds of 2026-12-31 (see the
  *   sidecar); rebalance from the uploaded JSON report's per-test durations.
  *
  * @type {Readonly<Record<string, { project: "dom" | "webgl", area: "editor" | "viewer" | "both", lane: 1 | 2 | 3 | 4 | 5 }>>}
@@ -41,7 +41,7 @@ export const SPECS = {
   "ar-layout.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "ar-mode.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "blocks-tour.spec.js": { project: "webgl", area: "both", lane: 4 },
-  "character-maker.spec.js": { project: "dom", area: "viewer", lane: 2 },
+  "character-maker.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "character-try-out.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "character-views.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "code-auto-move.spec.js": { project: "dom", area: "viewer", lane: 2 },
@@ -74,7 +74,7 @@ export const SPECS = {
     area: "editor",
     lane: 3,
   },
-  "editor3d-clipboard.spec.js": { project: "webgl", area: "editor", lane: 5 },
+  "editor3d-clipboard.spec.js": { project: "webgl", area: "editor", lane: 2 },
   "editor3d-docking.spec.js": { project: "webgl", area: "editor", lane: 1 },
   "editor3d-edit.spec.js": { project: "webgl", area: "editor", lane: 3 },
   "editor3d-folders.spec.js": { project: "webgl", area: "editor", lane: 4 },
@@ -118,9 +118,9 @@ export const SPECS = {
     lane: 5,
   },
   "editor3d-model.spec.js": { project: "webgl", area: "editor", lane: 5 },
-  "editor3d-narration.spec.js": { project: "webgl", area: "both", lane: 4 },
+  "editor3d-narration.spec.js": { project: "webgl", area: "both", lane: 2 },
   "editor3d-phone.spec.js": { project: "webgl", area: "editor", lane: 3 },
-  "editor3d-pictures.spec.js": { project: "webgl", area: "both", lane: 4 },
+  "editor3d-pictures.spec.js": { project: "webgl", area: "both", lane: 2 },
   "editor3d-shelf.spec.js": { project: "webgl", area: "editor", lane: 3 },
   "editor3d-shell.spec.js": { project: "webgl", area: "editor", lane: 2 },
   "editor3d-short-text.spec.js": {
@@ -131,7 +131,7 @@ export const SPECS = {
   "editor3d-sound-sliders.spec.js": {
     project: "webgl",
     area: "editor",
-    lane: 5,
+    lane: 3,
   },
   "editor3d-station-ring.spec.js": {
     project: "webgl",
@@ -186,11 +186,11 @@ export const SPECS = {
   "theater-acting.spec.js": { project: "dom", area: "viewer", lane: 1 },
   "theater-cast.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-desk.spec.js": { project: "webgl", area: "viewer", lane: 4 },
-  "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 4 },
+  "theater-layout.spec.js": { project: "webgl", area: "viewer", lane: 2 },
   "theater-lead.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-pins.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater-puppet.spec.js": { project: "webgl", area: "viewer", lane: 4 },
-  "theater-room.spec.js": { project: "webgl", area: "viewer", lane: 4 },
+  "theater-room.spec.js": { project: "webgl", area: "viewer", lane: 3 },
   "theater-skeleton.spec.js": { project: "webgl", area: "viewer", lane: 4 },
   "theater-speeches.spec.js": { project: "dom", area: "viewer", lane: 2 },
   "theater-text.spec.js": { project: "webgl", area: "viewer", lane: 3 },

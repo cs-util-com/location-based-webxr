@@ -61,7 +61,7 @@ function visibleText(html) {
  * The pinned hash of the visible text. When the text changes, check that it
  * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED_SHA256 = '17d6d38878d57d079d19abde566d0a13f56e0e1ac3e1043ebad4921c8bdbcd90';
+const PINNED_SHA256 = '869cc4c0b896365c7fe8951d68e7d08af53b7f48b2cbdf3ce6ca4e7e96b4b28b';
 
 describe('the legal page text', () => {
   it('has the pinned visible text', () => {
@@ -326,7 +326,7 @@ describe("the page's error-report paragraphs match the configuration", () => {
       recorder: ['the Recorder (/recorder/)', 'When the Recorder runs into an error'],
       'tour-viewer': ['the Tour Viewer (/tour/)', 'When the Tour Viewer, its editor'],
       'tour-editor': ['its editor (/tour/edit)', 'When the Tour Viewer, its editor'],
-      characters: ['character maker (/tour/characters)', 'the character maker'],
+      characters: ['character maker (/tour/theater-skeleton)', 'the character maker'],
       'character-try-out': ['(/tour/character-try-out)', 'the character try-out page'],
       theater: ['theater (/tour/theater)', 'or the theater runs into an error'],
       'start-page': ['the start page (/)', 'The blog contacts none'],
@@ -358,7 +358,7 @@ describe("the page's error-report paragraphs match the configuration", () => {
       'GpsPlusSlamJs_OsmDemo/index.html',
       'GpsPlusSlamJs_TourViewer/index.html',
       'GpsPlusSlamJs_TourViewer/edit.html',
-      'GpsPlusSlamJs_TourViewer/characters.html',
+      'GpsPlusSlamJs_TourViewer/theater-skeleton.html',
       'GpsPlusSlamJs_TourViewer/splat/index.html',
       'GpsPlusSlamJs_Landing/index.html',
       'GpsPlusSlamJs_AnchorStarter/index.html',

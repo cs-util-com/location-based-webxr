@@ -8,7 +8,7 @@ The controls of the measuring mode: crosshair and ring, one instruction, the shu
 
 - `createMeasuringHud(app, handlers): MeasuringHud`: adds `#measuring` and `#measuring-picture` to `app`, the element an AR session shows over the camera.
   - `render(model)`: draws `HudModel`; null hides everything.
-  - `play(effect)`: a short movement for `shot`, `point-set` or `not-yet`.
+  - `play(effect)`: a short movement for `shot` or `point-set`.
   - `dispose()`: removes everything.
 - `HudHandlers`: `onShutter`, `onUndo`, `onExtra`, `onExit`, `onCard(action)`, `onPicture(x, y)`.
 

@@ -441,7 +441,7 @@ describe("the start of the error reports in the app's bundle", () => {
   const STARTS: Readonly<Record<string, string>> = {
     main: "/src/monitor-start.ts",
     edit: "/src/editor/monitor-start.ts",
-    characters: "/src/characters/monitor-start.ts",
+    theaterSkeleton: "/src/characters/monitor-start.ts",
     theater: "/src/theater/monitor-start.ts",
     characterTryOut: "/src/checks/character-try-out/monitor-start.ts",
     splat: "/src/splat-live/monitor-start.ts",

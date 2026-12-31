@@ -13,6 +13,7 @@ import * as THREE from "three";
 import * as plugins from "3d-tiles-renderer/plugins";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
+import { createGroundFog } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog";
 import { describe, expect, it, vi } from "vitest";
 
 import { CLOUD_VOLUME_COVERAGE_GLSL } from "./globe-cloud-volume.js";
@@ -50,10 +51,15 @@ interface Page {
   readonly imagery: boolean;
   /** The haze takes the air and the light along the view. */
   readonly alongView: boolean;
+  /** Fog lies on the land around a city (`ground-fog.ts`). */
+  readonly fog?: boolean;
 }
 
-function haze(material: THREE.Material, { alongView }: Page): void {
-  new AtmosphereHaze({ visibilityKm: 60, alongView }).apply(material);
+function haze(material: THREE.Material, { alongView, fog }: Page): void {
+  const groundLayer = fog === true ? createGroundFog("m4").globe : undefined;
+  new AtmosphereHaze({ visibilityKm: 60, alongView, groundLayer }).apply(
+    material,
+  );
 }
 
 /** One of the globe's own tiles under the haze. */
@@ -132,19 +138,27 @@ describe("the texture units of the programs with the sea", () => {
 
   // Why this test matters: a program with one texture more links on every
   // desktop and leaves the ground undrawn on a phone with 16 units. The next
-  // map must take a unit from another, or share its texture.
+  // map must take a unit from another, or share its texture, as the fog's do.
   it("fit the 16 units of a phone, without the scene's own textures", async () => {
     for (const imagery of BOTH) {
-      for (const alongView of BOTH) {
-        const page = { imagery, alongView };
+      for (const [alongView, fog] of [
+        [true, true],
+        [true, false],
+        [false, true],
+        [false, false],
+      ] as const) {
+        const page = { imagery, alongView, fog };
         const globe = fragmentSamplers(globeTile(page));
         expect(globe, globe.join(" ")).toContain("uSeaSkyView");
         expect(globe.length, globe.join(" ")).toBeLessThanOrEqual(UNITS);
-        for (const streetMap of BOTH) {
+        // No page has the street map and the fog in one view; on a tile whose
+        // picture is not there yet, both together would be one too many.
+        for (const streetMap of fog ? [false] : BOTH) {
           const relief = fragmentSamplers(
             await reliefTile({ ...page, streetMap }),
           );
           expect(relief.includes("layerMaps")).toBe(streetMap);
+          expect(relief.includes("fogMaps")).toBe(fog);
           expect(relief.length, relief.join(" ")).toBeLessThanOrEqual(UNITS);
         }
       }

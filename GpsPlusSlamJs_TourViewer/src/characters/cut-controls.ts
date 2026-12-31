@@ -10,7 +10,7 @@ import {
   CUT_SLIDERS,
   type CutChoice,
   type CutSliderKey,
-} from "./maker-draft.js";
+} from "./cut-settings.js";
 
 /** What is said of a new cut under the sliders. */
 export interface CutLine {

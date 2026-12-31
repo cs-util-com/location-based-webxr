@@ -11,6 +11,7 @@ The ways a picture comes to the page: a chosen file, the paste button, Ctrl+V, a
 
 ## Invariants & assumptions
 
+- "Open" and "Paste" stand in the dock and once more in "New character", and do the same.
 - A paste into a text field stays there. One without a picture says so.
 - All files of one drop are given at once, in their order.
 - The same file can be chosen twice in a row.

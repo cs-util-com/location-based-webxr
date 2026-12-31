@@ -62,3 +62,48 @@ describe("setCoarse", () => {
     expect(tiles.errorTarget).toBe(3);
   });
 });
+
+describe("fullShare", () => {
+  /** The share after `frames` frames of 20 ms from `fromMs`. */
+  const after = (
+    relief: ReturnType<typeof reliefAt>,
+    fromMs: number,
+    frames: number,
+  ) => {
+    let share = Number.NaN;
+    for (let i = 0; i < frames; i++) share = relief.fullShare(fromMs + i * 20);
+    return share;
+  };
+
+  // WHY THIS TEST MATTERS. The haze around the city waits for this. A coarse
+  // relief leaves far mountains out, and haze over what lies there instead was a
+  // flat grey wall up to the horizon. The coarse tiles are at rest too, also in
+  // the first frame after the fine ones were asked for.
+  it("comes in only with the full detail at rest, and softly", () => {
+    const state = { height: 1, settled: true };
+    const relief = reliefAt(state);
+    relief.setCoarse(true);
+    expect(after(relief, 0, 200)).toBe(0);
+    relief.setCoarse(false);
+    expect(relief.fullShare(4000)).toBe(0);
+    state.settled = false;
+    expect(after(relief, 4020, 200)).toBe(0);
+    state.settled = true;
+    const soon = after(relief, 9000, 40);
+    expect(soon).toBeGreaterThan(0);
+    expect(soon).toBeLessThan(1);
+    expect(after(relief, 10_000, 100)).toBe(1);
+  });
+
+  // WHY: every turn of the camera asks for tiles. Haze that left each time
+  // would flicker; at another place the wait begins again.
+  it("stays while tiles come in later, and starts anew at a new place", () => {
+    const state = { height: 1, settled: true };
+    const relief = reliefAt(state);
+    expect(after(relief, 0, 200)).toBe(1);
+    state.settled = false;
+    expect(relief.fullShare(5000)).toBe(1);
+    relief.moveTo({ lat: 10, lng: 10 });
+    expect(relief.fullShare(5020)).toBe(0);
+  });
+});

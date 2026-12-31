@@ -9,7 +9,10 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { CharacterLibrary } from "../../characters/character-library";
 import type { CharacterRecord } from "../../characters/character-record";
-import { keepDescription } from "../../characters/draft-storage";
+import {
+  keepDescription,
+  storedDescription,
+} from "../../characters/draft-storage";
 import { charactersActions } from "./characters-slice";
 import { createLibraryPanel } from "./library-panel";
 
@@ -40,7 +43,12 @@ function panelOf(
   const panel = createLibraryPanel(document, {
     library: () => Promise.reject<CharacterLibrary>(new Error("not needed")),
     shelf: { rename, refresh: () => Promise.resolve() },
-    sheets: { open: () => {}, closeAll: () => {}, isAnyOpen: () => true },
+    sheets: {
+      open: () => {},
+      closeAll: () => {},
+      closeTop: () => false,
+      isAnyOpen: () => true,
+    },
     state,
     ...{ describe, choose, remove, isSaving, say },
   });
@@ -163,4 +171,42 @@ it("a description that found no room is still there when the sheet opens again",
   keepDescription("a bear");
   open();
   expect(describe).toHaveBeenLastCalledWith(described("a bear"));
+});
+
+/**
+ * Why this test matters: a prompt without a description draws nobody, and an
+ * image AI takes minutes to show that. An idea is one tap away.
+ */
+it("no prompt is copied without a description, and an idea is one", () => {
+  const { describe } = panelOf(() => []);
+  const [text, words] = ["#description", "#no-words"].map((id) =>
+    document.querySelector<HTMLElement>(id),
+  ) as [HTMLTextAreaElement, HTMLElement];
+  text.value = " a ";
+  document.querySelector<HTMLElement>("#copy-prompt")!.click();
+  expect([words.hidden, words.textContent]).toEqual([
+    false,
+    "Write a few words about your character first. Any idea is fine.",
+  ]);
+  expect(document.activeElement).toBe(text);
+  const ideas = document.querySelector<HTMLDetailsElement>("#ideas")!;
+  ideas.open = true;
+  ideas.querySelector("button")!.click();
+  const idea =
+    "a friendly fox park ranger with a green hat, flat cartoon style";
+  expect(describe).toHaveBeenLastCalledWith(charactersActions.described(idea));
+  expect(storedDescription()).toBe(idea);
+  expect([ideas.open, words.hidden]).toEqual([false, true]);
+});
+
+/** Why this test matters: a long list goes on below the edge of a phone. */
+it("the list says how many there are", () => {
+  let entries: CharacterRecord[] = [];
+  const { draw } = panelOf(() => entries);
+  draw();
+  const count = document.querySelector("#how-many")!;
+  expect(count.textContent).toBe("");
+  entries = [character("a", "Rita", false), character("b", "Pip", false)];
+  draw();
+  expect(count.textContent).toBe(" (2)");
 });

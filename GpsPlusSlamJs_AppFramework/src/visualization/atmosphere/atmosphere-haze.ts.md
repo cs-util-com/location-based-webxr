@@ -16,9 +16,11 @@ of three's fog chunks.
     the view" and "The light along the view" below). Without it the shader text,
     the uniforms and the program key are exactly those of a haze without
     the option (a snapshot pins them).
-  - `groundLayer` (none by default): a low haze over the ground beyond an edge
-    (`haze-ground-layer.ts`), under a program key of its own; it multiplies what
-    the haze keeps of the surface.
+  - `groundLayer` (none by default): a `HazeGroundLayer` (`name`, `glsl`,
+    `uniforms`), such as the ground fog (`ground-fog.ts`), under a program key of
+    its own. Its `atmGroundLayer(surface, eye, dir, way)` gives the surface with
+    the layer over it, and the haze goes over both. GLSL that is wrong fails when
+    the material compiles.
   - `setAlongView(on)`: with the option, switches it per frame through the
     uniform `atmHazeAlongView` (1 at first), so one program serves both;
     throws `Error` on a haze built without it.

@@ -3,7 +3,12 @@
  * error rounded down, promises what the measurement cannot keep.
  */
 import { describe, expect, it } from 'vitest';
-import { aboutError, formatArea, formatLength } from './measure-format';
+import {
+  aboutError,
+  formatArea,
+  formatLength,
+  lengthWithError,
+} from './measure-format';
 
 describe('measure-format', () => {
   it('writes centimetres up to 10 m, then decimetres', () => {
@@ -28,5 +33,12 @@ describe('measure-format', () => {
 
   it('writes an area with its unit', () => {
     expect(formatArea(0.268)).toBe('0.27 m²');
+  });
+
+  // Why: this stands in the room over the thing itself, so it has to be
+  // short, and to stay true where the error is large.
+  it('writes a length with its error', () => {
+    expect(lengthWithError(1.874, 0.021)).toBe('1.87 m ± 3 cm');
+    expect(lengthWithError(12.34, 1.21)).toBe('12.3 m ± 1.3 m');
   });
 });

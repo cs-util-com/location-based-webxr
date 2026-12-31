@@ -1,6 +1,6 @@
 # cut-notes.ts
 
-**Purpose:** what the checks of a cut say to a person, once for the maker and the page of the skeletons.
+**Purpose:** what the checks of a cut say to a person.
 
 ## Public API
 
@@ -10,4 +10,4 @@
 
 ## Tests
 
-`character-maker.spec.js` and `src/checks/theater-skeleton/drawing-checks.test.ts` read these words.
+`src/checks/theater-skeleton/drawing-checks.test.ts` reads these words.

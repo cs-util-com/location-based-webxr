@@ -138,7 +138,9 @@ import {
   type FirstDrawCompile,
 } from "./first-draw-compile.js";
 import type { WorldDrawer } from "./world-trial.js";
-import type { CitySurroundings } from "./city-surroundings.js";
+import type { GroundFogLight } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog-looks";
+import { fogPerfSection, type CitySurroundings } from "./city-surroundings.js";
+import { flatGroundLight } from "./ground-base.js";
 import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
@@ -382,7 +384,7 @@ export interface BuildingViewOptions {
    * (`AtmosphereRigOptions.hazeAlongView`). Absent: as before.
    */
   readonly hazeAlongView?: boolean | undefined;
-  /** The haze and the town around the city (`city-surroundings.ts`), if any. */
+  /** The fog around the city (`city-surroundings.ts`), if any. */
   readonly surroundings?: CitySurroundings | undefined;
   /** The streets' light at night (`night-streets.ts`), if any. */
   readonly nightStreets?: NightStreets | undefined;
@@ -796,7 +798,7 @@ export class BuildingView {
   private readonly skyDraw: FirstDrawCompile;
   /** The world around the city; see {@link setWorld}. */
   private world: WorldDrawer | undefined;
-  /** The haze and the town around the city, on a link that tries them. */
+  /** The fog around the city, unless it is switched off. */
   private readonly surroundings: CitySurroundings | undefined;
   /** The streets' light at night, on a link that tries it. */
   private readonly nightStreets: NightStreets | undefined;
@@ -1041,7 +1043,6 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
-    options.surroundings?.paintGround(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -1950,11 +1951,26 @@ export class BuildingView {
     });
   }
 
+  /** The light the fog around the city stands in. */
+  private surroundingsLight(): GroundFogLight {
+    const level = new THREE.Vector3();
+    flatGroundLight(this.scene, this.atmosphere.skyLight(), level);
+    const { color, intensity, position, target } = this.sun;
+    const { r, g, b } = color;
+    const toSun = position.clone().sub(target.position).normalize();
+    return {
+      level,
+      sun: new THREE.Vector3(r, g, b).multiplyScalar(intensity / Math.PI),
+      sunUp: toSun.y,
+      sunEast: toSun.x,
+    };
+  }
+
   /** Before every render: the haze and the sky light on buildings. */
   private prepareFrame(): void {
     this.surroundings?.follow({
       heightM: this.camera.position.y,
-      neutral: this.landUse.neutral(),
+      light: () => this.surroundingsLight(),
     });
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
@@ -2277,6 +2293,7 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
     this.prepareFrame();
@@ -2551,6 +2568,7 @@ export class BuildingView {
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
         }),
+        fog: fogPerfSection(this.surroundings),
         load: loadPerfSection(this.loadMarks, readHeapMemory(performance)),
         workerTimes: workerTimesPerfSection(this.loadMarks.stepTimes),
         ...(this.orbitMarks === undefined

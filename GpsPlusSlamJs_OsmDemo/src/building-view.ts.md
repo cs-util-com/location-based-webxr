@@ -584,9 +584,9 @@ adds the perf log's `world` section, and is released by `suspend()` and
 `dispose()`. Without it every frame is as before. `stencil` gives the
 renderer the buffer that the globe's drawing needs. `surroundings`
 (`city-surroundings.ts`), `nightStreets` (`night-streets.ts`) and `nightBase`
-(`night-base.ts`) are trials that
-the page makes for a link that asks: the view patches its ground with the first
-and gives it the camera's height each frame, and hands the second the drawn city
+(`night-base.ts`) are made by
+the page, the last two only for a link that asks: the view gives the first
+the camera's height and the ground's light each frame, and hands the second the drawn city
 and the sun's height. The third gets the sun's and the camera's height and every
 new lit material before the haze does, and both lights are off between `suspend()` and
 `resume()`. `dispose()` frees all three, once the globe is gone. `hazeAlongView` builds
