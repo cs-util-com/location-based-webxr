@@ -44,6 +44,7 @@ progress and a card of words above it.
   of the shown splat marked, its label says what is shown and what a tap shows.
 - The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on",
   "Good enough" or "Make all", or stopped being one: a file would leave, or a save start, by the second half of a tap.
+  So it is with "Save" where "Pause" was: a run ends by itself, also under a thumb on its way.
 - A tap on the picture, or Escape, closes the export's choice.
 - `onExportFiles` makes the files and says their sizes, `onExport(kind)` hands one over; the
   page puts what they answer into the store.

@@ -290,11 +290,16 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ["spz", "ply", "go-on", "enough", "all", "new-scan"].includes(action);
   /** Notes what a button does now. The main one goes from Pause to Continue
    *  and back at once: only what cannot be taken back waits for a tap of its
-   *  own. */
+   *  own, and Save, which a run that ends by itself puts under a thumb on its
+   *  way to Pause. */
   function offer(at: "main" | "second", action: ControlAction | null): void {
     const was = offered[at];
     if (was.does === action) return;
-    const guards = at === "second" || weighs(action) || weighs(was.does);
+    const guards =
+      at === "second" ||
+      weighs(action) ||
+      weighs(was.does) ||
+      (was.does === "pause" && action === "save");
     offered[at] = {
       does: action,
       at: guards && action !== null ? performance.now() : -Infinity,

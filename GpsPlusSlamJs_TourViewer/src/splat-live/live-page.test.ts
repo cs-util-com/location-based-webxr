@@ -237,6 +237,21 @@ describe("a finished splat that can be made sharper", () => {
     expect(over(1).el("sharpen").textContent).toMatch(/about 1 minute$/);
   });
 
+  // Why this test matters: the longer run ends by itself while a thumb is on
+  // its way to "Pause". A save that nobody asked for would start.
+  it("takes no tap for Save in the moment it takes the place of Pause", async () => {
+    const p = mounted();
+    p.train();
+    expect(p.control().main).toBe("Pause");
+    p.store.dispatch(A.ended(result));
+    expect(p.control().main).toBe("Save");
+    p.el("main").click();
+    expect(p.onSave).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onSave).toHaveBeenCalledOnce();
+  });
+
   // Why this test matters: a run made sharper under a save or an export would
   // change what is being written, and a button that cannot work must not stand
   // there.
@@ -800,17 +815,18 @@ describe("the card of words", () => {
 });
 
 describe("saving", () => {
-  const ended = () => {
+  const ended = async () => {
     const p = mounted();
     p.train();
     p.store.dispatch(A.ended(result));
+    await p.settle();
     return p;
   };
 
   // Why this test matters: packing takes seconds. Without a word the button
   // looks dead, and a second tap would save the file twice.
   it("says that it saves, takes no second tap, and says when it is done", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     expect(p.control().main).toBe("Saving");
     expect(p.el("main").disabled).toBe(true);
@@ -825,7 +841,7 @@ describe("saving", () => {
   // Why this test matters: the splat is on no other place of the device; a
   // failure nobody is told of is a lost splat.
   it("says that it failed and can be tried again", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     await p.saveEnds(new Error("no room"));
     expect(p.words()).toMatch(/did not work/);
@@ -838,7 +854,7 @@ describe("saving", () => {
   // Why this test matters: nobody knows what became of the download, so the page
   // must not say "Saved", and another try stays what it waits for.
   it("says that the chosen file was not written, and offers to save again", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     await p.saveEnds("unproven");
     expect(p.words()).toMatch(
@@ -854,7 +870,7 @@ describe("saving", () => {
   // Why this test matters: closing the browser's dialog saves nothing, so the
   // page must claim neither a file nor a fault.
   it("says nothing when the person closed the dialog", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     await p.saveEnds(false);
     expect(p.words()).toMatch(/^Your splat is ready/);
