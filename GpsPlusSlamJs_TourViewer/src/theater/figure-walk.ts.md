@@ -6,8 +6,8 @@ A walk on one figure: the feet are put where the ground is, the hips go down unt
 
 ## Public API
 
-- `walkPose(skin, ask) -> WalkPose`: all of it at one second. `ask` has the seed, the direction, the strength, how much is followed of the legs and of all above them, how much each limb takes part, and `feet` when the mesh is that of a drawing in the middle of a step.
-- `bendWalk(skin, pose, out)`: the place of each point of the mesh. Points in the middle of a longer side are left to `figure-bend.ts`.
+- `walkPose(skin, ask) -> WalkPose`: all of it at one second. `ask` has the seed, the direction, the strength, how much is followed of the legs and of all above them, how much each limb takes part, and `feet` when the mesh is that of a drawing in the middle of a step. `strides`, `step` and `isAway` take the place of the clock, of the length of a step and of the side by the heading, for one who goes over the ground.
+- `bendWalk(skin, pose, out, acted?)`: the place of each point of the mesh. `acted`: a recorded head and body, in place of what the walk does to a head. Points in the middle of a longer side are left to `figure-bend.ts`.
 - `PaintedFoot`, `StepFeet`: how high the ankle of each foot of a step is when it stands flat, and how far it is painted tipped. Nothing throws.
 
 ## Invariants & assumptions
@@ -24,4 +24,4 @@ A walk on one figure: the feet are put where the ground is, the hips go down unt
 
 ## Tests
 
-`figure-walk.property.test.ts`: a standing figure, the same with bent knees and steps of plain shapes, strengths 0.2, 1 and 1.8, directions from the front to the side; that a foot does not slide and legs keep their length also for any seed, direction, strength and time. How it looks was judged by eye.
+`figure-walk.property.test.ts`: a standing figure, the same with bent knees and steps of plain shapes, strengths 0.2, 1 and 1.8, directions from the front to the side; that a foot does not slide and legs keep their length also for any seed, direction, strength and time. How it looks was judged by eye. With a recorded head: `figure-acting.property.test.ts`.

@@ -32,10 +32,10 @@ const { clamp, degToRad } = MathUtils;
 /** What the head is held softly within; a figure is measured in the corners of
  *  it. `body`: what of a nod and a tilt the body has of it. `lag`: part of the
  *  height. */
-export const CORNERS = Object.freeze({
+const CORNERS = Object.freeze({
   nod: degToRad(26),
   tilt: degToRad(14),
-  neck: degToRad(48),
+  neck: degToRad(30),
   body: 1 / 3,
   lag: 0.012,
 });
@@ -43,7 +43,7 @@ const BACK = Math.cos(degToRad(STEP_SEEN.to));
 /** Up to this part of the way to a corner nothing is held back. */
 const FREE = 0.6;
 /** Degrees between where a side is seen and where it is no longer. */
-export const SIDE_GAP = 15;
+const SIDE_GAP = 15;
 /** The middle of where the back takes over: with that gap it is seen from 110
  *  degrees on and until 95, as `figure-warp.ts` has it. */
 const BACK_FROM = 102.5;
@@ -83,6 +83,12 @@ export interface ActedHead {
 /** Which of its drawings is seen. */
 export type SeenSide = "front" | "step" | "back";
 
+/** What is borne of a head: of its nod, which a short neck hardly bears, of all
+ *  else that it does, and of how far the body leans. */
+interface HeadFollow extends Follow {
+  readonly nod: number;
+}
+
 /** What one figure bears of a head that somebody moves. */
 export interface ActingLimits {
   /** The mesh of its first drawing. */
@@ -90,9 +96,9 @@ export interface ActingLimits {
   readonly walker: Walker;
   /** Of its walk, and of the head for each step from ahead to the side. */
   readonly walk: readonly Follow[];
-  readonly still: readonly Follow[];
-  readonly walking: readonly Follow[];
-  readonly step?: StepLimits & { readonly head: Follow };
+  readonly still: readonly HeadFollow[];
+  readonly walking: readonly HeadFollow[];
+  readonly step?: StepLimits & { readonly head: HeadFollow };
   /** Half a step, part of the height: the same in all its drawings, as far as
    *  they bear it. 0 for one that cannot walk. */
   readonly halfStep: number;
@@ -110,9 +116,8 @@ const ALL_CORNERS: readonly Held[] = Array.from({ length: 16 }, (_, n) => {
 });
 
 /** What such a head makes of a body that is turned by `turn`, as far as the
- *  figure bears it: the head by the `head` of `Follow`, and how far the body
- *  leans, which presses the legs, by its `rest`. */
-function headOf(held: Held, turn: number, { head: k, rest }: Follow) {
+ *  figure bears it. */
+function headOf(held: Held, turn: number, { head: k, nod, rest }: HeadFollow) {
   const headTurn = turn + held.neck * k;
   // A roll is seen as far as it goes across the line of sight, and so is the
   // nod of the body. `figure-bend.ts` sees to that of the head.
@@ -120,7 +125,7 @@ function headOf(held: Held, turn: number, { head: k, rest }: Follow) {
   const lean = aside * rest;
   return {
     ...{ turn, headTurn, isActed: true as const },
-    ...{ nod: held.nod * k, headUp: held.lag * k },
+    ...{ nod: held.nod * nod, headUp: held.lag * k },
     tilt: -held.roll * Math.cos(headTurn) * k - lean,
     lean,
     // The body decides which side is seen, or a head that looks back would show
@@ -148,13 +153,50 @@ function walkOf(
   });
 }
 
+/** The most that is borne at every one of `looks`: first without a nod, which
+ *  comes on top of it. */
+function* mostOfHead<Look>(
+  skin: FigureSkin,
+  looks: readonly Look[],
+  momentOf: (look: Look, now: HeadFollow) => Moment,
+  out: Float32Array,
+  options?: { readonly bearable: typeof WALKING },
+): Generator<undefined, HeadFollow> {
+  const level = yield* mostOf(
+    skin,
+    looks,
+    (look, now) => momentOf(look, { ...now, nod: 0 }),
+    out,
+    options,
+  );
+  const { head: nod } = yield* mostOf(
+    skin,
+    looks,
+    (look, now) => momentOf(look, { ...level, nod: now.head }),
+    out,
+    options,
+  );
+  return { ...level, nod };
+}
+
+/** `steps` as `besides` has them. */
+function besidesOf(steps: readonly HeadFollow[]): readonly HeadFollow[] {
+  const nods = besides(steps.map(({ nod }) => ({ head: nod, rest: nod })));
+  return besides(steps).map((one, n) => ({ ...one, nod: nods[n]!.head }));
+}
+/** As `followAt`. */
+function headAt(steps: readonly HeadFollow[], turn: number): HeadFollow {
+  const nods = steps.map(({ nod }) => ({ head: nod, rest: nod }));
+  return { ...followAt(steps, turn), nod: followAt(nods, turn).head };
+}
+
 /** What is borne of a head on top of a walk from these sides. */
 function* ofWalk(
   skin: FigureSkin,
   walker: Walker,
   followOf: (heading: number) => Follow,
   headings: readonly number[],
-): Generator<undefined, Follow> {
+): Generator<undefined, HeadFollow> {
   const out = new Float32Array(2 * skin.count);
   const looks = headings.flatMap((heading, h) =>
     Array.from({ length: LOOKS.count }, (_, n) => ({
@@ -167,11 +209,11 @@ function* ofWalk(
   );
   const momentOf = (
     { heading, corner, walk }: (typeof looks)[number],
-    now: Follow,
+    now: HeadFollow,
   ): Moment => ({ ...AT_REST, ...headOf(corner, heading, now), walk });
   yield;
   // Where the legs alone are at the limit, no calmer head would help.
-  const nothing = { head: 0, rest: 0 };
+  const nothing = { head: 0, nod: 0, rest: 0 };
   const own = looks.filter((look) =>
     isBorne(skin, momentOf(look, nothing), WALKING, out),
   );
@@ -188,14 +230,10 @@ function* ofWalk(
     .slice(0, LOOKS.tight)
     .flatMap((look) => ALL_CORNERS.map((corner) => ({ ...look, corner })));
   yield;
-  const { head, rest } = yield* mostOf(
-    skin,
-    [...tight, ...own],
-    momentOf,
-    out,
-    { bearable: WALKING },
-  );
-  return { head, rest: SPARE * rest };
+  const borne = yield* mostOfHead(skin, [...tight, ...own], momentOf, out, {
+    bearable: WALKING,
+  });
+  return { ...borne, rest: SPARE * borne.rest };
 }
 
 /** Measures it, bit by bit as `measureLimits` does, whose `limits` have to know
@@ -212,14 +250,14 @@ export function* measureActing(
   };
   const walk = limits.follow.walking;
   const out = new Float32Array(2 * skin.count);
-  const still: Follow[] = [];
-  const walking: Follow[] = [];
+  const still: HeadFollow[] = [];
+  const walking: HeadFollow[] = [];
   for (const { headings } of sidesOf(skin)) {
     const looks = headings.flatMap((heading) =>
       ALL_CORNERS.map((corner) => ({ heading, corner })),
     );
     still.push(
-      yield* mostOf(
+      yield* mostOfHead(
         skin,
         looks,
         ({ heading, corner }, now) => ({
@@ -250,7 +288,7 @@ export function* measureActing(
   const halfStep = ownSteps.length > 0 ? Math.min(...ownSteps) : 0;
   return {
     ...{ skin, walker, walk, halfStep },
-    ...{ still: besides(still), walking: besides(walking) },
+    ...{ still: besidesOf(still), walking: besidesOf(walking) },
     ...(canStep && { step: { ...step, head: head! } }),
   };
 }
@@ -318,12 +356,13 @@ export function actedMoment(
   const [skin, by, bears] = isStep
     ? [step.skin, step.walker, step.follow]
     : [front, walker, followAt(walk, turn)];
-  const [stands, walks] = [followAt(still, turn), followAt(walking, turn)];
+  const [stands, walks] = [headAt(still, turn), headAt(walking, turn)];
   const { lerp } = MathUtils;
   const follow = isStep
     ? step.head
     : {
         head: lerp(stands.head, walks.head, legs.share),
+        nod: lerp(stands.nod, walks.nod, legs.share),
         rest: lerp(stands.rest, walks.rest, legs.share),
       };
   return {

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { STANCE } from "./figure-gait";
-import { walkedWay, type WayPlace } from "./walked-way";
+import { MOST_STEPS_A_SECOND, walkedWay, type WayPlace } from "./walked-way";
 
 const SIZE_M = 1.7;
 const HALF_STEP = 0.15;
@@ -28,8 +28,13 @@ describe("walkedWay", () => {
       [1, -Math.PI / 2, -1],
     ] as const) {
       const way = over(going(speed, yaw));
-      const made = way(3.5).strides - way(1.5).strides;
-      expect(made).toBeCloseTo((sign * speed * 2) / STRIDE_M, 5);
+      const made = way(6).strides - way(0).strides;
+      const asked = (sign * speed * 3) / STRIDE_M;
+      // Whole steps, so each is a little longer or shorter than the way asks.
+      expect(Math.abs(made - asked)).toBeLessThanOrEqual(0.25 + 1e-6);
+      const [half, rest] = [way(2.5), way(3)].map((at) => at.strides);
+      const during = (sign * speed * 0.5) / STRIDE_M;
+      expect((rest! - half!) / during).toBeCloseTo(made / asked, 2);
       expect(way(2.5).share).toBe(1);
     }
   });
@@ -42,9 +47,10 @@ describe("walkedWay", () => {
     expect(Math.abs(p - Math.round(p - 0.6) - 0.6)).toBeLessThan(1e-6);
   });
 
-  it("makes no more than three steps a second", () => {
+  it("makes no more steps a second than somebody can", () => {
     const way = over(going(3));
-    expect(way(3).strides - way(2).strides).toBeCloseTo(1.5, 5);
+    const made = way(3).strides - way(2).strides;
+    expect(made / (MOST_STEPS_A_SECOND / 2)).toBeCloseTo(1, 1);
   });
 
   // Why: the hand that holds a phone is never still, and somebody who goes

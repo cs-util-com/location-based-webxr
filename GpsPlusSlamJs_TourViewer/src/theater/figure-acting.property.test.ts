@@ -193,7 +193,7 @@ it("keeps a foot on the ground where it stands", () => {
 
 /** Heads as a phone would record them, and wilder ones: seconds to a head. */
 const RECORDED = HEAD_MOTIONS.map((motion) => ({
-  name: motion as string,
+  name: motion,
   headsOf: (): ((t: number) => ActedHead) => {
     const headM = headPoseAt(motion, 0).position[1];
     const SIZE = { sizeM: headM / 0.88, headM };
@@ -222,7 +222,7 @@ const WILD = {
 
 describe.each([
   ...FIGURES.map((one) => ({
-    id: one.id as string,
+    id: one.id,
     make: () => actorOf(one.pixels, one),
   })),
   { id: "with a step", make: () => stepping },

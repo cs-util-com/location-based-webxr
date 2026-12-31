@@ -27,12 +27,12 @@ export interface Steps {
 
 const HZ = 60;
 /** Nobody steps more often: one who is faster slides. */
-export const MOST_STEPS_A_SECOND = 3;
+export const MOST_STEPS_A_SECOND = 4;
 /** The speed is that over so many seconds: a hand that trembles goes nowhere. */
 const OVER_S = 0.3;
 /** Heights a second. It starts above the first and stops below the second. */
 const SPEED = { on: 0.1, off: 0.05 } as const;
-/** How long the legs take to begin, and to end the last step. */
+/** How long the legs take to begin, and to be at rest again. */
 const FADE_S = { on: 0.2, off: 0.35 } as const;
 /** With a foot on the ground right under it, one passes the other. */
 const PASSING = STANCE / 2;
@@ -62,26 +62,31 @@ export function walkedWay(
 
   const stride = (2 * halfStep) / STANCE;
   const most = MOST_STEPS_A_SECOND / 2 / HZ;
-  const table: Steps[] = [];
-  let isWalking = false;
-  let [strides, share, goal] = [PASSING, 0, PASSING];
+  const stepAt = (i: number): number => clamp(ahead[i]! / stride, -most, most);
+  const isWalking: boolean[] = [];
   for (let i = 0; i < count; i++) {
-    const speed = halfStep > 0 ? speedAt(i) : 0;
-    const was: boolean = isWalking;
-    isWalking = Math.abs(speed) > (was ? SPEED.off : SPEED.on);
-    if (was && !isWalking) {
-      const way = speed < 0 ? -1 : 1;
-      const passed = 2 * way * (strides - PASSING);
-      goal = PASSING + (way * Math.ceil(passed - 1e-9)) / 2;
+    const speed = halfStep > 0 ? Math.abs(speedAt(i)) : 0;
+    isWalking.push(speed > (isWalking[i - 1] ? SPEED.off : SPEED.on));
+  }
+  /** By how much the steps from `i` on are longer or shorter, so that they end
+   *  as they began: a foot that is still on its way when the body stands would
+   *  have to slide home. */
+  const fitted = (from: number): number => {
+    const end = isWalking.indexOf(false, from);
+    let all = 0;
+    for (let i = from; i < (end < 0 ? count : end); i++) all += stepAt(i);
+    const whole = Math.max(1, Math.round(Math.abs(2 * all))) / 2;
+    return Math.abs(all) < 1e-6 ? 1 : whole / Math.abs(all);
+  };
+  const table: Steps[] = [];
+  let [strides, share, fit] = [PASSING, 0, 1];
+  for (let i = 0; i < count; i++) {
+    if (isWalking[i]) {
+      if (!isWalking[i - 1]) fit = fitted(i);
+      strides += fit * stepAt(i);
     }
-    if (isWalking) {
-      strides += clamp(ahead[i]! / stride, -most, most);
-      share = Math.min(1, share + 1 / (FADE_S.on * HZ));
-    } else if (share > 0) {
-      const left = share * FADE_S.off * HZ;
-      strides += (goal - strides) / Math.max(1, left);
-      share = left <= 1 ? 0 : share - 1 / (FADE_S.off * HZ);
-    }
+    const by = isWalking[i] ? 1 / FADE_S.on : -1 / FADE_S.off;
+    share = clamp(share + by / HZ, 0, 1);
     table.push({ strides, share: smoothstep(0, 1, share) });
   }
   return (t) => {
