@@ -4,6 +4,13 @@
 
 ### Changed
 
+- **The shipped rule table is the published sheet of 2026-12-31** (`rules`), used
+  when the sheet cannot be fetched. Fences, hedges, kerbs, bollards and retaining
+  walls no longer take `walkable` to 0 but to a tenth, walls to a hundredth, so a footway beside a fence or a kerb
+  stays walkable. `wheelchair=yes`, `bicycle=yes` and `natural=coastline` count 1
+  everywhere, `highway=steps` counts 5 for `walkable`, and `lanes`,
+  `leisure=garden`, `landuse=meadow` and `area:highway=pedestrian` changed too.
+  **Scores without a network change,** and with them areas and places.
 - **Better ground comes up more often** (`allocate`): a spot starts from a good
   cell by the root of its rating, where every good cell had the same chance.
   **Places move once** with this version, and stored spots are out of date.
