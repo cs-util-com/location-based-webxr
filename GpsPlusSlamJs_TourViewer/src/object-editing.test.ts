@@ -316,6 +316,57 @@ describe("wireObjectEditing report", () => {
     },
   );
 
+  // Why: a creator opens another tour while a change of the first is still
+  // being written, or waits for the question about unsaved work. Said then,
+  // its outcome stands in a list that has no such item.
+  describe("after another tour opened", () => {
+    /** As the page switches tours: its list is reset, then the next opens. */
+    function switchTour(h: ReturnType<typeof reportHarness>): void {
+      h.editing.reset();
+      h.ctx.tourDocument.open(tourOf([pin("oak", "Oak")]));
+      h.editing.render();
+    }
+
+    it.each([
+      ["editText", true],
+      ["editText", false],
+      ["remove", true],
+      ["remove", false],
+    ] as const)(
+      "says nothing of the first one's %s (backed up: %s)",
+      async (action, ok) => {
+        const h = reportHarness(true);
+        h.handlers()[action]("gate", "Mill");
+        switchTour(h);
+        await h.landOne(0, ok);
+        expect(h.models.at(-1)).toEqual({ note: "", undo: null });
+      },
+    );
+
+    it.each(["editText", "remove"] as const)(
+      "says nothing of the first one's %s that waited and was dropped",
+      async (action) => {
+        const h = reportHarness();
+        const { draftGate } = h.ctx.store;
+        draftGate.hold(() => undefined);
+        h.handlers()[action]("gate", "Mill");
+        switchTour(h);
+        draftGate.drop();
+        await ticks();
+        expect(h.models.at(-1)).toEqual({ note: "", undo: null });
+      },
+    );
+
+    it("still says what a report of the new tour waited with", async () => {
+      const h = reportHarness(true);
+      h.handlers().editText("gate", "Mill");
+      switchTour(h);
+      h.editing.report(() => MISSING);
+      await h.landOne(0, true);
+      expect(h.note()).toBe(MISSING);
+    });
+  });
+
   it("keeps a held Undo, and says the report once the hold ends", async () => {
     const h = reportHarness();
     h.handlers().remove("door");

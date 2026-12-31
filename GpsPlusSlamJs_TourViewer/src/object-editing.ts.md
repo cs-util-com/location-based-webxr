@@ -223,7 +223,8 @@ draft writes and history. Wired by `creator-setup.ts`, drawn by
   unsaved work: it says its outcome when it lands, over whatever the note
   says, because the answer was the creator's newest act. An action that starts takes the note over, so of two under way
   the newer one's outcome is the last word; a tap that only selects says
-  nothing newer. A backup that failed is always said. The Undo that comes
+  nothing newer. A backup that failed is always said. Once its tour closed
+  (`generation`) nothing of an action is said: the list is the next tour's. The Undo that comes
   with a delete's outcome is offered beside the newer note, whose hold
   starts again with it, and stays beside an older action's failed backup said
   after it: on the page it is the only way back. An action
@@ -346,6 +347,8 @@ editing.render(); // from the panel's render
   through an Undo is worded then, and says nothing once nothing is missing;
   a delete's Undo stays beside an older action's failed backup, not after a
   later change;
+  its button names the item it restores; nothing of a closed tour's action is
+  said in the next tour's list, dropped or refused ones neither;
   it waits for the outcome of a delete, an edit and an Undo being written,
   and is said after a write without one; an older one is never said after a
   newer one; a reset drops it.
