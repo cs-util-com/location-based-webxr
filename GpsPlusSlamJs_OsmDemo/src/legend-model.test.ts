@@ -145,7 +145,7 @@ describe("legendModel — the ramp", () => {
 
   it("reports what the DATA reaches, not just where the ramp ends", () => {
     // THE COMPENSATING HALF OF DEC-H7, and it was asserted nowhere until the
-    // r513 review said so. `heat-colours.ts.md` accepts saturating ~10-14 % of
+    // r513 review said so. `heat-colours.ts.md` accepts saturating 11-17 % of
     // `walkable` explicitly on the grounds that "the legend compensates, and
     // has to" — so this is the assertion that claim rests on. Wiring
     // `observedLabel` to `maxLabel`, or deleting the span from the view, kept
