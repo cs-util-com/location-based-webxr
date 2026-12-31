@@ -722,6 +722,19 @@ const fromNewer = (png) => withRecord(png, '"format":1', '"format":9');
 /** Its record cannot be read, and its name with it. @param {Buffer} png */
 const withoutName = (png) => withRecord(png, '"format":1', '"format"!1');
 
+/** Only the pixels are left of it. @param {Buffer} png */
+function bare(png) {
+  const kept = [png.subarray(0, 8)];
+  for (let at = 8; at < png.length;) {
+    const end = at + 12 + png.readUInt32BE(at);
+    if (/^I/.test(png.toString("latin1", at + 4, at + 8))) {
+      kept.push(png.subarray(at, end));
+    }
+    at = end;
+  }
+  return Buffer.concat(kept);
+}
+
 /** The own file of the character that `drawGuardSheet` makes, opened and saved
  *  on the page. @param {Page} page */
 async function characterFile(page) {
@@ -793,6 +806,30 @@ test("a character's file opened as a picture is imported", async ({ page }) => {
   await expect(page.getByText("Not imported")).toBeVisible();
   await page.locator("#file").setInputFiles(nameless);
   await expect(question).toBeFocused({ timeout: 20_000 });
+});
+
+/** Why this test matters: many ways of sending a picture leave only its pixels.
+ *  Cut as a sheet, the 16 drawings of a character's file become four pictures of
+ *  three small figures each, saved as if they were a character. */
+test("a file of 16 drawings that lost its record asks for the name", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  const buffer = bare(await characterFile(page));
+  const file = { name: "sent.png", mimeType: "image/png", buffer };
+  await page.locator("#file").setInputFiles(file);
+  const question = page.locator("#asks").getByRole("textbox");
+  await expect(question).toBeFocused({ timeout: 20_000 });
+  await expect(page.locator("#asks")).toContainText(
+    "Only its upper four poses were taken",
+  );
+  await question.fill("Gerd");
+  await question.press("Enter");
+  await expect(page.locator("#figure")).toHaveText("Gerd", {
+    timeout: 20_000,
+  });
 });
 
 /** Why this test matters: an import sheet that is finished with lay over the

@@ -6,10 +6,9 @@
  * Sidecar: `picture-figures.ts.md`.
  */
 
-import { isCharacterFile } from "../../characters/character-exchange";
 import {
   afterImport,
-  IMPORT_MAX_BYTES,
+  isOwnFile,
   saveRequestOf,
   type AcceptedCharacter,
 } from "../../characters/character-import";
@@ -310,11 +309,6 @@ export function createPictureFigures({
     );
   }
 
-  async function isCharacter(file: File): Promise<boolean> {
-    if (file.size > IMPORT_MAX_BYTES) return false;
-    return isCharacterFile(new Uint8Array(await file.arrayBuffer()));
-  }
-
   const choice = (
     file: File,
     load: (tell: Tell) => Promise<FoundFigure | null>,
@@ -439,7 +433,7 @@ export function createPictureFigures({
     keep,
     open: (file) =>
       choice(file, async (tell) =>
-        (await isCharacter(file))
+        (await isOwnFile(file))
           ? fromCharacter(file, tell)
           : fromSheet(file, tell),
       ),

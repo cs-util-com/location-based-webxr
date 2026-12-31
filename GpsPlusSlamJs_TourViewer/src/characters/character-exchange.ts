@@ -37,6 +37,7 @@ import {
   withTextChunk,
 } from "./png-text.js";
 import type { RgbaImage } from "./rgba-image.js";
+import { BASELINE } from "./sheet-align.js";
 
 export const TEXT_KEY = "gps-plus-slam-character";
 /** The chunk with the lower row's PNG. */
@@ -144,6 +145,18 @@ function lowerIn(
 export function isCharacterFile(bytes: Uint8Array): boolean {
   try {
     return isPng(bytes) && readTextChunk(readChunks(bytes), TEXT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** True for a see-through PNG as large as the file of a character with all 16
+ *  drawings: such a file, though its record is gone, or a sheet of that size.
+ *  `standsAsCut` tells by the pixels. */
+export function isAsLargeAsAll(bytes: Uint8Array): boolean {
+  try {
+    const header = isPng(bytes) ? pngHeader(readChunks(bytes)) : null;
+    return header?.hasAlpha === true && rowsIn(header) === 3;
   } catch {
     return false;
   }
@@ -281,6 +294,30 @@ export function checkSheetPixels(
       );
     }
   }
+}
+
+/** So far from the line of the cut a foot may be, pixels. */
+const OFF_LINE = 3;
+
+/**
+ * Whether the figures in the four cells of `row` all stand on the line where
+ * the cut puts them. A sheet that somebody drew has other rows: a drawing of
+ * its second one crosses the end of the upper third, or the feet are elsewhere.
+ */
+export function standsAsCut({ data, width, height }: RgbaImage): boolean {
+  const line = Math.round(height * BASELINE);
+  const lowestIn = (cell: number): number => {
+    const from = (cell * width) / 4;
+    for (let y = height - 1; y >= 0; y--) {
+      for (let x = from; x < from + width / 4; x++) {
+        if (data[(y * width + x) * 4 + 3]! >= 128) return y + 1;
+      }
+    }
+    return 0;
+  };
+  return [0, 1, 2, 3].every(
+    (cell) => Math.abs(lowestIn(cell) - line) <= OFF_LINE,
+  );
 }
 
 /** `picturePng` (one row, both, or all 16 drawings) with the record inside,

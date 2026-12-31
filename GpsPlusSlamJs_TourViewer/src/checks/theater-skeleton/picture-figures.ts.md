@@ -7,7 +7,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
 ## Public API
 
 - `createPictureFigures({ cutter, library, storage, accept, say, saved?, figureOf?, savedFigureOf?, alone? })` gives:
-  - `open(file)`: a `FigureChoice` for whatever a person opens. A character's file (`isCharacterFile`, up to the size an import takes) is imported, everything else goes to the cut.
+  - `open(file)`: a `FigureChoice` for whatever a person opens. A character's file (`isOwnFile`) is imported, also one of 16 drawings that lost its record, everything else goes to the cut.
   - `keep(key, skeleton)`: keeps the skeleton of a figure, `null` for the guess, and says whether the browser did. The page keeps all of them this way, so that a save under way hears of each.
   - `saveAgain(key, request, skeleton, room?)`: saves what could not be saved, once `room` has resolved. Other pictures do not wait for that. Rejects as the library's `save` does.
   - `leaveOut({ libraryId, skeleton, index, isOut })`: writes into the record that a drawing is left out or taken in, and gives the record and the figure as it is then (`null` where only the mark changes).

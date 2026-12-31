@@ -15,7 +15,8 @@ import {
 import type { CharacterRecord } from "../../characters/character-record";
 import { CutFailed, type CutClient } from "../../characters/cut-client";
 import { canvasOf, pngOf } from "../../characters/maker-preview";
-import type { RgbaImage } from "../../characters/rgba-image";
+import { withoutChunks } from "../../characters/png-text";
+import { blankImage, type RgbaImage } from "../../characters/rgba-image";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { memoryLibraryStore } from "../../characters/test-support/memory-library-store";
 import {
@@ -421,6 +422,52 @@ describe("the file of a character", () => {
       expect(record.bottomRow?.length ?? 0).toBe(poses > 4 ? 4 : 0);
       expect(record.actions?.length ?? 0).toBe(poses > 8 ? 8 : 0);
       expect(skeletonOf(found.libraryId!)).toEqual(corrected());
+    },
+  );
+
+  // Why: many ways of sending a picture drop what it says beside its pixels.
+  // Cut as a sheet, three small figures over one another are one drawing.
+  it("of 16 drawings is one also when it lost its record", async () => {
+    const { open, cut } = page();
+    const whole = new Uint8Array(await (await givenAway(16)).arrayBuffer());
+    const bare = new File(
+      [new Uint8Array(withoutChunks(whole, "tEXt"))],
+      "a.png",
+    );
+    const { news } = (await open(bare))!;
+    expect(cut).not.toHaveBeenCalled();
+    expect(news).toMatch(/^Imported .*Only its upper four poses were taken/);
+  });
+
+  // Why: 2:3 is what an image AI draws, and a program that enlarges makes it as
+  // large as a character's file. Such a sheet has to become all 16.
+  it.each(
+    [
+      [768, 768, 768, 768],
+      [1024, 1024, 512, 512],
+      [900, 900, 636, 636],
+    ].flatMap((rows) =>
+      [0.88, 0.92, 0.95, 0.97, 0.99].map((feet) => ({ rows, feet })),
+    ),
+  )(
+    "is not a sheet of its size with rows of $rows and feet at $feet",
+    async ({ rows, feet }) => {
+      const { open, cut } = page();
+      const image = blankImage(2048, 3072);
+      let top = 0;
+      for (const high of rows) {
+        for (let y = top + high * 0.05; y < top + high * feet; y++) {
+          for (let x = 0; x < 2048; x++) {
+            // The middle third of each cell.
+            const i = (Math.floor(y) * 2048 + x) * 4;
+            if (Math.abs((x % 512) - 256) < 85) image.data.fill(255, i, i + 4);
+          }
+        }
+        top += high;
+      }
+      const sheet = await pngOf(canvasOf(image));
+      await open(new File([sheet], "sheet.png"));
+      expect(cut).toHaveBeenCalledTimes(1);
     },
   );
 

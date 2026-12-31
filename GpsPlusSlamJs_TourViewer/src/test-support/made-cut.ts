@@ -3,10 +3,11 @@
 import type { RgbaImage } from "../characters/rgba-image";
 import type { SheetAnalysis } from "../characters/sheet-analyze";
 
-/** A drawing with a figure in the middle of see-through ground. */
+/** A drawing with a figure in the middle of see-through ground, whose feet are
+ *  where the cut puts them. */
 function drawing(w: number, h: number, red: number): RgbaImage {
   const data = new Uint8ClampedArray(w * h * 4);
-  for (let y = h * 0.2; y < h * 0.95; y++) {
+  for (let y = h * 0.2; y < h * 0.96; y++) {
     for (let x = w * 0.3; x < w * 0.7; x++) {
       data.set([red, 0, 0, 255], (Math.floor(y) * w + Math.floor(x)) * 4);
     }

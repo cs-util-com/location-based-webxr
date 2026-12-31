@@ -23,6 +23,7 @@
 - `exchangeBytes(picturePng, record, skeleton?)`: the file's bytes, for the PNG of one row, of both or of all 16 (`stackRows`). `libraryId` is left out, it belongs to one device, `leftOut`, for the file has none of those pictures, and so are `bottomRow` and `actions` when the picture has no place for them. `skeleton` is put into the record as `skeletonText` of `theater/kept-skeleton.ts` would write it; without one the record has no such field.
 - `posesOf(bytes)`: a file of one row without the chunk of the lower row and without the skeleton in its record, all else byte for byte. Its record still tells of the row.
 - `isCharacterFile(bytes)`: whether a record is in it, readable or not; false for anything else, and it never throws.
+- `isAsLargeAsAll(bytes)`: whether it is a see-through PNG as large as a file of all 16 drawings; never throws. `standsAsCut(row)`: whether the figures of one row all stand on the line where the cut puts them, within 3 pixels. Together they know a file of 16 that lost its record from a sheet of that size.
 - `exchangeFileName(name)`: a safe file name for the character.
 
 ## Invariants
