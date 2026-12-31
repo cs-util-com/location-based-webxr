@@ -20,6 +20,7 @@ import {
   recordingChosen,
   recordingRead,
   saveFileSettled,
+  scanGivenUp,
   scenarioAdded,
   scenariosFound,
   selectChosenRecording,
@@ -126,6 +127,33 @@ describe('the permission questions', () => {
     );
     expect(state.permissions?.webxr.supported).toBe(false);
     expect(state.arProbeFailed).toBe(false);
+  });
+
+  // Why this test matters: the check also says "no AR" when AR was only slow
+  // to answer, and it runs again whenever the page gets the focus. By then
+  // the page has dropped the scan's surface and settings, so a late "yes"
+  // offered a scan that was quietly not the one asked for.
+  it('offers no recording again once the page gave it up', () => {
+    const state = after(
+      permissionsRead(ar(false, null)),
+      scanGivenUp(),
+      permissionsRead({
+        ...ar(true, true),
+        camera: { supported: true, granted: true },
+      })
+    );
+    expect(state.permissions?.webxr.supported).toBe(false);
+    expect(state.permissions?.camera.granted).toBe(true);
+  });
+
+  // Why this test matters: a page that never gave up must follow the check,
+  // or a permission changed in the browser would need a reload.
+  it('follows the check while recording is possible', () => {
+    const state = after(
+      permissionsRead(ar(true, null)),
+      permissionsRead(ar(true, true))
+    );
+    expect(state.permissions?.webxr.granted).toBe(true);
   });
 });
 

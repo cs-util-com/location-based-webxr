@@ -64,6 +64,8 @@ export interface BackfillHandlers {
   onProgress?: (progress: BackfillProgress) => void;
   /** Aborts the run: stops pulling new files and skips the in-flight write. */
   signal?: AbortSignal;
+  /** Awaited before each file is opened, so a caller can hold the run. */
+  ready?: () => Promise<void>;
 }
 
 /** Outcome counts of a backfill run. */
@@ -97,7 +99,7 @@ export async function backfillCoverageIntoZips(
   candidates: readonly BackfillCandidate[],
   handlers: BackfillHandlers = {}
 ): Promise<BackfillResult> {
-  const { onProgress, signal } = handlers;
+  const { onProgress, signal, ready } = handlers;
   const total = candidates.length;
 
   if (total === 0 || signal?.aborted) {
@@ -126,6 +128,7 @@ export async function backfillCoverageIntoZips(
     BACKFILL_WRITE_CONCURRENCY,
     async (candidate) => {
       try {
+        await ready?.();
         const file = await candidate.fileHandle.getFile();
         const rewritten = await embedCoverageInSessionJson(
           file,

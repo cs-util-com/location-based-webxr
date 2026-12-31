@@ -32,14 +32,15 @@ scenario information and are intentionally skipped. The pattern splits on the
 last `-session-` before the timestamp, so hyphenated names like
 `Paris-Eiffeltower` survive intact.
 
-### `discoverScenariosFromZipMetadata(rootHandle): Promise<{ scenarioSessions: ScenarioSessionMap; scenarioNames: string[] }>`
+### `discoverScenariosFromZipMetadata(rootHandle, ready?): Promise<{ scenarioSessions: ScenarioSessionMap; scenarioNames: string[] }>`
 
 Opens every root-level `.zip`, reads its `session.json` via `BlobReader`
 (`loadSessionMetadataFromBlob` — central directory + one entry, never the whole
 file), and groups by scenario name. More accurate than the filename-based
 variant because it handles timestamp-only filenames. Reads are capped at
 `METADATA_SCAN_CONCURRENCY` (4, module-private) via `mapWithConcurrencyLimit`.
-Unreadable/corrupt zips are skipped, not thrown. Scenario naming — including
+Unreadable/corrupt zips are skipped, not thrown. `ready` is awaited before each
+zip is opened, so a caller can hold the pass; its rejection ends it. Scenario naming — including
 the "missing metadata and explicit `Default Scenario` collapse into one group"
 rule — is delegated to `resolveScenarioNameFromMetadata`.
 

@@ -161,6 +161,25 @@ describe('the way of a recording', () => {
 });
 
 describe('writing map data', () => {
+  // Why this test matters: the writer unzips and rewrites whole recordings.
+  // Started just before AR opens, it must wait for the end of AR as well.
+  it('hands the writer the pause', async () => {
+    const recordings = await read();
+    backfill.mockResolvedValue({ embedded: 1, failed: 0 });
+    recordings.pause();
+    await recordings.writeMapData();
+    const { ready } = backfill.mock.calls[0]![2] as {
+      ready: () => Promise<void>;
+    };
+    const goesOn = vi.fn();
+    const held = ready().then(goesOn);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(goesOn).not.toHaveBeenCalled();
+    recordings.resume();
+    await held;
+    expect(goesOn).toHaveBeenCalled();
+  });
+
   const read = async () => {
     scenarios.mockResolvedValue(['quay']);
     zips.mockResolvedValue([file('in-subfolder.zip')]);

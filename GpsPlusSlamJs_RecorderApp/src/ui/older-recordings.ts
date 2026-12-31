@@ -49,6 +49,11 @@ export interface OlderRecordings {
   /** Write map data into the zips that carry none. A tap must start it: the
    *  browser asks for the right to write. Never rejects. */
   writeMapData(): Promise<void>;
+  /** Open no further zip until `resume`: AR needs the phone for itself. At
+   *  most the few zips already being read are finished. */
+  pause(): void;
+  /** Go on where `pause` held the reading or the writing. */
+  resume(): void;
   /** Drop a running read, before a replay or at the end. */
   stop(): void;
 }
@@ -73,6 +78,9 @@ export function createOlderRecordings(
   let folder: FileSystemDirectoryHandle | null = null;
   let reading: AbortController | null = null;
   let entries: SessionEntry[] = [];
+  /** Pending while paused; awaited before each zip is opened. */
+  let unpaused = Promise.resolve();
+  let release: (() => void) | null = null;
   let ways = new Map<number, Promise<readonly GpsPathCoord[]>>();
 
   function add(recording: RecordingCoverage, writable: boolean): void {
@@ -98,6 +106,11 @@ export function createOlderRecordings(
     entries = [];
     ways = new Map();
     const { dispatch } = getStore();
+    const ready = async () => {
+      await unpaused;
+      // A read dropped during the pause must not go on after it.
+      mine.signal.throwIfAborted();
+    };
     try {
       const inSubfolders = await zipsInSubfolders(picked);
       if (mine.signal.aborted) return;
@@ -109,9 +122,10 @@ export function createOlderRecordings(
         },
         onRecording: (recording) => add(recording, true),
         signal: mine.signal,
+        ready,
       });
       for (const { scenario, entry } of inSubfolders) {
-        if (mine.signal.aborted) return;
+        await ready();
         const coverage = await loadCoverageCellsForEntry(entry);
         // Another folder may have been picked while the zip was read.
         if (mine.signal.aborted) return;
@@ -156,6 +170,7 @@ export function createOlderRecordings(
     try {
       const result = await backfillCoverageIntoZips(folder, candidates, {
         ...(reading ? { signal: reading.signal } : {}),
+        ready: () => unpaused,
       });
       if (folder !== mine) return;
       dispatch(
@@ -183,6 +198,14 @@ export function createOlderRecordings(
       return known;
     },
     writeMapData,
+    pause() {
+      if (release) return;
+      unpaused = new Promise((resolve) => (release = resolve));
+    },
+    resume() {
+      release?.();
+      release = null;
+    },
     stop: () => reading?.abort(),
   };
 }
