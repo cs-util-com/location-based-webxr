@@ -21,6 +21,12 @@
   before it rejects as before: a page that only shows the reason still has it in
   its error reports.
 
+### Removed
+
+- **Breaking: `visualization/atmosphere/haze-ground-layer`** (deep import). Use
+  `createGroundFog` of `visualization/atmosphere/ground-fog`; the type
+  `HazeGroundLayer` is in `atmosphere-haze` now.
+
 ### Fixed
 
 - **The ZIP of a session that is still being written no longer fails** with a
@@ -85,6 +91,10 @@
 - **`TourManifest.saves`** (`ar/tour-manifest`): the ids of the saves that led
   to a tour file, oldest first, at most 2000. Optional; a tour without it reads
   as before.
+- **`visualization/atmosphere/haze-ground-layer`** (deep import): a low haze over
+  the ground beyond an edge that a map of distances gives, for a drawn city that
+  ends; `AtmosphereHazeOptions.groundLayer` takes it. Without it the haze's
+  shader is unchanged.
 - **`visualization/atmosphere/open-water-surface`** (deep import):
   `OpenWaterSurface`, the open water of a map in one mesh, from a pond to the sea.
   Patches of noise float with the current, so no pattern repeats from any distance.
