@@ -5,7 +5,7 @@
 ## Public API
 
 - `busy(button, label, work)`: disables the button and shows `label` and `aria-busy` while `work` runs; restores the idle label when the last overlapping run settles, on success or failure. Returns the result of `work` or rethrows its error.
-- `offerUndo(box, message, undo)`: shows the message with an Undo button in `box`, replacing an earlier offer; Undo runs once. The offer lingers 6 s (module-private `UNDO_LINGER_MS`).
+- `offerUndo(box, message, undo, gone?)`: shows the message with an Undo button in `box`, replacing an earlier offer; Undo runs once. The offer lingers 6 s (module-private `UNDO_LINGER_MS`). `gone` runs once when Undo can no longer be pressed: after that time, or when a newer offer takes the place. It never runs after Undo, and not when the page closes before.
 
 ## Tests
 

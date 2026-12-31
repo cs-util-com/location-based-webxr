@@ -353,3 +353,8 @@ add after a surprise.
 
 - The walk of a led figure (`src/theater/puppet-walk.ts`) says the last ground it stood on. In a flight that is where the jump began, and in its very first frame it is none. On its own page nobody noticed. Stored, it put the shadow of a figure over a chair onto the floor, and joined a take that goes on from another one 20 cm too low.
 - Rule: before a value of a running page goes into a file, ask what it says in the first frame, in the air and over a hole, and test the stored value there and not only the one on the screen.
+
+## A page that moves all the time hardly writes a picture
+
+- The browser encodes a PNG (`canvas.toBlob`) when it is idle. The skeleton canvas draws eleven moving copies in each frame, so each picture of a character waited for about a second: a sheet of 16 took 16 seconds to open and save, and 1.5 once the copies stood still meanwhile. The maker page, where nothing moves, never showed it.
+- Rule: hold the drawing while pictures are written, and measure code that moves to a page with an animation there again.

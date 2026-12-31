@@ -5,12 +5,11 @@
  * Sidecar: `saved-characters.ts.md`.
  */
 
-import {
-  createCharacterLibrary,
-  type CharacterAction,
-  type CharacterLibrary,
+import type {
+  CharacterAction,
+  CharacterLibrary,
 } from "../characters/character-library";
-import { opfsLibraryStore } from "../characters/opfs-library-store";
+import { createDeviceLibrary } from "../characters/device-library";
 import { characterOf } from "./characters";
 import {
   faceBoxIn,
@@ -43,16 +42,9 @@ export interface SavedCharacters {
 
 /** Reads only: nothing here saves, renames or removes. */
 export function createSavedCharacters(
-  open: () => Promise<CharacterLibrary> = async () =>
-    createCharacterLibrary(await opfsLibraryStore()),
+  open?: () => Promise<CharacterLibrary>,
 ): SavedCharacters {
-  let library: Promise<CharacterLibrary> | null = null;
-  // One that could not be opened is asked for again the next time.
-  const opened = (): Promise<CharacterLibrary> =>
-    (library ??= open().catch((e: unknown) => {
-      library = null;
-      throw e;
-    }));
+  const opened = createDeviceLibrary(open);
   const picturesOf = async (id: string): Promise<SavedPictures> => {
     const { frames, bottom } = await (await opened()).files(id);
     return { frames, ...(bottom && { bottom }) };

@@ -3,13 +3,15 @@
  * their own description. The page sends it nowhere.
  */
 
-export const PROMPT_HEAD =
+import { escapeHtml as esc } from "gps-plus-slam-app-framework/utils/escape-html";
+
+const PROMPT_HEAD =
   "Paint one character in sixteen poses, all in one picture.\n\nCharacter: ";
 
 export const PROMPT_EMPTY =
   "[DESCRIBE YOUR CHARACTER HERE - who they are, rough age, clothing, colours and drawing style.]";
 
-export const PROMPT_BODY = `
+const PROMPT_BODY = `
 
 Layout - follow it exactly:
 - One square image at the highest resolution you can make, with fine detail in every cell.
@@ -71,4 +73,27 @@ export const IDEAS = [
 /** The whole prompt for a description (the placeholder when it is empty). */
 export function promptText(desc: string): string {
   return PROMPT_HEAD + (desc.trim() || PROMPT_EMPTY) + PROMPT_BODY;
+}
+
+/** The same as HTML, with the author's words marked. */
+export function promptHtml(desc: string): string {
+  const own = desc.trim();
+  const words = own
+    ? `<mark>${esc(own)}</mark>`
+    : `<mark class="empty">${esc(PROMPT_EMPTY)}</mark>`;
+  return esc(PROMPT_HEAD) + words + esc(PROMPT_BODY);
+}
+
+export const PROMPT_COPIED = "Copied. Now paste it into your image AI.";
+/** Said when the browser did not copy, after `selectAllOf`. */
+export const PROMPT_SELECTED =
+  "Your browser did not let this page copy. The text is selected: press Ctrl+C, or on a phone tap Copy.";
+
+/** Selects the words in `element`, for a person to copy. */
+export function selectAllOf(element: HTMLElement): void {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const selection = getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
 }

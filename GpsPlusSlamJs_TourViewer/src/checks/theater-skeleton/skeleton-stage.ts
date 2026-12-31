@@ -27,7 +27,7 @@ import { compassOf, TILT, toGround, UNITS, unitsPerPx } from "./canvas-ground";
 import { toScreen, type Place, type Size, type View } from "./canvas-view";
 import type { CopyPlace } from "./copy-places";
 import type { BuiltFigure } from "./figure-builder";
-import type { Frame } from "./figure-drawings";
+import type { Frame } from "./drawing-place";
 
 /** The drawing of all copies takes at most so long in a frame. Those that did
  *  not get their turn come first in the next one. */
