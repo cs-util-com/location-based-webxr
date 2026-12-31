@@ -38,12 +38,28 @@ describe("the feet of a step", () => {
   });
 });
 
-// Why: a leg that turns inside of a skirt pulls the cloth along.
-it("lets the legs begin where they come out of a skirt", () => {
+// Why: hips at the edge of the clothes hardly bend them, and the thighs cut
+// into them. The body bends in the same place whatever it wears.
+it.each([0, 30, 60, 80])(
+  "puts the hips where the body bends under clothes %d pixels long",
+  (skirt) => {
+    const front = madeSkeleton();
+    const { points } = skeletonOf(stepFigure({ skirt })).skeleton;
+    for (const at of [points.hips, points.hipR, points.hipL]) {
+      expect(at[1]).toBeCloseTo(front.points.hips[1], 5);
+    }
+  },
+);
+
+// Why: from there on down it is a leg, and over it cloth, for the mesh.
+it("sees where the legs come out of the clothes", () => {
   const [bare, skirted] = [0, 60].map(
-    (skirt) => skeletonOf(stepFigure({ skirt })).skeleton.points.hipR[1],
+    (skirt) => skeletonOf(stepFigure({ skirt })).clothes.out,
   );
-  expect(skirted! - bare!).toBeGreaterThan(0.03);
+  for (const side of SIDES) {
+    expect(skirted![side][1]).toBeGreaterThan(bare![side][1] + 0.03);
+    expect(Math.abs(skirted![side][1] - 304 / h)).toBeLessThan(0.03);
+  }
 });
 
 // Why: then the picture from the front is used, which always works.
