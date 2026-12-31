@@ -26,6 +26,7 @@ import {
   type Region,
   type RuleTable,
   type CellState,
+  type GeoBounds,
   type GeoEvent,
   type LatLng,
   type OsmFeature,
@@ -49,6 +50,7 @@ import {
   gridDisk,
   latLngToCell,
 } from "h3-js";
+import { searchHousesOf } from "./geo-event-houses.js";
 import type { GeoEventStats } from "./geo-event-stats.js";
 import { nowMs } from "./monotonic-clock.js";
 
@@ -1126,6 +1128,66 @@ export class DemoPipeline {
       return cells;
     };
 
+    const heatAt = (cell: string): number | undefined => {
+      const state = this.index.cellState(cell);
+      // `unknown` becomes `undefined`, which is what tells the climb it has run
+      // out of map. An `empty` cell is genuinely known and its heat is the
+      // multiplicative identity: collapsing the two would be ambiguous.
+      if (state.state === "unknown") return undefined;
+      return state.state === "empty" ? 1 : (state.score[category] ?? 1);
+    };
+    /** One search over some event tiles, whose reach has to be pinned. */
+    const searchIn = (
+      each: readonly string[],
+      lookups: {
+        readonly toCell: typeof toCell;
+        readonly heatAt: typeof heatAt;
+      },
+    ): GeoEvent => {
+      // The bbox objects are freshly built here, so identity is a safe key back
+      // to the tile CELL, which `EventTile` does not carry and the exhaustive
+      // scan needs in order to enumerate the tile's cells.
+      const cellOfBox = new Map<GeoBounds, string>();
+      for (const cell of each) {
+        const [s, w, n, e] = boundsOfCell(cell);
+        cellOfBox.set({ south: s, west: w, north: n, east: e }, cell);
+      }
+      return newGeoEventFor({
+        user: position,
+        tiles: [...cellOfBox.keys()].map((bbox) => ({ bbox })),
+        globalSeed: GEO_EVENT_SEED,
+        eventTime,
+        ...lookups,
+        toLatLng,
+        neighbours: (cell) => gridDisk(cell, 1),
+        steps: CLIMB_STEPS,
+        // ONE PICK PER SPOT: two tiles that climbed onto one plateau from two
+        // sides report it once. The rule (higher heat, then the smaller cell
+        // id) is inside `newGeoEventFor`; what "the same spot" means, within
+        // `MIN_PICK_SEPARATION_STEPS`, is the package's, next to the resolution
+        // ladder it is measured in.
+        sameSpot: isSameQuestSpot,
+        houses,
+        // THE SAME CONSTANT THE MAP DRAWS WITH. `thresholdFor` is what decides
+        // whether a cell counts as usable ground and becomes part of a region,
+        // so an event should not be placed where the map itself says it is not.
+        // Both were the identity by default, so they agreed by coincidence; now
+        // they agree by construction, and a `__threshold__` row in the rule
+        // table moves both together.
+        threshold: thresholdFor(this.table, category),
+        ...(EXHAUSTIVE_GEO_EVENT
+          ? {
+              cellsOfTile: (one: { bbox: GeoBounds }) => {
+                const cell = cellOfBox.get(one.bbox);
+                return cell === undefined
+                  ? []
+                  : cellToChildren(cell, AFFORDANCE_RES);
+              },
+            }
+          : {}),
+      });
+    };
+
     const reachOf = EXHAUSTIVE_GEO_EVENT ? exhaustiveReachOf : climbReachOf;
 
     const tiles = [tile];
@@ -1142,8 +1204,7 @@ export class DemoPipeline {
     // this download — see there for why the order is the whole point.
     const ensureStart = nowMs();
     let tilesFetched = 0;
-    const { missingTiles } = this.index.ensureScored(reach);
-    for (const missing of missingTiles) {
+    const bring = async (missing: string): Promise<void> => {
       if (signal?.aborted === true) {
         throw new DOMException("Aborted", "AbortError");
       }
@@ -1160,9 +1221,31 @@ export class DemoPipeline {
         // climb reports `left` for them rather than guessing. Silence here is
         // deliberate: one unreachable tile must not fail the whole event.
       }
+    };
+    const asked = new Set(this.index.ensureScored(reach).missingTiles);
+    for (const missing of asked) await bring(missing);
+
+    // STEP 2a: the houses. The best place can lie in a house that only the next
+    // map tile shows, and a pick made without it would have to move later. So
+    // the centre is searched until it waits for no tile any more. Only its best
+    // places are asked for, so mostly nothing is missing. A tile that does not
+    // load is not asked for twice; the centre then has no event.
+    const houses = searchHousesOf(this.index, this.table, category);
+    const tilesTheCentreNeeds = (): readonly string[] => {
+      this.index.ensureScored(reach);
+      this.index.withPinned(reach, () => searchIn([tile], { toCell, heatAt }));
+      return houses.takeMissingTiles().filter((one) => !asked.has(one));
+    };
+    let wanted = tilesTheCentreNeeds();
+    while (wanted.length > 0) {
+      for (const missing of wanted) {
+        asked.add(missing);
+        await bring(missing);
+      }
+      wanted = tilesTheCentreNeeds();
     }
     // STEP 2b — admit the neighbours whose whole reach is loaded NOW, i.e.
-    // after the centre's own download (DEC-T13, owner report 2026-09-04).
+    // after the centre's own downloads.
     //
     // The gate used to run before step 2. The centre's reach overhangs into
     // fetch tiles the refresh never loaded (the demo's Manhattan default
@@ -1188,18 +1271,6 @@ export class DemoPipeline {
       tiles.push(neighbour);
       for (const cell of cells) reach.add(cell);
     }
-    // The bbox objects are freshly built here, so identity is a safe key back to
-    // the tile CELL — which `EventTile` does not carry and the exhaustive scan
-    // needs in order to enumerate the tile's cells. Built inside the admit
-    // span: it is derivation, and billing it to `ensure` would blur the
-    // partition below (PR #417 review).
-    const cellOfBox = new Map<object, string>();
-    const boxes = tiles.map((each) => {
-      const [s, w, n, e] = boundsOfCell(each);
-      const box = { south: s, west: w, north: n, east: e };
-      cellOfBox.set(box, each);
-      return box;
-    });
     const admitMs = nowMs() - admitStart;
     deriveMs += admitMs;
     // Scores the admitted neighbours' cells too; fetches nothing, because every
@@ -1224,48 +1295,12 @@ export class DemoPipeline {
     let chunksPinnedPeak = 0;
     const event = this.index.withPinned(reach, () => {
       chunksPinnedPeak = this.index.stats.chunksPinned;
-      return newGeoEventFor({
-        user: position,
-        tiles: boxes.map((bbox) => ({ bbox })),
-        globalSeed: GEO_EVENT_SEED,
-        eventTime,
+      return searchIn(tiles, {
         toCell: countedToCell,
-        toLatLng,
         heatAt: (cell) => {
           heatLookups += 1;
-          const state = this.index.cellState(cell);
-          // `unknown` becomes `undefined`, which is what tells the climb it has
-          // run out of map. An `empty` cell is genuinely known and its heat is
-          // the multiplicative identity — collapsing the two is the ambiguity
-          // this whole round removed.
-          if (state.state === "unknown") return undefined;
-          return state.state === "empty" ? 1 : (state.score[category] ?? 1);
+          return heatAt(cell);
         },
-        neighbours: (cell) => gridDisk(cell, 1),
-        steps: CLIMB_STEPS,
-        // ONE PICK PER SPOT (owner report 2026-09-04): two tiles that climbed
-        // onto one plateau from two sides report it once. The rule (higher
-        // heat, then the smaller cell id) is inside `newGeoEventFor`; what
-        // "the same spot" means — within `MIN_PICK_SEPARATION_STEPS` — is the
-        // package's, next to the resolution ladder it is measured in.
-        sameSpot: isSameQuestSpot,
-        // THE SAME CONSTANT THE MAP DRAWS WITH. `thresholdFor` is what decides
-        // whether a cell counts as usable ground and becomes part of a region,
-        // so an event should not be placed where the map itself says it is not.
-        // Both were the identity by default, so they agreed by coincidence; now
-        // they agree by construction, and a `__threshold__` row in the rule
-        // table moves both together.
-        threshold: thresholdFor(this.table, category),
-        ...(EXHAUSTIVE_GEO_EVENT
-          ? {
-              cellsOfTile: (each: { bbox: object }) => {
-                const cell = cellOfBox.get(each.bbox);
-                return cell === undefined
-                  ? []
-                  : cellToChildren(cell, AFFORDANCE_RES);
-              },
-            }
-          : {}),
       });
     });
     const climbMs = nowMs() - climbStart;

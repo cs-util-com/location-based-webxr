@@ -55,6 +55,13 @@ path, with no DOM in it.
     going to the smaller cell id. `demo-pipeline.test.ts` rebuilds the owner's
     report from the seed: the closest cross-tile candidate pair at Cologne, a
     hot patch at their midpoint, both climbs on its plateau, one pick.
+  - **Never in a house.** The search asks `searchHousesOf`
+    (`geo-event-houses.ts`). The best place of the centre tile can wait for the
+    next map tile, whose houses reach over the rim. So the centre is searched
+    until it waits for no tile, and only then the neighbours are admitted. A tile
+    that does not load is asked for once per search, and the centre then has no
+    event: one taken without it would move later. A neighbour that waits for a
+    tile has no event either, and nothing is downloaded for it.
     - **The centre tile stays exempt**: the user is standing in it, so it is
       searched whatever it costs. Its own reach can overhang what a refresh
       loaded (one tile at Manhattan), which is a separate open question.
@@ -198,6 +205,10 @@ const lean = await pipeline.update(at, "walkable", undefined, undefined, {
 ```
 
 ## Tests
+
+`geo-event-houses.test.ts` covers the houses: an event moves out of a house that
+is built on its place, and at the rim of a map tile the next one is fetched
+before the search answers.
 
 `demo-pipeline.test.ts` covers `chunkFor` — four positions where the two
 plausible computations diverge, plus a 1600-point sweep. The rest is covered
