@@ -561,12 +561,11 @@ test("the panels dock around the 3D view at 1280 x 800, the selection in sight, 
   await test.step("the panels around the 3D view", () =>
     docksAround(page, { width: 1280, height: 800 }));
 
-  // Why: over the 3D view the debug panel stood fixed above the bottom bar,
-  // placed by the side docks' first widths. Docked, the bottom group
-  // (Problems, History, Map loading, Performance) stands there, and a list
-  // widened by its splitter or a phone's group beside the view moved
-  // without it, so the panel covered their rows. It stands in the 3D view's
-  // own pane now: inside it whatever the docks around it do.
+  // Why: the debug panel belongs to the 3D view's own pane and stays inside
+  // it whatever the docks around it do. Placed by the window instead, it
+  // would cover the rows of the bottom group (Problems, History, Map
+  // loading, Performance), of a list widened by its splitter or of a
+  // phone's group beside the view.
   await test.step("the debug panel stands inside the 3D view's pane, with the bottom group open and on a phone held sideways", async () => {
     const viewPane = page.locator(".dock-host .dock-pane-view");
     const panel = viewPane.locator("#debug-panel");
@@ -978,6 +977,23 @@ test("the docked tabs: pictures behind one load, Delete on one loses nothing, th
   await openSampleIn3d(page);
   await dockSettled(page, 1440);
 
+  // Why: with nothing selected, as after every open, Details and Files
+  // stand on a folded rail. A keyboard user must reach their moves there
+  // too, not only once a selection has opened the column.
+  await test.step("with nothing selected, Shift+F10 on a folded rail's tab opens its menu", async () => {
+    await expect(foldOf(page, "files")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    const files = tabs(page).getByRole("tab", { name: "Files", exact: true });
+    await files.focus();
+    await page.keyboard.press("Shift+F10");
+    const menu = page.getByRole("menu", { name: "Move Files to" });
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  });
+
   // Why: a station drawn into the Details while Files shows is drawn out of
   // the page; its card pictures must still load once Details shows again,
   // not stay blank until the selection changes.
@@ -1170,8 +1186,14 @@ test("the docked sides' focus and widths hold over a fold, a splitter drag and a
   // Why: folding a side to its rail takes its panel out of sight, the
   // button pressed with it; a focus left there is lost to the page, so a
   // keyboard user would start over from the top after each fold. It goes to
-  // the rail's unfold button, which keeps it while it unfolds.
-  await test.step("a side folded and unfolded by the keyboard keeps the focus on a fold button", async () => {
+  // the rail's unfold button, which keeps it while it unfolds. The list
+  // unfolds to the width it had, or each fold would cost the creator some
+  // of it: measured here, where the list is wider than at a small desk and
+  // an unfold that stops short of its width shows.
+  await test.step("a side folded and unfolded by the keyboard keeps the focus on a fold button, the list its width", async () => {
+    const listPx = widths(1440).list;
+    expect(listPx).toBe(248);
+    expect((await sideWidths(page)).list, "before the fold").toBe(listPx);
     // The list's group shows no tab strip unfolded: its own head's fold
     // button takes the focus back.
     for (const [own, id, body, back] of [
@@ -1191,6 +1213,10 @@ test("the docked sides' focus and widths hold over a fold, a splitter drag and a
         `${id} unfolded`,
       ).toBeFocused();
     }
+    await afterFrames(page, 3);
+    await expect
+      .poll(async () => (await sideWidths(page)).list, "the list unfolded")
+      .toBe(listPx);
   });
 
   // Why: each resize of the 3D view's canvas reallocates its drawing
@@ -1729,6 +1755,37 @@ test("a rearranged layout is the place kept free and comes back when the editor 
     await expect
       .poll(() => sideWidths(page))
       .toEqual({ list: after.list, column: after.column });
+  });
+
+  // Why: a turn swaps the layouts, and an arrangement saved long before it
+  // must survive as well as one changed just before it: a turn with nothing
+  // left to save must not drop what is already kept.
+  await test.step("the saved layout survives a turn to a phone's shape and back", async () => {
+    // Saved at this window's width and not written again between two reads
+    // further apart than the delay a change waits for: nothing is pending.
+    /** @type {string | null} */
+    let last = null;
+    await expect
+      .poll(
+        async () => {
+          const kept = await page.evaluate(() =>
+            window.localStorage.getItem("editor-dock-layout:desk"),
+          );
+          const settled = kept !== null && kept === last;
+          last = kept;
+          return settled && kept.includes('"width":1920');
+        },
+        { message: "the desk layout is saved", intervals: [600] },
+      )
+      .toBe(true);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await dockSettled(page, 844);
+    await expect
+      .poll(async () => (await dockState(page)).strips)
+      .toEqual([PHONE_STRIP]);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await dockSettled(page, 1920);
+    await expect.poll(() => filesBelowDetails(page)).toBe("below");
   });
 });
 
