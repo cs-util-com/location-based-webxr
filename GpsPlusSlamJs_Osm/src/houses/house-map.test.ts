@@ -1,9 +1,15 @@
 import { cellToParent, gridDisk } from "h3-js";
 import { describe, expect, it } from "vitest";
 
-import type { OsmTags } from "../model/osm-feature.js";
+import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { parseRuleTable } from "../rules/rule-table.js";
-import { AffordanceIndex } from "../score/affordance-index.js";
+import {
+  AffordanceIndex,
+  ownBoxOf,
+  roughBounds,
+  tilesTouching,
+} from "../score/affordance-index.js";
+import { SCORE_CHUNK_RES } from "../spatial/resolutions.js";
 import {
   AT_THE_RIM,
   IN_A_TILE,
@@ -366,6 +372,59 @@ describe("while map tiles are missing", () => {
     };
     expect(groundIn()).toEqual(new Set(["house"]));
     expect(groundIn(town.indexOf(tiles))).toEqual(new Set(["outside"]));
+  });
+
+  // Why this test matters: the box of a tile's download is larger than its
+  // hexagon, so the next tile can bring a house that was mapped after the older
+  // tile was downloaded. Its ground counted as outside. On one of the two sides
+  // the tile that brings it has the lower id, on the other the higher one.
+  describe.each([1, -1])("at a rim, on side %d", (side) => {
+    // On the line from the rim to the middle of a tile, 12 m from the rim.
+    const inward = new LittleTown(AT_THE_RIM).frame.toEnu(IN_A_TILE);
+    const length = Math.hypot(inward.x, inward.y);
+    const x = (side * 12 * inward.x) / length;
+    const y = (side * 12 * inward.y) / length;
+    const walls = [x - 5, y - 5, x + 5, y + 5] as const;
+    const town = new LittleTown(AT_THE_RIM).draw(house, walls, 7);
+    const at = town.cellAt(x, y);
+    const [feature] = town.features;
+    const box = feature === undefined ? null : roughBounds(feature);
+    if (box === null) throw new Error("no house");
+    const own = tilesTouching(box);
+
+    /** The town, with this in the only tile the house stands in. */
+    const withOwn = (features: OsmFeature[], built = town) =>
+      mapOf(
+        town,
+        town.indexOf(
+          built
+            .tiles()
+            .map((tile) =>
+              own.includes(tile.tile) ? { ...tile, features } : tile,
+            ),
+        ),
+      );
+
+    it("sees a house that only the next tile knows", () => {
+      expect(own).toHaveLength(1);
+      const chunk = cellToParent(at, SCORE_CHUNK_RES);
+      expect(tilesTouching(ownBoxOf(chunk)).length).toBeGreaterThan(1);
+      expect(withOwn([]).groundAt(at)).toBe("house");
+    });
+
+    // What its own tile says about it counts, whatever the next one has.
+    it("sees none where its own tile says it is no building", () => {
+      const gone = new LittleTown(AT_THE_RIM).draw(lawn, walls, 7).features;
+      expect(withOwn(gone).groundAt(at)).toBe("outside");
+    });
+
+    // Its parts are as new as the house: a market that is only a roof is open.
+    it("takes the parts of such a house from the same tile", () => {
+      const market = new LittleTown(AT_THE_RIM)
+        .draw(house, walls, 7)
+        .draw({ "building:part": "roof" }, walls, 8);
+      expect(withOwn([], market).groundAt(at)).toBe("outside");
+    });
   });
 
   // Why this test matters: a place in a hall is moved within its cell, and only

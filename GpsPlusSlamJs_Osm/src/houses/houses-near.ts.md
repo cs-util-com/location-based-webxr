@@ -34,6 +34,11 @@ of the public API.
 - Of a house in two states the one in the tile with the higher id counts, as
   for the ratings. Where it is no building in that tile there is no house, also
   when only the far end of the older copy touches that tile.
+- **A house that none of its own tiles knows is still a house.** The box of a
+  tile's download is larger than its hexagon, so the next tile can bring a house
+  that was mapped after the older tile was downloaded. That tile is then asked
+  along with the house's own ones, for its parts too. It is seen only from
+  chunks that touch the tile which knows it.
 - Two caches, 1,024 chunks and 8,192 houses. The buildings of a tile are sorted
   into squares of about 110 m once and go with the tile.
 - Not made for buildings on 180 degrees or around a pole.
@@ -50,3 +55,4 @@ if ("missing" in near) await fetchAll(near.missing);
 `house-map.test.ts` and `house-map.property.test.ts`: outlines with parts, roofs,
 parts without walls, a kiosk under a roof, missing tiles, a house in two states,
 a house that is gone in one of them, map objects and tiles in another order.
+A house that only the next tile knows, on either side of a rim.
