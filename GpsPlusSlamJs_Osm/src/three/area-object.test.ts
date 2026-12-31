@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
-import type { AreaTiles } from "../mesh/area-tiles.js";
+import { AREA_RIM_REACH_M, type AreaTiles } from "../mesh/area-tiles.js";
 import { areaObject } from "./area-object.js";
 
 /** One triangle on the ground, facing up. */
@@ -28,7 +28,62 @@ function compiled(
   return parameters;
 }
 
+/** One float of the shader's own text, for the distances of one pixel. */
+function shaderFloat(
+  name: string,
+  edges: { x: number; y: number },
+  pixelM: number,
+) {
+  const { fragmentShader } = compiled(areaObject(TILES, 0x40a060).material);
+  const line = /float areaLine\([^)]*\) \{([^}]*)\}/.exec(fragmentShader)![1]!;
+  const value = new RegExp(`float ${name} = ([^;]*);`).exec(
+    fragmentShader,
+  )![1]!;
+  const clamp = (x: number) => Math.min(1, Math.max(0, x));
+  const smoothstep = (a: number, b: number, x: number) => {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  const step = (edge: number, x: number) => (x < edge ? 0 : 1);
+  // The shader's floats read as JavaScript once their type is gone.
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the shader's own text, run as it is
+  const run = new Function(
+    "smoothstep",
+    "step",
+    "max",
+    "vAreaEdges",
+    "pixelM",
+    `const areaLine = (d, m, pixelM) => {${line.replaceAll("float ", "const ")}};
+     return ${value};`,
+  );
+  return run(smoothstep, step, Math.max, edges, pixelM) as number;
+}
+
 describe("areaObject", () => {
+  // WHY THIS TEST MATTERS: a line is at least a pixel wide, and the distance
+  // to the edge stops at its reach. From about 9 km a pixel is wider than
+  // that, every point counted as edge and the area was a filled disc.
+  it("keeps its inside free of the outline from any height", () => {
+    for (const pixelM of [0.05, 0.5, 5, 9.9, 11, 15, 40]) {
+      const inside = { x: AREA_RIM_REACH_M, y: 2 };
+      const edge = { x: 0, y: 0 };
+      for (const line of ["wide", "bright"]) {
+        expect(shaderFloat(line, inside, pixelM), `${line} ${pixelM}`).toBe(0);
+        expect(shaderFloat(line, edge, pixelM), `${line} ${pixelM}`).toBe(1);
+      }
+    }
+  });
+
+  // WHY THIS TEST MATTERS: a caller fades an area through its opacity or a
+  // patch on the alpha before this one. An alpha written over would undo it.
+  it("keeps the strength that it is handed", () => {
+    const { fragmentShader } = compiled(areaObject(TILES, 0x40a060).material);
+    expect(fragmentShader).toContain("ink *= diffuseColor.a;");
+    expect(fragmentShader.indexOf("ink *= diffuseColor.a;")).toBeLessThan(
+      fragmentShader.indexOf("discard"),
+    );
+  });
+
   // WHY THIS TEST MATTERS: the lines are drawn from the two distances. When
   // the attribute is missing or named differently every point reads 0, and
   // the whole area is painted as outline.

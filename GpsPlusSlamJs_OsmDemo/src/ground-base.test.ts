@@ -8,6 +8,7 @@ import {
   createCutPlacer,
   createGroundBase,
   feedGlobeGround,
+  LEAVES_BY_STRENGTH,
 } from "./ground-base.js";
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -523,6 +524,29 @@ describe("the houses on that ground", () => {
     }
     base.follow(1000);
     expect(valueOf(shader, "baseOn")).toBe(0);
+  });
+
+  // Why this matters: an area is drawn in its hue at full strength, so mixing
+  // its colour into the ground's left a pale dot at 25 km where the houses
+  // are gone. It leaves by its strength, by the houses' own share.
+  it("let an area's strength fall with the houses", () => {
+    const { base } = setup();
+    const area = new THREE.MeshBasicMaterial({ transparent: true });
+    area.userData[LEAVES_BY_STRENGTH] = true;
+    const wall = new THREE.MeshStandardMaterial();
+    base.paintCity(houses(area, wall));
+    const shader = compiled(area, "basic");
+    const code = shader.fragmentShader
+      .split("#include <color_fragment>")[1]!
+      .split("#include")[0]!;
+    expect(code).toContain("diffuseColor.a *= own;");
+    expect(code).not.toContain("diffuseColor.rgb");
+    const house = compiled(wall, "standard");
+    const share = /float own = [^;]*;/;
+    expect(share.exec(code)![0]).toBe(share.exec(house.fragmentShader)![0]);
+    expect(shader.uniforms["basePaint"]).toBe(house.uniforms["basePaint"]);
+    // Two programs: under one key three.js would hand one the other's.
+    expect(area.customProgramCacheKey()).not.toBe(wall.customProgramCacheKey());
   });
 
   // Why this matters: trees and furniture are instances. Without their own

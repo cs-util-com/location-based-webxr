@@ -1,135 +1,77 @@
 /**
  * Where the drawn city ends, as a small map around it: how far a place lies
- * beyond the loaded map cells, and whether the houses there reach the edge, so
- * that the land beyond would be a town too. Pure numbers in the scene's plane
- * (x east, z south, metres).
+ * beyond the loaded map cells. Pure numbers in the scene's plane (x east,
+ * z south, metres).
  *
  * @see city-edge.ts.md
  */
-import { smoothstep } from "./easing.js";
+import { FOG_EDGE_CELLS } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog-maps";
 
-/** The map's cells along each side. */
-export const EDGE_MAP_CELLS = 96;
 /** The map goes on this far around the loaded cells, metres. */
 const MARGIN_M = 1500;
-/** A square of this width is built on when a house corner lies in it, metres. */
-const HOUSE_SQUARE_M = 50;
-/** One corner in so many is read: a house has at least eight. */
-const CORNER_STEP = 8;
-/** The land inside the edge is judged this far around its nearest point, metres. */
-const LOOK_M = 400;
-/** The share of built-on squares: none of a town, and all of one. */
-const TOWN_SHARE = Object.freeze({ none: 0.15, all: 0.5 });
 
 interface PlanePoint {
   readonly x: number;
   readonly z: number;
 }
 
-/** A drawn map cell. */
-export interface EdgePart {
-  /** Its outline in the scene, in order, closed by itself. */
-  readonly outline: readonly PlanePoint[];
-  /** The corners of its houses as x, y, z, before the shift. */
-  readonly houses: readonly Float32Array[];
-  readonly shift: PlanePoint;
-}
+/** A drawn map cell's outline in the scene, in order, closed by itself. */
+export type EdgePart = readonly PlanePoint[];
 
 export interface CityEdgeMap {
   readonly centre: PlanePoint;
   readonly halfM: number;
-  /** Per cell, the smallest z first: metres beyond the edge, town 0 to 1. */
+  /** Per cell, the smallest z first: metres beyond the edge. */
   readonly data: Float32Array;
 }
 
-/** The point of the segment a-b nearest to `p`. */
-function nearestOn(p: PlanePoint, a: PlanePoint, b: PlanePoint): PlanePoint {
-  const x = b.x - a.x;
-  const z = b.z - a.z;
-  const length2 = x * x + z * z;
-  const t = length2 === 0 ? 0 : ((p.x - a.x) * x + (p.z - a.z) * z) / length2;
-  const on = Math.min(1, Math.max(0, t));
-  return { x: a.x + x * on, z: a.z + z * on };
+/** An outline with a circle around it, to pass over what is too far away. */
+interface Bounded {
+  readonly outline: EdgePart;
+  readonly centre: PlanePoint;
+  readonly radiusM: number;
 }
 
-function contains(outline: readonly PlanePoint[], p: PlanePoint): boolean {
+function bounded(outline: EdgePart): Bounded {
+  const centre = { x: 0, z: 0 };
+  for (const { x, z } of outline) {
+    centre.x += x / outline.length;
+    centre.z += z / outline.length;
+  }
+  let radiusM = 0;
+  for (const { x, z } of outline) {
+    radiusM = Math.max(radiusM, Math.hypot(x - centre.x, z - centre.z));
+  }
+  return { outline, centre, radiusM };
+}
+
+/** The square of the way from a place to an outline; 0 inside it. */
+function beyondOutline2(outline: EdgePart, x: number, z: number): number {
+  let best2 = Infinity;
   let inside = false;
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length]!;
-    if (a.z > p.z === b.z > p.z) return;
-    if (p.x < a.x + ((p.z - a.z) / (b.z - a.z)) * (b.x - a.x)) inside = !inside;
-  });
-  return inside;
-}
-
-/** The edge's point nearest to `p`; undefined for a `p` in a cell. */
-function nearestEdge(
-  parts: readonly EdgePart[],
-  p: PlanePoint,
-): (PlanePoint & { readonly awayM: number }) | undefined {
-  let best: (PlanePoint & { awayM: number }) | undefined;
-  for (const { outline } of parts) {
-    if (contains(outline, p)) return undefined;
-    outline.forEach((a, i) => {
-      const on = nearestOn(p, a, outline[(i + 1) % outline.length]!);
-      const awayM = Math.hypot(on.x - p.x, on.z - p.z);
-      if (best === undefined || awayM < best.awayM) best = { ...on, awayM };
-    });
-  }
-  return best;
-}
-
-/** Which squares of a grid over the map have a house, and are in a cell. */
-function builtGrid(
-  parts: readonly EdgePart[],
-  centre: PlanePoint,
-  halfM: number,
-) {
-  const side = Math.ceil((2 * halfM) / HOUSE_SQUARE_M);
-  const column = (x: number) =>
-    Math.floor((x - centre.x + halfM) / HOUSE_SQUARE_M);
-  const row = (z: number) =>
-    Math.floor((z - centre.z + halfM) / HOUSE_SQUARE_M);
-  const built = new Uint8Array(side * side);
-  for (const { houses, shift } of parts) {
-    for (const corners of houses) {
-      for (let i = 0; i + 2 < corners.length; i += 3 * CORNER_STEP) {
-        const c = column(corners[i]! + shift.x);
-        const r = row(corners[i + 2]! + shift.z);
-        if (c >= 0 && c < side && r >= 0 && r < side) built[r * side + c] = 1;
-      }
+  let a = outline[outline.length - 1]!;
+  for (const b of outline) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (a.z > z !== b.z > z && x < a.x + ((z - a.z) / dz) * dx) {
+      inside = !inside;
     }
+    const length2 = dx * dx + dz * dz;
+    const t = length2 === 0 ? 0 : ((x - a.x) * dx + (z - a.z) * dz) / length2;
+    const on = Math.min(1, Math.max(0, t));
+    const awayX = a.x + dx * on - x;
+    const awayZ = a.z + dz * on - z;
+    best2 = Math.min(best2, awayX * awayX + awayZ * awayZ);
+    a = b;
   }
-  const loaded = new Uint8Array(side * side);
-  for (let i = 0; i < loaded.length; i++) {
-    const p = {
-      x: centre.x - halfM + ((i % side) + 0.5) * HOUSE_SQUARE_M,
-      z: centre.z - halfM + (Math.floor(i / side) + 0.5) * HOUSE_SQUARE_M,
-    };
-    if (parts.some(({ outline }) => contains(outline, p))) loaded[i] = 1;
-  }
-  const reach = Math.ceil(LOOK_M / HOUSE_SQUARE_M);
-  /** The built-on share of the loaded land around a point. */
-  return (p: PlanePoint): number => {
-    let land = 0;
-    let houses = 0;
-    for (let r = row(p.z) - reach; r <= row(p.z) + reach; r++) {
-      if (r < 0 || r >= side) continue;
-      for (let c = column(p.x) - reach; c <= column(p.x) + reach; c++) {
-        if (c < 0 || c >= side || loaded[r * side + c] === 0) continue;
-        land += 1;
-        houses += built[r * side + c]!;
-      }
-    }
-    return land === 0 ? 0 : houses / land;
-  };
+  return inside ? 0 : best2;
 }
 
 /** The map for the drawn cells; undefined without one. */
 export function cityEdgeMap(
   parts: readonly EdgePart[],
 ): CityEdgeMap | undefined {
-  const points = parts.flatMap(({ outline }) => outline);
+  const points = parts.flat();
   if (points.length === 0) return undefined;
   const min = { x: Infinity, z: Infinity };
   const max = { x: -Infinity, z: -Infinity };
@@ -141,19 +83,30 @@ export function cityEdgeMap(
   }
   const centre = { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 };
   const halfM = Math.max(max.x - min.x, max.z - min.z) / 2 + MARGIN_M;
-  const shareAt = builtGrid(parts, centre, halfM);
-  const n = EDGE_MAP_CELLS;
-  const data = new Float32Array(n * n * 2);
+  const n = FOG_EDGE_CELLS;
+  const data = new Float32Array(n * n);
+  const cells = parts.filter((part) => part.length > 0).map(bounded);
+  // A place's nearest cell is mostly its neighbour's: asked first, it lets
+  // nearly all the others be passed over.
+  let nearest = cells[0]!;
   for (let i = 0; i < n * n; i++) {
-    const p = {
-      x: centre.x + (((i % n) + 0.5) / n - 0.5) * 2 * halfM,
-      z: centre.z + ((Math.floor(i / n) + 0.5) / n - 0.5) * 2 * halfM,
-    };
-    const edge = nearestEdge(parts, p);
-    data[i * 2] = edge?.awayM ?? 0;
-    const { none, all } = TOWN_SHARE;
-    const share = (shareAt(edge ?? p) - none) / (all - none);
-    data[i * 2 + 1] = smoothstep(Math.min(1, Math.max(0, share)));
+    const x = centre.x + (((i % n) + 0.5) / n - 0.5) * 2 * halfM;
+    const z = centre.z + ((Math.floor(i / n) + 0.5) / n - 0.5) * 2 * halfM;
+    const first = nearest;
+    let best2 = beyondOutline2(first.outline, x, z);
+    for (const cell of cells) {
+      if (best2 === 0) break;
+      if (cell === first) continue;
+      const awayX = cell.centre.x - x;
+      const awayZ = cell.centre.z - z;
+      const reachM = cell.radiusM + Math.sqrt(best2);
+      if (awayX * awayX + awayZ * awayZ >= reachM * reachM) continue;
+      const beyond2 = beyondOutline2(cell.outline, x, z);
+      if (beyond2 >= best2) continue;
+      best2 = beyond2;
+      nearest = cell;
+    }
+    data[i] = Math.sqrt(best2);
   }
   return { centre, halfM, data };
 }

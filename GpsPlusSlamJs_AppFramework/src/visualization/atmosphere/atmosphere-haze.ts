@@ -59,10 +59,19 @@ import {
   HORIZON_VEIL_GLSL,
   horizonVeilRise,
 } from './horizon-veil.js';
-import {
-  HAZE_GROUND_LAYER_GLSL,
-  type HazeGroundLayer,
-} from './haze-ground-layer.js';
+
+/**
+ * What a page lays on every lit surface before the air goes over it. `glsl`
+ * declares its uniforms and
+ * `vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way)`,
+ * scene-linear, `eye` and the unit `dir` in the scene's world.
+ */
+export interface HazeGroundLayer {
+  /** Names the program: two layers of one name must have one `glsl`. */
+  readonly name: string;
+  readonly glsl: string;
+  readonly uniforms: Readonly<Record<string, THREE.IUniform>>;
+}
 
 /** Thrown when three's shader no longer contains a chunk the patch hooks. */
 export class HazeAnchorError extends Error {
@@ -591,15 +600,8 @@ if (atmHazeMode > 0.5 && ATM_HAZE_WATER > 0.0) {
 /** The haze's last line: what is kept of the surface under the haze. */
 const HAZE_MIX = '  gl_FragColor.rgb = gl_FragColor.rgb * atmHazeKeep';
 
-/**
- * With a ground layer its share goes into what is kept, before the mix. A
- * material that knows its water keeps the layer off it (`ATM_HAZE_LAND`).
- */
-const KEEP_UNDER_LAYER = /* glsl */ `  float atmLayerKept = atmLayerKeep(cameraPosition, atmViewDir, atmHazeWay);
-  #ifdef ATM_HAZE_LAND
-    atmLayerKept = mix(1.0, atmLayerKept, ATM_HAZE_LAND);
-  #endif
-  atmHazeKeep *= atmLayerKept;
+/** A ground layer lies on the ground, so the air goes over it. */
+const GROUND_LAYER = /* glsl */ `  gl_FragColor.rgb = atmGroundLayer(gl_FragColor.rgb, cameraPosition, atmViewDir, atmHazeWay);
 `;
 
 const FRAGMENT_FOG = /* glsl */ `#ifdef USE_FOG
@@ -702,8 +704,8 @@ export interface AtmosphereHazeOptions {
    */
   readonly alongView?: boolean;
   /**
-   * Compile in a low haze over the ground beyond an edge
-   * (`haze-ground-layer.ts`). Without it the shader has no trace of it.
+   * Compile in a layer that lies on the ground, under the air, such as the
+   * ground fog (`ground-fog.ts`). Without it the shader has no trace of it.
    */
   readonly groundLayer?: HazeGroundLayer | undefined;
 }
@@ -1066,7 +1068,7 @@ export class AtmosphereHaze {
     return [
       'atmosphere-haze',
       ...(this.alongView ? ['along-view'] : []),
-      ...(this.groundLayer === undefined ? [] : ['ground-layer']),
+      ...(this.groundLayer === undefined ? [] : [this.groundLayer.name]),
       ...(mirrors ? ['drawn-sky'] : []),
     ].join('-');
   }
@@ -1086,8 +1088,8 @@ export class AtmosphereHaze {
     const own = mirrors ? `${MIRROR_IN_PAINT}${option.haze}` : option.haze;
     if (this.groundLayer === undefined) return { pars, haze: own };
     return {
-      pars: `${pars}${HAZE_GROUND_LAYER_GLSL}`,
-      haze: own.replace(HAZE_MIX, `${KEEP_UNDER_LAYER}${HAZE_MIX}`),
+      pars: `${pars}${this.groundLayer.glsl}`,
+      haze: own.replace(HAZE_MIX, `${GROUND_LAYER}${HAZE_MIX}`),
     };
   }
 

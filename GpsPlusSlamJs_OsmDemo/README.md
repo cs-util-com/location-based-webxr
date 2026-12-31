@@ -220,11 +220,12 @@ Read-only link keys, read once at boot and never written back:
   houses change or the view moves on, never per frame.
 - `treeform=trunk|crown` draws the mapped street trees with or without trunks.
   Without the key they have trunks. The woods have their own trees and do not follow it.
-- `cityhaze=<0.25 to 4>` (a trial) lays a low haze over the ground from where the
-  loaded cells end, so that the edge of the houses does not show; 1 is the usual.
-  `fartown=<0 to 1>` (a trial) gives the land beyond that edge a town's colours in
-  a rough pattern of blocks, where the houses reach the edge. Neither lies over
-  water, and both leave between 3 and 12 km over the city. No draw call more.
+- `cityhaze=m4|m2|off` picks the fog on the land around the loaded cells, which
+  hides the line where the houses stop. Without the key it is `m4`: few great
+  banks that drift in the valleys, in a clean haze; `m2` has more and lower banks,
+  `off` has none. Most banks are there in the morning, few at a summer noon, and
+  hills stand out of them. It comes in once the land around the city is loaded,
+  and leaves between 3 and 12 km over the city. No draw call more.
 - `streetlight=<0.5 to 4>` (a trial) lights the streets after sunset: the roads
   glow in a warm tone by their class, and points of light stand at the mapped
   lamps and every 35 m along a lit road that has none mapped. Not a light source:
