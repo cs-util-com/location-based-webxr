@@ -37,7 +37,7 @@ places never move a spot.
 - **Nothing is placed in a house.** A try starts from a cell that is outside,
   and the middle of the ground is outside as well: a small cell is 8 m wide and
   can lie on both sides of a wall. The rest of the ground may reach over a wall.
-  To forbid that costs 7 to 9 % of the places from 12 m of ground on.
+  To forbid that costs 6 to 8 % of the places from 12 m of ground on.
 - **A usable house is the last resort.** Only when nothing fits outside a second
   row of 80 tries starts from the cells in usable houses. Until then nobody asks
   which house is usable, because that can take more map. A drawn point is up to
