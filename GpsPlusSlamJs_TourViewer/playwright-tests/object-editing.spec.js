@@ -245,6 +245,7 @@ test("Delete offers Undo beside its outcome, which brings a hosted pin back; the
     /Deleted "Fixture pin"/,
   );
   await expect(row(page, "Fixture pin")).toHaveCount(0);
+  await expect(page.getByTestId("object-undo")).toHaveText("Undo delete");
   await page.getByTestId("object-undo").click();
   await expect(page.getByTestId("object-list-note")).toHaveText(
     /Restored "Fixture pin"/,

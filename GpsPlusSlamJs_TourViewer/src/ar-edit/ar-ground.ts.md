@@ -6,7 +6,7 @@ The height of the ground an AR gesture works on: what an item's height is counte
 
 ## Public API
 
-- `groundBelow({ view, foot, edgeM?, surfaceAt, last, maxLiftM })` -> `Ground`: the height `y` (m), and `guessed` where no mesh showed it, now or before.
+- `groundBelow({ view, foot, edgeM?, surfaceAt, last, maxLiftM })` -> `Ground`: the height `y` (m), and `guessed` where no mesh showed it, now or before. `meshY`: the mesh's own height, also where the item's lower edge is under it and `y` with it; absent where none was seen.
   - `edgeM`: how high over its foot the item's lower edge is; a picture's pose is its middle. Absent: at its foot.
   - `foot`: where the item stands (`ArItem.foot`).
   - `surfaceAt(ndc)`: the scanned mesh under a screen point (`CreatorSetup.gestures.surfaceAt`), or null without a mesh. A hit is a point with `up`, how far its surface faces upwards.
@@ -15,6 +15,7 @@ The height of the ground an AR gesture works on: what an item's height is counte
 - `groundAround({ view, spot, surfaceAt, maxLiftM })` -> the height of the mesh at a spot, searched from `spot.y` down, or from up to 1.6 m higher where the mesh is over it; null where it is not seen. For an item that stands in the ground and was moved: it goes along with the ground.
 - `heightOn(newY, item, edgeM, ground)` -> the height of an item's pose once it is put on level ground at `newY`. `item`: its `foot` and whether that is the `middle` of it (`ArItem`).
   - One that hangs, its lower edge more than 0.3 m over `ground`, is as far over the new ground as it was over the old one.
+  - One that was raised keeps that height: any other than a picture or a video, its pose more than 0.3 m over the mesh (`meshY`). A new model whose pose is its middle stands half in the ground, and its creator raises it until it stands on it; its lower edge is on the ground then, and only its pose shows that it was raised. The price: one raised by 0.3 m or less, so one up to 0.6 m high that was raised by half of itself, goes back onto its pose.
   - One that stands comes to stand as a newly placed item does: a picture and a video on their lower edge, any other on its pose.
   - Where `ground` is only guessed, a picture or a video is held against `newY`, so on a level floor it keeps its height; any other stands. The price: without a mesh, a picture that stood on a table floats at the table's height over the floor.
   - 0.3 m: a scanned mesh lies up to 16 to 30 cm off. At 0.15 an item that stands would be taken for a hanging one and float by the mesh's error; at 0.5 a picture hung low would drop to the floor.
@@ -84,4 +85,4 @@ const pose = overGround(item, groundY);
 
 ## Tests
 
-`ar-ground.property.test.ts`, against a raycast floor, table, wall, slope and crate that end 6 m away (6000 cases of each were run once): the ground for an item on and over each; what hides it; the fallbacks and their order; what a pixel is worth at every height of the item; never over the item; the lower edge of an item whose pose is its middle; the ground beside, up a kerb and down a step; the number of questions; the sweep; the height on another ground (`heightOn`) for what hangs, what stands and a guessed ground, on both sides of 0.3 m.
+`ar-ground.property.test.ts`, against a raycast floor, table, wall, slope and crate that end 6 m away (6000 cases of each were run once): the ground for an item on and over each; what hides it; the fallbacks and their order; what a pixel is worth at every height of the item; never over the item; the lower edge of an item whose pose is its middle; the ground beside, up a kerb and down a step; the number of questions; the sweep; the height on another ground (`heightOn`) for what hangs, what was raised, what stands and a guessed ground, on both sides of 0.3 m.

@@ -164,7 +164,8 @@ that step.
          "×" closes it, and so does letting it go at the lower edge.
      - **"More"** has "Move to the ring" - for a photo, a sign or a model as
        well as a pin, which keeps facing the way it faced - and "Delete". What
-       hangs keeps its height over the ground; what stands is put on it.
+       hangs, or was raised by more than 0.3 m, keeps its height over the
+       ground; what stands is put on it.
      - "×" on the card, or a tap on nothing, goes back to placing.
    - **Changing a station:** the line above the buttons names the station you
      stand in. A tap on it opens the same sheet with the station's name,

@@ -130,6 +130,9 @@ export interface Ground {
   /** No mesh showed it, now or before: it is the item's own lower edge or a
    *  plane well under the eye. */
   readonly guessed: boolean;
+  /** The mesh's own height, which `y` is under where the item reaches below
+   *  it. Absent: none was seen, or it is `y`. */
+  readonly meshY?: number | undefined;
 }
 
 /** What the ground is looked for with. */
@@ -197,19 +200,21 @@ export function* searchGround(
   const guessed = mesh === null && (last?.guessed ?? true);
   // Out of reach: the item is in the air, whatever was seen far below.
   if (edge - y > maxLiftM) return { y: edge, guessed: true };
-  return { y: Math.min(y, edge), guessed };
+  const meshY = mesh ?? last?.meshY;
+  return { y: Math.min(y, edge), guessed, meshY };
 }
 
-/** An item whose lower edge is farther than this over its ground hangs (m); a
- *  scanned mesh can lie nearly as far under one that stands. */
+/** An item that is farther than this over where a new one stands hangs, or was
+ *  raised (m); a scanned mesh can lie nearly as far under one that stands. */
 const HANGS_FROM_M = 0.3;
 
 /**
  * The height of an item's pose once it is put on level ground at `newY`: as
- * far over that as it hung over its own `ground`, or on it as a new item is:
- * on its pose, or on its lower edge where the pose is its `middle`. Where
- * nothing showed its ground, the latter is held against `newY`, and any other
- * stands. `edgeM`: how high over its foot its lower edge is.
+ * far over that as it hung over its own `ground` or was raised there, or on it
+ * as a new item is: on its pose, or on its lower edge where the pose is its
+ * `middle`. Where nothing showed its ground, the latter is held against
+ * `newY`, and any other stands. `edgeM`: how high over its foot its lower edge
+ * is.
  */
 export function heightOn(
   newY: number,
@@ -218,11 +223,10 @@ export function heightOn(
   ground: Ground,
 ): number {
   const { y } = item.foot;
-  const low = y + Math.min(0, edgeM);
-  const liftM = item.middle ? y - low : 0;
-  const guess = liftM > 0 ? newY : low;
-  const wasY = ground.guessed ? guess : ground.y;
-  return newY + (low - wasY > HANGS_FROM_M ? y - wasY : liftM);
+  const standsM = item.middle ? Math.max(0, -edgeM) : 0;
+  const guess = standsM > 0 ? newY : y;
+  const overM = y - (ground.guessed ? guess : (ground.meshY ?? ground.y));
+  return newY + (overM - standsM > HANGS_FROM_M ? overM : standsM);
 }
 
 /** Steps up from a point under the ground until one is over it (m). */

@@ -4357,8 +4357,11 @@ function folderMove(
 ): TourDocumentState {
   const pose = readPose(payload.pose);
   if (pose === null) return before;
-  return folderReframe(before, payload, (old) =>
-    sameJson(old.pose ?? null, pose) ? null : { ...old, pose },
+  return folderReframe(
+    before,
+    payload,
+    (old) => (sameJson(old.pose ?? null, pose) ? null : { ...old, pose }),
+    true,
   );
 }
 
@@ -4517,6 +4520,8 @@ function folderPivotCentre(
  * it. Its written items follow by themselves (a frame's folder holds
  * their poses in it, `withWrittenBlocks`); those this page holds an entry
  * for are moved with it, each through the old and the new folders.
+ * `byHand`: raised, they come out of the ground (`posedInGround`), and one
+ * whose depth that changes gets an entry, for no frame holds a depth.
  * `before` for a station or folder it lacks, no change, or a change that
  * would take any of its items beyond its station's bound.
  */
@@ -4528,6 +4533,7 @@ function folderReframe(
     readonly what: string;
   },
   change: (old: TourFolder) => TourFolder | null,
+  byHand = false,
 ): TourDocumentState {
   if (before.written === null) return before;
   const frame = before.stations.find((s) => s.id === payload.stationId);
@@ -4543,6 +4549,7 @@ function folderReframe(
   };
   const nextChains = folderChains(moved);
   const pending = new Set(before.placed.map((p) => p.object.id));
+  const stations = manifestToWrite(before)?.stations ?? [];
   let placed = before.placed;
   for (const { object } of documentObjects(before)) {
     if (
@@ -4556,9 +4563,12 @@ function folderReframe(
       folderChainOf(object, nextChains),
       decomposeTourFolderPath(folderChainOf(object, chains), inStation),
     );
-    const carried = { ...object, geo: itemGeoPose(local, frame.geo) };
+    const geo = itemGeoPose(local, frame.geo);
+    const carried = byHand
+      ? posedInGround(object, geo, itemScale(stations, object))
+      : { ...object, geo };
     if (!fitsStation(carried.geo, frame.id, [moved])) return before;
-    if (pending.has(object.id))
+    if (pending.has(object.id) || carried.groundM !== object.groundM)
       placed = upsertPlaced(placed, { object: carried });
   }
   return edited(
@@ -5498,17 +5508,43 @@ interface SettleApplied {
   /** The code in hand after them (its text wins, `withHand`). */
   readonly hand: LevelText | null;
   readonly what: string;
+  /** What the settle would have made with the codes it changed by itself
+   *  kept where they stood: the state an undo of the settle leads to, as a
+   *  step of its own before the settle's. Absent: the state before it. */
+  readonly kept?: SettleKept;
 }
 
-/** A settle's changes and codes as ONE step (plan M3b, Q-D): each change
- *  by its own rule in order, then the codes saved, the hand's text
- *  winning; the step keeps each code's earlier text, so its undo puts it
- *  back. `before` when it moves nothing and changes no saved text. */
+/** A settle with every stored code kept: its moves, and the codes it
+ *  refined from the visit's own measurements. */
+export interface SettleKept {
+  readonly changes: readonly SettleChange[];
+  readonly codes: readonly LevelText[];
+}
+
+/** A settle's changes and codes as ONE step, or as two with `kept`: first
+ *  what the settle makes with the codes kept, then the rest. Both are made
+ *  from `before`, so the document ends the same to the last digit. */
 function applySettle(
+  before: TourDocumentState,
+  { kept, ...settle }: SettleApplied,
+): TourDocumentState {
+  if (before.written === null) return before;
+  const first =
+    kept === undefined
+      ? before
+      : settleStep(before, before, { ...kept, hand: null, what: settle.what });
+  return settleStep(first, before, settle);
+}
+
+/** The step from `from` to what a settle makes of `before`: each change
+ *  by its own rule in order, then the codes saved, the hand's text
+ *  winning; the step keeps the text each code has in `from`, so its undo
+ *  puts it back. `from` when nothing moves and no saved text changes. */
+function settleStep(
+  from: TourDocumentState,
   before: TourDocumentState,
   { changes, codes, hand, what }: SettleApplied,
 ): TourDocumentState {
-  if (before.written === null) return before;
   let moved = before;
   for (const change of changes) {
     moved =
@@ -5516,20 +5552,20 @@ function applySettle(
         ? stationMove(moved, change.stationId, change.geo, what)
         : objectKept(moved, change.object, what);
   }
-  const was = bookOf(before.codes);
-  let book = was;
+  let book = bookOf(before.codes);
   for (const level of codes) book = withSaved(book, level);
   const coded = withBook(before, book, hand).codes;
   // Undone: each code back from its new text to the one it had.
+  const was = bookOf(from.codes);
   const stepCodes = coded.book.flatMap((code): StepCode[] => {
     const earlier = was.get(code.levelId)?.saved ?? null;
     return code.saved === earlier
       ? []
       : [{ id: code.levelId, from: code.saved, to: earlier }];
   });
-  if (moved === before && stepCodes.length === 0) return before;
+  if (moved === before && stepCodes.length === 0) return from;
   const after = edited(
-    before,
+    from,
     {
       placed: moved.placed,
       stations: moved.stations,
@@ -6041,9 +6077,9 @@ const tourDocumentSlice = createSlice({
     ) {
       return numberSet(plain(state), action.payload);
     },
-    /** A settle (plan M3b, Q-D): its station and object moves in its own
-     *  order and the codes it re-minted, as ONE step - its undo takes them
-     *  all back, each code's earlier text included (`applySettle`). The
+    /** A settle: its station and object moves in its own order and the
+     *  codes it re-minted, as ONE step - its undo takes them all back, each
+     *  code's earlier text included, or leads to `kept` (`applySettle`). The
      *  hand is named after the codes, as every code action names it. */
     settleApplied(state, action: PayloadAction<SettleApplied>) {
       return applySettle(plain(state), action.payload);

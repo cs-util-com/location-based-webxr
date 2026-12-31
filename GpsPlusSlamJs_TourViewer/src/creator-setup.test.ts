@@ -2084,6 +2084,47 @@ describe("work made before the tour's draft opened reaches it", () => {
     expect([next(), next(), next()]).toEqual(["Gate", "Mill", ""]);
   });
 
+  // Why: the words belong to the tour they were typed in. Closing it drops
+  // the pins that waited, and the first form in the next tour offered the
+  // words of the last one: one tap on Save publishes them there. The words
+  // still in the field stayed in it. They stand nowhere else, so the page
+  // asks before the tour closes and they go.
+  it.each([
+    ["waits", ""],
+    ["came back", "Gate"],
+    ["is on its way back", ""],
+    ["is in the field", "Bridge"],
+  ])(
+    "gives no text of a closed tour to the next one (it %s)",
+    async (text, inField) => {
+      const w = await pinOverOffer();
+      w.save("Mill");
+      const back = text === "came back" || text === "is on its way back";
+      if (back) w.dom.draftRestore.click();
+      if (text === "is in the field") w.dom.pinLabel.value = "Bridge";
+      await settle();
+      if (text === "is on its way back") w.dom.pinCancel.click();
+      expect(w.dom.pinLabel.value).toBe(inField);
+      expect(w.setup.leaveNeedsConfirm(), "it asks first").toBe(true);
+      // A pin that waits is asked about first.
+      const asked = back ? "A text you typed in AR" : "Your last change waits";
+      expect(w.setup.leaveQuestion()).toContain(asked);
+      // As a page's tour closes (`archive-open.ts`).
+      w.ctx.tourDocument.close();
+      w.setup.resetFinishStep();
+      await settle();
+      const next = () => {
+        w.setup.adds.startText("pin");
+        const { value, hidden } = w.dom.pinLabel;
+        w.dom.pinCancel.click();
+        return { value, hidden };
+      };
+      const empty = { value: "", hidden: false };
+      expect([next(), next()]).toEqual([empty, empty]);
+      expect(w.setup.leaveQuestion()).not.toContain("A text you typed in AR");
+    },
+  );
+
   it("records a level measured before the open, even beside an older draft", async () => {
     // The offer branch wrote no meta: an older draft waiting to be restored
     // left this session's measurement only in memory.

@@ -63,13 +63,16 @@ copy of the tour.
     move in AR), else it is kept (a settle's re-pose);
   - `remove(id, what)` - null for an id the tour does not carry;
   - `moveStation(stationId, geo, what)` - D17, null for an unknown station;
-  - `settleBatch()` - a settle's changes as ONE step (plan M3b, Q-D):
+  - `settleBatch()` - a settle's changes as ONE change:
     `moveStation(stationId, geo)` and `move(object)` (false for an
     unknown station or id; a move's AR placement kept) are staged by the slice's own reducer, so
     `state()` and `objects()` read the document as the changes so far
-    leave it while nothing reaches the store; `commit({ levels, hand },
-what)` dispatches them with the settle's codes as one
-    `settleApplied` and returns the change (null for no step, and for a second commit).
+    leave it while nothing reaches the store, and `changes` lists them;
+    `commit({ levels, hand, kept? }, what)` dispatches them with the
+    settle's codes as one `settleApplied` and returns the change (null for
+    no step, and for a second commit). `kept` is where an undo of it leads
+    instead of the state before: the `changes` and codes of a second batch
+    that is never committed itself.
     The settle commits through `creator-codes.ts`'s `applySettle`.
   - `addFiles(files)` - files brought into the tour (`BroughtFile`: the
     asset, its bytes, the name it was chosen under, a video's poster). They
@@ -125,7 +128,9 @@ what)` dispatches them with the settle's codes as one
 - `open(manifest | null)`, `close()` - see the invariants.
 - `saveLanded(written)` - a save of the open tour landed `written` (the
   save handle dispatched `saved`, `tour-document-save.ts`): the AR
-  placements of the entries it took out go, and the station anchors of
+  placements of the entries it took out go (what still waits for the
+  draft question keeps its own: no file has it, and its late settle needs
+  it), and the station anchors of
   the stations it carried. The save's begin and end are the handle's.
 - The Finish's status in the save status (`finish-status.ts` reads it):
   `finishClaimed()` (the page's save slot as `"explicit"`; clears the last

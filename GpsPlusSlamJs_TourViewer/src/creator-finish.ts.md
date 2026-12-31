@@ -68,6 +68,11 @@ module's sidecar states them as its contract.
   (polish round M3, Q-Done, through `creator-setup.ts`'s `finishNow`)
   share it. When a finish ends, `deps.renderArEntry` re-renders the AR
   button (it reads "Saving…" / "Close AR" from the finish).
+- `deps.typedTextWaits` - asked at a tap on `finishButton` in AR (where a
+  failed Finish brings it back), before `start()`: true keeps the creator
+  there once over a typed text that is not saved, as a Done does
+  (`creator-setup.ts`). Not asked on the page: the visit's end told of the
+  text.
 - `deps.beforeStart` (optional) - runs first in `start()`, before the
   readiness is read: the page commits what is still in a field (the tour
   name, whose "change" a tap may not fire; the r880 milestone review
@@ -244,6 +249,7 @@ rebuilt zip holds, the budget, the listed series, no debug camera
 capture written (also none a `tour.json` carried) and nothing replayed at
 the Finish, the walk left out, the switch's default per open - unticked,
 and the walk left out, for a file that carries one; an untick surviving the Finish's render - the save guard's inputs, a finished photo's bytes) and the e2e
-finish specs; the entry list itself in `finish-entries.test.ts`. The
+finish specs; `authoring-settle.test.ts` (the typed text a tap in AR asks
+about); the entry list itself in `finish-entries.test.ts`. The
 sampled mutants of the region "finish"
 (`scripts/fixtures/creator-setup.mutants.json`) are killed.
