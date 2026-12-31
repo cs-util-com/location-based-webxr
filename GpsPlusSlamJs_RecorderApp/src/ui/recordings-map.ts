@@ -61,7 +61,7 @@ export function createRecordingsMap(
   let way: L.Layer[] = [];
   let recordings: readonly RecordingSummary[] = [];
   let place: readonly number[] | null = null;
-  let framed = false;
+  let touched = false;
   let drawn = '';
 
   function drawTiles(): void {
@@ -94,16 +94,23 @@ export function createRecordingsMap(
     }
   }
 
-  /** Once: a map that moves while a folder is read cannot be used. */
+  /** Takes every place in while a folder is read, until a person moves the
+   *  map: one that then moves by itself cannot be used. */
   function frame(): void {
-    if (framed) return;
+    if (touched) return;
     const bounds = L.latLngBounds(coverageCellLatLngs(recordings));
     if (!bounds.isValid()) return;
-    framed = true;
+    if (map.getZoom() > WORLD_ZOOM && map.getBounds().contains(bounds)) return;
     map.fitBounds(bounds.pad(0.1), { maxZoom: 16, animate: false });
   }
 
   map.on('zoomend', drawTiles);
+  for (const event of ['pointerdown', 'wheel', 'keydown']) {
+    box.addEventListener(event, () => (touched = true), {
+      once: true,
+      passive: true,
+    });
+  }
   // The box may still have no size when the map is made.
   const observer =
     typeof ResizeObserver === 'undefined'

@@ -27,6 +27,7 @@ import {
   selectStartScreen,
   startPageClosed,
   startPageOpened,
+  startProblemShown,
   storageOpened,
   type RecordingSummary,
   type StartMode,
@@ -482,6 +483,17 @@ describe('the page "Older recordings"', () => {
       expect(map.showWay).toHaveBeenLastCalledWith([{ lat: 0, lng: 8 }])
     );
     expect(recordings.wayOf).toHaveBeenLastCalledWith(0);
+  });
+
+  // Why this test matters: the page lies over the list, so a replay that did
+  // not start would otherwise look like a tap that did nothing.
+  it('says why a replay did not start, until another one is chosen', () => {
+    open();
+    read(tour(0), tour(1));
+    store.dispatch(startProblemShown('It is no longer there.'));
+    expect(get(page).textContent).toContain('It is no longer there.');
+    get('[data-filename="rec-0.zip"]').click();
+    expect(get(page).textContent).not.toContain('It is no longer there.');
   });
 
   // Why this test matters: a slow zip must not draw its way over the one that

@@ -329,9 +329,10 @@ export function createOlderPage(
     }
     say(
       frame.hint,
-      chosen.cells.length > 0
-        ? 'The marked way on the map is this recording.'
-        : 'This recording has no GPS way to show on the map.'
+      selectStartScreen(store.getState()).problem ??
+        (chosen.cells.length > 0
+          ? 'The marked way on the map is this recording.'
+          : 'This recording has no GPS way to show on the map.')
     );
     say(frame.go, `Replay ${recordedText(chosen)}`);
   }

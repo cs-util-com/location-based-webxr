@@ -218,6 +218,7 @@ const startScreenSlice = createSlice({
 
     folderReading: (state, action: PayloadAction<string>) => ({
       ...state,
+      problem: null,
       older: {
         ...NO_FOLDER,
         ignoreLoopClosures: state.older.ignoreLoopClosures,
@@ -271,6 +272,7 @@ const startScreenSlice = createSlice({
     ) => ({ ...state, older: { ...state.older, ...action.payload } }),
     recordingChosen: (state, action: PayloadAction<number>) => ({
       ...state,
+      problem: null,
       older: { ...state.older, chosen: action.payload },
     }),
     loopClosuresIgnored: (state, action: PayloadAction<boolean>) => ({

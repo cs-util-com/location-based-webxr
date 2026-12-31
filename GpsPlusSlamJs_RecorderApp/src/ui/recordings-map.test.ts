@@ -76,6 +76,28 @@ describe('the map of the recordings', () => {
     expect(counts()).toEqual(['1']);
   });
 
+  // Why this test matters: recordings come in one by one. A place beside the
+  // map would look as if it were missing, but a map that moves under the
+  // finger cannot be used.
+  it('takes later places in until the map is touched', () => {
+    const label = () => box.querySelectorAll('.start-map-count').length;
+    const inView = () =>
+      [...box.querySelectorAll<HTMLElement>('.start-map-count')].filter(
+        (node) => {
+          const x = parseFloat(node.style.left);
+          const y = parseFloat(node.style.top);
+          return x >= 0 && x <= 400 && y >= 0 && y <= 300;
+        }
+      ).length;
+    const [a, b, c] = [cell(10, 10), cell(10.2, 10.2), cell(11, 11)];
+    map.show([tour(0, [a])], null);
+    map.show([tour(0, [a]), tour(1, [b])], null);
+    expect([label(), inView()]).toEqual([2, 2]);
+    box.dispatchEvent(new Event('pointerdown'));
+    map.show([tour(0, [a]), tour(1, [b]), tour(2, [c])], null);
+    expect([label(), inView()]).toEqual([3, 2]);
+  });
+
   it('draws the way of one recording at a time', () => {
     const lines = () =>
       box.querySelectorAll(

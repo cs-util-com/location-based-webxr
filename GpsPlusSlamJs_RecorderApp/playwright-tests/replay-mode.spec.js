@@ -7,8 +7,7 @@ import { test, expect } from './e2e-test.js';
  * supported (the default in Playwright's Chromium — no fakeWebXRSupport).
  *
  * Why these tests matter:
- * - Risk R10: All replay logic was previously validated only with unit tests
- *   and heavy mocking (WebGLRenderer, OrbitControls, FileSystemDirectoryHandle).
+ * - The unit tests of the replay mock heavily (WebGLRenderer, OrbitControls, FileSystemDirectoryHandle).
  *   These E2E tests verify the real browser behavior: no WebXR detected →
  *   replay setup UI shown → correct elements visible/hidden.
  * - The replay mode is specifically designed for desktop browsers, so it MUST
@@ -18,9 +17,9 @@ import { test, expect } from './e2e-test.js';
 test.describe('Replay Mode — Desktop Browser', () => {
   // NOTE: We intentionally do NOT call fakeWebXRSupport(page) here.
   // Playwright's Chromium has no WebXR, so the app should auto-detect
-  // this and switch to replay mode (Issue 1, Option A).
+  // this and switch to replay mode.
 
-  test('without WebXR the page boots to the replay setup, on a clean console @pr', async ({
+  test('without WebXR the page boots to the start screen for replay, on a clean console @pr', async ({
     page,
   }) => {
     // Known, expected error patterns when WebXR is unavailable in Playwright's
@@ -61,43 +60,36 @@ test.describe('Replay Mode — Desktop Browser', () => {
 
     await page.goto('/');
 
-    await test.step('the replay setup appears', async () => {
-      // The replay setup section should become visible
-      await page
-        .locator('#replay-setup')
-        .waitFor({ state: 'visible', timeout: 10_000 });
-
-      // The title should reflect replay mode
-      await expect(page.locator('#setup-title')).toHaveText(
-        'GPS + SLAM Replay'
+    await test.step('the start screen offers replay', async () => {
+      await expect(
+        page.getByRole('heading', { name: 'Replay a walk' })
+      ).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator('#start-rows')).toContainText(
+        'This device cannot record'
       );
     });
 
-    await test.step('recording-specific UI is hidden', async () => {
-      await expect(page.locator('#btn-enter-ar')).toBeHidden();
-      await expect(page.locator('#btn-choose-save')).toBeHidden();
-      await expect(page.locator('#permission-section')).toBeHidden();
-      await expect(page.locator('#btn-settings')).toBeHidden();
-      await expect(page.locator('#session-notes')).toBeHidden();
-      await expect(page.locator('#new-scenario-section')).toBeHidden();
+    await test.step('what only a recording needs is hidden', async () => {
+      for (const key of ['ar', 'camera', 'place', 'file', 'scenario']) {
+        await expect(page.locator(`[data-row="${key}"]`)).toBeHidden();
+      }
     });
 
-    await test.step('the folder button speaks of replay', async () => {
-      const folderBtn = page.locator('#btn-open-folder');
-      await expect(folderBtn).toBeVisible();
-      await expect(folderBtn).toHaveText(/Open Recordings Folder/);
+    await test.step('the main button opens the folder, and the settings are there', async () => {
+      await expect(page.locator('#start-go')).toBeEnabled();
+      await expect(page.locator('#start-go')).toHaveText(
+        'Open recordings folder'
+      );
+      await expect(page.locator('[data-row="settings"]')).toBeVisible();
     });
 
-    // Why: Verifies that the setup screen no longer has a speed input (Issue 1 —
-    // speed only adjustable at runtime via live overlay), and that the live overlay
-    // speed presets include slow-motion values (Issue 2 — [0.1, 0.2, 0.5, 1, 2, 5, 10]).
+    // Why: the speed is set while the replay runs, never before it, and the
+    // presets there include slow motion.
     await test.step('no speed control on setup; slow-motion presets in the live overlay', async () => {
-      // Speed input should NOT be present on setup screen (Issue 1)
       await expect(page.locator('#replay-speed-input')).not.toBeVisible();
       expect(await page.locator('.replay-speed-preset').count()).toBe(0);
 
-      // Live overlay speed presets exist in the DOM (hidden until replay starts)
-      // Verify the expected 7 presets from Issue 2: 0.1, 0.2, 0.5, 1, 2, 5, 10
+      // The seven presets are in the page, hidden until a replay starts.
       await expect(page.locator('.replay-live-speed')).toHaveCount(7);
       await expect(page.locator('[data-replay-speed="0.1"]')).toBeAttached();
       await expect(page.locator('[data-replay-speed="0.2"]')).toBeAttached();
@@ -106,17 +98,21 @@ test.describe('Replay Mode — Desktop Browser', () => {
       await expect(page.locator('[data-replay-speed="10"]')).toBeAttached();
     });
 
-    await test.step('nothing can start before a session is selected', async () => {
-      const startBtn = page.locator('#btn-start-replay');
-      await expect(startBtn).toBeVisible();
-      await expect(startBtn).toBeDisabled();
-
-      const scenarioSelect = page.locator('#replay-scenario-select');
-      await expect(scenarioSelect).toBeVisible();
-      await expect(scenarioSelect).toBeDisabled();
-
-      // Why: verifies the "Ignore loop closures" replay option is visible in
-      // replay setup and defaults off so replay matches live by default.
+    await test.step('nothing can start before a recording is chosen', async () => {
+      await page.locator('[data-row="older"] button').click();
+      const go = page.getByTestId('older-go');
+      await expect(go).toHaveText('Open recordings folder');
+      await page.evaluate(() =>
+        window.testHooks.listRecordings([
+          {
+            filename: 'walk.zip',
+            scenario: 'park',
+            path: [{ lat: 10, lng: 10 }],
+          },
+        ])
+      );
+      await expect(go).toHaveText(/^Replay Jan \d, 2026/);
+      // Off by default, so that a replay matches what was seen live.
       const ignoreLoopClosures = page.locator('#replay-ignore-loop-closures');
       await expect(ignoreLoopClosures).toBeVisible();
       await expect(ignoreLoopClosures).not.toBeChecked();
@@ -128,7 +124,7 @@ test.describe('Replay Mode — Desktop Browser', () => {
       // dev server keeps an HMR WebSocket open indefinitely, which
       // prevents 'networkidle' from resolving and causes timeouts under
       // concurrent worker load.
-      await expect(page.locator('#status-text')).toContainText('Replay Mode', {
+      await expect(page.locator('#status-text')).toContainText('Replay mode', {
         timeout: 10_000,
       });
 

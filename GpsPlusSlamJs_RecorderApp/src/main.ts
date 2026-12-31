@@ -1472,7 +1472,11 @@ function mountStartScreen(): void {
  *  a replay is a reload, so nothing of a recording has to come back. */
 async function replayRecording(id: number): Promise<void> {
   const entry = olderRecordings.entryOf(id);
-  if (entry === null) return;
+  if (entry === null) {
+    tellError('This recording is no longer there. Open the folder again.');
+    return;
+  }
+  store.dispatch(startProblemShown(null));
   const wasReplayMode = replayHandlers.getIsReplayMode();
   replayHandlers.setIsReplayMode(true);
   const { ignoreLoopClosures } = selectStartScreen(store.getState()).older;
