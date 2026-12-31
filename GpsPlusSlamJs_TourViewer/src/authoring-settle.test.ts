@@ -10682,6 +10682,27 @@ describe(
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
     });
 
+    // Why: the photo is in the tour before it is drawn. With "Capturing…"
+    // left standing the creator would take it a second time.
+    it("a photo is said to be placed though the scene cannot be drawn", async () => {
+      const a = authoring();
+      await a.mint();
+      a.encodes.hold = true;
+      a.tapPhoto(CAMERA);
+      a.drawing.fails = () => {
+        throw new Error("the scene is gone");
+      };
+      const spy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      for (const land of a.encodes.waiting.splice(0)) land();
+      await flush();
+      expect(spy, "the error is logged").toHaveBeenCalled();
+      spy.mockRestore();
+      expect(lastPhoto(a)).toBeDefined();
+      expect(a.ctx.placementNote).toMatch(/^Photo placed/);
+    });
+
     it("armed at the tap, the photo starts its station even when the AR visit ends during its encode", async () => {
       const a = authoring();
       await a.mint();
