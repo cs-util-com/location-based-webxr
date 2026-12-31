@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
+import { FOG_LAND_FOLLOWS_FROM_M, FOG_LAND_HALF_M } from './ground-fog-land.js';
 import {
+  GROUND_FOG_ENDS,
   GROUND_FOG_LOOKS,
   GROUND_FOG_STEPS,
   groundFogChoice,
@@ -142,6 +144,25 @@ describe('groundFogGlsl', () => {
     for (const steps of Object.values(GROUND_FOG_STEPS)) {
       expect(code(steps).match(/uniform\s+sampler\w+/g)).toHaveLength(1);
     }
+  });
+
+  // WHY THIS TEST MATTERS. The land is known only as far as its map goes. Fog
+  // beyond it has no valley to lie in: from far up it was a flat grey pattern to
+  // the horizon with the map's square cut out of it. So it ends in a circle that
+  // stays inside the map wherever the map stands, before any land is read.
+  it('ends in a circle inside the map of the land', () => {
+    const { fromM, toM } = GROUND_FOG_ENDS;
+    expect(fromM).toBeLessThan(toM);
+    // The map's own rim, 8 % of its width, is no land either.
+    expect(toM + FOG_LAND_FOLLOWS_FROM_M).toBeLessThanOrEqual(
+      FOG_LAND_HALF_M * (1 - 2 * 0.08)
+    );
+    const body = code(3).split('vec3 atmGroundLayer(')[1]!;
+    const leaves = body.indexOf('if (known <= 0.0) return surface;');
+    expect(leaves).toBeGreaterThan(-1);
+    expect(leaves).toBeLessThan(body.indexOf('fogLandAt'));
+    // Both ways out that have fog take the circle's share.
+    expect(body.match(/return mix\(surface, .*, known\);/g)).toHaveLength(2);
   });
 
   // WHY: a fragment inside the city, and every one with the fog off, must leave

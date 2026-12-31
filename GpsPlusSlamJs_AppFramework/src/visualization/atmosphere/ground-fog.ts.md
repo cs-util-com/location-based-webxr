@@ -61,6 +61,8 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
   12 km on. Coming down from there it is read first, and the fog then comes in.
 - **It never jumps.** The first heights bring it in over 1.5 s, later ones move it
   slowly (`ground-fog-land.ts`), and a relief that fades in takes it along.
+- **It ends about 14.5 km from the city,** in a circle: the land beyond has the plain
+  distance haze (`GROUND_FOG_ENDS`).
 - **Off costs little:** the shader leaves after one comparison, and inside the
   city after one lookup.
 

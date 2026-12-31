@@ -18,6 +18,8 @@ their hour, and the shader function that draws them.
   times in the morning, 0.6 times under a high summer sun. By the sun alone.
 - `GROUND_FOG_STEPS`: `full` takes three steps through the banks, `light` one.
   No page uses `light` yet: it is for a phone that turns out too slow.
+- `GROUND_FOG_ENDS`: the fog thins out between 7 and 14.5 km from the middle of the
+  city.
 - `groundFogGlsl(steps)`: `vec3 atmGroundLayer(surface, eye, dir, way)` with its
   uniforms, for `HazeGroundLayer.glsl`.
 
@@ -30,12 +32,16 @@ their hour, and the shader function that draws them.
   Where a bank stands is a noise over a slower one that drifts another way.
 - **Water has banks too,** told by the map of the heights: by the water that is
   painted, a bank would have the river's outline.
-- **Lookups per pixel:** none with the fog off, one inside the city, two where the
+- **It ends in a circle inside the map of the land** (40 km wide, and up to 2 km off
+  the city's middle). Beyond the map no valley is known: a fog there was a flat
+  grey pattern to the horizon, and the map's square showed in it.
+- **Lookups per pixel:** none with the fog off, one inside the city and beyond the
+  circle, two where the
   view stays over the highest bank, and in a bank at most 8 with `full` (1 edge, 3
   land, 4 noise), 6 where the view goes down steeply, and 4 with `light`.
 
 ## Tests
 
 `ground-fog-looks.test.ts`: the light by the sun's height, white by day; the cover
-through a day without a step; the switch; one texture; the early ways out and the
+through a day without a step; the switch; one texture; the circle inside the land's map; the early ways out and the
 steps. What it looks like is seen only in a browser.
