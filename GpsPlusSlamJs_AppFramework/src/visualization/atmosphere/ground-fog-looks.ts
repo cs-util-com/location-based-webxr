@@ -145,12 +145,12 @@ type DriftXZ = readonly [x: number, z: number];
  * How fast the fog drifts, x east and z south, metres a second. Much faster than
  * a real wind moves it: something kilometres wide, seen from kilometres away,
  * seems to stand at a wind's speed, and the fog looks painted on. `gaps` is the
- * slower noise that opens and closes the banks: it goes another way than they
+ * coarser noise that opens and closes the banks: it goes another way than they
  * do, so they come and go.
  */
 export const GROUND_FOG_DRIFT = Object.freeze({
-  banks: Object.freeze([32, 12] as const),
-  gaps: Object.freeze([-48, 72] as const),
+  banks: Object.freeze([-32, -12] as const),
+  gaps: Object.freeze([48, -72] as const),
 }) satisfies Readonly<Record<string, DriftXZ>>;
 
 /** How far a noise has drifted by now, as a `vec2` in the shader. */
@@ -236,7 +236,7 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
   run = min(run, 2.2 * high / max(slope, 0.004));
   // Banks of one size over a slower noise that drifts another way, so they
   // come and go. The slow one is read once: along a view it hardly changes.
-  vec2 slow = mat2(0.80, 0.60, -0.60, 0.80) * (seen.xz + ${driftGlsl(GROUND_FOG_DRIFT.gaps)}) / (2.7 * fogMix.w);
+  vec2 slow = mat2(0.80, 0.60, -0.60, 0.80) * (seen.xz - ${driftGlsl(GROUND_FOG_DRIFT.gaps)}) / (2.7 * fogMix.w);
   // Water lies lowest: told by the map of the land, whose heights are smooth. By
   // the surface seen, a bank would have the outline of the water.
   float lowest = 1.0 - smoothstep(2.0, 25.0, below.r - below.g);
@@ -253,7 +253,7 @@ vec3 atmGroundLayer(vec3 surface, vec3 eye, vec3 dir, float way) {
     vec3 ground = i < 1.5 || run < ${glslFloat(ONE_LAND_M)} ? below : fogLandAt(at.xz, min(stands, height));
     float deep = smoothstep(10.0, 150.0, ground.b - ground.g);
     // How deep in the heart of a bank.
-    float heart = 0.75 * fogNoiseAt((at.xz + ${driftGlsl(GROUND_FOG_DRIFT.banks)}) / fogMix.w) + 0.1 * deep - gaps;
+    float heart = 0.75 * fogNoiseAt((at.xz - ${driftGlsl(GROUND_FOG_DRIFT.banks)}) / fogMix.w) + 0.1 * deep - gaps;
     float top = ground.g + high * (smoothstep(-0.17, 0.17, heart) * (1.0 + deep) - 0.1);
     float span = slope * run * (to - from) + 0.9 * high;
     float part = clamp((top - stands) / span + 0.5 - 0.45 * high / span, 0.0, 1.0);

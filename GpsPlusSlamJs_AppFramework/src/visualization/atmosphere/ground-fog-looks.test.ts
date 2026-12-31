@@ -198,7 +198,8 @@ describe('groundFogGlsl', () => {
     expect(pixelM).toBeCloseTo(10, 0);
     const banks = new THREE.Vector2(...GROUND_FOG_DRIFT.banks);
     const gaps = new THREE.Vector2(...GROUND_FOG_DRIFT.gaps);
-    expect(banks.length() / pixelM).toBeGreaterThan(3);
+    // A wind's speed gives 0.4 and seems to stand; the pace above 1 is a taste.
+    expect(banks.length() / pixelM).toBeGreaterThan(1);
     // More than a right angle apart: the banks come and go as they drift.
     expect(banks.dot(gaps)).toBeLessThan(0);
   });
@@ -212,5 +213,7 @@ describe('groundFogGlsl', () => {
       text(GROUND_FOG_DRIFT.gaps),
       text(GROUND_FOG_DRIFT.banks),
     ]);
+    // A pattern moves with its speed only when the drift is taken off the place.
+    expect(code(3)).not.toMatch(/xz \+ vec2\([^)]*\) \* fogTime/);
   });
 });
