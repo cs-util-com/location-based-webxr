@@ -108,9 +108,23 @@ export class HousesNear {
     return owners.values();
   }
 
+  /**
+   * The tiles that say what an owner is: those its box touches. A download
+   * covers more than its hexagon, so a house can be mapped after they were
+   * loaded and be known to the next tile alone, which then counts as well.
+   */
+  private tilesAbout({ key, box, tile }: Building): readonly string[] {
+    const own = tilesTouching(box);
+    const isTheirs = own.some((id) => {
+      const held = this.index.heldTile(id);
+      return held === undefined || shelfOf(held).keys.has(key);
+    });
+    return isTheirs ? own : [...own, tile].sort(compareText);
+  }
+
   /** What stands on the ground of one outline, or of a part that has none. */
   private houseOf(owner: Building): Known<House> {
-    const tiles = tilesTouching(owner.box);
+    const tiles = this.tilesAbout(owner);
     const id = `${owner.key} in ${tiles.join()}`;
     const held = this.houses.get(id);
     if (held !== undefined) return { value: held };
@@ -187,6 +201,8 @@ interface Building {
   readonly key: OsmFeatureKey;
   readonly feature: OsmFeature;
   readonly box: Bbox;
+  /** The id of the map tile this copy came with. */
+  readonly tile: string;
   /** A tall structure is no house, but parts can stand on one. */
   readonly kind: "outline" | "part" | "tall";
 }
@@ -224,7 +240,7 @@ function makeShelf(tile: OsmTileResult): Shelf {
     const kind = kindOf(feature);
     const box = kind === undefined ? null : roughBounds(feature);
     if (kind === undefined || box === null) continue;
-    const building = { key, feature, box, kind };
+    const building = { key, feature, box, tile: tile.tile, kind };
     if (isWide(box)) {
       wide.push(building);
       continue;

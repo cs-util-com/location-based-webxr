@@ -54,8 +54,8 @@ describe("the scale is FIXED, not derived from what is on screen (DEC-H5)", () =
   });
 
   it("reads anything above the cap as the top of the ramp", () => {
-    // The accepted cost of DEC-H5: `walkable` runs to 1e11 at Cologne and 3e17
-    // at Heidelberg, so ~10-14 % of coloured cells saturate. An outstanding
+    // The accepted cost of a fixed top: `walkable` runs to 5e13 at Cologne and 7e18
+    // at Heidelberg, so 27 % and 34 % of coloured cells saturate. An outstanding
     // spot stops being distinguishable from a merely very good one — which is
     // the trade for the same score meaning the same thing everywhere.
     expect(heatFraction(HEAT_CAP, fixedScale(1))).toBe(1);
@@ -127,7 +127,7 @@ describe("the ramp is logarithmic, which is the point", () => {
 
   it("clamps rather than running off the ramp", () => {
     // Now reachable in normal data rather than only in theory: `walkable` runs
-    // to 1e11 and 3e17 at the two corpus sites, against a 1e4 cap.
+    // to 5e13 and 7e18 at the two corpus sites, against a 1e4 cap.
     expect(heatFraction(HEAT_CAP + 1, scale)).toBe(1);
     expect(heatFraction(1e17, scale)).toBe(1);
   });
@@ -198,7 +198,7 @@ describe("abbreviating the tail (DEC-R6b-6)", () => {
    * by a very long number: a screenshot showed `walkable 1 … 27992463056732.17`.
    * That is not an outlier — the score is a PRODUCT of rule factors and products
    * compound, so round 6's corpus measurement found `walkable` at Cologne
-   * spanning eleven orders of magnitude (p99 = 8.1e6, max = 1.7e11).
+   * reaching from 0 to 5.2e13 (median 10, p99 = 4.7e8).
    *
    * A full-precision decimal is the wrong presentation for that quantity at
    * almost any position, so above 1e4 the legend switches to exponential.
@@ -320,7 +320,7 @@ describe("formatFixedScore — the ramp's endpoints, spelled out (DEC-U8)", () =
     expect(formatFixedScore(1e4)).toBe("10 000");
     // The old behaviour, for contrast — and the reason a separate formatter
     // exists rather than a change to this one: the observed maximum still needs
-    // the short form, because it genuinely reaches 1.7e11.
+    // the short form, because it genuinely reaches 5.2e13.
     expect(formatScore(1e4)).toBe("1e4");
   });
 

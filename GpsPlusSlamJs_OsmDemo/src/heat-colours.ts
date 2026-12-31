@@ -73,23 +73,25 @@ export interface HeatScale {
  * histogram over the corpus (`corpus-score-distribution.test.ts`,
  * `category-score-distributions.test.ts`) says:
  *
- * - The region above 1e4 holds ~10-14 % of `walkable` cells spread over EIGHT
- *   orders of magnitude. Up there a product-of-factors score is largely reading
+ * - The region above 1e4 holds 11-17 % of `walkable` cells spread over NINE
+ *   orders of magnitude at one site and fourteen at the other. Up there a
+ *   product-of-factors score is largely reading
  *   how thoroughly the patch was mapped rather than how walkable it is.
- * - Roughly two thirds of coloured cells sit below 1000, which is where the
- *   resolution belongs.
- * - It clips at most 3.9 % of every other category — less than the 9.8-13.9 %
+ * - Of the coloured cells of every other category two thirds or more sit below
+ *   1000, which is where the resolution belongs. Of `walkable` it is about half
+ *   at Cologne and a quarter at Heidelberg.
+ * - It clips at most 5.3 % of every other category, less than the 11-17 %
  *   accepted for `walkable`, the category it was chosen for.
  *
- * **The accepted cost, stated:** at Heidelberg roughly one coloured `walkable`
- * cell in four saturates, so an outstanding spot stops being distinguishable
+ * **The accepted cost, stated:** roughly one coloured `walkable` cell in four at
+ * Cologne and one in three at Heidelberg saturates, so an outstanding spot
+ * stops being distinguishable
  * from a merely very good one.
  *
  * **The objection this file used to carry is measured and does not hold.** It
  * said a fixed scale "would make most categories look uniformly dark and hide
- * precisely the variation being judged". The ramp is logarithmic, so at the
- * weaker corpus site the five non-`walkable` categories' maxima land at 68 %,
- * 76 %, 91 %, 95 % and 107 % of a ramp running 1 → 1e4.
+ * precisely the variation being judged". The ramp is logarithmic, and
+ * the maximum of every category reaches its top at both corpus sites.
  */
 export const HEAT_CAP = 1e4;
 
@@ -214,8 +216,8 @@ const EXPONENTIAL_ABOVE = 1e4;
  * followed by a very long number — a screenshot showed
  * `walkable 1 … 27992463056732.17`. That is not an outlier: the score is a
  * PRODUCT of rule factors and products compound, so round 6's corpus measurement
- * found `walkable` at Cologne spanning twelve orders of magnitude (p99 = 8.1e6,
- * max = 1.7e11). Full precision is the wrong presentation for that quantity at
+ * found `walkable` at Cologne reaching from 0 to 5.2e13 (median 10,
+ * p99 = 4.7e8). Full precision is the wrong presentation for that quantity at
  * almost any position.
  *
  * Applied to the THRESHOLD as well as the max, because both come off the same
@@ -257,7 +259,7 @@ const SPELL_OUT_BELOW = 1e6;
  * for `1e4` to be written out. The exponential form exists so a twelve-digit
  * score cannot make the legend's line width jump on every repaint, and that
  * argument is still correct for the OBSERVED maximum, which really does reach
- * `1.7e11` — but the file's own comment already conceded its cost at the other
+ * `5.2e13`, but the file's own comment already conceded its cost at the other
  * end: "`12000` prints as `1.2e4`, which is arguably worse than the plain
  * number".
  *

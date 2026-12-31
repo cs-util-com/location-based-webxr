@@ -63,12 +63,12 @@ read — and stating the scale so the picture can be checked.
   here versus a kilometre back, today versus last week.
   - **The objection this file used to carry is measured and does not hold.** It
     said a fixed scale "would make most categories look uniformly dark and hide
-    precisely the variation being judged". The ramp is logarithmic, so at the
-    weaker corpus site the five non-`walkable` categories' maxima land at 68 %,
-    76 %, 91 %, 95 % and 107 % of a ramp running 1 → 1e4. See
+    precisely the variation being judged". The ramp is logarithmic, and
+    the maximum of every category reaches its top at both corpus sites. See
     `category-score-distributions.test.ts`.
-  - **The accepted cost:** `walkable` runs to 1e11 and 3e17 at the two corpus
-    sites, so ~10–14 % of its coloured cells saturate. An outstanding spot stops
+  - **The accepted cost:** `walkable` runs to 5e13 and 7e18 at the two corpus
+    sites, so 17 % and 11 % of its cells saturate, which is 27 % and 34 % of the
+    coloured ones. An outstanding spot stops
     being distinguishable from a merely very good one.
   - **The legend compensates**, and has to: `legend-model.ts` reports the
     observed maximum beside the fixed ramp, because otherwise a field where
@@ -115,4 +115,4 @@ UAX-14 and `#legend` is a wrapping flex row, so the endpoint could split across
 two lines — the same instability, arriving by a new route.
 
 `formatScore` is unchanged and still serves the OBSERVED maximum, which
-genuinely reaches `1.7e11`.
+genuinely reaches `5.2e13`.

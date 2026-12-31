@@ -77,7 +77,7 @@ model.bands.map((b) => b.label);
 
 The split is the decision: the ramp's endpoints come off a table constant and
 are worth reading as numbers, while the observed maximum comes from the data and
-genuinely reaches `1.7e11`, where a short form still earns its keep. See
+genuinely reaches `5.2e13`, where a short form still earns its keep. See
 `heat-colours.ts.md` for why the spell-out is bounded rather than unconditional.
 
 **The legend plate shows only while the cells are on** - a CSS rule in

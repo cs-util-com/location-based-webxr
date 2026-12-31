@@ -558,8 +558,9 @@ interface TileSearch {
  * hard-coded 7 would reject good ground there, rarely enough never to be noticed
  * and wrongly every time.
  *
- * **The gate is deliberately permissive**, as the C#'s is: this threshold was
- * measured selecting ~45 % of ground at Cologne. Rejecting unmapped and vetoed
+ * **The gate is deliberately permissive**, as the C#'s is: with the rule table of
+ * 2026-12-31 it passes 78 to 82 % of the ground around Cologne Cathedral and 38
+ * to 57 % of Heidelberg's old town, by category. Rejecting unmapped and vetoed
  * ground is its whole job — finding the *good* spot is the climb's.
  *
  * **A climb that `left` the scored field is never a candidate.** `left` means
