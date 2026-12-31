@@ -33,9 +33,8 @@
    .25rem, as in v3), `backdrop-blur-sm` and `focus:outline-none` all emit
    rules; v4 keeps the v3 names.
 
-   ONE VALUE DID CHANGE: `--blur-sm` is 8px in v4 where v3's was 4px, so the
-   single `backdrop-blur-sm` in `map-browser.ts` blurs twice as much as before.
-   Cosmetic, on one overlay panel, recorded here rather than discovered later.
+   ONE VALUE DID CHANGE: `--blur-sm` is 8px in v4 where v3's was 4px, so a
+   `backdrop-blur-sm` blurs twice as much as in v3.
 
    THE GUARD IS NOT THIS COMMENT. `playwright-tests/smoke.spec.js` asserts a
    computed style in a real browser, so "Tailwind silently stopped applying"

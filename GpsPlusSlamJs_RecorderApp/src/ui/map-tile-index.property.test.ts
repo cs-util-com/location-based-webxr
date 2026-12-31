@@ -1,14 +1,13 @@
 /**
- * Property tests for the map-browser pure logic.
+ * Property tests for the recordings map's pure logic.
  *
  * Why this matters:
- * The tile index and name filter run over arbitrary recording sets and zoom
+ * The tile index runs over arbitrary recording sets and zoom
  * levels. These properties assert the structural invariants hold across many
  * generated inputs — the tile membership is sound (every listed recording truly
- * crosses the tile), recordings never double-count in a tile, and the name
- * filter is a stable subset operation.
+ * crosses the tile) and recordings never double-count in a tile.
  *
- * @see ./map-browser-index.test.ts for worked examples
+ * @see ./map-tile-index.test.ts for worked examples
  */
 
 import { describe, it, expect } from 'vitest';
@@ -19,11 +18,7 @@ import {
   clusterCellsByZoom,
   gpsPathToCoverageCells,
 } from 'gps-plus-slam-app-framework/geo';
-import {
-  leafletZoomToH3Res,
-  buildTileIndex,
-  filterRecordingsByName,
-} from './map-browser-index';
+import { leafletZoomToH3Res, buildTileIndex } from './map-tile-index';
 import type { RecordingCoverage } from './recording-index';
 import { uniformIn } from 'gps-plus-slam-app-framework/test-utils/uniform-arbitrary';
 
@@ -98,35 +93,6 @@ describe('buildTileIndex — properties', () => {
             expect(index.tilesToRecordings.get(tile)).toContain(r);
           }
         }
-      })
-    );
-  });
-});
-
-describe('filterRecordingsByName — properties', () => {
-  it('is always a subset of the input, preserving order', () => {
-    fc.assert(
-      fc.property(
-        fc.array(recArb, { maxLength: 8 }),
-        fc.string({ maxLength: 5 }),
-        (recs, query) => {
-          const filtered = filterRecordingsByName(recs, query);
-          expect(filtered.length).toBeLessThanOrEqual(recs.length);
-          // Order-preserving subsequence.
-          let i = 0;
-          for (const r of recs) {
-            if (r === filtered[i]) i++;
-          }
-          expect(i).toBe(filtered.length);
-        }
-      )
-    );
-  });
-
-  it('an empty query is the identity', () => {
-    fc.assert(
-      fc.property(fc.array(recArb, { maxLength: 8 }), (recs) => {
-        expect(filterRecordingsByName(recs, '')).toEqual(recs);
       })
     );
   });

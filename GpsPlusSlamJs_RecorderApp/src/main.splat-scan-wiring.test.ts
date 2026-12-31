@@ -13,8 +13,20 @@ import './test-utils/main-module-stubs';
 import type * as recorderStoreModule from './state/recorder-store';
 import type { ArSessionResources } from './ar/ar-session-resources';
 import type { RecorderStore } from './state/recorder-store';
+import { setCurrentScenarioName } from './state/scenario-slice';
+import {
+  permissionsRead,
+  saveFileSettled,
+  scanBegun,
+  selectStartScreen,
+} from './state/start-screen-slice';
 import { unfinishedLoaded } from './state/unfinished-sheet-slice';
-import { DEFAULT_RECORDING_OPTIONS } from './state/recording-options';
+import {
+  DEFAULT_RECORDING_OPTIONS,
+  loadRecordingOptions,
+} from './state/recording-options';
+import { loadFullIndexHtml } from './test-utils/html-fixtures';
+import { photosSummary } from './ui/settings-summaries';
 import { splatScanOptions } from './state/splat-scan-options';
 import { startSession } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
@@ -23,6 +35,10 @@ import type { ArSessionCallbacks } from 'gps-plus-slam-app-framework/ar/webxr-se
 import type { RecordingSessionDeps } from './recording/recording-session-handlers';
 
 type RecorderStoreModule = typeof recorderStoreModule;
+
+// Each test imports main.ts afresh, with three.js and the framework; under
+// load the first import alone takes longer than the default of 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 const harness = vi.hoisted(() => {
   const seen: { store: unknown; sessionDeps: unknown } = {
@@ -34,6 +50,7 @@ const harness = vi.hoisted(() => {
     wireArScene: vi.fn(),
     stop: vi.fn(() => Promise.resolve([])),
     webxr: true,
+    initStorage: vi.fn(),
     checkAll: vi.fn(),
     requestAll: vi.fn(),
     subscribe: vi.fn(),
@@ -104,7 +121,7 @@ vi.mock('./ui/hud-tracking-quality-subscriber', () => ({
 }));
 vi.mock('./storage/scenario-storage', () => ({
   ScenarioWrappingStorageBackend: class {},
-  initStorage: () => Promise.resolve(['Park']),
+  initStorage: harness.initStorage,
   getCurrentScenarioHandle: () => null,
   resetForNewSession: () => {},
 }));
@@ -127,11 +144,15 @@ vi.mock('./replay/replay-handlers', () => ({
 vi.mock('./ref-points/ref-point-handlers', () => ({
   createRefPointHandlers: () => ({}),
 }));
-const scenario = vi.hoisted(() => ({ set: vi.fn() }));
+const scenario = vi.hoisted(() => ({
+  set: vi.fn(),
+  load: vi.fn(() => Promise.resolve()),
+}));
 vi.mock('./storage/folder-manager', () => ({
   createFolderManager: () => ({
     setCachedOpfsScenarios: () => {},
     setCurrentScenarioName: scenario.set,
+    handleScenarioChange: scenario.load,
   }),
 }));
 vi.mock('./recording/recording-session-handlers', () => ({
@@ -192,6 +213,7 @@ beforeEach(() => {
     pendingExportStore: { list: () => Promise.resolve([]) },
   }));
   harness.webxr = true;
+  harness.initStorage.mockResolvedValue(['Park', 'Pier']);
   const permissions = () =>
     Promise.resolve({
       allMandatoryReady: true,
@@ -237,16 +259,19 @@ const photo = (frameIndex: number): CapturedImage => ({
   height: 4,
 });
 
+/** The scenarios the start screen offers. */
+const offered = () =>
+  selectStartScreen((harness.store as RecorderStore).getState()).scenarios;
+
 /** What each question about permissions was told to insist on. */
 async function insistedOn(search: string) {
-  const { hud } = await open(search);
+  await open(search);
   const main = await import('./main');
   await main.handleRequestPermissionsForTesting();
   return [
     harness.checkAll.mock.calls[0]![0],
     harness.requestAll.mock.calls[0]![0],
     harness.subscribe.mock.calls[0]![1],
-    ...vi.mocked(hud.updatePermissionStatus).mock.calls.map((c) => c[1]),
   ] as unknown[];
 }
 
@@ -256,7 +281,7 @@ describe('?for=splat', () => {
   // focus back.
   it('asks for the location and goes on without it, everywhere', async () => {
     const insisted = await insistedOn('?for=splat');
-    expect(insisted).toHaveLength(5);
+    expect(insisted).toHaveLength(3);
     for (const needed of insisted) {
       expect(needed).toEqual(['webxr', 'camera', 'fileSystem']);
     }
@@ -280,7 +305,8 @@ describe('?for=splat', () => {
     expect(deps.handOverScan).toBeTypeOf('function');
     expect(clearBroken).toHaveBeenCalledOnce();
     expect(scenario.set).toHaveBeenLastCalledWith('Splat scans');
-    expect(hud.populateScenarios).toHaveBeenLastCalledWith([]);
+    expect(scenario.load).not.toHaveBeenCalled();
+    expect(offered()).toEqual([]);
     expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBe('Done');
     expect(app().dataset.scanFor).toBe('splat');
     expect(localStorage.getItem(STORAGE_KEY)).toBe(OWN);
@@ -304,6 +330,40 @@ describe('?for=splat', () => {
     const image = photo(1);
     callbacks().imageCapture!.onCaptured(image);
     expect(onCapture.mock.calls).toEqual([[image]]);
+  });
+
+  // Why: the start screen covers the camera picture; it may go only once AR
+  // is there, or a phone without a session shows a black page.
+  it('takes the start screen away only once AR is open', async () => {
+    const page = new DOMParser().parseFromString(
+      loadFullIndexHtml(),
+      'text/html'
+    );
+    document.body.append(page.getElementById('setup-modal')!);
+    const { hud } = await open('?for=splat');
+    const store = harness.store as RecorderStore;
+    const yes = { supported: true, granted: true };
+    store.dispatch(
+      permissionsRead({
+        webxr: yes,
+        camera: yes,
+        geolocation: yes,
+        orientation: yes,
+        fileSystem: yes,
+        allMandatoryReady: true,
+      })
+    );
+    store.dispatch(scanBegun());
+    store.dispatch(saveFileSettled({ status: 'chosen', name: 'a.zip' }));
+    let opened!: () => void;
+    harness.initAR.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (opened = resolve))
+    );
+    document.getElementById('start-go')!.click();
+    await vi.waitFor(() => expect(opened).toBeDefined());
+    expect(hud.hideSetupModal).not.toHaveBeenCalled();
+    opened();
+    await vi.waitFor(() => expect(hud.hideSetupModal).toHaveBeenCalledOnce());
   });
 
   // Why: these two are facts with a line of their own; the recorder's error
@@ -366,6 +426,20 @@ describe('?for=splat', () => {
     expect(app().dataset.scanFor).toBeUndefined();
     expect(document.getElementById('splat-scan-line')).toBeNull();
   });
+
+  // Why: the page is the normal recorder's then, and its settings page edits
+  // the user's own settings. The row must not say what a scan would use.
+  it("shows the user's own settings where AR is not supported", async () => {
+    harness.webxr = false;
+    const page = new DOMParser().parseFromString(
+      loadFullIndexHtml(),
+      'text/html'
+    );
+    document.body.append(page.getElementById('setup-modal')!);
+    await open('?for=splat');
+    const row = document.querySelector('[data-row="settings"]');
+    expect(row?.textContent).toContain(photosSummary(loadRecordingOptions()));
+  });
 });
 
 describe('any other address', () => {
@@ -393,7 +467,7 @@ describe('any other address', () => {
       expect(clearBroken).not.toHaveBeenCalled();
       expect(wiredCoverage()).toBe(false);
       expect(scenario.set).not.toHaveBeenCalled();
-      expect(hud.populateScenarios).toHaveBeenLastCalledWith(['Park']);
+      expect(offered()).toEqual(['Park', 'Pier']);
       expect(vi.mocked(hud.initUI).mock.calls[0]![1]).toBeUndefined();
       expect(app().dataset.scanFor).toBeUndefined();
       callbacks().tracking!.onLost!();
@@ -401,4 +475,27 @@ describe('any other address', () => {
       expect(hud.showError).toHaveBeenCalledTimes(2);
     }
   );
+
+  // Why: most people record at the place of last time. Its points must be
+  // there without a visit to the scenario page.
+  it('starts with the first saved scenario and its reference points', async () => {
+    await open('');
+    expect(scenario.load.mock.calls).toEqual([['Park']]);
+  });
+
+  it('starts with the default scenario while none is saved', async () => {
+    harness.initStorage.mockResolvedValue([]);
+    await open('');
+    expect(scenario.load).not.toHaveBeenCalled();
+  });
+
+  // Why: the screen can be used before the storage has answered.
+  it('leaves a scenario alone that was chosen before the list came', async () => {
+    harness.initStorage.mockImplementation(() => {
+      (harness.store as RecorderStore).dispatch(setCurrentScenarioName('Mill'));
+      return Promise.resolve(['Park']);
+    });
+    await open('');
+    expect(scenario.load).not.toHaveBeenCalled();
+  });
 });

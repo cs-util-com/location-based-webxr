@@ -35,5 +35,6 @@ lines.setSurface(positions, indices, vertexCells, (key) => coverage.level(key));
 ## Tests
 
 - `coverage-lines.test.ts`: the corners of a quad, the level of each cell, following a step, going on after a rebuild, remembering only what moves, freeing the old geometry at a new surface and all at `dispose`, no needless upload, a surface without cells, the line width.
+- `coverage-lines.property.test.ts`: for any cells and levels, the triangles of the shared surface at the level of their cell, no step outside the levels asked for, a rebuild that moves nothing.
 - `occlusion-mesh.view-coverage.test.ts`: from the grid to these attributes, with and without a rebuild.
 - The shader itself runs only on a GPU; no automatic test looks at the picture.
