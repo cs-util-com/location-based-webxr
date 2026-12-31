@@ -208,7 +208,7 @@ import {
   UNFINISHED_CHECKING_HINT,
   UNFINISHED_HINT,
 } from './ui/start-screen-model';
-import type { StartScreenActions } from './ui/start-screen';
+import { scenarioOf, type StartScreenActions } from './ui/start-screen';
 import {
   arFailed,
   arOpened,
@@ -918,9 +918,8 @@ export async function resetForNewRecording(): Promise<void> {
   // The scenario's own points lie in the browser's storage, with those the
   // recording that just ended added to them. Not waited for: a big folder is
   // read for a long time, and the next recording may start meanwhile.
-  const scenario = folderManager.getCurrentScenarioName();
-  if (!splatScan && scenario) {
-    void folderManager.handleScenarioChange(scenario);
+  if (!splatScan) {
+    void folderManager.handleScenarioChange(scenarioOf(store.getState()));
   }
 
   log.info(

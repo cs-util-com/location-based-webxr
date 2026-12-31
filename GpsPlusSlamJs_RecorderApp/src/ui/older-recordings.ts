@@ -102,8 +102,11 @@ export function createOlderRecordings(
       const inSubfolders = await zipsInSubfolders(picked);
       if (mine.signal.aborted) return;
       await streamRecordingIndex(picked, {
-        onTotal: (total) =>
-          dispatch(recordingsCounted(total + inSubfolders.length)),
+        onTotal: (total) => {
+          // Another folder may have been picked while this one was counted.
+          if (mine.signal.aborted) return;
+          dispatch(recordingsCounted(total + inSubfolders.length));
+        },
         onRecording: (recording) => add(recording, true),
         signal: mine.signal,
       });

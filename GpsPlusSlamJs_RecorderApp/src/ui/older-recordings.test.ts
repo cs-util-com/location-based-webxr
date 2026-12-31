@@ -120,8 +120,11 @@ describe('reading a folder', () => {
     streams(found('second.zip'));
     await recordings.read(folder('Second'));
     expect(first.signal.aborted).toBe(true);
+    // It is counted late: its number is not the second folder's.
+    first.onTotal(900);
     endFirst();
     await firstRead;
+    expect(older().total).toBe(1);
     expect(older().recordings.map((r) => r.filename)).toEqual(['second.zip']);
     expect(older().folder.status).toBe('open');
   });

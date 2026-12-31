@@ -2116,6 +2116,17 @@ describe('resetForNewRecording (soft reset)', () => {
     expect(hideSessionSummary).toHaveBeenCalled();
   });
 
+  /** An imported folder's points lie in the scenario's storage as well. */
+  async function storePoints(
+    ...points: { id: string; name: string; lat: number; lon: number }[]
+  ): Promise<() => Promise<void>> {
+    const { averageGpsPerRefPoint } =
+      await import('./storage/ref-point-loader');
+    vi.mocked(averageGpsPerRefPoint).mockClear().mockReturnValueOnce(points);
+    return () =>
+      vi.waitFor(() => expect(averageGpsPerRefPoint).toHaveBeenCalled());
+  }
+
   // Why this test matters: When the read folder handle's permission is still
   // granted, the UI should retain the folder-selected state so the user
   // doesn't have to re-select it.
@@ -2136,8 +2147,15 @@ describe('resetForNewRecording (soft reset)', () => {
     ]);
 
     mockStore.dispatch(folderReading('TestFolder'));
+    const readAgain = await storePoints({
+      id: 'bench',
+      name: 'bench',
+      lat: 50,
+      lon: 8,
+    });
 
     await resetForNewRecording();
+    await readAgain();
 
     expect(resetUIForNewRecording).toHaveBeenCalledTimes(1);
     expect(startState().older.folder.name).toBe('TestFolder');
@@ -2155,10 +2173,12 @@ describe('resetForNewRecording (soft reset)', () => {
       name: 'TestFolder',
     } as unknown as FileSystemDirectoryHandle);
 
-    setImportedRefPointsForTesting([
+    const points = [
       { id: 'bench', name: 'bench', lat: 50, lon: 8 },
       { id: 'tree', name: 'tree', lat: 50.1, lon: 8.1 },
-    ]);
+    ];
+    setImportedRefPointsForTesting(points);
+    const readAgain = await storePoints(...points);
     // A mark of the finished session (timestamp > 0) is not an import.
     mockState.refPoints = {
       entries: [
@@ -2172,6 +2192,7 @@ describe('resetForNewRecording (soft reset)', () => {
     };
 
     await resetForNewRecording();
+    await readAgain();
 
     expect(getImportedRefPoints().map((p) => p.h3Index)).toEqual([
       'bench',
@@ -2227,6 +2248,16 @@ describe('resetForNewRecording (soft reset)', () => {
 
     expect(setCurrentScenario).toHaveBeenCalledWith('Park');
     await vi.waitFor(() => expect(getImportedRefPoints()).toHaveLength(1));
+  });
+
+  // Why this test matters: on a first visit nobody has chosen a scenario. The
+  // recording is filed under the default one, so its points are read there.
+  it('reads the default scenario again when none was chosen', async () => {
+    setCurrentScenarioName('');
+
+    await resetForNewRecording();
+
+    expect(setCurrentScenario).toHaveBeenCalledWith('Default Scenario');
   });
 
   // Why this test matters: a big folder is read for a long time. A reset that
