@@ -218,13 +218,13 @@ export const insteadText = (live: LiveState, scan: ScanState): string | null =>
   canTrain(live)
     ? `Use the new scan, and let ${thoseThatGo(live)} go`
     : null;
-/** What of the run is in no file. */
+/** What of the run is in no file, or all of it where nothing is left out. */
 function thoseThatGo(live: LiveState): string {
   const [one, two] = unsaved(live);
-  if (two !== undefined) return "both splats";
+  if (one === undefined || two !== undefined) return "both splats";
   return one === (live.sharper?.shows ?? "first")
     ? "this splat"
-    : `the ${one ?? ""} splat`;
+    : `the ${one} splat`;
 }
 
 /** On the start page without a scan: one waits in the recorder. */

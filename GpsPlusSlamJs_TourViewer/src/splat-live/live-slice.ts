@@ -851,18 +851,20 @@ const isLetGo = (s: LiveState): boolean =>
   (s.goal === 1 || nextPiece(s) === null);
 
 /** Whether another recording may take the place of a run that came back: not
- *  once it went on, nor while it is saved or exported, nor once all of it is. */
+ *  once it went on, nor while it is saved or exported, nor once the storage let
+ *  go of it. */
 export const canReplace = (
   s: Pick<
     LiveState,
-    "phase" | "back" | "save" | "export" | "sharper" | "unseen"
+    "phase" | "back" | "save" | "export" | "sharper" | "unseen" | "stored"
   >,
 ): boolean =>
   (s.phase === "returned" && s.save !== "saving") ||
   (s.phase === "ended" &&
     s.back === "over" &&
     s.save !== "saving" &&
-    unsaved(s).length > 0 &&
+    // All of it can be noted as saved, and still be stored.
+    (unsaved(s).length > 0 || s.stored) &&
     !busyExport(s));
 
 /** Whether a scan of this phone may take the place of the run at a tap that
@@ -871,10 +873,11 @@ export const canReplace = (
 export const canLetGo = (
   s: Pick<
     LiveState,
-    "phase" | "back" | "save" | "export" | "sharper" | "unseen"
+    "phase" | "back" | "save" | "export" | "sharper" | "unseen" | "stored"
   >,
 ): boolean =>
-  canReplace(s) ||
+  // Once all of it is in files the scan needs no such word (`canStartNext`).
+  (canReplace(s) && (!isOver(s) || unsaved(s).length > 0)) ||
   (isOver(s) &&
     s.save !== "saving" &&
     [s.save, s.sharper?.other.save].some(

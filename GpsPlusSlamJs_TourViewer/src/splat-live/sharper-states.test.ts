@@ -443,6 +443,13 @@ describe("each state of a splat that is made sharper", () => {
     // One that could not be read is in no file either.
     expect(ways(backUnread)).toEqual([false, true, true]);
     expect(ways([...backUnread, ...saveIt])).toEqual([false, true, true]);
+    // One that came back with all of it saved is still stored, and a way out
+    // must be there for whoever does not save it again.
+    const all = back(0, "itself", { first: true, sharper: true });
+    expect(ways(all)).toEqual([true, false, true]);
+    expect(wordsOf(after(all)).line).toMatch(/Another recording takes its/);
+    expect(ways([...all, A.saveChanged("saving")])[2]).toBe(false);
+    expect(ways([...all, ...saveIt])).toEqual([true, false, false]);
     // One of an earlier visit: the words over the button say what goes.
     const it = back(0, "itself");
     expect(ways([...it, ...saveIt])).toEqual([false, true, true]);

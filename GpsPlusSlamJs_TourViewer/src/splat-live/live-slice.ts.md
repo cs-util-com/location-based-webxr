@@ -87,7 +87,8 @@ Example: `store.dispatch(liveActions.paused())`.
     recording or a new longer run.
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.
-  - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`.
+  - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`. A run that came
+    back with all of it noted as saved can be replaced as long as it is `stored`.
   - **`save` is the last word on a splat.** A second save that was closed, failed or is unproven counts as none:
     whoever saves again may do so because no file came, and then nothing may be let go of. The stored note of the
     first save stays, so after a reload that splat counts as saved.

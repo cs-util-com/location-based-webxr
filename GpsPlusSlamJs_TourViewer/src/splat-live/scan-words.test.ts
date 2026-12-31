@@ -210,6 +210,14 @@ describe("a scan beside a splat that is not saved", () => {
     expect(text(at("saved", "unproven", "sharper"))).toBe(
       "Use the new scan, and let the first splat go",
     );
+    // All of it is in files, and still stored: the main button starts the scan.
+    const both = { ...at("saved", "saved"), stored: true };
+    expect(text({ ...both, back: "over" })).toBeNull();
+    expect(startsScan({ ...both, back: "over" }, scan())).toBe(true);
+    // Of a longer run that can go on nothing starts the scan but this one.
+    expect(text({ ...both, phase: "returned", back: "stopped" })).toBe(
+      "Use the new scan, and let both splats go",
+    );
     for (const l of [at("idle", "saved"), at("unproven", "saved")])
       expect(text(l)).toBe("Use the new scan, and let this splat go");
     expect(text(at("saved", "saved"))).toBeNull();
