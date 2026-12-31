@@ -37,6 +37,17 @@ import {
   wordsOf,
   wordsOfSaved,
 } from "./live-words.js";
+import type { SaveOutcome } from "./save-run.js";
+import type { ScanState } from "./scan-slice.js";
+import {
+  besideScan,
+  insteadText,
+  type ScanAction,
+  type ScanButton,
+  scanCard,
+  startsScan,
+  unfinishedLine,
+} from "./scan-words.js";
 import {
   attachSavedView,
   COVER_HTML,
@@ -80,6 +91,8 @@ ${COVER_HTML}
 <main id="open" class="page">
   <h1 data-ref="head"></h1>
   <div data-ref="body"></div>
+  <button class="main" data-ref="use" type="button" hidden></button>
+  <button class="way" data-ref="drop" type="button" hidden></button>
   <a class="main" data-ref="scan" href="${SCAN_HREF}">Start scanning</a>
   <button data-ref="choose" type="button"></button>
   <input data-ref="file" type="file" accept=".zip,application/zip" aria-label="Open a zip file" hidden />
@@ -95,6 +108,7 @@ ${COVER_HTML}
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
+    <button class="live-other" data-ref="instead" type="button" hidden></button>
     <button class="live-other" data-ref="other" type="button" hidden>Open another zip file</button>
     <a class="live-other" data-ref="rescan" href="${SCAN_HREF}" hidden>Scan something new</a>
     <div data-ref="results" class="ar-results" hidden></div>
@@ -125,6 +139,11 @@ export interface LivePageDeps {
   };
   /** The state of the walk through a saved splat. */
   readonly viewer: () => ViewerState;
+  /** What is known of a scan of this phone, and what a tap on it does. */
+  readonly scan: () => ScanState;
+  readonly onScan: (does: Exclude<ScanAction, "choose">) => void;
+  /** The time of day, ms since the epoch. */
+  readonly clock: () => number;
   readonly onFile: (file: File) => void;
   /** The button on the page that says what is wrong with a saved splat, but
    *  for the one that chooses another file. */
@@ -144,11 +163,12 @@ export interface LivePageDeps {
   /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
-   *  browser's dialog. Rejects when it did not work. */
-  readonly onSave: () => Promise<boolean>;
+   *  browser's dialog, `unproven` when the file they chose could not be
+   *  written. Rejects when it did not work. */
+  readonly onSave: () => Promise<SaveOutcome>;
   /** Makes the files of the splat alone and says how large they are. */
   readonly onExportFiles: () => Promise<FileSizes>;
-  /** Hands one of them over, with the answers of `onSave`. */
+  /** Hands one of them over: false and a rejection as with `onSave`. */
   readonly onExport: (kind: SplatFileKind) => Promise<boolean>;
   readonly onCopyLog: (button: HTMLButtonElement) => void;
 }
@@ -185,6 +205,9 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ scan: ref("scan"), rescan: ref("rescan") },
     results: ref("results"),
     ring: ref<SVGCircleElement>("ring"),
+    use: ref<HTMLButtonElement>("use"),
+    drop: ref<HTMLButtonElement>("drop"),
+    instead: ref<HTMLButtonElement>("instead"),
     choose: ref<HTMLButtonElement>("choose"),
     file: ref<HTMLInputElement>("file"),
     main: ref<HTMLButtonElement>("main"),
@@ -212,7 +235,12 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const save = (): void => {
     store.dispatch(A.saveChanged("saving"));
     deps.onSave().then(
-      (done) => store.dispatch(A.saveChanged(done ? "saved" : "idle")),
+      (done) =>
+        store.dispatch(
+          A.saveChanged(
+            done === "unproven" ? done : done === true ? "saved" : "idle",
+          ),
+        ),
       () => store.dispatch(A.saveChanged("failed")),
     );
   };
@@ -234,6 +262,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     ...{ pause: deps.onPause, continue: deps.onContinue, save },
     ...{ enough: deps.onEnough, ar: deps.onAr, export: openExport },
     "go-on": deps.onGoOn,
+    "new-scan": () => deps.onScan("make"),
     ...{ all: () => deps.onChoose("all"), first: () => deps.onChoose("first") },
     ...{ spz: exportAs("spz"), ply: exportAs("ply") },
   };
@@ -247,7 +276,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   let settled = -Infinity;
   const weighs = (action: ControlAction | null): boolean =>
     action !== null &&
-    ["spz", "ply", "go-on", "enough", "all"].includes(action);
+    ["spz", "ply", "go-on", "enough", "all", "new-scan"].includes(action);
   /** Notes what a button does now. The main one goes from Pause to Continue
    *  and back at once: only what cannot be taken back waits for a tap of its
    *  own. */
@@ -260,15 +289,36 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       at: guards && action !== null ? performance.now() : -Infinity,
     };
   }
+  const controlNow = (s: LiveState): Control | null => {
+    const scan = deps.scan();
+    return controlOf(s, startsScan(s, scan), scan.busy === "opening");
+  };
   const tap = (at: "main" | "second") => (): void => {
     const now = performance.now();
     if (now < settled || now - offered[at].at < OPENING_MS) return;
     const s = store.getState();
-    const button = controlOf(s)?.[at];
+    const button = controlNow(s)?.[at];
     if (!button) return;
     if (s.phase === "returned") settled = now + OPENING_MS;
     does[button.does]();
   };
+  /** What the quiet buttons do with the scan, and since when: one that comes up
+   *  under a finger must not take its tap. */
+  const forScan = new Map<HTMLElement, { does: ScanAction; at: number }>();
+  function offerScan(button: HTMLButtonElement, what: ScanButton | null): void {
+    button.hidden = what === null;
+    if (what === null) return void forScan.delete(button);
+    if (forScan.has(button) && button.textContent === what.text) return;
+    button.textContent = what.text;
+    forScan.set(button, { does: what.does, at: performance.now() });
+  }
+  for (const button of [els.use, els.drop, els.instead])
+    button.addEventListener("click", () => {
+      const its = forScan.get(button);
+      if (its === undefined || performance.now() - its.at < OPENING_MS) return;
+      if (its.does === "choose") els.file.click();
+      else deps.onScan(its.does);
+    });
   els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));
   els.second.hidden = true;
@@ -278,11 +328,14 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   const setText = (el: HTMLElement, text: string): void => {
     if (el.textContent !== text) el.textContent = text;
   };
-  let words: unknown = null;
+  let words = "";
   const renderStart = (s: LiveState): void => {
-    const what = s.refusal ?? startWords(s);
-    if (words !== what) {
-      words = what;
+    const scan = deps.scan();
+    const card = scanCard(s, scan, deps.clock());
+    const what = card ?? s.refusal ?? startWords(s);
+    const key = JSON.stringify([what.head, what.body]);
+    if (words !== key) {
+      words = key;
       els.head.textContent = what.head;
       els.body.replaceChildren(
         ...what.body.map((text) => {
@@ -292,31 +345,42 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
         }),
       );
     }
+    offerScan(els.use, card?.main ?? null);
+    offerScan(els.drop, card?.second ?? null);
     const reads = s.phase !== "start" || s.sorting;
-    const asks = s.refusal === null && !reads;
+    const asks = s.refusal === null && !reads && card === null;
     els.private.hidden = !asks;
     // Whoever can scan has no file yet, as a rule.
     els.about.hidden = els.long.hidden = !asks || s.scans !== "elsewhere";
+    els.scan.className = card === null ? "main" : "way";
+    setText(els.scan, card === null ? "Start scanning" : "Scan something new");
     els.scan.hidden =
-      !asks ||
+      !(asks || card?.busy === false) ||
       s.scans !== "here" ||
+      scan.look === "looking" ||
       s.earlier === "looking" ||
       s.earlier === "opening";
     // The one main way, unless the scan is it, or may still turn out to be.
     const opensFiles = s.refusal !== null || s.scans === "elsewhere";
-    els.choose.className = opensFiles ? "main" : "way";
+    els.choose.className = opensFiles && !card?.main ? "main" : "way";
     setText(
       els.choose,
       opensFiles ? "Open a zip file" : "I have a recording or a splat",
     );
     els.choose.disabled = s.ar.status === "checking" || s.earlier === "looking";
-    els.choose.hidden = reads || s.earlier === "opening";
+    els.choose.hidden =
+      reads ||
+      s.earlier === "opening" ||
+      card?.busy === true ||
+      card?.main?.does === "choose";
     setText(
       els.reading,
       s.ar.status === "unsupported" && s.phase === "start"
         ? "This device does not support immersive AR."
         : !reads
-          ? earlierLine(s) ||
+          ? (card?.busy === true || (card !== null && s.earlier === "held")
+              ? ""
+              : earlierLine(s) || unfinishedLine(s, scan)) ||
             (s.gpu === "integrated" && s.refusal === null ? SLOW : "")
           : readingLine(s),
     );
@@ -441,8 +505,10 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     saved.render(s);
     els.panel.hidden = phaseOf(s) !== "view";
     els.log.hidden = false;
-    for (const el of [els.knob, els.now, els.other, els.rescan, els.results])
-      el.hidden = true;
+    for (const name of ["knob", "now", "other", "rescan"] as const)
+      els[name].hidden = true;
+    offerScan(els.instead, null);
+    els.results.hidden = true;
     walkLine.render(lineOf(s));
     const note = wordsOfSaved(s);
     els.say.hidden = note === null;
@@ -461,17 +527,21 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     if (!inView) return renderStart(s);
     els.other.hidden = !canReplace(s) || s.sorting;
     els.rescan.hidden = els.other.hidden || s.scans !== "here";
-    const control = controlOf(s);
+    const scan = deps.scan();
+    const text = insteadText(s, scan);
+    offerScan(els.instead, text === null ? null : { does: "make", text });
+    const control = controlNow(s);
     // What is finished, while the run is held: the control saves the rest.
     els.now.hidden =
       s.sorting ||
       isOver(s) ||
       !canSave(s) ||
       s.save === "saving" ||
+      scan.busy === "opening" ||
       control?.main?.does === "save";
     renderAr(s);
     renderControl(control, progressOf(s));
-    say(wordsOf(s));
+    say(besideScan(wordsOf(s), s, scan));
   };
   const unsubscribe = store.subscribe(render);
   render();

@@ -9,6 +9,9 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
 - `server.port`: `5187` - this package's port (`../docs/dev-server-ports.md`).
 - `server.host`: `true` - listen on all interfaces, so `127.0.0.1` (what the
   Playwright config polls) answers even where `localhost` resolves to IPv6.
+- `optimizeDeps.include`: three packages the dev server otherwise finds only
+  while a page already works, and then reloads it: the page that makes a splat
+  lost its run to that. The build has nothing of it.
 - `define`: the build stamp, from the framework's
   `createBuildMetadataDefine(appDir)`
   (`../GpsPlusSlamJs_AppFramework/scripts/build-metadata-define.mjs`, the same

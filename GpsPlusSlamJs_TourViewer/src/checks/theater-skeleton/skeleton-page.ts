@@ -5,15 +5,26 @@
  * Sidecar: `skeleton-page.ts.md`.
  */
 
-import { configureStore } from "@reduxjs/toolkit";
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { copyWithFeedback } from "gps-plus-slam-app-framework/utils/copy-with-feedback";
+import {
+  createToast,
+  type Toast,
+} from "gps-plus-slam-app-framework/utils/toast-core";
 import { MathUtils } from "three";
+import {
+  createImportFlow,
+  type AcceptedCharacter,
+} from "../../characters/character-import";
+import type { SaveRequest } from "../../characters/character-library";
+import type { CharacterRecord } from "../../characters/character-record";
 import {
   compassDeg,
   handleAt,
   turnedHeadingDeg,
 } from "../../editor3d/gizmo-maths";
 import { createCutClient } from "../../characters/cut-client";
+import { createDeviceLibrary } from "../../characters/device-library";
 import { spawnCutWorker } from "../../characters/spawn-cut-worker";
 import { pageStorage } from "../../page-storage";
 import { groundOf, type Ground } from "../../theater/figure-ground";
@@ -26,13 +37,14 @@ import {
   type PoseId,
 } from "../../theater/figure-poses";
 import {
-  keepSkeleton,
   keptSkeleton,
+  savedFigure,
   skeletonText,
 } from "../../theater/kept-skeleton";
 import { pixelsOf } from "../../theater/library-sheet";
 import {
   elementIn,
+  setButton,
   setLine,
   setText,
   whenChanged,
@@ -46,6 +58,7 @@ import {
   spotsOf,
   type Side,
   type Spot,
+  type Skeleton,
   type SpotName,
 } from "../../theater/skeleton";
 import { guessHeld, withGuessedHeld } from "../../theater/held-guess";
@@ -71,18 +84,29 @@ import {
   keptPage,
   type CopyPlace,
 } from "./copy-places";
+import { createCharacterShelf } from "./character-shelf";
+import {
+  charactersActions,
+  charactersReducer,
+  shownCharacters,
+  type CharactersState,
+} from "./characters-slice";
 import { createFigureAsking } from "./figure-asking";
 import { NO_DRAWINGS } from "./figure-drawings";
 import { createFigureBuilder, type FigureBuilder } from "./figure-builder";
 import {
   BUILT_IN,
   DRAWN,
-  pictureFigure,
+  savedCharacter,
   savedFigures,
   type FigureChoice,
   type FoundFigure,
 } from "./figure-source";
+import { createLibraryPanel } from "./library-panel";
 import { NAMES } from "./name-places";
+import { createPageSheets } from "./page-sheets";
+import { createPictureFigures } from "./picture-figures";
+import { listenForPictures } from "./picture-ways";
 import {
   pageActions,
   pageReducer,
@@ -115,6 +139,8 @@ const ARM_OUT = 0.08;
 const WHEEL = 0.0018;
 const NOT_KEPT =
   "This browser does not keep the skeleton. You can copy it in the menu.";
+/** Words about something that went wrong stay for so long. */
+const TROUBLE_MS = 9000;
 /** Between two frames the limits are measured for so long. */
 const WORK_MS = 8;
 
@@ -171,18 +197,46 @@ export interface SkeletonProbe {
 export function startSkeletonPage(root: Document): void {
   const storage = pageStorage();
   const store = configureStore({
-    reducer: pageReducer,
-    preloadedState: pageStart(keptPage(storage)),
+    reducer: combineReducers({
+      page: pageReducer,
+      characters: charactersReducer,
+    }),
+    preloadedState: { page: pageStart(keptPage(storage)) },
   });
   const { dispatch } = store;
-  const getState = (): SkeletonPageState => store.getState();
+  const getState = (): SkeletonPageState => store.getState().page;
+  const characters = (): CharactersState => store.getState().characters;
   const host = elementIn(root, "#canvas");
   const freeArea = elementIn(root, "#free");
   const slider = elementIn<HTMLInputElement>(root, "#strength");
   const button = (id: string): HTMLButtonElement =>
     elementIn<HTMLButtonElement>(root, id);
-  const who = elementIn<HTMLDialogElement>(root, "#who");
-  const menu = elementIn<HTMLDialogElement>(root, "#menu");
+  const dialog = (id: string): HTMLDialogElement =>
+    elementIn<HTMLDialogElement>(root, id);
+  const [who, menu, question] = [
+    dialog("#who"),
+    dialog("#menu"),
+    dialog("#asks"),
+  ];
+  const notes = elementIn(root, "#notes");
+  const sheets = createPageSheets(
+    [who, menu, question, dialog("#one"), dialog("#name-it"), dialog("#new")],
+    notes,
+  );
+  const toast = createToast(notes);
+  /** Each word about a fault has its own place and time, so that nothing that
+   *  is said after it takes it away. The same words are there once. */
+  const troubles = new Map<string, Toast>();
+  function say(words: string, isError = false): void {
+    if (!isError) {
+      toast.show(words);
+      return;
+    }
+    const how = { className: "toast bad", lingerMs: TROUBLE_MS };
+    const own = troubles.get(words) ?? createToast(notes, how);
+    troubles.set(words, own);
+    own.show(words);
+  }
 
   const stage = createSkeletonStage(
     elementIn<HTMLCanvasElement>(host, "#scene"),
@@ -294,9 +348,21 @@ export function startSkeletonPage(root: Document): void {
       );
     },
     tell: (words) => dispatch(pageActions.figureTold(words)),
-    show({ key, name, sheet, sure, drawings = NO_DRAWINGS }) {
+    show(found) {
+      if (isDeleted(found.libraryId)) {
+        // Deleted while it was fetched. What is on the canvas can stay, unless
+        // it was deleted as well.
+        const { figure } = getState();
+        if (figure === null || isDeleted(figure.libraryId)) void showAnother();
+        else dispatch(pageActions.figureFailed(""));
+        return;
+      }
+      const { key, name, sheet, sure, drawings = NO_DRAWINGS } = found;
+      const { libraryId, skeleton, news, unsaved } = found;
       // What a finger did so far belongs to the figure before.
       fingers.letGo();
+      const before =
+        skeleton === undefined ? keptSkeleton(key) : lastOf(key, skeleton);
       const pixels = pixelsOf(sheet.pictures.idle);
       const guess = guessSkeleton(pixels, sheet.layout, sure);
       look = createFigureLook(sheet);
@@ -334,6 +400,7 @@ export function startSkeletonPage(root: Document): void {
       );
       const figure = {
         ...{ key, name, aspect: look.aspect },
+        ...(libraryId !== undefined && { libraryId }),
         drawings: drawings.shown.map(({ index, name: called, wide, high }) => ({
           ...{ index, name: called, wide, high },
         })),
@@ -341,12 +408,165 @@ export function startSkeletonPage(root: Document): void {
           ...{ id, share, isBent },
         })),
       };
-      const before = keptSkeleton(key);
       const kept = before && withGuessedHeld(ground, before);
-      dispatch(pageActions.figureShown({ figure, guess, kept }));
+      toSave = unsaved ? { key, request: unsaved.request } : null;
+      dispatch(
+        pageActions.figureShown({
+          ...{ figure, guess, kept, unsaved: unsaved?.reason },
+        }),
+      );
       seeFigure();
+      if (news !== undefined) say(news);
     },
     failed: (words) => dispatch(pageActions.figureFailed(words)),
+  });
+
+  // ---- the characters of this device ----
+  const isDeleted = (libraryId: string | undefined): boolean =>
+    libraryId !== undefined && characters().leaving.includes(libraryId);
+  /** The newest character that is left, or else a built-in one. */
+  function showAnother(): Promise<void> {
+    const others = shownCharacters(characters()) ?? [];
+    const all = others.map((one) => savedCharacter(one));
+    return figures.askFirst([...all, BUILT_IN[0]!]);
+  }
+  const library = createDeviceLibrary();
+  const shelf = createCharacterShelf({
+    ...{ library, dispatch, say },
+    offers: elementIn(notes, "#offers"),
+  });
+  /** The pictures of the figure on the canvas, as long as it is not saved. */
+  let toSave: { readonly key: string; readonly request: SaveRequest } | null =
+    null;
+  /** What a person made of the guess; `null` for the guess itself. */
+  function ownSkeleton() {
+    const { before, skeleton, guess } = getState();
+    const settled = before ?? skeleton;
+    return settled === guess ? null : settled;
+  }
+  /** The skeleton for a figure that comes from a file. When that was opened
+   *  again, its figure may be on the canvas, corrected until now. */
+  const lastOf = (key: string, given: Skeleton | null): Skeleton | null =>
+    getState().figure?.key === key ? ownSkeleton() : given;
+
+  /** So many pictures are on their way. */
+  let opening = 0;
+  function bring(choice: FigureChoice): void {
+    opening++;
+    void figures.ask(choice).finally(() => opening--);
+  }
+
+  /** The question for a name is open. */
+  let isAsking = false;
+  const importFlow = createImportFlow({
+    errBox: elementIn(question, ".errcard"),
+    askBox: elementIn(question, ".askcard"),
+    chooseAgain() {
+      question.close();
+      ways.chooseCharacter();
+    },
+    // Its card is in the sheet that opens, and a note would lie over it.
+    toast: () => {},
+    async during(phase, work) {
+      if (phase === "reading") return work();
+      isAsking = true;
+      sheets.open(question);
+      elementIn(question, "[data-name]").focus();
+      try {
+        return await work();
+      } finally {
+        isAsking = false;
+        question.close();
+      }
+    },
+  });
+  question.addEventListener("close", () => {
+    if (!isAsking) return;
+    importFlow.cancel();
+    say("Not imported");
+  });
+  elementIn(question, ".errcard").addEventListener("click", ({ target }) => {
+    if ((target as Element).closest("[data-dismiss]")) question.close();
+  });
+  async function accept(file: File): Promise<AcceptedCharacter | null> {
+    const accepted = await importFlow(file);
+    if (!elementIn(question, ".errcard").hidden) sheets.open(question);
+    return accepted;
+  }
+
+  const pictures = createPictureFigures({
+    ...{ library, storage, accept, say },
+    cutter: createCutClient(spawnCutWorker),
+    saved({ libraryId, name, isSkeletonLost }, key) {
+      const saved = { key: savedFigure(libraryId), name, libraryId };
+      dispatch(pageActions.savingEnded({ key, saved }));
+      if (getState().figure?.key === saved.key) {
+        toSave = null;
+        dispatch(pageActions.keepingTried(isSkeletonLost === undefined));
+      }
+      dispatch(charactersActions.saved(libraryId));
+      void shelf.refresh();
+    },
+  });
+  /** Only a question that is open stays over a new picture. */
+  const makeWay = (): void => sheets.closeAll(isAsking ? question : undefined);
+  const ways = listenForPictures(root, {
+    say,
+    open(files) {
+      makeWay();
+      for (const file of files) bring(pictures.open(file));
+    },
+    take(file) {
+      makeWay();
+      bring(pictures.take(file));
+    },
+  });
+
+  async function saveAgain(): Promise<void> {
+    if (toSave === null || getState().unsaved?.isSaving !== false) return;
+    const { key, request } = toSave;
+    const { figure } = getState();
+    dispatch(pageActions.savedAgain());
+    try {
+      const { name } = await pictures.saveAgain(
+        ...([key, request, ownSkeleton()] as const),
+        // A character that was deleted to make room is there as long as Undo.
+        shelf.room(),
+      );
+      say(`Saved on this device: ${name}`);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      dispatch(pageActions.savingEnded({ key, reason }));
+      say(`${figure!.name} was not saved: ${reason}`, true);
+    }
+  }
+  elementIn(root, "#unsaved button").addEventListener(
+    "click",
+    () => void saveAgain(),
+  );
+
+  const panel = createLibraryPanel(root, {
+    ...{ library, shelf, sheets, say },
+    ...{ state: characters, describe: dispatch },
+    choose: (entry) => void figures.ask(savedCharacter(entry)),
+    remove(entry) {
+      const isShown = getState().figure?.libraryId === entry.libraryId;
+      shelf.remove(entry, () => {
+        // A picture that is not saved, or not yet, may be nowhere else.
+        const isFree = opening === 0 && getState().unsaved === null;
+        if (isShown && isFree) void figures.ask(savedCharacter(entry));
+      });
+      // Who corrects a point of one that goes away would lose it.
+      if (isShown) void showAnother();
+    },
+  });
+  button("#rename").addEventListener("click", () => {
+    const { figure } = getState();
+    if (figure?.libraryId !== undefined) panel.askName(figure.libraryId);
+  });
+  root.addEventListener("visibilitychange", () => {
+    // Another page may have changed them.
+    if (root.visibilityState === "visible") void shelf.refresh();
   });
 
   // ---- the fingers ----
@@ -508,14 +728,14 @@ export function startSkeletonPage(root: Document): void {
     dispatch(pageActions.heldSet({ side, thing }));
   }
   const settings = elementIn(root, "#settings");
-  const drawPanel = whenChanged((panel: Panel | null) => {
-    elementIn(root, "#panel").hidden = panel === null;
-    elementIn(root, "#how-far").hidden = panel !== null;
-    if (panel === null) return;
-    setText(elementIn(root, "#panel h2"), panel.title);
-    setLine(elementIn(root, "#panel p"), panel.text);
+  const drawPanel = whenChanged((shown: Panel | null) => {
+    elementIn(root, "#panel").hidden = shown === null;
+    elementIn(root, "#how-far").hidden = shown !== null;
+    if (shown === null) return;
+    setText(elementIn(root, "#panel h2"), shown.title);
+    setLine(elementIn(root, "#panel p"), shown.text);
     settings.replaceChildren(
-      ...panel.choices.map(({ setting, asks, options }) => {
+      ...shown.choices.map(({ setting, asks, options }) => {
         const group = root.createElement("fieldset");
         const legend = root.createElement("legend");
         legend.textContent = asks;
@@ -528,13 +748,13 @@ export function startSkeletonPage(root: Document): void {
             one.textContent = label;
             one.setAttribute("aria-pressed", String(isChosen));
             one.addEventListener("click", () => {
-              if (isChosen || panel.limb === null) return;
+              if (isChosen || shown.limb === null) return;
               if (setting === "holds") {
-                setHeld(handOf(panel.limb)!, value);
+                setHeld(handOf(shown.limb)!, value);
                 return;
               }
               const change = { [setting]: value };
-              dispatch(pageActions.limbSet({ limb: panel.limb, change }));
+              dispatch(pageActions.limbSet({ limb: shown.limb, change }));
             });
             return one;
           }),
@@ -555,17 +775,49 @@ export function startSkeletonPage(root: Document): void {
       lower.y <= free.bottom + 1
     );
   };
+  function drawRename(entry: CharacterRecord | undefined): void {
+    const rename = button("#rename");
+    rename.hidden = entry === undefined;
+    if (entry === undefined) return;
+    const words = entry.autoName ? "Give it a name" : "Rename";
+    rename.setAttribute("aria-label", words);
+  }
   function drawPage(state: SkeletonPageState): void {
     const { figure, isBusy, trouble, isKept, skeleton, guess, selected } =
       state;
     root.body.toggleAttribute("data-busy", isBusy);
-    setText(button("#figure"), figure?.name ?? "Choose a figure");
+    const all = characters();
+    const entry = all.entries?.find(
+      ({ libraryId }) => libraryId === figure?.libraryId,
+    );
+    panel.draw(all);
+    setText(
+      button("#figure"),
+      entry?.name ?? figure?.name ?? "Choose a figure",
+    );
+    drawRename(entry);
+    const { unsaved } = state;
+    elementIn(root, "#unsaved").hidden = unsaved === null || isBusy;
+    if (unsaved !== null) {
+      const { reason, isSaving } = unsaved;
+      setText(
+        elementIn(root, "#unsaved p"),
+        `${figure!.name} is not saved: ${reason}`,
+      );
+      setButton(elementIn<HTMLButtonElement>(root, "#unsaved button"), {
+        label: isSaving ? "Saving…" : "Save it again",
+        ...{ isBusy: isSaving, isDisabled: isSaving },
+      });
+    }
     const bad = trouble || (isKept || isBusy ? "" : NOT_KEPT);
     setLine(
       elementIn(root, "#status"),
       bad || (isBusy ? state.doing || "Getting the figure ready…" : ""),
     );
-    elementIn(root, "#status").classList.toggle("bad", bad !== "");
+    const { classList } = elementIn(root, "#status");
+    classList.toggle("bad", bad !== "");
+    // That nothing is kept stays true: only what went wrong once can go away.
+    classList.toggle("dismissable", trouble !== "");
     button("#undo").disabled = state.past.length === 0;
     button("#redo").disabled = state.future.length === 0;
     button("#to-guess").disabled = skeleton === guess;
@@ -587,7 +839,7 @@ export function startSkeletonPage(root: Document): void {
   button("#undo").addEventListener("click", () => goBack(false));
   button("#redo").addEventListener("click", () => goBack(true));
   root.addEventListener("keydown", (event) => {
-    if (!(event.ctrlKey || event.metaKey) || who.open || menu.open) return;
+    if (!(event.ctrlKey || event.metaKey) || sheets.isAnyOpen()) return;
     const key = event.key.toLowerCase();
     const isRedo = key === "y" || (key === "z" && event.shiftKey);
     if (!isRedo && key !== "z") return;
@@ -610,18 +862,12 @@ export function startSkeletonPage(root: Document): void {
   );
 
   // ---- the sheets ----
-  for (const sheet of [who, menu]) {
-    elementIn(sheet, ".close").addEventListener("click", () => sheet.close());
-    sheet.addEventListener("click", ({ target }) => {
-      if (target === sheet) sheet.close();
-    });
-  }
   const copyButton = button("#copy");
   const copied = elementIn<HTMLTextAreaElement>(menu, "textarea");
   button("#more").addEventListener("click", () => {
     copyButton.textContent = "Copy the skeleton as JSON";
     copied.hidden = true;
-    menu.showModal();
+    sheets.open(menu);
   });
   button("#to-guess").addEventListener("click", () => {
     dispatch(pageActions.guessTaken());
@@ -653,58 +899,30 @@ export function startSkeletonPage(root: Document): void {
     );
   });
 
-  const cutter = createCutClient(spawnCutWorker);
-  const picked = elementIn<HTMLInputElement>(root, "#file");
   function rowOf(choice: FigureChoice): HTMLElement {
     const row = root.createElement("button");
     row.type = "button";
     row.className = "deed";
     row.textContent = choice.name;
     row.addEventListener("click", () => {
-      who.close();
+      sheets.closeAll();
       void figures.ask(choice);
     });
     return row;
   }
   elementIn(who, "#built-in").append(...BUILT_IN.map(rowOf));
   elementIn(who, "#drawn").append(...DRAWN.map(rowOf));
-  const saved = elementIn(who, "#saved");
-  const note = (text: string): HTMLElement => {
-    const line = root.createElement("p");
-    line.className = "dim";
-    line.textContent = text;
-    return line;
-  };
-  async function listSaved(): Promise<void> {
-    try {
-      const all = await savedFigures();
-      saved.replaceChildren(
-        ...(all.length > 0
-          ? all.map(rowOf)
-          : [note("No characters are saved on this device yet.")]),
-      );
-    } catch {
-      saved.replaceChildren(note("This browser keeps no characters."));
-    }
-  }
-  button("#figure").addEventListener("click", () => {
-    saved.replaceChildren(note("Looking for your characters…"));
-    who.showModal();
-    void listSaved();
-  });
-  button("#open-file").addEventListener("click", () => picked.click());
-  picked.addEventListener("change", () => {
-    const file = picked.files?.[0];
-    picked.value = "";
-    if (file === undefined) return;
-    who.close();
-    void figures.ask(pictureFigure(file, cutter));
-  });
+  button("#figure").addEventListener("click", () => panel.openList());
 
   // ---- what follows from a change ----
   let last: SkeletonPageState | null = null;
+  let lastCharacters: CharactersState | null = null;
   let isDrawn = false;
   function follow(): void {
+    if (characters() !== lastCharacters) {
+      lastCharacters = characters();
+      isDrawn = false;
+    }
     const state = getState();
     if (state === last) return;
     const { figure, skeleton, before, strength, moved } = state;
@@ -714,7 +932,7 @@ export function startSkeletonPage(root: Document): void {
       if (isNew && figure === last?.figure) {
         const own = skeleton === state.guess ? null : skeleton;
         // The guess is made again, so nothing is lost with it.
-        isKept = keepSkeleton(figure.key, own) || own === null;
+        isKept = pictures.keep(figure.key, own) || own === null;
       }
     }
     if (last && (moved !== last.moved || strength !== last.strength)) {
@@ -726,6 +944,8 @@ export function startSkeletonPage(root: Document): void {
   }
   store.subscribe(follow);
 
+  /** What the last picture of the stage was drawn for. */
+  let seen: Pick<SkeletonPageState, "view" | "size" | "moved"> | null = null;
   function frame(): void {
     requestAnimationFrame(frame);
     const { skeleton, strength, before } = getState();
@@ -743,7 +963,7 @@ export function startSkeletonPage(root: Document): void {
     }
     const state = getState();
     const places = placesOf(state);
-    const { view, size, selected } = state;
+    const { view, size, moved, selected } = state;
     if (!isDrawn) {
       isDrawn = true;
       drawPage(state);
@@ -751,6 +971,13 @@ export function startSkeletonPage(root: Document): void {
       const aside = asideOf(state);
       overlay.draw({ state, free, places, aside, below, isHeld });
     }
+    // The copies stand still while a figure is made ready: a browser writes the
+    // pictures of a save only when it is idle, which it hardly is while they
+    // move, and each of a dozen would wait for a second.
+    const isSeen =
+      view === seen?.view && size === seen.size && moved === seen.moved;
+    if (state.isBusy && isSeen) return;
+    seen = { view, size, moved };
     cost = stage.frame({
       ...{ view, size, places },
       chosen: selected?.is === "copy" ? selected.id : null,
@@ -798,6 +1025,7 @@ export function startSkeletonPage(root: Document): void {
 
   fit();
   frame();
+  void shelf.refresh();
   /** The newest character of this device, or else a built-in one. */
   void figures.begin(savedFigures(), BUILT_IN[0]!);
 }

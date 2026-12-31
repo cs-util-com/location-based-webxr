@@ -85,7 +85,7 @@ import type { TourViewerSeams } from "./seams.js";
 import { buildSummaryModel, codeLabel } from "./summary-model.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { visitSettled } from "./tour-authoring-actions.js";
-import { manifestNow, nextStep } from "./tour-document.js";
+import { manifestNow, nextStep, type SettleKept } from "./tour-document.js";
 import { settleUndoTarget, type SettleCodeChange } from "./creator-undo.js";
 import type {
   TourViewerSession,
@@ -163,12 +163,9 @@ interface VisitSpots {
   readonly moves: Map<string, CodeSpotMemory<StoredSpot>>;
   readonly skip: Set<string>;
   readonly excluded: Set<CodeSighting>;
-  /** Codes undone in this settle (said once). */
-  readonly undone: string[];
   /** Codes the rule could not judge (too short a walk, no gated fit, a
    *  frame change): a far one says so on the result screen. */
   readonly unjudged: Set<string>;
-  readonly logged: { levelId: string; decision: CodeSpotDecision }[];
 }
 
 /** What every stored code's spot judgement in one visit shares. */
@@ -311,8 +308,10 @@ export interface CreatorSettle {
    *  settle's record puts them, and logged as its late arrival. When its
    *  visit's settle threw, it may have left no record to settle through,
    *  and while an item of that visit stands uncorrected, that is said
-   *  again. Never throws. */
-  settleLate(visit: number, id: string): void;
+   *  again. `placed` is the pose it was placed or moved to: an item with
+   *  the document's own heading gets that one, whatever turned its station
+   *  since. Never throws. */
+  settleLate(visit: number, id: string, placed: QrGeoPose): void;
   /** Forget the running visit's settle (a Finish that wrote nothing). */
   unsettle(visit: number | null): void;
   /** The refused correction's line as the live line's lead, or "". */
@@ -338,12 +337,12 @@ export interface CreatorSettle {
   showSummary(): void;
   /** A visit ended: its refusal goes. */
   endVisit(): void;
-  /** A tour closed: its move boundaries and decisions go. */
+  /** A tour closed: its decisions go. */
   reset(): void;
   /** The strip's Undo took `visit`'s settle back (the persistent Undo):
-   *  what that settle decided per code goes with it -
-   *  the result line's outcomes, the move boundaries, the decisions a
-   *  re-settle would re-apply. */
+   *  the result line's outcomes of its codes go, and what the visit log
+   *  says it moved or saved. The visit is not settled again after it: a Finish that fails
+   *  withdraws the offer, and one that writes the tour ends the visit. */
   settleUndone(visit: number): void;
   /** How many Finishes wrote the tour since it opened: a settle's undo
    *  compares it with the count at its offer (the zip has the change). */
@@ -468,6 +467,7 @@ export function wireCreatorSettle(deps: {
     | "numbering"
     | "storedSightings"
     | "savedText"
+    | "measuredIn"
   >;
   /** The page-side visit log (`creator-setup.ts` owns it). */
   visitLog: Pick<VisitLog, "entries">;
@@ -480,21 +480,14 @@ export function wireCreatorSettle(deps: {
   sizeOf: (text: string) => number;
   /** A settle of `visit` just took a step that changed a stored code
    *  automatically: the AR strip's persistent Undo offers it, named
-   *  `target` (`creator-undo.ts`); `items`: the visit's own items the
-   *  step corrected with it.
-   *  Absent: nothing offers it. */
-  offerUndo?: (target: string, visit: number, items: string[]) => void;
+   *  `target` (`creator-undo.ts`). Absent: nothing offers it. */
+  offerUndo?: (target: string, visit: number) => void;
   /** `visit`'s settle was forgotten (a Finish that wrote nothing): its
    *  offer goes - the re-settle re-applies its decisions, so there is
    *  nothing new to take back. */
   withdrawUndo?: (visit: number) => void;
 }): CreatorSettle {
   const { ctx, arStore, seams } = deps;
-  /** Codes moved to a new spot, or back by an undo (the automatic
-   *  code-spot rule, M6), by the visit that did it: the visit log's move
-   *  boundary (§7j #12). An improved position of the same poster is no
-   *  boundary: every visit saw that one poster. */
-  const movedInVisit = new Map<string, number>();
   /** What each settle since the last Finish decided, per code (M5c): the
    *  result screen's line (`positionSentence`); `visit`, the settle's, so
    *  the strip's Undo of that settle takes its outcomes back. */
@@ -507,7 +500,13 @@ export function wireCreatorSettle(deps: {
    *  again (M5c: one per code). */
   const appliedCodes = new Map<
     string,
-    { visit: number; plan: CodePositionPlan }
+    {
+      visit: number;
+      plan: CodePositionPlan;
+      /** Made by an earlier settle of the visit, before a failed Finish: an
+       *  Undo of the last settle leaves it. */
+      reapplied: boolean;
+    }
   >();
   /** By level: the automatic code-spot decision a settle made in its visit
    *  (code book plan M6 v5.1), re-applied AS MADE when a failed Finish
@@ -517,6 +516,9 @@ export function wireCreatorSettle(deps: {
     string,
     { visit: number; result: CodeSpotResult }
   >();
+  /** The code-spot decisions the recording has not got yet: of a settle
+   *  that threw before its log too, for the visit's next one. */
+  let spotsToLog: { levelId: string; decision: CodeSpotDecision }[] = [];
   /** Finishes that wrote the tour since it opened (`finishesWritten`). */
   let finishes = 0;
 
@@ -814,8 +816,17 @@ export function wireCreatorSettle(deps: {
   function settleVisit(trigger: "visit-end" | "finish"): void {
     const visit = ctx.arSessionGeneration;
     if (visitSettles.has(visit)) return;
+    let logTaken = (): void => undefined;
     try {
-      settleOnce(visit, trigger);
+      try {
+        settleOnce(visit, trigger, (write) => {
+          logTaken = write;
+        });
+      } finally {
+        // After the step, so it marks what the document has: after a throw
+        // the visit's walk, and no change that was not made.
+        logTaken();
+      }
     } catch (err) {
       if (trigger === "finish") {
         unsettleRunningVisit(visit);
@@ -836,8 +847,14 @@ export function wireCreatorSettle(deps: {
     ctx.placementNote = note === "" ? text : `${text} ${note}`;
   }
 
-  /** `settleVisit` for a visit that has no record yet. */
-  function settleOnce(visit: number, trigger: "visit-end" | "finish"): void {
+  /** `settleVisit` for a visit that has no record yet; `logs` gets
+   *  what writes the visit's log entry, to be called once the step is
+   *  taken. */
+  function settleOnce(
+    visit: number,
+    trigger: "visit-end" | "finish",
+    logs: (write: () => void) => void,
+  ): void {
     // The picks see the alignment as it stands at the end (the fallback).
     deps.alignmentPicks.sync();
     const state = arStore.getState();
@@ -1071,20 +1088,21 @@ export function wireCreatorSettle(deps: {
     // the visit measured, or sighted with a stored pose, each with its own
     // re-mint (M5c). One code: the legacy fields decide, exactly as before.
     // An EMPTY hand still settles the others (webxr PR #556 review).
-    const otherRemints = new Map(
-      [...otherDecisions].flatMap(([id, d]) =>
-        d.plan.measurement === null
-          ? []
-          : [[id, { measurement: d.plan.measurement, pick: d.plan.pick }]],
-      ),
-    );
+    const remintsOf = (reappliedOnly: boolean) =>
+      new Map(
+        [...otherDecisions].flatMap(([id, d]) =>
+          d.plan.measurement === null || (reappliedOnly && !d.reapplied)
+            ? []
+            : [[id, { measurement: d.plan.measurement, pick: d.plan.pick }]],
+        ),
+      );
     const codes = visitCodeList(
       visit,
       level,
       input.measurement,
       settlePicks,
       remint !== null && position !== null ? position.pick : undefined,
-      otherRemints,
+      remintsOf(false),
     );
     const settleInput = codes === undefined ? input : { ...input, codes };
     // The visit's END choice - late photos, the visit log's path, the
@@ -1092,9 +1110,6 @@ export function wireCreatorSettle(deps: {
     // M5a); it exists whenever the alignment and the zero read, also for a
     // visit that settles nothing else (M5 design review #1).
     const choice = visitEndChoice(settleInput);
-    // Pure, so planned before the log: the log marks the pose this settle
-    // saves for the code, which is how the summary grades what visitors
-    // get (M3a/M3b review #2).
     const plan =
       choice === null || zero === null ? null : planVisitSettle(settleInput);
     /** The settle re-minted `levelId`: its decision was applied. */
@@ -1123,14 +1138,6 @@ export function wireCreatorSettle(deps: {
         applied: d.plan.measurement !== null && remintedHere(d.code.id),
       })),
     ];
-    for (const levelId of spots.undone) {
-      codePositionOutcomes.push({
-        decision: { kind: "undo" },
-        applied: true,
-        levelId,
-        visit,
-      });
-    }
     // How far the visit's own alignment was turned to fit the code it was
     // corrected through: that code's result line says so when it is a lot
     // (the 2026-10-08 field test, F3; owner decision D-F3).
@@ -1141,20 +1148,16 @@ export function wireCreatorSettle(deps: {
       settleEnd !== null
         ? { turnDeg: alignmentTurnDeg(choice.alignment, settleEnd) }
         : {};
-    for (const d of decisions) {
-      // A real move is the visit log's boundary (§7j #12), set before the
-      // log is written.
-      if (d.applied && d.plan.decision.kind === "move") {
-        movedInVisit.set(d.plan.levelId, visit);
-      }
-    }
-    /** The decisions count from here: the document has what they changed.
-     *  Not before it, or a settle that failed on the way would have the
-     *  next one re-apply them without what goes with them. */
-    const decided = (): void => {
-      for (const d of decisions) {
-        if (d.applied) appliedCodes.set(d.code.id, { visit, plan: d.plan });
-        if (d.reapplied) continue;
+    /** `which` decisions count from here: the document has what they
+     *  changed. Not before it, or a settle that failed on the way would have
+     *  the next one re-apply them without what goes with them. */
+    const decided = (which = decisions): void => {
+      for (const d of which) {
+        const { plan: made, reapplied } = d;
+        if (d.applied) {
+          appliedCodes.set(d.code.id, { visit, plan: made, reapplied });
+        }
+        if (reapplied) continue;
         codePositionOutcomes.push({
           decision: d.plan.decision,
           applied: d.applied,
@@ -1164,16 +1167,16 @@ export function wireCreatorSettle(deps: {
         });
       }
     };
-    logVisit(
+    const writeLog = visitLogger(
       visit,
       state,
       // The path through the fit its codes are logged through.
       device?.fit?.alignment ?? choice?.alignment ?? null,
-      plan?.levels ?? [],
       spots.excluded,
       device,
       picks,
     );
+    logs(writeLog);
     if (choice === null || zero === null) {
       decided();
       return;
@@ -1206,24 +1209,15 @@ export function wireCreatorSettle(deps: {
       decided();
       // Nothing to recompute, but a decision about a code is still the
       // recording's to keep.
-      if (logged.length > 0 || spots.logged.length > 0) {
-        logSettle(
-          visit,
-          trigger,
-          record,
-          [],
-          null,
-          null,
-          [],
-          logged,
-          spots.logged,
-        );
+      if (logged.length > 0 || spotsToLog.length > 0) {
+        logSettle(visit, trigger, record, [], null, null, [], logged);
       }
       return;
     }
-    // Every move and the codes re-minted reach the document as ONE step at
-    // the end: one undo takes the settle back, and the
-    // draft follows it in one write round (several writes, not atomic).
+    // Every move and the codes re-minted reach the document as ONE change
+    // at the end, and the draft follows it in one write round (several
+    // writes, not atomic). An undo of a code changed by itself leads to what
+    // this settle makes with that code kept (`keptSettle`).
     const batch = ctx.tourDocument.settleBatch();
     poseSettled(batch, plan, input.placed, visit);
     // Every code's pose BEFORE this settle re-mints any: each earlier
@@ -1312,17 +1306,23 @@ export function wireCreatorSettle(deps: {
       if (moved.length > 0) movedWithCodes = true;
       logged[i]?.movedWithCode.push(...moved);
     });
-    const taken = deps.codes.applySettle(
-      batch,
-      settledLevels,
-      "the settle of this visit",
-    );
-    decided();
-    for (const { placement } of input.placed) {
-      if (placement !== undefined) record.settled.add(placement);
-    }
-    noteUnlanded(taken);
-    if (taken !== null) {
+    /** Record the settle; one that `waits` has applied nothing yet. */
+    const logThis = (waits: boolean): void => {
+      logSettle(
+        visit,
+        trigger,
+        record,
+        plan.objects,
+        levelOf(plan.level),
+        plan.levelAlignment,
+        levels,
+        waits ? logged.map((l) => ({ ...l, applied: false })) : logged,
+        waits,
+      );
+    };
+    /** Offer the Undo of this settle's step, when it is the one an undo
+     *  takes back now and changed a stored code automatically. */
+    const offerSettle = (): void => {
       // The step's codes, each named by the automatic decision that
       // changed it: offered only when one is among them. A decision
       // re-applied after a failed Finish is no new change (its first
@@ -1332,30 +1332,81 @@ export function wireCreatorSettle(deps: {
       ).map((c): SettleCodeChange => {
         const d = decisions.find((x) => x.applied && x.code.id === c.id);
         if (d === undefined || d.reapplied) return null;
+        // Changed since the decision, by a settle that waited too: the undo
+        // would lead there, not to the code it was decided against.
+        if ((c.to ?? d.code.json) !== d.code.json) return null;
         if (d.plan.decision.kind === "replace") return "improvement";
         return d.plan.decision.kind === "move" ? "move" : null;
       });
       const target = settleUndoTarget(changes);
-      if (target !== null) {
-        deps.offerUndo?.(
-          target,
-          visit,
-          plan.objects.map((o) => o.object.id),
-        );
-      }
-    }
-    if (movedWithCodes) deps.previews.sync();
-    logSettle(
-      visit,
-      trigger,
-      record,
-      plan.objects,
-      levelOf(plan.level),
-      plan.levelAlignment,
-      levels,
-      logged,
-      spots.logged,
+      if (target !== null) deps.offerUndo?.(target, visit);
+    };
+    // The state this step's undo leads to keeps every stored code, but for
+    // a change an earlier settle of the visit made, made again after a
+    // failed Finish: that is not this step's to take back.
+    const keptHand = inHandDecision.reapplied
+      ? { measurement: input.measurement, picks: input.picks }
+      : { measurement: deps.codes.measurement(), picks: settlePicks };
+    const taken = deps.codes.applySettle(
+      batch,
+      settledLevels,
+      "the settle of this visit",
+      decisions.some((d) => d.applied && !d.reapplied)
+        ? keptSettle({
+            ...input,
+            ...keptHand,
+            codes: visitCodeList(
+              visit,
+              level,
+              keptHand.measurement,
+              settlePicks,
+              inHandDecision.reapplied ? position?.pick : undefined,
+              remintsOf(true),
+            ),
+          })
+        : undefined,
     );
+    if (taken?.held === true) {
+      // Waits for the draft question: what it changes counts, and is
+      // logged, once it lands; dropped, it changed nothing. A code it keeps
+      // waits for nothing.
+      decided(decisions.filter((d) => !d.applied));
+      void taken.landed?.then((landed) => {
+        if (!landed) return;
+        decided(decisions.filter((d) => d.applied));
+        writeLog();
+        logThis(false);
+        // Not after a failed Finish: the visit settles again, and that
+        // would reverse the Undo.
+        if (visitSettles.get(visit) === record) offerSettle();
+      });
+    } else {
+      decided();
+    }
+    for (const { placement } of input.placed) {
+      if (placement !== undefined) record.settled.add(placement);
+    }
+    noteUnlanded(taken);
+    if (taken !== null && taken.held !== true) offerSettle();
+    if (movedWithCodes) {
+      deps.previews.sync();
+      placeEarlierObjects();
+    }
+    logThis(taken?.held === true);
+  }
+
+  /** What the settle of `input` makes, its stored codes kept where they
+   *  stand: the visit's items corrected onto them, and the codes measured
+   *  in the visit refined. Undefined when there is nothing to settle. */
+  function keptSettle(input: VisitSettleInput): SettleKept | undefined {
+    const plan = planVisitSettle(input);
+    if (plan === null) return undefined;
+    const batch = ctx.tourDocument.settleBatch();
+    poseSettled(batch, plan, input.placed, input.visit);
+    return {
+      changes: batch.changes,
+      codes: plan.levels.map(({ id, json }) => ({ id, json })),
+    };
   }
 
   /**
@@ -1390,9 +1441,7 @@ export function wireCreatorSettle(deps: {
       moves: new Map(),
       skip: new Set(),
       excluded: new Set(),
-      undone: [],
       unjudged: new Set(),
-      logged: [],
     };
     if (zero === null) return out;
     const inHand = deps.codes.inHand();
@@ -1421,7 +1470,7 @@ export function wireCreatorSettle(deps: {
     for (const code of stored) {
       const done = spotDecisions.get(code.id);
       if (done !== undefined && done.visit === visit) {
-        recordSpots(out, visit, code.id, done.result, true);
+        recordSpots(out, code.id, done.result);
         continue;
       }
       const result = judgeCodeAtSpots(code, shared);
@@ -1442,8 +1491,19 @@ export function wireCreatorSettle(deps: {
           ),
         });
       }
+      // Said and recorded from here: the save above stands, whatever becomes
+      // of the settle.
+      if (result.decision.kind === "undo") {
+        codePositionOutcomes.push({
+          decision: { kind: "undo" },
+          applied: true,
+          levelId: code.id,
+          visit,
+        });
+      }
+      spotsToLog.push({ levelId: code.id, decision: result.decision });
       spotDecisions.set(code.id, { visit, result });
-      recordSpots(out, visit, code.id, result, false);
+      recordSpots(out, code.id, result);
     }
     return out;
   }
@@ -1458,16 +1518,16 @@ export function wireCreatorSettle(deps: {
     );
   }
 
-  function settleLate(visit: number, id: string): void {
+  function settleLate(visit: number, id: string, geo: QrGeoPose): void {
     // A step of the settle's, not of the creator's.
     ctx.tourDocument.settleLate(() => {
-      settleItem(visit, id);
+      settleItem(visit, id, geo);
     });
   }
 
-  function settleItem(visit: number, id: string): void {
+  function settleItem(visit: number, id: string, geo: QrGeoPose): void {
     try {
-      settleLanded(visit, id);
+      settleLanded(visit, id, geo);
       if (uncorrectedVisits.has(visit) && standsUncorrected(visit)) {
         sayOnce(VISIT_UNCORRECTED);
       }
@@ -1491,7 +1551,7 @@ export function wireCreatorSettle(deps: {
       );
   }
 
-  function settleLanded(visit: number, id: string): void {
+  function settleLanded(visit: number, id: string, geo: QrGeoPose): void {
     const record = visitSettles.get(visit);
     // Not settled yet: the visit's own settle takes it, unless it threw.
     if (record === undefined) return;
@@ -1502,6 +1562,13 @@ export function wireCreatorSettle(deps: {
           object.id === id &&
           placement !== undefined &&
           !record.settled.has(placement),
+      )
+      // An item with the document's own heading has the one it was placed
+      // with, though a settle that waited turned its station since.
+      .map((entry) =>
+        entry.placement?.facing === "geo"
+          ? { ...entry, object: { ...entry.object, geo } }
+          : entry,
       );
     if (placed.length === 0) return;
     // Through what the visit settled through at its end, as a late photo:
@@ -1757,14 +1824,11 @@ export function wireCreatorSettle(deps: {
     );
   }
 
-  /** Fold one code's spot result into the visit's; `reapplied`: from a
-   *  settle redone after a failed Finish (said and logged once). */
+  /** Fold one code's spot result into the visit's. */
   function recordSpots(
     out: VisitSpots,
-    visit: number,
     levelId: string,
     result: CodeSpotResult,
-    reapplied: boolean,
   ): void {
     for (const s of result.excluded) out.excluded.add(s);
     if (result.skipU3) out.skip.add(levelId);
@@ -1777,11 +1841,6 @@ export function wireCreatorSettle(deps: {
     ) {
       out.unjudged.add(levelId);
     }
-    // An undo is the visit log's boundary, as a move is.
-    if (result.decision.kind === "undo") movedInVisit.set(levelId, visit);
-    if (reapplied) return;
-    if (result.decision.kind === "undo") out.undone.push(levelId);
-    out.logged.push({ levelId, decision: result.decision });
   }
 
   /** A code's known spots as NUE poses about `zero`: current first. */
@@ -1984,24 +2043,23 @@ export function wireCreatorSettle(deps: {
    * alignment (`visit-log.ts`). The fused path goes through
    * `pathAlignment` - what the visit's objects settled through - so the
    * pins sit on it. A visit settled again (a failed Finish) replaces its
-   * entry. `savedLevels` are the levels this settle re-mints from the
-   * visit's measurements (every code measured in it, M4e): each pose is
-   * marked on its code, so the summary can grade the stored pose by the
-   * visit it came from.
+   * entry. The visit is read now; the returned call writes the entry, with
+   * the marks of what the document has by then: the stored pose of each
+   * code this visit measured or changed, so the summary can grade it by the
+   * visit it came from, and the codes it moved.
    */
-  function logVisit(
+  function visitLogger(
     visit: number,
     state: ReturnType<typeof arStore.getState>,
     pathAlignment: readonly number[] | null,
-    savedLevels: readonly { id: string; json: string }[],
     /** Sightings at a second print (M6 v5.1): never a pose of the code. */
-    excluded: ReadonlySet<CodeSighting> = new Set(),
+    excluded: ReadonlySet<CodeSighting>,
     /** The visit's device-only view when votes hold its alignment: every
      *  code goes through its fit, at the fit's pose, or is not logged. */
-    device: DeviceView | null = null,
+    device: DeviceView | null,
     /** The visit's kept sightings (second prints left out). */
-    picks: VisitAlignmentPicks | null = null,
-  ): void {
+    picks: VisitAlignmentPicks,
+  ): () => void {
     const codes: { levelId: string; odomPose: CodeSighting["odomPose"] }[] = [];
     // Every code measured in this visit (M4e), not only the code in hand.
     for (const { measurement } of deps.codes.visitCodes(visit)) {
@@ -2030,13 +2088,13 @@ export function wireCreatorSettle(deps: {
     // where a stored code's votes put it, an agreement the visit never
     // measured. Each code is logged through the visit's own device fit,
     // at the pose that fit is read at, or none is.
-    if (device !== null && picks !== null) {
+    if (device !== null) {
       for (const levelId of new Set(codes.map((c) => c.levelId))) {
         const fit = deviceFitFor(device, levelId, picks, null);
         if (fit !== null) codes.push({ levelId, odomPose: fit.codeOdomPose });
       }
     }
-    const entry = buildVisitLogEntry({
+    const seen = {
       visitId: newVisitId(deps.pageId, visit),
       atMs: Date.now(),
       gpsPositions: selectGpsPositions(state),
@@ -2049,18 +2107,36 @@ export function wireCreatorSettle(deps: {
       zero: selectZeroReference(state),
       storeAccuracyM: deps.alignmentInfo().gpsAccuracyM ?? null,
       codes,
-      saved: savedLevels.flatMap((level) => {
-        const geo = storedGeo(level.json);
-        return geo === null ? [] : [{ levelId: level.id, geo }];
-      }),
-      // The move boundary (M5b): the codes this visit moved to a new spot.
-      moved: [...movedInVisit].flatMap(([levelId, v]) =>
-        v === visit ? [levelId] : [],
-      ),
-    });
-    // A visit with no fix and no code has nothing to show or to combine.
-    if (entry.gps.length === 0 && entry.codes.length === 0) return;
-    deps.draft.recordVisit(entry);
+    };
+    return () => {
+      const changed = (levelId: string) => {
+        const done = appliedCodes.get(levelId);
+        return done?.visit === visit ? done.plan.decision.kind : null;
+      };
+      const ids = [...new Set(codes.map((c) => c.levelId))];
+      const entry = buildVisitLogEntry({
+        ...seen,
+        saved: ids.flatMap((levelId) => {
+          const settled =
+            changed(levelId) !== null || deps.codes.measuredIn(levelId, visit);
+          const geo = storedGeo(deps.codes.savedText(levelId) ?? "");
+          return settled && geo !== null ? [{ levelId, geo }] : [];
+        }),
+        // The move boundary: the codes this visit moved to a new
+        // spot, or the spot rule back to an earlier one. An improved
+        // position is none: every visit saw that one poster.
+        moved: ids.filter((levelId) => {
+          const spot = spotDecisions.get(levelId);
+          return (
+            changed(levelId) === "move" ||
+            (spot?.visit === visit && spot.result.decision.kind === "undo")
+          );
+        }),
+      });
+      // A visit with no fix and no code has nothing to show or to combine.
+      if (entry.gps.length === 0 && entry.codes.length === 0) return;
+      deps.draft.recordVisit(entry);
+    };
   }
 
   /**
@@ -2129,13 +2205,14 @@ export function wireCreatorSettle(deps: {
     codePositions: readonly NonNullable<
       Parameters<typeof visitSettled>[0]["codePosition"]
     >[] = [],
-    /** Every automatic code-spot decision of this settle (M6 v5.1). */
-    codeSpots: NonNullable<
-      Parameters<typeof visitSettled>[0]["codeSpots"]
-    > = [],
+    waits = false,
   ): void {
+    // Every automatic code-spot decision since the last log.
+    const codeSpots = spotsToLog;
+    spotsToLog = [];
     arStore.dispatch(
       visitSettled({
+        ...(waits ? { waits: true as const } : {}),
         ...(codeSpots.length === 0 ? {} : { codeSpots }),
         ...(codePositions.length === 0
           ? {}
@@ -2192,28 +2269,37 @@ export function wireCreatorSettle(deps: {
     showSummary,
     endVisit: () => {
       liveRefusal = null;
+      spotsToLog = [];
     },
     reset: () => {
-      movedInVisit.clear();
       codePositionOutcomes = [];
       appliedCodes.clear();
       spotDecisions.clear();
+      spotsToLog = [];
       finishes = 0;
     },
     finishesWritten: () => finishes,
     settleUndone: (visit) => {
+      // The codes the Undo put back: those the settle changed by itself.
+      const back = (levelId: string) => {
+        const done = appliedCodes.get(levelId);
+        return done?.visit === visit && !done.reapplied;
+      };
+      // The visit's log too: it saw the codes, and moved or saved none of
+      // those put back.
+      const visitId = newVisitId(deps.pageId, visit);
+      const entry = deps.visitLog.entries().find((e) => e.visitId === visitId);
+      if (entry !== undefined) {
+        deps.draft.recordVisit({
+          ...entry,
+          codes: entry.codes.map((c) =>
+            back(c.levelId) ? { levelId: c.levelId, geo: c.geo } : c,
+          ),
+        });
+      }
       codePositionOutcomes = codePositionOutcomes.filter(
-        (o) => o.visit !== visit,
+        (o) => o.visit !== visit || !back(o.levelId),
       );
-      for (const [levelId, at] of movedInVisit) {
-        if (at === visit) movedInVisit.delete(levelId);
-      }
-      for (const [levelId, done] of appliedCodes) {
-        if (done.visit === visit) appliedCodes.delete(levelId);
-      }
-      for (const [levelId, done] of spotDecisions) {
-        if (done.visit === visit) spotDecisions.delete(levelId);
-      }
     },
   };
 }

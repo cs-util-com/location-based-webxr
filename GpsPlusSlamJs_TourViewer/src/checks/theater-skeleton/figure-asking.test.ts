@@ -81,6 +81,40 @@ describe("the figure chosen last", () => {
   });
 });
 
+describe("a picture that somebody waited for", () => {
+  // Why: it was saved or it failed although another figure is wanted now, and
+  // a character that nobody hears of is as good as lost.
+  it("says what became of it when another one was asked for", async () => {
+    const { ask } = asking();
+    const late = {
+      found: (found: string) => void told.push(`late ${found}`),
+      failed: (words: string) => void told.push(`late failed ${words}`),
+    };
+    const [saved, broken] = [held(), held()];
+    const all = [ask({ ...saved, late }), ask({ ...broken, late })];
+    await ask(now("king"));
+    saved.give("orc");
+    broken.refuse(new Error("broken"));
+    await Promise.all(all);
+    expect(told.slice(4)).toEqual(["late orc", "late failed broken"]);
+  });
+
+  // Why: whoever calls off the question for a name has the page as it was, and
+  // not one that is busy for good.
+  it("that comes to nothing ends without words", async () => {
+    await asking().ask({ load: () => Promise.resolve(null) });
+    expect(told).toEqual(["asked", "failed "]);
+  });
+});
+
+describe("in place of one that was deleted", () => {
+  it("the first that can be opened is shown", async () => {
+    const all = [fault("broken"), now("rita"), now("king")];
+    await asking().askFirst(all);
+    expect(told.filter((one) => one.startsWith("show"))).toEqual(["show rita"]);
+  });
+});
+
 describe("at the start", () => {
   it("the newest saved one is shown, else the built-in one", async () => {
     await asking().begin(Promise.resolve([now("orc")]), now("king"));

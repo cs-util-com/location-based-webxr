@@ -47,8 +47,9 @@ actions and reads their selectors, and holds no state of its own.
   - A re-mint outside a settle's step is `saveLevel(level)` (the
     automatic code spots' undo and confirmation; code book plan M5d
     removed `remint`, which did the same).
-  - `applySettle(batch, levels, what)` - the settle's re-minted codes
-    with its moves as ONE step of the document (plan M3b, Q-D): the
+  - `applySettle(batch, levels, what, kept?)` - the settle's re-minted
+    codes with its moves as ONE change of the document (`kept`: where its
+    undo leads, `creator-document.ts`): the
     batch's `commit`, the hand taking a code's new text only if it held
     that code (as `saveLevel`), heard by `onIdsChanged` as one change.
     Returns the document's change, or null for no step.

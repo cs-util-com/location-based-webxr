@@ -7,7 +7,7 @@ code outside `main.ts` can create and tear them down.
 
 ## Public API
 
-- `ArSessionResources`: interface with eleven nullable slots:
+- `ArSessionResources`: interface with twelve nullable slots:
   - `mapOverlay: LeafletMapOverlay | null` — lazily created on the first map
     toggle, so it can stay `null` for a whole session.
   - `cameraFollower: CameraFollower | null` — GPS-aligned anchor; the map and
@@ -32,6 +32,9 @@ code outside `main.ts` can create and tear them down.
   - `revisitCorrection: RevisitCorrectionWiring | null` - the revisit correction
     ([`wire-revisit-correction.ts`](wire-revisit-correction.ts.md)), set only
     while it is on; `main.ts` hands it each captured image and depth sample.
+  - `viewCoverage: Pick<ViewCoverageHandle, 'onCapture'> | null`: counts the
+    photos that saw each spot ([`wire-view-coverage.ts`](../visualization/wire-view-coverage.ts.md)),
+    set only in a scan for a splat; `main.ts` hands it each captured image.
   - `stopSurveyPointLoading: (() => void) | null`: stops loading
     official boundary points ([`wire-survey-point-loading.ts`](../survey-points/wire-survey-point-loading.ts.md)),
     set only with `?surveyPoints=1`. `main.ts` calls it when the AR session

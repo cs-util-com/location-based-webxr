@@ -130,10 +130,16 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
   - "Move slowly and look at everything from several sides." for the first 12 s
   - "Hold still a moment." while tracking is lost
   - "A little slower." when the filters held all photos back for 2 s
-- **In the room** only the reconstructed mesh is drawn, as lines, so that one sees what was captured.
+- **In the room** only the reconstructed mesh is drawn, as lines. A spot's lines start pale, get clearer with photos from several sides, and turn green and thin once at least 8 photos saw it from directions far enough apart (a spread of 20 degrees). Standing still turns nothing green. New surface appears at most once a second. Nothing says that the scan as a whole is enough. The recording does not contain this count.
 - **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
 - **Hidden:** settings, help, scenario and notes, import, the status rows, reference points, measuring, the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on, and a question left open in the setup is not asked again over the camera picture.
-- **The summary** offers "Back to the splat page" first, once the zip is written.
+- **The summary** offers **Continue** first. It opens the splat page, which starts to make the splat of this scan by itself.
+  - Until the scan is safe in the chosen file and handed over it says "Saving your scan...". For the splat page the zip is copied once more into the browser's private storage, so no file has to be chosen there.
+  - When that copy fails, Continue is there all the same and the splat page asks for the file.
+  - When the zip is not proven whole in the file, there is no Continue. The page says so: tap Share to save the scan, then choose that file on the splat page. Once it was shared, the page only says to choose that file there. The recording also stays in the browser.
+  - When packing the zip failed, Share becomes Retry packaging, and Continue comes once that worked.
+  - A scan without a photo or without depth has no Continue either, and the page says that no splat can be made of it. An older scan that waits for the splat page is kept.
+  - Back from the splat page leads to where the scan began, not into the recorder.
 
 The code starts in [`src/state/splat-scan-options.ts`](src/state/splat-scan-options.ts.md) and [`src/ui/splat-scan-surface.ts`](src/ui/splat-scan-surface.ts.md).
 

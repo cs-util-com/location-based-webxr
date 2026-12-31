@@ -93,6 +93,9 @@ export function wireCreatorFinish(deps: {
    *  of each Finish's file and the bytes it read. */
   debugSave?: Pick<CreatorDebugSave, "finished">;
   sessionLive: () => boolean;
+  /** A text typed in AR is not saved: said, and the creator stays, once
+   *  (the check a Done makes too). */
+  typedTextWaits: () => boolean;
   render: () => void;
   /** Re-render the AR button when a finish ends (polish round M3). */
   renderArEntry?: () => void;
@@ -458,6 +461,9 @@ export function wireCreatorFinish(deps: {
   }
 
   dom.finishButton.addEventListener("click", () => {
+    // In AR this is the button of a Finish that failed; on the page the
+    // visit's end has told of the text.
+    if (deps.sessionLive() && deps.typedTextWaits()) return;
     start();
   });
 

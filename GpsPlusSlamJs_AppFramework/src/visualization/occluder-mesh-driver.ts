@@ -37,8 +37,13 @@ import type { MeshMode } from '../ar/occupancy-mesher.js';
 import type { GridCell } from '../ar/bresenham3d.js';
 import type { Vector3 } from 'gps-plus-slam-js';
 
-/** Called with the meshed geometry (typed arrays) when a job completes. */
-export type OnMesh = (positions: Float32Array, indices: Uint32Array) => void;
+/** Called with the meshed geometry (typed arrays) when a job completes;
+ *  `vertexCells` only when the job asked for it (`MeshWorkerResponse`). */
+export type OnMesh = (
+  positions: Float32Array,
+  indices: Uint32Array,
+  vertexCells?: Float64Array
+) => void;
 
 /**
  * Timing and size counters for one completed mesh job: `durationMs` is the
@@ -105,6 +110,7 @@ interface Job {
   readonly mode: MeshMode;
   readonly getCellPoint?: ((cell: GridCell) => Vector3 | null) | undefined;
   readonly onMesh: OnMesh;
+  readonly includeVertexCells: boolean;
 }
 
 /** Cell count of a snapshot in either representation. */
@@ -168,19 +174,28 @@ export class OccluderMeshDriver {
    * (single) pending job — the newest request wins; intermediates are dropped.
    * `getCellPoint` is invoked with a transient cell tuple that may be a reused
    * scratch — it must not retain the tuple beyond the call (see
-   * `MeshOccupiedCellsOptions.getCellPoint`).
+   * `MeshOccupiedCellsOptions.getCellPoint`). `includeVertexCells` asks for
+   * the cell of each vertex as well.
    */
   request(
     cells: readonly GridCell[] | Int32Array,
     cellSizeM: number,
     mode: MeshMode,
     getCellPoint: ((cell: GridCell) => Vector3 | null) | undefined,
-    onMesh: OnMesh
+    onMesh: OnMesh,
+    includeVertexCells = false
   ): void {
     if (this.disposed) {
       return;
     }
-    const job: Job = { cells, cellSizeM, mode, getCellPoint, onMesh };
+    const job: Job = {
+      cells,
+      cellSizeM,
+      mode,
+      getCellPoint,
+      onMesh,
+      includeVertexCells,
+    };
     if (this.inFlightId !== null) {
       this.pending = job; // coalesce to latest
       return;
@@ -213,7 +228,8 @@ export class OccluderMeshDriver {
         job.cells,
         job.cellSizeM,
         job.mode,
-        job.getCellPoint
+        job.getCellPoint,
+        job.includeVertexCells
       );
     } catch (error) {
       this.failInFlight(id, error, { workerAtFault: false });
@@ -275,7 +291,7 @@ export class OccluderMeshDriver {
         const { startedMs, ...rest } = stats;
         this.onMeshStats({ ...rest, durationMs: this.now() - startedMs });
       }
-      callback?.(response.positions, response.indices);
+      callback?.(response.positions, response.indices, response.vertexCells);
     } finally {
       this.inFlightId = null;
       this.inFlightCallback = null;

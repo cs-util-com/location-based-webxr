@@ -1047,6 +1047,209 @@ it("raises a station's items out of the ground with it, and only when it rises",
   await session.close();
 });
 
+describe("a folder raised with items that stand in the ground", () => {
+  /** A tour file whose folder "grp", at `scale`, holds two items pushed 0.5
+   *  of their own metres into the ground, and one ("up") that is not. */
+  async function sunkTour(scale: number) {
+    const { session, manifest } = await opened();
+    const store = editorStore();
+    const editor = createEditorSession({
+      ...{ session, manifest, store },
+      levels: new Map(),
+    });
+    const act = tourDocumentActions;
+    const tour = () => manifestToWrite(store.getState().tourDocument)!;
+    store.dispatch(
+      act.folderGrouped({
+        ...{ folderId: "grp", title: "Benches", ids: ["b"] },
+        what: "group",
+      }),
+    );
+    if (scale !== 1) editor.scaleFolder("grp", scale);
+    const copies: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const copy = await editor.duplicateObject("b");
+      if (copy.kind !== "duplicated") throw new Error(copy.kind);
+      copies.push(copy.id);
+    }
+    const [second, up] = copies as [string, string];
+    for (const id of ["b", second]) {
+      const item = tourObjects(tour()).find((o) => o.id === id)!;
+      const object = { ...item, groundM: 0.5 };
+      store.dispatch(act.edited({ object, what: "sink" }));
+    }
+    const sunk = parseTourManifest(JSON.parse(serializeTourManifest(tour())));
+    return { session, sunk, second, up };
+  }
+
+  const groundOf = (tour: TourManifest, id: string) =>
+    (tourObjects(tour).find((o) => o.id === id) as { groundM?: number })
+      .groundM;
+  const altOf = (tour: TourManifest, id: string) =>
+    tourObjects(tour).find((o) => o.id === id)!.geo.alt;
+
+  // Why: raised with its folder, an item that stood in the ground comes out of
+  // it, as one raised alone or with its station does. Left as it was, visitors
+  // see it cut in the air and its author, who sees it whole, nothing wrong.
+  it.each(
+    [0.1, 0.4, 3].flatMap((byM) => [1, 2].map((scale) => ({ byM, scale }))),
+  )(
+    "leaves the ground where it is: raised $byM m, the folder's scale $scale",
+    async ({ byM, scale }) => {
+      const { session, sunk, second, up } = await sunkTour(scale);
+      const store = editorStore();
+      const editor = createEditorSession({
+        ...{ session, manifest: sunk, store },
+        levels: new Map(),
+      });
+      const doc = () => store.getState().tourDocument;
+      const tour = () => manifestToWrite(doc())!;
+      const { geo } = placeableOf(tour(), "folder:grp")!;
+      const steps = doc().past.length;
+      const to = { ...geo, alt: geo.alt + byM };
+      expect(editor.moveFolder("grp", to)).toEqual({ kind: "moved" });
+      for (const id of ["b", second]) {
+        expect(altOf(tour(), id)).toBeCloseTo(altOf(sunk, id) + byM, 6);
+        expect(groundOf(tour(), id)).toBeCloseTo(0.5 - byM / scale, 6);
+      }
+      expect(groundOf(tour(), up)).toBeUndefined();
+      // What did not stand in the ground follows its folder without an entry.
+      expect(
+        doc()
+          .placed.map((p) => p.object.id)
+          .sort(),
+      ).toEqual(["b", second].sort());
+      expect(doc().past.length).toBe(steps + 1);
+      expect(editor.undo().kind).toBe("undone");
+      expect(tour().stations).toEqual(sunk.stations);
+      await session.close();
+    },
+  );
+
+  // Why: only a rise where it stands brings an item out of the ground. Turned
+  // or lowered, or carried elsewhere, it takes its depth along; resized, its
+  // depth is in its own metres. None of these may write a record of it: the
+  // drafts of today write none.
+  it("keeps the depth, and lists no item, when the folder is lowered, turned, carried off or resized", async () => {
+    const { session, sunk: plain, second } = await sunkTour(1);
+    // As in a real tour, whose stations are turned anyhow.
+    const sunk = {
+      ...plain,
+      stations: plain.stations.map(
+        ({ geo: { headingDeg: _, ...at }, ...s }) => ({
+          ...s,
+          geo: { ...at, rotation: [0, 0.3420201433, 0, 0.9396926208] },
+        }),
+      ),
+    } as unknown as TourManifest;
+    const store = editorStore();
+    const editor = createEditorSession({
+      ...{ session, manifest: sunk, store },
+      levels: new Map(),
+    });
+    const doc = () => store.getState().tourDocument;
+    const tour = () => manifestToWrite(doc())!;
+    const { geo } = placeableOf(tour(), "folder:grp")!;
+    const turns = [30, 90, 179].map((deg) => {
+      const half = (deg * Math.PI) / 360;
+      return [0, Math.sin(half), 0, Math.cos(half)] as const;
+    });
+    // A turn about a pivot at any place: read back through the station's
+    // frame its height is off by rounding, which is no rise.
+    for (const off of [0.1, 1.1, 3.3, 7.7, 23.9]) {
+      const at = { ...geo, lat: geo.lat + off * 1e-6, alt: geo.alt - off };
+      editor.moveFolder("grp", at);
+      for (const rotation of turns) {
+        editor.moveFolder("grp", { ...at, rotation });
+        expect(doc().placed, `turned ${String(off)} m off`).toEqual([]);
+        editor.undo();
+      }
+      editor.undo();
+    }
+    const edits = [
+      ...[
+        { ...geo, alt: geo.alt - 0.2 },
+        { ...geo, lat: geo.lat + 1e-4, alt: geo.alt + 3 },
+        ...turns.map((rotation) => ({ ...geo, rotation })),
+      ].map((to) => () => editor.moveFolder("grp", to)),
+      () => editor.scaleFolder("grp", 2),
+    ];
+    for (const edit of edits) {
+      expect(["moved", "resized"]).toContain(edit().kind);
+      expect(groundOf(tour(), "b")).toBe(0.5);
+      expect(groundOf(tour(), second)).toBe(0.5);
+      expect(doc().placed).toEqual([]);
+      editor.undo();
+    }
+    await session.close();
+  });
+
+  // Why: the opened file holds the old depth, so the draft must hold the new
+  // one, and a tab closes between any two writes. Whatever landed, no item may
+  // come back raised with its old depth where the draft has its record, and
+  // the whole draft brings back what the creator saw.
+  it("comes back from the draft, also when the tab closed between two writes", async () => {
+    const { session, sunk, second } = await sunkTour(1);
+    const draftOver = (stores: ReturnType<typeof memoryDraftStores>) =>
+      createEditorDraft({
+        openStore: stores.open,
+        holdLock: freeLocks,
+        noBackup: () => undefined,
+      });
+    /** The tour as the next page has it, when only `landed` changes of the
+     *  draft reached the disk, and what they were. */
+    const after = async (landed: number | null, undo = false) => {
+      const stores = memoryDraftStores();
+      const draft = draftOver(stores);
+      await draft.open(K, sunk);
+      const editor = createEditorSession({
+        ...{ session, manifest: sunk, draft: draft.writes() },
+        levels: new Map(),
+      });
+      const { geo } = placeableOf(sunk, "folder:grp")!;
+      await draft.idle();
+      stores.log.length = 0;
+      stores.crashAfter = landed;
+      editor.moveFolder("grp", { ...geo, alt: geo.alt + 0.2 });
+      if (undo) editor.undo();
+      await draft.idle();
+      draft.close();
+      stores.crashAfter = null;
+      const log = [...stores.log];
+      const again = draftOver(stores);
+      const { offer } = await again.open(K, sunk);
+      const store = editorStore();
+      const next = createEditorSession({
+        ...{ session, manifest: sunk, store, draft: again.writes() },
+        levels: new Map(),
+      });
+      if (offer !== null) next.restore(offer);
+      await again.idle();
+      again.close();
+      return { tour: manifestToWrite(store.getState().tourDocument)!, log };
+    };
+    const whole = await after(null);
+    for (const id of ["b", second]) {
+      expect(groundOf(whole.tour, id)).toBeCloseTo(0.3, 6);
+      expect(altOf(whole.tour, id)).toBeCloseTo(altOf(sunk, id) + 0.2, 6);
+    }
+    expect(whole.log.length).toBeGreaterThan(2);
+    for (let landed = 0; landed < whole.log.length; landed += 1) {
+      const { tour } = await after(landed);
+      for (const id of ["b", second]) {
+        const rose = altOf(tour, id) - altOf(sunk, id);
+        expect(
+          groundOf(tour, id)! + rose,
+          `${id} after ${String(landed)} writes`,
+        ).toBeCloseTo(0.5, 6);
+      }
+    }
+    const undone = await after(null, true);
+    expect(undone.tour.stations).toEqual(sunk.stations);
+    await session.close();
+  });
+});
+
 describe("the station edits across a reload", () => {
   it("renamed, added, copied, deleted and reordered stations come back from the draft as the save had them", async () => {
     const { session, manifest } = await opened();

@@ -97,8 +97,9 @@ interface AtHand {
   readonly id: string;
   item: ArItem;
   ground: Ground;
-  /** Where it stood when `ground` was found. */
-  seenAt: Spot;
+  /** The grounds that were seen under it, where it stood then, the last one
+   *  first: an Undo puts it back over one, maybe out of sight. */
+  seen: readonly (Spot & Ground)[];
   shape: DrawnShape;
   /** When its ground is looked for next, on the layer's clock. */
   groundDueS: number;
@@ -490,10 +491,22 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     return { y: foot.y + groundM * shape.scale, guessed: false };
   }
 
+  /** The ground that was seen where the item stands. */
+  const seenHere = ({ seen, item }: AtHand) =>
+    seen.find((s) => sameSpot(s, item.foot));
+
   function found(now: AtHand, ground: Ground): void {
     now.ground = ground;
+    const before = seenHere(now);
     // Many small moves must not carry it along.
-    if (!sameSpot(now.seenAt, now.item.foot)) now.seenAt = now.item.foot;
+    const { x, z } = before ?? now.item.foot;
+    now.seen = [
+      // The mesh's height seen here stays where the record tells the ground.
+      ...(ground.guessed
+        ? []
+        : [{ x, z, ...ground, meshY: ground.meshY ?? before?.meshY }]),
+      ...now.seen.filter((s) => s !== before),
+    ];
     now.shape = shapeOf(host.rootOf(now.id), now.item.sizeM);
     now.groundDueS = clockS + GROUND_EVERY_S;
     now.search = null;
@@ -501,10 +514,12 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
   }
 
   /** Whoever moved the item: what was seen where it stood says nothing about
-   *  where it stands. */
+   *  where it stands, unless it stood there before. */
   function doubtGround(now: AtHand): void {
-    if (sameSpot(now.seenAt, now.item.foot)) return;
-    now.ground = { ...now.ground, guessed: true };
+    const known = seenHere(now);
+    // Looked for at once: the next "Move to the ring" may come soon.
+    if (known === undefined && !now.ground.guessed) now.groundDueS = clockS;
+    now.ground = known ?? { ...now.ground, guessed: true };
   }
 
   /** The look at the ground of an item no finger is on. */
@@ -550,7 +565,7 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     const taken: AtHand = {
       ...{ id, item, groundDueS: 0 },
       ground: { y: item.foot.y, guessed: false },
-      seenAt: item.foot,
+      seen: [],
       shape: shapeOf(null, item.sizeM),
       ...{ search: null, moved: false },
     };

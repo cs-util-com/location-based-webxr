@@ -193,6 +193,9 @@ interface VisitSettledLog {
   /** At the session's end, at a Finish while the visit still ran, or an
    *  item of an already settled visit that landed afterwards. */
   readonly trigger: "visit-end" | "finish" | "late-arrival";
+  /** The settle waits for the draft question: nothing of it is in the tour.
+   *  Logged again, without this, once it lands; never when it is dropped. */
+  readonly waits?: true;
   readonly basis: SettleBasis;
   /** The store's alignment when the settle ran - before the teardown. */
   readonly visitAlignment: AlignmentMatrix;

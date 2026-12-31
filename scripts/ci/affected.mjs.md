@@ -27,7 +27,8 @@
   - `CI_SERVED_BY`, `SERVED_EXEMPT`: the CI served edges, and the served
     folders deliberately left out (none), each with its reason. A list names
     several servers: the start page serves the framework's error reports from
-    its source and depends on no package of the workspace.
+    its source and depends on no package of the workspace. The recorder
+    serves the Tour Viewer: its browser test of a scan's whole way opens both.
   - `CI_READ_BY`: the CI read edges, a package whose files another
     package's unit tests read by relative path, mapped to those readers
     (RecorderApp and PhysicsDemo, both read by TourViewer's unit tests). A
@@ -133,7 +134,7 @@
     a push's previous tip, then `HEAD^`; a base too close to the head would
     select too little.
 - Example: an EditorKit change prints
-  `ci-affected: vs <base> - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), static-unit (test:tour), tour-dom-1, ...`.
+  `ci-affected: vs <base> - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_RecorderApp, GpsPlusSlamJs_TourViewer => would run 11 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), design-system-and-apps (test:recorder), static-unit (test:tour), tour-dom-1, ...`.
 - Tests:
   - `affected.test.mjs`: one case per kind of change (recorder, framework,
     Osm, EditorKit, Globe, doc-only markdown, a narrowed root file, the

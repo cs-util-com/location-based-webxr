@@ -41,15 +41,22 @@ export async function busy<T>(
 
 const UNDO_LINGER_MS = 6000;
 
+/** What to do with the offer that is in a box when another one takes its
+ *  place. */
+const lapse = new WeakMap<HTMLElement, () => void>();
+
 /**
- * Shows "`message` Undo" in `box` (replacing an earlier offer) for a few
- * seconds; pressing Undo runs `undo` once and removes the offer.
+ * Shows "`message` Undo" in `box` for a few seconds; pressing Undo runs `undo`
+ * once and removes the offer. `gone` runs once when it can no longer be
+ * pressed: after these seconds, or when a newer offer takes its place.
  */
 export function offerUndo(
   box: HTMLElement,
   message: string,
   undo: () => void,
+  gone: () => void = () => {},
 ): void {
+  lapse.get(box)?.();
   box.replaceChildren();
   const offer = document.createElement("div");
   offer.className = "toast";
@@ -59,12 +66,15 @@ export function offerUndo(
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "Undo";
-  const timer = setTimeout(() => offer.remove(), UNDO_LINGER_MS);
-  button.addEventListener("click", () => {
+  const end = (then: () => void): void => {
     clearTimeout(timer);
+    lapse.delete(box);
     offer.remove();
-    undo();
-  });
+    then();
+  };
+  const timer = setTimeout(() => end(gone), UNDO_LINGER_MS);
+  lapse.set(box, () => end(gone));
+  button.addEventListener("click", () => end(undo));
   offer.append(text, button);
   box.append(offer);
 }

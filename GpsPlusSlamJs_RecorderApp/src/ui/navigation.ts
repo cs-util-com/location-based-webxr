@@ -23,6 +23,7 @@
  * - popModalState(): programmatically pop the history entry (confirm/cancel)
  * - isModalStatePushed(): whether a modal history entry is active
  * - pushScreenState(screen): push a history entry for a screen transition
+ * - leaveFor(address): go to another page in place of all steps of this one
  * - replaceScreenState(screen): replace current history entry (terminal states)
  * - getCurrentScreen(): get the currently tracked screen
  * - initNavigation(callbacks, store): register popstate handler + set Redux store
@@ -232,6 +233,59 @@ export function replaceScreenState(screen: AppScreen): void {
   }
   history.replaceState({ screen }, '');
   log.info(`Replaced screen state: ${screen}`);
+}
+
+/** The browser's list of steps, of which this needs little; absent in some. */
+interface StepList {
+  readonly currentEntry: { readonly index: number } | null;
+  entries(): readonly { readonly sameDocument: boolean }[];
+}
+
+/** How many steps this page put into the history before the current one. */
+function ownStepsBefore(steps: StepList | undefined): number {
+  const at = steps?.currentEntry?.index ?? 0;
+  const entries = steps?.entries() ?? [];
+  let own = 0;
+  while (own < at && entries[at - own - 1]?.sameDocument === true) own += 1;
+  return own;
+}
+
+/** A step back within the page takes milliseconds; without its event the
+ *  page is left all the same. */
+const STEP_BACK_MS = 1000;
+
+/**
+ * Leave for another page so that back from there leads to where the person
+ * was before this page, not into it: go to this page's first step, then put
+ * `address` in its place. That step back is no back gesture, so no screen
+ * reacts to it.
+ */
+export function leaveFor(
+  address: string,
+  page: {
+    readonly steps?: StepList | undefined;
+    readonly replace: (address: string) => void;
+  } = {
+    steps: (window as { navigation?: StepList }).navigation,
+    replace: (to) => {
+      window.location.replace(to);
+    },
+  }
+): void {
+  const own = ownStepsBefore(page.steps);
+  if (own === 0) {
+    page.replace(address);
+    return;
+  }
+  const go = (): void => {
+    clearTimeout(timer);
+    window.removeEventListener('popstate', go);
+    page.replace(address);
+  };
+  const timer = setTimeout(go, STEP_BACK_MS);
+  window.addEventListener('popstate', go);
+  suppressNextPopstate = true;
+  history.go(-own);
 }
 
 /**

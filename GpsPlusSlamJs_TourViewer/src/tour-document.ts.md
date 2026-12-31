@@ -195,8 +195,8 @@ afterHome?, joinStation? })`
   unknown station changes nothing. `byHand`: raised where it stands, its items
   come out of the ground they were pushed into (`posedInGround`). Without it (a
   settle, which corrects the ground's height with theirs) they keep their depth.
-- `settleApplied({ changes, codes, hand, what })` - a settle as ONE step
-  (plan M3b, Q-D): `changes` (`SettleChange[]`, in the settle's order:
+- `settleApplied({ changes, codes, hand, what, kept? })` - a settle as ONE
+  step: `changes` (`SettleChange[]`, in the settle's order:
   `{ kind: "station", stationId, geo }` by `stationMoved`'s rule, `{ kind:
 "object", object }` as a `moved` without an answer: it keeps its station) applied one after the
   other, each reading the document as the ones before left it; then
@@ -206,7 +206,13 @@ afterHome?, joinStation? })`
   back and its redo the new one - only while the code still holds the
   text the step left (the codes take no step of their own: a code
   measured again since is newer work, and the step leaves it). No step
-  when nothing moved and no saved text changed.
+  when nothing moved and no saved text changed. With `kept`
+  (`{ changes, codes }`, what the settle makes when the codes it would
+  change by itself stay where they stand) the history gets TWO steps, first
+  to that state, then to the settle's: an undo leads to the kept state, a
+  second one to the state before. The document is still made from the state
+  before by `changes` alone, so it ends the same as without `kept`, in one
+  action.
 - `handReleased({ levelIds })` - no change of the document: the hand of
   `creatorCodes` lets go of a code an undo or a redo took the saved text
   of (`creator-codes.ts`'s listener dispatches it).
@@ -486,6 +492,9 @@ geo?, after?, what })` - a copy inserted after the original (after
     it), as one step: its items move rigidly with it and keep their
     poses in it (written ones follow the frame's folder by themselves;
     those with an entry are moved through the old and the new folders).
+    Raised where they stand, they come out of the ground
+    (`posedInGround`): each whose `groundM` changes gets an entry, and
+    the draft its record, before the settings record with the folder.
     Refused (the same state): an unknown station or
     folder, a pose the format would refuse (`parseTourLocalPose`), an
     unchanged pose, or one that takes any of its items past the
@@ -1011,7 +1020,7 @@ store.dispatch(tourDocumentActions.undone());
   one's replacing them, a failed read counting every saved code as new,
   the same map handed out; the codes taking no history step and surviving
   `opened`, `closed` and an undo; the hand's text winning. A settle as
-  one step (plan M3b): its stations, their items and its code taken back
+  one step: its stations, their items and its code taken back
   by one undo and brought back by one redo; a code measured again since
   left as it is by the undo; no step for a settle that changes nothing.
 - `tour-document.test.ts` - the step across an in-place save (D33: an undo

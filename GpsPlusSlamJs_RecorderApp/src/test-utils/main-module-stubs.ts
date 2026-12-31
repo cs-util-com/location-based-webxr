@@ -76,6 +76,7 @@ vi.mock('../ui/navigation', () => ({
   enableBeforeUnloadWarning: vi.fn(),
   disableBeforeUnloadWarning: vi.fn(),
   pushScreenState: vi.fn(),
+  leaveFor: vi.fn(),
   replaceScreenState: vi.fn(),
 }));
 

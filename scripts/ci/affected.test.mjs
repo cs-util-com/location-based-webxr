@@ -118,27 +118,30 @@ describe('affected: one case per kind of change', () => {
       'GpsPlusSlamJs_Osm',
       'GpsPlusSlamJs_OsmDemo',
       'GpsPlusSlamJs_OsmTiles',
+      'GpsPlusSlamJs_RecorderApp',
       'GpsPlusSlamJs_TourViewer',
     ]);
     const jobs = jobMap(result);
     expect(jobs.libraries).toEqual(['test:repo-config', 'test:osm', 'test:osm-tiles']);
-    expect(jobs['design-system-and-apps']).toEqual(['test:design-system']);
+    expect(jobs['design-system-and-apps']).toEqual(['test:design-system', 'test:recorder']);
     expect(Object.keys(jobs)).toEqual(expect.arrayContaining([...TOUR_LANES, ...OSM_DEMO_LANES]));
   });
 
-  it('an EditorKit change runs the Tour Viewer, whose editor e2e is the kit\'s only browser check', () => {
+  // Why the recorder: its browser test of a scan's whole way opens the Tour
+  // Viewer's splat page, so whatever runs the Tour Viewer runs it too.
+  it('an EditorKit change runs the Tour Viewer, whose editor e2e is the kit\'s only browser check, and the recorder', () => {
     const result = run(['GpsPlusSlamJs_EditorKit/src/panel.ts']);
-    expect(result.packages).toEqual(['GpsPlusSlamJs_EditorKit', 'GpsPlusSlamJs_TourViewer']);
+    expect(result.packages).toEqual(['GpsPlusSlamJs_EditorKit', 'GpsPlusSlamJs_RecorderApp', 'GpsPlusSlamJs_TourViewer']);
     const jobs = jobMap(result);
     expect(jobs.libraries).toEqual(['test:repo-config', 'test:editor-kit']);
-    expect(jobs['design-system-and-apps']).toBeUndefined();
-    expect(Object.keys(jobs).sort()).toEqual(['deadcode', 'libraries', 'static-unit', ...TOUR_LANES].sort());
+    expect(jobs['design-system-and-apps']).toEqual(['test:recorder']);
+    expect(Object.keys(jobs).sort()).toEqual(['deadcode', 'libraries', 'static-unit', 'design-system-and-apps', ...TOUR_LANES].sort());
   });
 
   it('a Globe change runs the Tour Viewer and the map demo that depend on it and the design system that serves it', () => {
     const result = run(['GpsPlusSlamJs_Globe/src/globe-surface.ts']);
-    expect(result.packages).toEqual(['GpsPlusSlamJs_DesignSystem', 'GpsPlusSlamJs_Globe', 'GpsPlusSlamJs_OsmDemo', 'GpsPlusSlamJs_TourViewer']);
-    expect(jobMap(result)['design-system-and-apps']).toEqual(['test:design-system']);
+    expect(result.packages).toEqual(['GpsPlusSlamJs_DesignSystem', 'GpsPlusSlamJs_Globe', 'GpsPlusSlamJs_OsmDemo', 'GpsPlusSlamJs_RecorderApp', 'GpsPlusSlamJs_TourViewer']);
+    expect(jobMap(result)['design-system-and-apps']).toEqual(['test:design-system', 'test:recorder']);
   });
 
   it('doc-only markdown runs its package stage, whose format check reads it, and no dependent or lane', () => {
@@ -274,7 +277,7 @@ describe('what the run prints', () => {
   it('names what changed and what would run, in one line', () => {
     const line = describeAffected(run(['GpsPlusSlamJs_EditorKit/src/panel.ts']), 'abc123');
     expect(line).toBe(
-      'ci-affected: vs abc123 - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), static-unit (test:tour), tour-dom-1, tour-dom-2, tour-webgl-1, tour-webgl-2, tour-webgl-3, tour-webgl-4, tour-webgl-5'
+      'ci-affected: vs abc123 - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_RecorderApp, GpsPlusSlamJs_TourViewer => would run 11 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), design-system-and-apps (test:recorder), static-unit (test:tour), tour-dom-1, tour-dom-2, tour-webgl-1, tour-webgl-2, tour-webgl-3, tour-webgl-4, tour-webgl-5'
     );
   });
 

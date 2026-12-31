@@ -1551,10 +1551,10 @@ const meanGreenExcess = (page) =>
   });
 
 /**
- * How long a switch of the city's look may take to end. It ends once the city
- * is built again and drawn, twice per pass (the areas, then the houses), and a
- * slow machine that draws in software needs more than 5 s for that. The limit
- * only ends a hang: how fast a switch is, no test here says.
+ * How long a switch of the city's look may take to end. It ends with the
+ * houses, which come with the last of five passes, each of them drawn: more
+ * than 5 s on a slow machine that draws in software. The limit only ends a
+ * hang: how fast a switch is, no test here says.
  */
 const REBUILT = { timeout: 60_000 };
 

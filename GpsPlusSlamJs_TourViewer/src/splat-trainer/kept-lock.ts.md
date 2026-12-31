@@ -10,8 +10,8 @@ The browser's storage and a kept job's lock, taken together.
 - `openKeptStore(nav, namespace)` - the draft store of the namespace, or undefined where
   nothing can be kept.
 - `takeJob(nav, name, namespace)` - `taken` with the store and `letGo`, `held`
-  when somebody has the job, or `unavailable`: no storage, no locks, or the
-  browser refused the request for the lock. Never waits for a holder.
+  when somebody has the job, `unanswered` when the browser refused the request
+  for the lock (somebody may have it), or `unavailable`: no storage or no locks. Never waits for a holder.
 
 ## Invariants & assumptions
 
