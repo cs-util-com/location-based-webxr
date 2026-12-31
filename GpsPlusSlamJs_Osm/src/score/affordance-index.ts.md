@@ -130,9 +130,12 @@ Returns `{state:"scored", score}`, `{state:"empty"}` or `{state:"unknown"}`.
 ### `heldTile(tile)`, `tilesTouching(box)`, `ownBoxOf(chunk)`, `roughBounds(feature)`
 
 For what else is decided once from the same tiles, as the houses are
-(`houses/houses-near.ts`). They are no part of the package's public API.
+(`houses/houses-near.ts`). The three functions are no part of the package's
+public API.
 
-- `heldTile` gives a tile as it was handed in, or `undefined`.
+- `heldTile` gives a tile as it was handed in, or `undefined`. Ask it before
+  `cellState` where ground without its map tile must not pass for bare ground:
+  `update` keeps what lies beyond a missing tile as `empty`.
 - `tilesTouching` gives the tiles whose hexagon touches a box, sorted by id. It
   follows from the box alone. `settledRatings` goes by the boxes around the
   hexagons and waits for more: they overlap on about a third of the ground.
@@ -308,8 +311,12 @@ is `undefined` and the tiles are listed.
   late tile re-scores while a consumer may still hold the previous result, and
   an in-place update would present as a stale UI rather than an error.
 - **Invalidation is spatial, not global.** A tile only invalidates chunks whose
-  bbox it overlaps (plus any chunk that names it). A distant prefetch must not
-  flush the cache.
+  bbox it overlaps, any chunk that names it, and its own chunks. A distant
+  prefetch must not flush the cache.
+  - **Its own chunks are not all in its bbox.** The cells of a level stick out of
+    the cell above them: 0.7 % of the chunks lie outside the box of their tile
+    (400 tiles between 70 degrees south and north). One that was drawn before the
+    tile came would otherwise stay empty.
   - **`ScoredChunk.tiles` therefore means CONTRIBUTORS, not "tiles held".** The
     distinction is load-bearing, not pedantic: listing every held tile makes the
     "names it" branch true for every chunk on any refetch of a known tile, so
@@ -373,8 +380,8 @@ const regions = buildRegions(
 ## Tests
 
 - `affordance-index.test.ts` — the move short-circuit, chunk reuse across a
-  step, geometry converted once, late-tile invalidation + notification + forced
-  re-score, distant tiles invalidating nothing, frozen results, eviction, and
+  step, geometry converted once, late-tile invalidation (its own chunks outside its
+  box too) + notification + forced re-score, distant tiles invalidating nothing, frozen results, eviction, and
   the queries. Plus the batching guards: a chunk scored identically in a large
   and a small batch, every working-set chunk getting a result (including empty
   ones), and `tiles` staying per-chunk rather than per-batch.

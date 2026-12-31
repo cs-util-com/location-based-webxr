@@ -171,6 +171,10 @@
 
 ### Fixed
 
+- **A map tile that comes late rates all of its ground anew** (`score`):
+  `AffordanceIndex.acceptTile` also drops the tile's own chunks that lie outside
+  its box, about 0.7 % of them. One that was drawn before the tile came stayed
+  empty.
 - **Walls and roofs no longer flicker where two buildings share a face** (`mesh`):
   the face is drawn once, by the more special of the two. A building part that
   starts higher up, on another part, is raised with the slope of the ground, as its

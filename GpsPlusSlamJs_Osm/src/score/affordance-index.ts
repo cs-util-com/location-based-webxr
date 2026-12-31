@@ -453,8 +453,13 @@ export class AffordanceIndex {
     const bbox = tileBbox(tile.tile);
     const invalidated: string[] = [];
     for (const [chunk, scored] of this.chunks) {
-      const overlaps = bboxesIntersect(bbox, chunkBbox(chunk));
-      if (!overlaps && !scored.tiles.includes(tile.tile)) continue;
+      // Its own chunks as well: some lie outside its box, because the cells of a
+      // level stick out of the cell above them.
+      const isAffected =
+        toFetchTile(chunk) === tile.tile ||
+        scored.tiles.includes(tile.tile) ||
+        bboxesIntersect(bbox, chunkBbox(chunk));
+      if (!isAffected) continue;
       this.dropChunk(chunk);
       invalidated.push(chunk);
     }
