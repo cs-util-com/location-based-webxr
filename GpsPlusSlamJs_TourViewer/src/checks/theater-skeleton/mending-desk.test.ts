@@ -10,7 +10,7 @@ import type { CutClient } from "../../characters/cut-client";
 import {
   CUT_CHOICE_DEFAULTS,
   type CutChoice,
-} from "../../characters/maker-draft";
+} from "../../characters/cut-settings";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
 import { madeSkeleton } from "../../test-support/made-skeleton";
 import { createFigureAsking } from "./figure-asking";

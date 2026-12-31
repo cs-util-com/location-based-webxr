@@ -288,27 +288,15 @@ function drawAlone() {
 test("a saved character has all its drawings, a single figure has none", async ({
   page,
 }) => {
-  await page.goto("/characters.html?start=new");
-  await page.locator("#desc").fill("a guard");
-  for (let i = 0; i < 3; i++) await page.locator("#nextBtn").click();
-  const b64 = await page.evaluate(drawGuardSheet, {});
-  await page.locator("#picFile").setInputFiles({
-    name: "guard.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(b64, "base64"),
-  });
-  await expect(page.locator('[data-panel="4"]')).toBeVisible({
-    timeout: 20_000,
-  });
-  await page.locator("#nextBtn").click();
-  await page.locator("#charName").fill("Gerd");
-  await page.locator("#nextBtn").click();
-  await expect(page.locator("#savedBox")).toContainText("Gerd is on", {
-    timeout: 20_000,
-  });
   await page.goto("/theater-skeleton.html");
   await isReady(page);
-  await expect(page.locator("#figure")).toHaveText("Gerd");
+  await openSheet(page, {});
+  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.reload();
+  await isReady(page);
+  await expect(page.locator("#figure")).toHaveText("Guide 1");
   const saved = /** @type {any} */ (await ask(page, (p) => p.drawings()));
   expect(saved.count).toBe(16);
   expect(saved.own.strike.is).toBe("bent");
@@ -326,84 +314,67 @@ test("a saved character has all its drawings, a single figure has none", async (
   expect(await ask(page, (p) => p.drawings().count)).toBe(0);
 });
 
-// Why: the skeleton is kept by one page, put into a file and taken away by
-// another, and read again by the first. Only a browser has all of them, with
-// the storage that they share.
+/** The skeletons that this browser keeps for characters. @param {Page} page */
+const keptOf = (page) =>
+  page.evaluate(() =>
+    Object.entries(localStorage).filter(([key]) =>
+      key.startsWith("theater-skeleton.saved:"),
+    ),
+  );
+
+// Why: the skeleton goes away with its character, and comes back with the file.
+// A skeleton that stays behind fills the small storage, one that is missing
+// costs an evening. Only a browser has the storage and the file.
 test("a corrected point goes with the character's file and comes back with it", async ({
   page,
 }) => {
-  const kept = () =>
-    page.evaluate(() =>
-      Object.entries(localStorage).filter(([key]) =>
-        key.startsWith("theater-skeleton.saved:"),
-      ),
-    );
-  const openRita = async () => {
-    await page.goto("/theater-skeleton.html");
-    await isReady(page);
-    await page.locator("#figure").click();
-    await page
-      .locator("#who")
-      .getByRole("button", { name: /^Ranger Rita/ })
-      .click();
-    await expect(page.locator("#figure")).toHaveText("Ranger Rita");
-    await isReady(page);
-  };
-  const hand = () => ask(page, (p) => p.state().skeleton.points.handR);
+  test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/characters.html");
-  await page.locator("#makeBtn").click();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
   await makeCharacter(page, page, "Ranger Rita");
+  await isReady(page);
+  const corrected = await correctHand(page);
+  const [[oldKey, text]] = await keptOf(page);
 
-  await openRita();
-  const guessed = await hand();
-  const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
-  await drag(page, at, { x: at.x + 14, y: at.y - 24 });
-  await page.mouse.up();
-  const corrected = await hand();
-  expect(corrected).not.toEqual(guessed);
-  const [[oldKey, text]] = await kept();
-
-  await page.goto("/characters.html");
-  const row = page.locator("#libList li", { hasText: "Ranger Rita" });
+  await listed(page);
+  await page.getByRole("button", { name: "More for Ranger Rita" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    row.locator('[data-act="file"]').click(),
+    page.getByRole("button", { name: "Save as file" }).click(),
   ]);
   const file = await download.path();
-  await row.locator('[data-act="delete"]').click();
-  await row.locator("[data-ok]").click();
-  await expect(row).toHaveCount(0);
-  expect(await kept()).toEqual([]);
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => keptOf(page), { timeout: 20_000 }).toEqual([]);
 
-  await page.locator("#impFile").setInputFiles(file);
-  await expect(row).toBeVisible();
-  const [[newKey, again]] = await kept();
+  await page.locator("#file").setInputFiles(file);
+  await expect(page.getByText("Imported Ranger Rita onto")).toBeVisible({
+    timeout: 20_000,
+  });
+  const [[newKey, again]] = await keptOf(page);
   expect(newKey).not.toBe(oldKey);
   expect(JSON.parse(again)).toEqual(JSON.parse(text));
-  await openRita();
-  expect(await hand()).toEqual(corrected);
+  await isReady(page);
+  expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
+    corrected,
+  );
 });
 
 /** Why this test matters: a person who brings a character to a device whose small
  *  storage is full keeps the character and loses its corrected skeleton. Only
  *  these words say so. */
 test("an import whose skeleton finds no room says so", async ({ page }) => {
-  await page.goto("/characters.html");
-  await page.locator("#makeBtn").click();
-  await makeCharacter(page, page, "Ranger Rita");
+  test.slow();
   await page.goto("/theater-skeleton.html");
   await isReady(page);
-  await expect(page.locator("#figure")).toHaveText("Ranger Rita");
-  const at = /** @type {any} */ (await ask(page, (p) => p.pointAt("handR")));
-  await drag(page, at, { x: at.x + 14, y: at.y - 24 });
-  await page.mouse.up();
-
-  await page.goto("/characters.html");
-  const row = page.locator("#libList li", { hasText: "Ranger Rita" });
+  await makeCharacter(page, page, "Ranger Rita");
+  await isReady(page);
+  await correctHand(page);
+  await listed(page);
+  await page.getByRole("button", { name: "More for Ranger Rita" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    row.locator('[data-act="file"]').click(),
+    page.getByRole("button", { name: "Save as file" }).click(),
   ]);
   const file = await download.path();
   await page.evaluate(() => {
@@ -418,11 +389,11 @@ test("an import whose skeleton finds no room says so", async ({ page }) => {
       }
     }
   });
-  await page.locator("#impFile").setInputFiles(file);
+  await page.locator("#file").setInputFiles(file);
   await expect(
     page.getByText("Its skeleton could not be kept on this device."),
-  ).toBeVisible();
-  await expect(row).toHaveCount(2);
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(await listed(page)).toHaveCount(2);
 });
 
 /** Every file that is written waits until `release` is called.
@@ -1241,16 +1212,16 @@ for (const way of ["is tapped shows its ring", "gets a slider moved bends"]) {
   });
 }
 
-/** Why this test matters: the description on the maker's page has to be here,
- *  and whoever has no clipboard needs the text selected to copy it by hand. */
+/** Why this test matters: a description that was written yesterday has to be
+ *  there, and whoever has no clipboard needs the text selected to copy it by hand. */
 test("a new character: the kept description, and the prompt by hand", async ({
   page,
 }) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "clipboard", { value: undefined }),
   );
-  await page.goto("/characters.html?start=new");
-  await page.locator("#desc").fill("a guard with a lamp");
+  await page.goto("/theater-skeleton.html?start=new");
+  await page.locator("#description").fill("a guard with a lamp");
   await page.goto("/theater-skeleton.html");
   await isReady(page);
   await page.locator("#figure").click();
@@ -1263,8 +1234,10 @@ test("a new character: the kept description, and the prompt by hand", async ({
   expect(await page.evaluate(() => String(getSelection()))).toContain(
     "a guard with a bell",
   );
-  await page.goto("/characters.html?start=new");
-  await expect(page.locator("#desc")).toHaveValue("a guard with a bell");
+  await page.reload();
+  await page.locator("#figure").click();
+  await page.getByRole("button", { name: "New character" }).click();
+  await expect(text).toHaveValue("a guard with a bell");
 });
 
 /** @param {Page} page */
@@ -1661,9 +1634,9 @@ test("no cut is changed while that of another figure is being saved", async ({
 });
 
 /** Why this test matters: a picture that is refused leaves the character on the
- *  canvas, idle, while its own cut is being saved. A second cut of it was lost
- *  behind words that read as if it were saved, and "Leave it out" said that the
- *  character is not on this device. */
+ *  canvas, idle, while its own cut is being saved. A second cut made then would
+ *  be dropped although it looks saved, and "Leave it out" would look for a
+ *  character that is about to be replaced. */
 test("no cut is changed while that of the same figure is being saved", async ({
   page,
 }) => {
