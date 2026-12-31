@@ -25,20 +25,17 @@ const BASE: GeoEventStats = {
   heatLookups: 2450,
   chunksPinnedPeak: 1330,
   pinnedOverCap: 0,
-  deriveMs: 12.4,
   ensureMs: 4820.7,
   climbMs: 391.2,
 };
 
 describe("describeGeoEventStats", () => {
-  it("leads with the three phases, because that is what picks the lever", () => {
-    // If `ensure` dominates the lever is the size of the reach; if `climb`
+  it("leads with the two phases, because that is what picks the lever", () => {
+    // If `ensure` dominates the lever is how much ground is scored; if `climb`
     // does, it is the step count or parallelism; if neither, the 5-10 s is
     // somewhere this does not measure and the next round instruments that.
     const line = describeGeoEventStats(BASE);
-    expect(line.indexOf("derive")).toBeLessThan(line.indexOf("ensure"));
     expect(line.indexOf("ensure")).toBeLessThan(line.indexOf("climb"));
-    expect(line).toContain("derive 12 ms");
     expect(line).toContain("ensure 4821 ms");
   });
 

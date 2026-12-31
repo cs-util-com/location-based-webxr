@@ -45,7 +45,9 @@
  * @see geo-event.ts.md
  */
 
+import type { GroundAnswer } from "../allocate/spot.js";
 import { stableHash } from "../mesh/stable-jitter.js";
+import { runSteps, type Steps } from "../mesh/steps.js";
 import type { LatLng } from "../model/osm-feature.js";
 
 /** Milliseconds in a quarter of an hour — the event cadence. */
@@ -333,6 +335,210 @@ export interface BestPick {
   readonly evaluated: readonly LatLng[];
 }
 
+/** Where houses stand, for an event that must not be in one. */
+export interface EventHouses {
+  /** What a cell is, for the kind of ground that is searched. */
+  groundAt(cell: string): GroundAnswer | undefined;
+  /**
+   * The cells that share a search hexagon with this one, itself included. A
+   * usable house counts only where none of them would do outside.
+   */
+  hexagonOf(cell: string): Iterable<string>;
+  /**
+   * Told when a place has its answer: what the calls above waited for until
+   * then is not needed. Not told for the place the search stops at undecided.
+   */
+  answered?(): void;
+}
+
+/**
+ * Whether an event may be at a cell that passes the heat gate.
+ *
+ * `undefined` while the map around it is not here. Whoever took the next best
+ * place meanwhile would move the event when the map comes.
+ */
+function mayBeAt(
+  cell: string,
+  houses: EventHouses | undefined,
+  passes: (cell: string) => boolean | undefined,
+): boolean | undefined {
+  if (houses === undefined) return true;
+  const ground = houses.groundAt(cell);
+  if (ground === undefined) return undefined;
+  const isAllowed =
+    ground === "usableHouse"
+      ? hasNothingOutside(cell, houses, passes)
+      : ground === "outside";
+  if (isAllowed !== undefined) houses.answered?.();
+  return isAllowed;
+}
+
+function hasNothingOutside(
+  cell: string,
+  houses: EventHouses,
+  passes: (cell: string) => boolean | undefined,
+): boolean | undefined {
+  let isOpen = false;
+  for (const other of houses.hexagonOf(cell)) {
+    const isGood = passes(other);
+    if (isGood === false) continue;
+    const there = houses.groundAt(other);
+    if (isGood && there === "outside") return false;
+    if (there === undefined || there === "outside") isOpen = true;
+  }
+  return isOpen ? undefined : true;
+}
+
+/** The heat of the ground, and whether some that was asked for is unknown. */
+function watchHeat(heatAt: (cell: string) => number | undefined) {
+  const watch = {
+    isUnknown: false,
+    heatAt: (cell: string): number | undefined => {
+      const heat = heatAt(cell);
+      if (heat === undefined) watch.isUnknown = true;
+      return heat;
+    },
+  };
+  return watch;
+}
+
+/**
+ * The first of some places that may be, and whether that is certain: a place
+ * before it can wait for map.
+ */
+function firstAllowed(
+  picks: readonly BestPick[],
+  houses: EventHouses | undefined,
+  passes: (cell: string) => boolean | undefined,
+  onUndecided: (() => void) | undefined,
+): { readonly pick?: BestPick; readonly isOpen: boolean } {
+  for (const pick of picks) {
+    const isAllowed = mayBeAt(pick.cell, houses, passes);
+    if (isAllowed === undefined) {
+      onUndecided?.();
+      return { isOpen: true };
+    }
+    if (isAllowed) return { pick, isOpen: false };
+  }
+  return { isOpen: false };
+}
+
+/** The heat of a cell and its neighbours, `undefined` where one is unknown. */
+function heatAround(
+  cell: string,
+  heatAt: (cell: string) => number | undefined,
+  neighbours: (cell: string) => readonly string[],
+): number | undefined {
+  let heat = 0;
+  for (const each of new Set([cell, ...neighbours(cell)])) {
+    const own = heatAt(each);
+    if (own === undefined) return undefined;
+    heat += own;
+  }
+  return heat;
+}
+
+/** The heat gate for any cell, `undefined` where the heat is not known. */
+function heatGate(
+  heatAt: (cell: string) => number | undefined,
+  neighbours: (cell: string) => readonly string[],
+  threshold: number,
+): (cell: string) => boolean | undefined {
+  return (cell) => {
+    const heat = heatAround(cell, heatAt, neighbours);
+    return heat === undefined
+      ? undefined
+      : heat > neighbours(cell).length * threshold;
+  };
+}
+
+/** Where the climbs of one batch ended, as far as the ground there is good. */
+function placesClimbedTo(
+  candidates: readonly LatLng[],
+  {
+    toCell,
+    toLatLng,
+    heatAt,
+    neighbours,
+    steps,
+    threshold,
+  }: {
+    readonly toCell: (position: LatLng) => string;
+    readonly toLatLng: (cell: string) => LatLng;
+    readonly heatAt: (cell: string) => number | undefined;
+    readonly neighbours: (cell: string) => readonly string[];
+    readonly steps: number;
+    readonly threshold: number;
+  },
+): BestPick[] {
+  const passing: BestPick[] = [];
+  const starts = candidates.map((candidate) => ({
+    candidate,
+    start: toCell(candidate),
+  }));
+  for (const { candidate, start } of starts) {
+    const climbed = climbToLocalMaximum({
+      start,
+      heatAt,
+      neighbours,
+      steps,
+    });
+    if (climbed.left) continue;
+
+    // DERIVED, not a literal: the cells the neighbourhood really has, times the
+    // threshold the map uses to call ground usable. NO `+ 1`: `neighbours()`
+    // includes the cell itself, and the climb sums exactly those cells.
+    //
+    // THE THRESHOLD COMES FROM THE CALLER, because the rule table can declare a
+    // `__threshold__` per category. An event must not be placed where the map
+    // itself says the ground is not usable.
+    const baseline = neighbours(climbed.cell).length * threshold;
+    if (!(climbed.heat > baseline)) continue;
+
+    passing.push({
+      candidate,
+      cell: climbed.cell,
+      position: toLatLng(climbed.cell),
+      heat: climbed.heat,
+      evaluated: candidates,
+    });
+  }
+  return passing;
+}
+
+/** What {@link bestPickForTile} searches, and with what. */
+interface TileSearch {
+  bbox: GeoBounds;
+  globalSeed: number;
+  eventTime: number;
+  /**
+   * Position → the cell the climb starts from. Asked for all ten places of a
+   * batch before the first heat of that batch, so a caller can score their
+   * ground in one go.
+   */
+  toCell: (position: LatLng) => string;
+  /** Cell → its centre. The inverse of `toCell`, and where the event IS. */
+  toLatLng: (cell: string) => LatLng;
+  heatAt: (cell: string) => number | undefined;
+  neighbours: (cell: string) => readonly string[];
+  steps: number;
+  /**
+   * The per-cell bar a neighbourhood must clear on AVERAGE, from the rule
+   * table's `__threshold__` for this category.
+   *
+   * Defaults to the multiplicative identity, which is `DEFAULT_THRESHOLD` and
+   * what the shipped table falls back to -- so passing nothing reproduces
+   * today's behaviour exactly.
+   */
+  threshold?: number;
+  /** Batches to try before giving up on the tile. Defaults to the C#`s ten. */
+  batches?: number;
+  /** Left out, nobody looks at houses. */
+  houses?: EventHouses;
+  /** Told when there is no pick only because map is missing. */
+  onUndecided?: () => void;
+}
+
 /**
  * The best spawn position in one tile, or `undefined` if the tile has none.
  *
@@ -352,18 +558,32 @@ export interface BestPick {
  * hard-coded 7 would reject good ground there, rarely enough never to be noticed
  * and wrongly every time.
  *
- * **The gate is deliberately permissive**, as the C#'s is: this threshold was
- * measured selecting ~45 % of ground at Cologne. Rejecting unmapped and vetoed
+ * **The gate is deliberately permissive**, as the C#'s is: with the rule table of
+ * 2026-12-31 it passes 78 to 82 % of the ground around Cologne Cathedral and 38
+ * to 57 % of Heidelberg's old town, by category. Rejecting unmapped and vetoed
  * ground is its whole job — finding the *good* spot is the climb's.
  *
  * **A climb that `left` the scored field is never a candidate.** `left` means
  * "no answer", not "a weak answer"; taking it would place the event on the rim
  * of whatever happened to be loaded, which is the trap above.
  *
+ * **NEVER IN A HOUSE**, when `houses` are given. Of a batch the warmest place
+ * that is allowed wins; a batch with none is followed by the next, as one that
+ * fails the gate is. A usable house comes last in its search hexagon.
+ *
  * Pure, like everything else here: scoring, fetching and pinning are the
  * caller's, which is what keeps this testable with a plain object as the field.
+ *
+ * With `houses` nothing is guessed: while a place could be in a house that is
+ * not known yet, or a climb meets ground whose heat is not known, there is no
+ * pick, no later batch is tried, and `onUndecided` is called.
  */
-export function bestPickForTile({
+export function bestPickForTile(search: TileSearch): BestPick | undefined {
+  return runSteps(bestPickSteps(search));
+}
+
+/** {@link bestPickForTile}, which may rest between two batches. */
+function* bestPickSteps({
   bbox,
   globalSeed,
   eventTime,
@@ -374,29 +594,11 @@ export function bestPickForTile({
   steps,
   threshold = 1,
   batches = MAX_BATCHES,
-}: {
-  bbox: GeoBounds;
-  globalSeed: number;
-  eventTime: number;
-  /** Position → the cell the climb starts from. */
-  toCell: (position: LatLng) => string;
-  /** Cell → its centre. The inverse of `toCell`, and where the event IS. */
-  toLatLng: (cell: string) => LatLng;
-  heatAt: (cell: string) => number | undefined;
-  neighbours: (cell: string) => readonly string[];
-  steps: number;
-  /**
-   * The per-cell bar a neighbourhood must clear on AVERAGE, from the rule
-   * table's `__threshold__` for this category.
-   *
-   * Defaults to the multiplicative identity, which is `DEFAULT_THRESHOLD` and
-   * what the shipped table falls back to -- so passing nothing reproduces
-   * today's behaviour exactly.
-   */
-  threshold?: number;
-  /** Batches to try before giving up on the tile. Defaults to the C#`s ten. */
-  batches?: number;
-}): BestPick | undefined {
+  houses,
+  onUndecided,
+}: TileSearch): Steps<BestPick | undefined> {
+  const passes = heatGate(heatAt, neighbours, threshold);
+  const ground = watchHeat(heatAt);
   for (let batch = 0; batch < batches; batch += 1) {
     // The seed advances by whole batches, so batch N's candidates are the same
     // ten regardless of whether earlier batches were tried — which is what keeps
@@ -408,52 +610,31 @@ export function bestPickForTile({
       count: CANDIDATES_PER_BATCH,
     });
 
-    let best: BestPick | undefined;
-    for (const candidate of candidates) {
-      const start = toCell(candidate);
-      const climbed = climbToLocalMaximum({
-        start,
-        heatAt,
-        neighbours,
-        steps,
-      });
-      if (climbed.left) continue;
-
-      // DERIVED, not a literal. This is the C#'s `> 9` with its 9 replaced by
-      // however many cells the neighbourhood actually has, times the threshold
-      // the MAP uses to call ground usable.
-      //
-      // NO `+ 1`. It was there until 2026-08-05 and was an off-by-one:
-      // `gridDisk(cell, 1)` returns SEVEN cells INCLUDING the centre, and
-      // `climbToLocalMaximum` sums exactly those seven, so the baseline is 7 and
-      // not 8. The `+ 1` assumed `neighbours()` excluded self, which made the
-      // gate ~14 %% stricter than the docstring above says it is.
-      //
-      // THE THRESHOLD COMES FROM THE CALLER rather than being the hardcoded
-      // identity. The rule table can declare a per-category `__threshold__`, and
-      // that is what decides whether a cell is drawn as usable ground -- so an
-      // event should not be placed where the map itself says it is unusable.
-      // The shipped table declares none, so both are 1 today and the two agreed
-      // by COINCIDENCE rather than by construction.
-      const baseline = neighbours(climbed.cell).length * threshold;
-      if (!(climbed.heat > baseline)) continue;
-
-      if (best === undefined || climbed.heat > best.heat) {
-        best = {
-          candidate,
-          cell: climbed.cell,
-          position: toLatLng(climbed.cell),
-          heat: climbed.heat,
-          evaluated: candidates,
-        };
-      }
+    const passing = placesClimbedTo(candidates, {
+      toCell,
+      toLatLng,
+      heatAt: ground.heatAt,
+      neighbours,
+      steps,
+      threshold,
+    });
+    // A climb goes around ground it does not know. It could end elsewhere, and
+    // another batch could win, once that ground is here.
+    if (houses !== undefined && ground.isUnknown) {
+      onUndecided?.();
+      return undefined;
     }
 
     // FIRST PASSING BATCH WINS, as the C# does — not a global argmax over all
     // 100. A later batch is only reached because every earlier one failed the
     // gate, so "best overall" would mean scoring ten times the ground to improve
     // on a choice that already cleared the bar.
-    if (best !== undefined) return best;
+    //
+    // Warmest first, and of equal ones the earlier candidate: sorting is stable.
+    passing.sort((a, b) => b.heat - a.heat);
+    const { pick, isOpen } = firstAllowed(passing, houses, passes, onUndecided);
+    if (isOpen || pick !== undefined) return pick;
+    yield;
   }
   return undefined;
 }
@@ -487,46 +668,14 @@ export interface GeoEvent {
    *
    * `picks.length` cannot stand in: a tile that is all water is searched and
    * yields nothing, which is a different fact from not having looked — and
-   * two tiles may have reported one spot.
+   * two tiles may have reported one spot. A tile that waits for map does not
+   * count: it has no answer, and gets one when the map is here.
    */
   readonly tilesSearched: number;
 }
 
-/**
- * The event for a moment and a place — one pick per tile, nearest first.
- *
- * `bestPickForTile` answers "where in THIS tile"; this asks it of each tile the
- * caller offers and orders the answers by distance to the user, which is the
- * C#'s `OrderBy(distance)`. Without the ordering the app would show an arbitrary
- * one of them, which reads as the event jumping about.
- *
- * **WHICH TILES IS THE CALLER'S CHOICE, deliberately.** The C# always takes the
- * centre tile plus its three nearest neighbours, which with fetch-on-demand
- * could mean four Overpass fetches — minutes of waiting for one event. Taking
- * the tile list as an argument lets the worker start with the centre alone,
- * whose data is by definition already loaded because the user is standing in
- * it, and widen later without changing this function.
- *
- * **A TILE WITH NO VALID POSITION IS SKIPPED, NOT FATAL.** The C# throws when
- * the centre tile yields nothing (`GeoEvent.cs:83`) and logs a warning plus a
- * `Debugger.Break()` for a neighbour. Neither survives the port: a tile that is
- * all water genuinely has no event, and an exception would take the other tiles
- * down with it.
- */
-export function newGeoEventFor({
-  user,
-  tiles,
-  globalSeed,
-  eventTime,
-  toCell,
-  toLatLng,
-  heatAt,
-  neighbours,
-  steps,
-  threshold,
-  cellsOfTile,
-  sameSpot,
-}: {
+/** What {@link newGeoEventFor} searches, and with what. */
+interface EventSearch {
   user: LatLng;
   tiles: readonly EventTile[];
   globalSeed: number;
@@ -567,12 +716,71 @@ export function newGeoEventFor({
    * Absent means no merging — every tile's pick is reported, as before.
    */
   sameSpot?: (a: string, b: string) => boolean;
-}): GeoEvent {
+  /**
+   * Supply this to keep the event out of houses. A tile whose event hangs on a
+   * house or on heat that is not known yet has no pick until it is.
+   */
+  houses?: EventHouses;
+}
+
+/**
+ * The event for a moment and a place — one pick per tile, nearest first.
+ *
+ * `bestPickForTile` answers "where in THIS tile"; this asks it of each tile the
+ * caller offers and orders the answers by distance to the user, which is the
+ * C#'s `OrderBy(distance)`. Without the ordering the app would show an arbitrary
+ * one of them, which reads as the event jumping about.
+ *
+ * **WHICH TILES IS THE CALLER'S CHOICE, deliberately.** The C# always takes the
+ * centre tile plus its three nearest neighbours, which with fetch-on-demand
+ * could mean four Overpass fetches — minutes of waiting for one event. Taking
+ * the tile list as an argument lets the worker start with the centre alone,
+ * whose data is by definition already loaded because the user is standing in
+ * it, and widen later without changing this function.
+ *
+ * **A TILE WITH NO VALID POSITION IS SKIPPED, NOT FATAL.** The C# throws when
+ * the centre tile yields nothing (`GeoEvent.cs:83`) and logs a warning plus a
+ * `Debugger.Break()` for a neighbour. Neither survives the port: a tile that is
+ * all water genuinely has no event, and an exception would take the other tiles
+ * down with it.
+ */
+export function newGeoEventFor(search: EventSearch): GeoEvent {
+  return runSteps(newGeoEventSteps(search));
+}
+
+/**
+ * {@link newGeoEventFor} in steps: it may rest between two batches and between
+ * two tiles. A tile without good ground takes ten batches, and a caller that has
+ * to score the ground of each has other things to answer meanwhile.
+ *
+ * The lookups have to answer after a rest as they did before it. A caller whose
+ * map changed meanwhile starts again.
+ */
+export function* newGeoEventSteps({
+  user,
+  tiles,
+  globalSeed,
+  eventTime,
+  toCell,
+  toLatLng,
+  heatAt,
+  neighbours,
+  steps,
+  threshold,
+  cellsOfTile,
+  sameSpot,
+  houses,
+}: EventSearch): Steps<GeoEvent> {
   const picks: BestPick[] = [];
+  let tilesSearched = 0;
   for (const tile of tiles) {
+    let isDecided = true;
+    const onUndecided = () => {
+      isDecided = false;
+    };
     const pick =
       cellsOfTile === undefined
-        ? bestPickForTile({
+        ? yield* bestPickSteps({
             bbox: tile.bbox,
             globalSeed,
             eventTime,
@@ -582,6 +790,7 @@ export function newGeoEventFor({
             neighbours,
             steps,
             ...(threshold === undefined ? {} : { threshold }),
+            ...(houses === undefined ? {} : { houses, onUndecided }),
           })
         : bestPickOverField({
             cells: cellsOfTile(tile),
@@ -591,30 +800,14 @@ export function newGeoEventFor({
             heatAt,
             neighbours,
             ...(threshold === undefined ? {} : { threshold }),
+            ...(houses === undefined ? {} : { houses, onUndecided }),
           });
-    if (pick !== undefined) picks.push(pick);
+    if (isDecided) tilesSearched += 1;
+    if (isDecided && pick !== undefined) picks.push(pick);
+    yield;
   }
 
-  // ONE PICK PER SPOT, by a rule with no user in it. Ranked by heat, then by
-  // cell id for an exact tie, and kept only when no already-kept pick is the
-  // same spot — so the survivor of a merged pair is decided by the picks
-  // alone, never by where the user stood (a nearest-wins tie-break would have
-  // moved the marker with a ten-metre walk, which is the report this answers).
-  // Coverage still decides WHICH tiles were searched: a device that has not
-  // loaded the neighbour sees that tile's pick alone, and may therefore show
-  // the other cell of a shared plateau — a disagreement bounded by the
-  // caller's separation, about a spot that is the same place. See `GeoEvent`.
-  const kept: BestPick[] = [];
-  if (sameSpot === undefined) {
-    kept.push(...picks);
-  } else {
-    const ranked = [...picks].sort(byHeatThenCell);
-    for (const pick of ranked) {
-      if (!kept.some((winner) => sameSpot(winner.cell, pick.cell))) {
-        kept.push(pick);
-      }
-    }
-  }
+  const kept = onePerSpot(picks, sameSpot);
 
   // PLANAR, not great-circle. These are candidates inside adjacent tiles a
   // kilometre or so apart, so the only thing the distance decides is their
@@ -634,7 +827,30 @@ export function newGeoEventFor({
   // Ordering by `candidate` ranks tiles by a point the event is not at, so a
   // caller's "nearest event" would quote a distance to nothing.
   kept.sort((a, b) => distanceTo(a.position) - distanceTo(b.position));
-  return { eventTime, picks: kept, tilesSearched: tiles.length };
+  return { eventTime, picks: kept, tilesSearched };
+}
+
+function onePerSpot(
+  picks: readonly BestPick[],
+  sameSpot: ((a: string, b: string) => boolean) | undefined,
+): BestPick[] {
+  // ONE PICK PER SPOT, by a rule with no user in it. Ranked by heat, then by
+  // cell id for an exact tie, and kept only when no already-kept pick is the
+  // same spot — so the survivor of a merged pair is decided by the picks
+  // alone, never by where the user stood (a nearest-wins tie-break would move
+  // the marker with a ten-metre walk).
+  // Coverage still decides WHICH tiles were searched: a device that has not
+  // loaded the neighbour sees that tile's pick alone, and may therefore show
+  // the other cell of a shared plateau — a disagreement bounded by the
+  // caller's separation, about a spot that is the same place. See `GeoEvent`.
+  if (sameSpot === undefined) return [...picks];
+  const kept: BestPick[] = [];
+  for (const pick of [...picks].sort(byHeatThenCell)) {
+    if (!kept.some((winner) => sameSpot(winner.cell, pick.cell))) {
+      kept.push(pick);
+    }
+  }
+  return kept;
 }
 
 /** One peak found by an exhaustive scan, with the heat that ranked it. */
@@ -679,23 +895,16 @@ export function rankedPeaks({
   heatAt,
   neighbours,
   topN,
+  accepts,
 }: {
   cells: Iterable<string>;
   heatAt: (cell: string) => number | undefined;
   neighbours: (cell: string) => readonly string[];
   topN: number;
+  /** Asked of the best peaks only, one by one. Left out, all are accepted. */
+  accepts?: (peak: RankedPeak) => boolean;
 }): RankedPeak[] {
-  const scored: RankedPeak[] = [];
-  for (const cell of cells) {
-    const own = heatAt(cell);
-    if (own === undefined) continue;
-    let heat = own;
-    for (const around of neighbours(cell)) {
-      if (around === cell) continue;
-      heat += heatAt(around) ?? 0;
-    }
-    scored.push({ cell, heat });
-  }
+  const scored = scoredCells(cells, heatAt, neighbours);
 
   // Ties broken by cell id so the order is total and reproducible. Two chunks of
   // identical heat are common in sparse ground, and a result that depended on
@@ -707,11 +916,31 @@ export function rankedPeaks({
   for (const peak of scored) {
     if (picked.length >= topN) break;
     if (excluded.has(peak.cell)) continue;
+    if (accepts?.(peak) === false) continue;
     picked.push(peak);
     excluded.add(peak.cell);
     for (const around of neighbours(peak.cell)) excluded.add(around);
   }
   return picked;
+}
+
+function scoredCells(
+  cells: Iterable<string>,
+  heatAt: (cell: string) => number | undefined,
+  neighbours: (cell: string) => readonly string[],
+): RankedPeak[] {
+  const scored: RankedPeak[] = [];
+  for (const cell of cells) {
+    const own = heatAt(cell);
+    if (own === undefined) continue;
+    let heat = own;
+    for (const around of neighbours(cell)) {
+      if (around === cell) continue;
+      heat += heatAt(around) ?? 0;
+    }
+    scored.push({ cell, heat });
+  }
+  return scored;
 }
 
 /**
@@ -760,6 +989,8 @@ export function bestPickOverField({
   heatAt,
   neighbours,
   threshold = 1,
+  houses,
+  onUndecided,
 }: {
   cells: Iterable<string>;
   globalSeed: number;
@@ -768,13 +999,35 @@ export function bestPickOverField({
   heatAt: (cell: string) => number | undefined;
   neighbours: (cell: string) => readonly string[];
   threshold?: number;
+  /** As for `bestPickForTile`. */
+  houses?: EventHouses;
+  onUndecided?: () => void;
 }): BestPick | undefined {
+  const isWarm = (cell: string, heat: number): boolean =>
+    heat > neighbours(cell).length * threshold;
+  const passes = heatGate(heatAt, neighbours, threshold);
+  const ground = watchHeat(heatAt);
+  let isUndecided = false;
   const peaks = rankedPeaks({
     cells,
-    heatAt,
+    heatAt: ground.heatAt,
     neighbours,
     topN: EXHAUSTIVE_SHORTLIST,
-  }).filter((peak) => peak.heat > neighbours(peak.cell).length * threshold);
+    accepts: ({ cell, heat }) => {
+      // Cold ground takes its place in the list and is dropped below, so that
+      // houses do not change which peaks are compared. All heat has been read by
+      // now: where some is unknown there is no pick, and an answer about a house
+      // would tell the caller that what the heat waits for is not needed.
+      if (isUndecided || ground.isUnknown || !isWarm(cell, heat)) return true;
+      const isAllowed = mayBeAt(cell, houses, passes);
+      if (isAllowed === undefined) isUndecided = true;
+      return isAllowed !== false;
+    },
+  }).filter(({ cell, heat }) => isWarm(cell, heat));
+  if (isUndecided || (houses !== undefined && ground.isUnknown)) {
+    onUndecided?.();
+    return undefined;
+  }
 
   if (peaks.length === 0) return undefined;
 

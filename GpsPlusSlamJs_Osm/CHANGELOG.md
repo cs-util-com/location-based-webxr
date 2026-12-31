@@ -4,6 +4,29 @@
 
 ### Changed
 
+- **The shipped rule table is the published sheet of 2026-12-31** (`rules`), used
+  when the sheet cannot be fetched. Fences, hedges, kerbs, bollards and retaining
+  walls no longer take `walkable` to 0 but to a tenth, walls to a hundredth, so a footway beside a fence or a kerb
+  stays walkable. `wheelchair=yes`, `bicycle=yes` and `natural=coastline` count 1
+  everywhere, `highway=steps` counts 5 for `walkable`, and `lanes`,
+  `leisure=garden`, `landuse=meadow` and `area:highway=pedestrian` changed too.
+  **Scores without a network change,** and with them areas and places.
+- **Better ground comes up more often** (`allocate`): a spot starts from a good
+  cell by the root of its rating, where every good cell had the same chance.
+  **Places move once** with this version, and stored spots are out of date.
+  **Breaking** for code that reads `SpotsAnswer`: an answer that is not known also
+  has `unknownHouses`.
+- **Benches look at what there is to see** (`mesh`): with no `direction` mapped, a bench
+  turns its back to a wall it stands against, faces a fountain within 12 m or open
+  water within 10 m, is not pulled by a path behind a wall, and does not turn its back on a statue
+  within 5 m. It sees water over a barrier of 1.2 m or less, and through under an
+  open roof. Against 8,120 mapped directions it is right for 74 % instead of 68 %.
+  What it does at barriers and open roofs was checked on a second sample (8,032
+  benches, 82 cities), where the total stayed at about 73 %.
+- **A bin stands beside its bench** (`mesh`): one mapped before it or behind it is moved to
+  its side, 3 m at most, and `guessed` of a `FurniturePlacement` then names
+  `"position"`. **Breaking** for code that switches over every `FurnitureGuess`.
+  `LAYOUT_REACH_M` says how far around an object the map decides about it.
 - **A scored area is drawn from its hexagon tiles** (`mesh`, `three`):
   `buildAreaTiles` gives the tiles with each point's distance to the area's and
   the tile's edge, and `areaObject` draws them as an outline with the tiles faint
@@ -95,6 +118,19 @@
 
 ### Added
 
+- **Nothing in houses** (`houses`, new entry point `osm-h3/houses`):
+  `createHouseMap` says for a small cell whether it lies outside, in a house, or
+  in a house whose area may be used, and names the map tiles it waits for. An
+  area may be used when 70 % of its ground lie in one building. `findSpots`
+  (`allocate`) and the geo-event search (`places`) take it as `houses` and use
+  such an area only where nothing fits outside. Neither the middle of a ground
+  nor the point of its place is in a house. Left out, nothing changes. With them
+  the geo-event search has no event for a tile while a house or the heat of ground
+  it looks at is not known yet, so a device waits instead of taking the next best
+  place. The heat still follows from the map tiles that are held: an area that
+  surrounds a tile's whole box is known only with a tile farther out.
+- **`newGeoEventSteps`** (`places`): `newGeoEventFor` in steps, so that a worker can
+  answer other messages between two batches.
 - **`repackBeforeRender(scene)`** and `repackInstancesFor(root, camera)`
   (`three`): sort the trunk-form trees and the street furniture before three
   uploads their buffers. Without it a rebuild shows in the second frame, and a
@@ -157,6 +193,10 @@
 
 ### Fixed
 
+- **A map tile that comes late rates all of its ground anew** (`score`):
+  `AffordanceIndex.acceptTile` also drops the tile's own chunks that lie outside
+  its box, about 0.7 % of them. One that was drawn before the tile came stayed
+  empty.
 - **Walls and roofs no longer flicker where two buildings share a face** (`mesh`):
   the face is drawn once, by the more special of the two. A building part that
   starts higher up, on another part, is raised with the slope of the ground, as its

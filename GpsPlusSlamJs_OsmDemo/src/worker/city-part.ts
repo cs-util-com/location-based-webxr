@@ -32,7 +32,6 @@ import {
   type GroundTint,
   type HostCandidate,
   type OsmFeature,
-  type PoiMarker,
   type Steps,
   type WaterPillar,
 } from "osm-h3";
@@ -55,6 +54,11 @@ export interface CityPartJob {
    * look and which markers stand on it. Absent means everything is drawn.
    */
   readonly skip?: Skip;
+  /**
+   * Names those of the skipped whose surroundings this cell knows better: a
+   * marker of theirs is given all the same, apart from the others.
+   */
+  readonly settles?: Skip;
   /**
    * Names the pedestrian squares that are built apart (`open-squares.ts`):
    * their surface is left out here, and nothing else of them.
@@ -121,6 +125,16 @@ export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
       ? knownPlates
       : knownPlates.filter((plate) => !skip(plate.feature));
   yield;
+  const markers = cityMarkers(
+    all,
+    ground,
+    [
+      ...city.knownVolumes.map(hostOfVolume),
+      ...city.knownBarriers.flatMap(hostOfWall),
+    ],
+    knownPlates,
+    job,
+  );
   return {
     geometry: {
       buildings: city.buildings,
@@ -140,16 +154,7 @@ export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
         (plate) => meshCentroidEnu(plate.mesh),
       ),
       plateCount: plates.length,
-      poi: cityMarkers(
-        all,
-        ground,
-        [
-          ...city.knownVolumes.map(hostOfVolume),
-          ...city.knownBarriers.flatMap(hostOfWall),
-        ],
-        knownPlates,
-        skip,
-      ),
+      ...markers,
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,
@@ -194,8 +199,11 @@ function cityMarkers(
   ground: CityGround,
   buildings: readonly HostCandidate[],
   plates: readonly AreaPlate[],
-  skip: Skip = () => false,
-): PoiMarker[] {
+  {
+    skip = () => false,
+    settles = () => false,
+  }: Pick<CityPartJob, "skip" | "settles">,
+): Pick<TransferableMesh, "poi" | "settledPoi"> {
   // FROM WHAT WAS BUILT, not from the features: an area cut away at the edge
   // of the drawn ground exists as a feature and is not drawn, and hiding its
   // marker for it would leave nothing at all.
@@ -228,7 +236,10 @@ function cityMarkers(
     ),
     nodeMarkers,
   );
-  return [
+  const settledPoi = nodeMarkers.filter(
+    ({ feature }) => skip(feature) && settles(feature),
+  );
+  const poi = [
     ...nodeMarkers.filter((marker) => !skip(marker.feature)),
     ...derived.map((entry) => ({
       feature: entry.feature,
@@ -241,4 +252,5 @@ function cityMarkers(
       hosts: [entry.host],
     })),
   ];
+  return { poi, ...(settledPoi.length === 0 ? {} : { settledPoi }) };
 }

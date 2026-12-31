@@ -288,8 +288,9 @@ function wantedOf(
           {
             owner: index,
             inputs: [
-              ...parts.flatMap(({ part, shift }) => [
+              ...parts.flatMap(({ part, shift, held }) => [
                 part,
+                held,
                 shift.x,
                 shift.y,
                 shift.up,
@@ -321,8 +322,29 @@ function joinedMesh(parts: readonly PlacedPart[]): TransferableMesh {
     ...NO_MESH,
     trees: parts.flatMap(({ part, shift }) => moved(part.trees, shift)),
     furniture: parts.flatMap(({ part, shift }) => moved(part.furniture, shift)),
-    poi: parts.flatMap(({ part, shift }) => movedMarkers(part.poi, shift)),
+    poi: joinedMarkers(parts),
   };
+}
+
+/**
+ * Every marker once, as the last cell says that knows it better than its own.
+ * Not a cell that left or failed: it comes last of all, with an older build.
+ */
+function joinedMarkers(parts: readonly PlacedPart[]): readonly PoiMarker[] {
+  const settled = new Map(
+    parts
+      .filter(({ held }) => held)
+      .flatMap(({ part, shift }) =>
+        movedMarkers(part.settledPoi ?? [], shift).map(
+          (marker) => [marker.feature, marker] as const,
+        ),
+      ),
+  );
+  return parts.flatMap(({ part, shift }) =>
+    movedMarkers(part.poi, shift).map(
+      (marker) => settled.get(marker.feature) ?? marker,
+    ),
+  );
 }
 
 function isStill(shift: PartShift): boolean {

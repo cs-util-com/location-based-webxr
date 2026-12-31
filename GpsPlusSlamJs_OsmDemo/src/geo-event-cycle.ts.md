@@ -33,10 +33,15 @@ failure without destroying the map.
 - **The search rejects** → `nonFatalError("geo-event failed: …")`, and the
   previously found event stays published. Deliberately **not** `fetchFailed`,
   which would clear the snapshot and all three selections (DEC-W2a).
+- **A map tile did not load** (`missingTile` in the answer) →
+  `nonFatalError("geo-event incomplete: …")`. Without a pick the previously found
+  event stays and nothing is republished; with one (a neighbour's), it is
+  published, and the message comes after the refresh, so that it does not replace the
+  toast of the quest. A category that was left meanwhile gets no message.
 - **The republish rejects** → `nonFatalError("geo-event republish failed: …")`,
   with the search's own result left standing. Unreachable with the real wiring,
   because `latestOnly` never rejects — which is why it has a test.
-- **Nothing was found** → not an error. The empty event is published like any
+- **Nothing was found, with all map loaded** → not an error. The empty event is published like any
   other, which is what takes the previous search's markers down and lets the
   label say "No event nearby · searched 7 tiles".
 
@@ -90,12 +95,13 @@ geoEventButton.addEventListener("click", () => void findGeoEvent());
 
 ## Tests
 
-`geo-event-cycle.test.ts` — nine cases against a fake worker held open by hand:
+`geo-event-cycle.test.ts` — cases against a fake worker held open by hand:
 the request payload, the publish, both edges of the busy state and its ordering
 against the republish, the empty-result publish, the non-blanking failure
 channel, a thrown non-`Error`, the dropped stale answer, the republish on
-success, its absence after a failure or a drop, and the separated republish
-failure.
+success, its absence after a failure or a drop, the separated republish failure, and a
+map tile that did not load: without a quest, with one, and after a change of the
+category.
 
 Around it: `event-label.test.ts` covers the derived label (including that it
 re-reads as the user walks), `osm-view-slice.test.ts` covers when the store

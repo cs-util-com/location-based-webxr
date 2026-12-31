@@ -26,6 +26,7 @@
     "./mesh": "./dist/mesh/index.js",
     "./mesh/*": "./dist/mesh/*.js",
     "./allocate": "./dist/allocate/index.js",
+    "./houses": "./dist/houses/index.js",
     "./three": "./dist/three/index.js"
   },
   "types": "./dist/index.d.ts",

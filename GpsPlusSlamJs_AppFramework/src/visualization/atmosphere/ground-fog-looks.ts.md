@@ -20,6 +20,10 @@ their hour, and the shader function that draws them.
   No page uses `light` yet: it is for a phone that turns out too slow.
 - `GROUND_FOG_ENDS`: the fog thins out between 7 and 14.5 km from the middle of the
   city.
+- `GROUND_FOG_DRIFT`: the speeds of the `banks` and of the `gaps` between them, x east
+  and z south, m/s: the one place to change them. 34 m/s for a bank is 3.3 pixels a
+  second from 10 km (a lens of 50 degrees on 900 pixels); at a wind's 4 m/s a bank
+  up to 12 km wide seems to stand.
 - `groundFogGlsl(steps)`: `vec3 atmGroundLayer(surface, eye, dir, way)` with its
   uniforms, for `HazeGroundLayer.glsl`.
 
@@ -29,7 +33,7 @@ their hour, and the shader function that draws them.
   along the view in closed form, so it costs no step.
 - **The banks** are a sum of steps along the way beyond the edge. How much of a step
   lies under a bank's top is worked out, not sampled, so three steps show no rim.
-  Where a bank stands is a noise over a slower one that drifts another way.
+  Where a bank stands is a noise over a coarser one that drifts another way.
 - **Water has banks too,** told by the map of the heights: by the water that is
   painted, a bank would have the river's outline.
 - **It ends in a circle inside the map of the land** (40 km wide, and up to 2 km off
@@ -44,4 +48,5 @@ their hour, and the shader function that draws them.
 
 `ground-fog-looks.test.ts`: the light by the sun's height, white by day; the cover
 through a day without a step; the switch; one texture; the circle inside the land's map; the early ways out and the
-steps. What it looks like is seen only in a browser.
+steps; the drift's speed seen from 10 km, and that the shader has it from the constant.
+`ground-fog.property.test.ts`: a light and a cover that are never negative. What it looks like is seen only in a browser.

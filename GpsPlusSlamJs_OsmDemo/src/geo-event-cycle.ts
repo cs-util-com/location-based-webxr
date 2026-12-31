@@ -45,7 +45,7 @@
 
 import type { GeoEvent, LatLng } from "osm-h3";
 
-import type { GeoEventStats } from "./geo-event-stats.js";
+import type { GeoEventAnswer, GeoEventStats } from "./geo-event-stats.js";
 import { selectOsmView, type DemoStore } from "./osm-store.js";
 
 /** The part of the worker client this needs; narrowed so tests can fake it. */
@@ -58,7 +58,7 @@ interface GeoEventWorker {
       now: number;
       overlapMinutes?: number;
     },
-  ): Promise<{ event: GeoEvent; stats: GeoEventStats }>;
+  ): Promise<GeoEventAnswer>;
 }
 
 export interface GeoEventCycleOptions {
@@ -138,6 +138,7 @@ export function createGeoEventCycle(
     const { position, category } = selectOsmView(store.getState());
 
     let event: GeoEvent | undefined;
+    let incomplete = false;
     setBusy(true);
     try {
       const answer = await worker.call("geoEvent", {
@@ -152,6 +153,7 @@ export function createGeoEventCycle(
         ...(requested === undefined ? {} : { overlapMinutes: 0 }),
       });
       event = answer.event;
+      incomplete = answer.missingTile !== undefined;
       onStats?.(answer.stats);
     } catch (error) {
       // The PREVIOUS event deliberately stays published. A search that failed
@@ -176,6 +178,19 @@ export function createGeoEventCycle(
       // Superseded. `categoryChanged` already cleared the field, and publishing
       // now would silently refill it with the old category's answer — the
       // stale-overlay bug arriving by a later route.
+      return;
+    }
+
+    const reportIncomplete = (): void => {
+      store.dispatch(
+        actions.nonFatalError(
+          "geo-event incomplete: a map tile did not load, try again",
+        ),
+      );
+    };
+    if (incomplete && event.picks.length === 0) {
+      // A failed download, not "no quest nearby": the previous event stays.
+      reportIncomplete();
       return;
     }
 
@@ -211,6 +226,13 @@ export function createGeoEventCycle(
           `geo-event republish failed: ${messageOf(error)}`,
         ),
       );
+      return;
+    }
+
+    // After the refresh, so that it does not replace the toast of the quest that
+    // was found. Another category may have been picked meanwhile.
+    if (incomplete && selectOsmView(store.getState()).category === category) {
+      reportIncomplete();
     }
   };
 }

@@ -9,6 +9,8 @@ open (`solidBuildingFootprints`).
 
 ## Public API
 
+- `isOpenRoof(tags) -> boolean`: whether the tags name such a roof, whatever its
+  height. `facing.ts` asks it: one sees through under it.
 - `openRoofHeights(tags, heights) -> BuildingHeights | undefined`: the heights of the
   slab, 0.4 m thick under the eave. `undefined` for any other building, for one with
   `min_height` (the mapper's own answer) and for one with less than 2 m under the

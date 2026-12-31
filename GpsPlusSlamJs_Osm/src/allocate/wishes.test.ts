@@ -167,6 +167,26 @@ describe("findSpots", () => {
       known: false,
       unratedCells: [`${field}:17`],
       unslopedCells: [`${field}:4`],
+      unknownHouses: false,
+    });
+  });
+
+  // Why this test matters: a field that is answered without its houses would be
+  // answered differently once the next map tile is here.
+  it("has no answer while a house is not known", () => {
+    const setup = setupOf([{ ...kiosk, oneFieldIn: 1 }]);
+    const answer = findSpots(setup, fieldAt(0, 0), {
+      ratingOf: () => 1,
+      houses: {
+        groundAt: () => "outside",
+        isInHouse: () => undefined,
+      },
+    });
+    expect(answer).toEqual({
+      known: false,
+      unratedCells: [],
+      unslopedCells: [],
+      unknownHouses: true,
     });
   });
 

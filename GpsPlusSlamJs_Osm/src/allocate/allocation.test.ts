@@ -60,10 +60,10 @@ describe("createAllocation", () => {
     );
     expect(places).toMatchInlineSnapshot(`
       [
-        "field:2:0 hall promised 50.41",
+        "field:2:0 hall promised 62.41",
         "field:0:1 hall promised 33.8",
         "field:1:1 bench 0",
-        "field:1:2 hall promised 38.67",
+        "field:1:2 hall promised 36.34",
         "field:0:3 bench 0",
         "field:1:3 bench 0",
         "field:2:3 hall promised 29.3",

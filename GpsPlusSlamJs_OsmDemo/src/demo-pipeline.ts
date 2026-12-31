@@ -26,19 +26,19 @@ import {
   type Region,
   type RuleTable,
   type CellState,
+  type GeoBounds,
   type GeoEvent,
   type LatLng,
   type OsmFeature,
+  type Steps,
 } from "osm-h3";
 import {
   AFFORDANCE_RES,
-  CANDIDATES_PER_BATCH,
   EVENT_TILE_RES,
-  eventCandidates,
   fetchTilesForScoreWorkingSet,
   fetchWorkingSet,
   isSameQuestSpot,
-  newGeoEventFor,
+  newGeoEventSteps,
   nextEventTime,
   toFetchTile,
 } from "osm-h3";
@@ -49,8 +49,10 @@ import {
   gridDisk,
   latLngToCell,
 } from "h3-js";
-import type { GeoEventStats } from "./geo-event-stats.js";
+import { searchHousesOf } from "./geo-event-houses.js";
+import type { GeoEventAnswer } from "./geo-event-stats.js";
 import { nowMs } from "./monotonic-clock.js";
+import { inPieces } from "./worker/in-pieces.js";
 
 // `nowMs` moved to `monotonic-clock.ts` when the worker handler and the page
 // needed the same clock for the click-path breakdown. Three copies of the
@@ -67,20 +69,6 @@ import { nowMs } from "./monotonic-clock.js";
 const GEO_EVENT_SEED = 20260804;
 
 /**
- * Candidates evaluated per batch — IMPORTED, no longer a second copy.
- *
- * It was `const GEO_EVENT_BATCH = 10` here while `geo-event.ts` held its own
- * `CANDIDATES_PER_BATCH = 10` in another package, module-private. Step 1 below
- * seeds a batch of this size to derive which cells the climb could reach, and
- * `bestPickForTile` then evaluates a batch of ITS size — so the two agreeing
- * was the precondition for the ensure set covering the batch that actually
- * runs. Nothing tested the relationship and nothing could: one of the two was
- * not exported. Changing either would have left every event computed over
- * partly unscored ground, with no failure anywhere.
- */
-const GEO_EVENT_BATCH = CANDIDATES_PER_BATCH;
-
-/**
  * Climb steps, matching the C#s five unrolled moves.
  *
  * At res 13 a step is sqrt(3) x 4.09 = 7.09 m, so five moves reach ~35 m --
@@ -88,6 +76,12 @@ const GEO_EVENT_BATCH = CANDIDATES_PER_BATCH;
  * a port; see resolutions.ts.
  */
 const CLIMB_STEPS = 5;
+
+/**
+ * How long a search for a geo-event goes on before other messages have their
+ * turn, ms. It goes on to the end of the batch, so a tap waits that much longer.
+ */
+const SEARCH_PIECE_MS = 100;
 
 /**
  * SCAN the event tile rather than climbing within it (DEC-A5).
@@ -221,6 +215,11 @@ export interface DemoPipelineOptions {
    * plateau in a few steps.
    */
   readonly maxChunks?: number;
+  /**
+   * Resolves after the messages that wait now have been handled. `geoEvent`
+   * awaits it between two pieces. Left out, no other message has its turn.
+   */
+  readonly rest?: () => Promise<void>;
 }
 
 /**
@@ -529,6 +528,7 @@ export class DemoPipeline {
   private readonly table: RuleTable;
   /** Monotonic clock for the stage timings — injectable so attribution is testable. */
   private readonly clock: () => number;
+  private readonly rest: () => Promise<void>;
 
   /**
    * The tiles handed to the index, so a redraw does not refetch, each with
@@ -540,6 +540,7 @@ export class DemoPipeline {
     this.source = options.source;
     this.table = options.table;
     this.clock = options.monotonicNow ?? nowMs;
+    this.rest = options.rest ?? (() => Promise.resolve());
     this.index = new AffordanceIndex({
       table: options.table,
       ...(options.categories === undefined
@@ -953,28 +954,32 @@ export class DemoPipeline {
   /**
    * The geo-event for a moment and a place.
    *
-   * THIS METHOD IS THE ORDERING, and the ordering is the round's central
-   * constraint. DEC-R9-4 requires every device to compute the same event
-   * whatever it happens to have scored, which forbids climbing over "whatever is
-   * in the cache". So:
+   * Every device that holds the same map tiles has to compute the same event,
+   * whatever it has scored, so the search never climbs over "whatever is in the
+   * cache". Known limit: an area that surrounds the box of a map tile is named only
+   * for a tile farther out, so a device without that one rates the ground without
+   * the area and can find another event (`demo-pipeline.ts.md`).
    *
-   * 1. **Derive** the cells the climb could possibly reach — from the step
-   *    count, not by walking. A derived set is the same on every device; a
-   *    discovered one is not.
-   * 2. **Ensure** them, fetching whatever tiles that needs.
-   * 3. **Pin** them, and only then climb — with NO I/O once the climb starts,
-   *    because `acceptTile` deletes chunks regardless of pins, so a tile landing
-   *    mid-climb would drop the very ground being walked.
+   * 1. **Prepare.** The search of the user's own tile runs, in pieces: between
+   *    two batches other messages have their turn, and an ended search stops.
+   *    Before the climbs of a batch, all ground they can reach is scored. Where a
+   *    map tile is missing for it, or for a house, the search stops and names the
+   *    tile, which is fetched, and the search runs again. So a later batch costs
+   *    something only when the batches before it gave no place.
+   * 2. **Search** the tiles around as well, with NO DOWNLOAD.
    *
-   * `geo-event.ts` is pure and cannot enforce any of this; it is enforced here
-   * and asserted by "gives the same answer whatever was scored beforehand".
+   * When a map tile comes from elsewhere in either step, the search runs again
+   * on the new map.
    *
-   * **ONE TILE, NOT THE C#'s FOUR.** The C# takes the centre tile plus its three
-   * nearest neighbours; under fetch-on-demand that is up to four Overpass
-   * fetches and minutes of waiting. The centre tile's data is already loaded by
-   * definition — the user is standing in it — so this is the zero-fetch case.
-   * `newGeoEventFor` takes the tile list, so widening later changes only this
-   * call (DEC-R9-12 records the retry asymmetry that goes with it).
+   * **A tile that does not load ends the search**, and the user's tile has no
+   * event; `missingTile` names it. Judging the rest of a batch, or the next
+   * batch, would give this device another event than its neighbour.
+   *
+   * **The downloads are bounded**: a tile is asked for once, and one that did not
+   * load again only when another tile came while the search ran. The ground that
+   * all batches of an event tile can reach lies in 3 map tiles at most (checked
+   * on 39,000 event tiles). Only houses that the best places wait for can add to
+   * them.
    */
   async geoEvent(
     position: LatLng,
@@ -982,7 +987,7 @@ export class DemoPipeline {
     now: number,
     signal?: AbortSignal,
     options?: { readonly overlapMinutes?: number },
-  ): Promise<{ event: GeoEvent; stats: GeoEventStats }> {
+  ): Promise<GeoEventAnswer> {
     // THE OVERLAP IS THE CALLER'S, and only because a user can pick a time now
     // (W6). It shifts the instant forward BEFORE the rounding, so the default
     // five minutes turn a request for 18:00 into 18:15 — right for "find me one
@@ -996,26 +1001,20 @@ export class DemoPipeline {
 
     // W7's counters. Wrapped around the two callbacks the algorithm actually
     // spends its time in, rather than inferred: `toCell` runs once per candidate
-    // (so it counts climbs STARTED, including the batches a failing tile
-    // retries), and `heatAt` runs once per cell read (so it counts the WORK,
-    // which is two orders of magnitude larger for a climb that has somewhere to
-    // go than for one that starts on unscored ground).
+    // (so it counts climbs STARTED), and `heatAt` runs once per cell read (so it
+    // counts the WORK, which is two orders of magnitude larger for a climb that
+    // has somewhere to go than for one that starts on unscored ground).
     let climbsStarted = 0;
     let heatLookups = 0;
+    let prepareMs = 0;
 
-    const toCell = (at: LatLng): string =>
-      latLngToCell(at.lat, at.lng, AFFORDANCE_RES);
-    /**
-     * `toCell`, counted — handed ONLY to the algorithm.
-     *
-     * Step 1 below calls `toCell` too, once per derived candidate, and counting
-     * there would report the ensure set's arithmetic as climbing work. The two
-     * uses are the same function and different questions, so they get different
-     * wrappers rather than one counter and a subtraction.
-     */
-    const countedToCell = (at: LatLng): string => {
+    /** Where the climbs of a batch start, until their ground is prepared. */
+    const starts: string[] = [];
+    const toCell = (at: LatLng): string => {
       climbsStarted += 1;
-      return toCell(at);
+      const cell = latLngToCell(at.lat, at.lng, AFFORDANCE_RES);
+      starts.push(cell);
+      return cell;
     };
     // The exact inverse, so a pick can report WHERE THE EVENT IS rather than
     // the seed the climb started from. The map marker and the button label are
@@ -1025,230 +1024,63 @@ export class DemoPipeline {
       return { lat, lng };
     };
 
-    // STEP 0 — which tiles (DEC-R9-15). Standing near a tile edge, your own
-    // tile's event can be 500 m away while a neighbour's sits 50 m across the
-    // boundary, invisible — so one tile is a real quality loss. But a neighbour
-    // whose data is missing costs a ~15–90 s download, and the C#'s four-tile
-    // answer could mean several of them.
-    //
-    // The app downloads in RES-7 UNITS, each covering seven event tiles, so
-    // several neighbours are usually already in memory. Those are free; the
-    // rest are skipped.
-    //
-    // "FREE" MEANS THE WHOLE SEARCH AREA, not the tile's centre — and that
-    // distinction was wrong here for several rounds. See the gate below.
-    //
-    // **THIS DOES NOT WEAKEN DEC-R9-4, and the distinction is the whole
-    // justification.** Every tile's event stays a pure function of (tile, time)
-    // — identical on every device, forever. What varies with what you have
-    // downloaded is only WHICH of them you can currently see. Two people who
-    // walk to the same place find the same event; a device that has loaded more
-    // discovers more of them, and they converge. The divergence is "you have not
-    // loaded that area yet", not "we disagree about where the event is".
-    // **THE GATE IS THE NEIGHBOUR'S REACH, NOT ITS CENTRE**, and the difference
-    // is the whole point of the paragraph above. It used to ask whether
-    // `toFetchTile(neighbour)` was loaded — the tile the neighbour's CENTRE
-    // falls in. But the ensure set built for that neighbour below extends
-    // `CLIMB_STEPS + 1` cells past each of its candidates, and its candidates
-    // are seeded across its whole bounding box: ~550 m past the centre, into
-    // fetch tiles nothing had checked. So the download this gate exists to skip
-    // happened anyway — measured at the demo's own default position as three
-    // tiles, with six of seven neighbours admitted (`geo-event-reach.test.ts`).
-    //
-    // Asking about the reach costs one set lookup per candidate and is the
-    // question the paragraph above was always describing. The centre tile is
-    // still exempt: the user is standing in it, so it is searched whatever it
-    // costs — and it too can overhang, which is a separate open question.
-    //
-    // STEP 1 rides along, because the reach has to be derived to be asked
-    // about. `gridDisk(steps + 1)` because the climb may move `steps` cells and
-    // then needs its destination's own neighbourhood to decide it is a peak;
-    // without the extra ring the last comparison reads `unknown` and the climb
-    // reports `left` at the edge of the ensured set rather than of the map.
-    const deriveStart = nowMs();
-
+    // The heat as well as the houses, both over the index of this pipeline.
+    const ground = searchHousesOf(this.index, this.table, category);
+    /** The cells whose heat the search read. They are counted, not held. */
+    const read = new Set<string>();
+    let isGroundHere = true;
     /**
-     * EXHAUSTIVE REACH: one res-13 seed per res-11 chunk of the tile.
-     *
-     * 343 seeds rather than the ~1 270 cells ten candidate discs cover, because
-     * `ensureScored` maps each seed to its res-11 parent and scores the whole
-     * chunk. Scanning the tile is CHEAPER than climbing far within it — a 5-step
-     * res-11 climb needs ~684 chunks against a 488 cap, while the whole tile is
-     * 343 per tile. (Across the admitted neighbours the reach is ~2 401 — see
-     * the flag's own note; the 404 figure was one tile of seven.)
+     * Prepares what a batch can reach before its first climb: one ring more than
+     * the steps, because a climb looks around the cell it ends on. Where a map
+     * tile is missing nothing is scored, and that tile is named. Otherwise all is
+     * scored in one go: chunk by chunk goes through all features each time.
      */
-    const exhaustiveReachOf = (
-      each: string,
-      requireLoaded = false,
-    ): string[] | undefined => {
-      const cells: string[] = [];
-      for (const chunk of cellToChildren(each, SCORE_CHUNK_RES)) {
-        const seed = cellToChildren(chunk, AFFORDANCE_RES)[0];
-        if (seed === undefined) continue;
-        if (requireLoaded && !this.loaded.has(toFetchTile(seed))) {
-          return undefined;
-        }
-        cells.push(seed);
-      }
-      return cells;
+    const prepareBatch = () => {
+      const reach = starts
+        .splice(0)
+        .flatMap((start) => gridDisk(start, CLIMB_STEPS + 1));
+      const absent = reach.find((cell) => !this.hasTile(toFetchTile(cell)));
+      isGroundHere = absent === undefined;
+      if (absent === undefined) this.index.ensureScored(reach);
+      else ground.heatAt(absent);
     };
-
-    /**
-     * The cells a tile's own batch-0 candidates could climb over.
-     *
-     * `requireLoaded` ABANDONS on the first cell whose fetch tile is missing
-     * and returns `undefined`. Building the whole array and then testing it
-     * would be correct and wasteful in exactly the common case: after this
-     * gate, most neighbours are rejected, and a reach that leaves its fetch
-     * tile usually does so on an early cell. That waste would land inside
-     * `deriveMs`, which is the number W7's benchmark is read off — so the
-     * measurement would be reporting work the search did not need.
-     */
-    const climbReachOf = (
-      each: string,
-      requireLoaded = false,
-    ): string[] | undefined => {
-      const [s, w, n, e] = boundsOfCell(each);
-      const cells: string[] = [];
-      for (const candidate of eventCandidates({
-        bbox: { south: s, west: w, north: n, east: e },
-        globalSeed: GEO_EVENT_SEED,
-        eventTime,
-        count: GEO_EVENT_BATCH,
-      })) {
-        for (const cell of gridDisk(toCell(candidate), CLIMB_STEPS + 1)) {
-          if (requireLoaded && !this.loaded.has(toFetchTile(cell))) {
-            return undefined;
-          }
-          cells.push(cell);
-        }
+    const heatAt = (cell: string): number | undefined => {
+      heatLookups += 1;
+      if (starts.length > 0) {
+        const since = nowMs();
+        prepareBatch();
+        prepareMs += nowMs() - since;
       }
-      return cells;
+      read.add(cell);
+      return isGroundHere ? ground.heatAt(cell) : undefined;
     };
-
-    const reachOf = EXHAUSTIVE_GEO_EVENT ? exhaustiveReachOf : climbReachOf;
-
-    const tiles = [tile];
-    // The centre is searched unconditionally — the user is standing in it — so
-    // it is derived without the `requireLoaded` abort and can never be
-    // `undefined`.
-    const reach = new Set<string>(reachOf(tile) ?? []);
-    let deriveMs = nowMs() - deriveStart;
-
-    // STEP 2 — ensure, fetching what is missing. Only this first batch may
-    // fetch (DEC-R9-12): ten sequential fetch rounds would be minutes.
-    //
-    // THE CENTRE ALONE IS ENSURED HERE. The neighbours join in step 2b, AFTER
-    // this download — see there for why the order is the whole point.
-    const ensureStart = nowMs();
-    let tilesFetched = 0;
-    const { missingTiles } = this.index.ensureScored(reach);
-    for (const missing of missingTiles) {
-      if (signal?.aborted === true) {
-        throw new DOMException("Aborted", "AbortError");
+    /** One search over some event tiles, in steps. */
+    const stepsIn = (each: readonly string[]): Steps<GeoEvent> => {
+      // The bbox objects are freshly built here, so identity is a safe key back
+      // to the tile CELL, which `EventTile` does not carry and the exhaustive
+      // scan needs in order to enumerate the tile's cells.
+      const cellOfBox = new Map<GeoBounds, string>();
+      for (const cell of each) {
+        const [s, w, n, e] = boundsOfCell(cell);
+        cellOfBox.set({ south: s, west: w, north: n, east: e }, cell);
       }
-      try {
-        const result = await this.source.fetchTile(missing, { signal });
-        this.index.acceptTile(result);
-        this.loaded.set(missing, result);
-        // COUNTED ON SUCCESS ONLY. `missingTiles.length` would report tiles
-        // that failed to download as work done, and a failed tile is the case
-        // where the climbs afterwards are cheapest — the opposite reading.
-        tilesFetched += 1;
-      } catch {
-        // A tile that will not load leaves its candidates unscored, and the
-        // climb reports `left` for them rather than guessing. Silence here is
-        // deliberate: one unreachable tile must not fail the whole event.
-      }
-    }
-    // STEP 2b — admit the neighbours whose whole reach is loaded NOW, i.e.
-    // after the centre's own download (DEC-T13, owner report 2026-09-04).
-    //
-    // The gate used to run before step 2. The centre's reach overhangs into
-    // fetch tiles the refresh never loaded (the demo's Manhattan default
-    // fetches one on the first press), and that download is often exactly
-    // what completes a neighbour's reach — so the FIRST press searched the
-    // centre alone and the SECOND press, from the same spot in the same
-    // quarter-hour, found the neighbours admissible and searched four tiles.
-    // Read from the map that was "press again and a second quest appears a
-    // few metres away": the incidental thing deciding the tile set was the
-    // order of two steps, not the user's position. Admitting after the
-    // download makes both presses see the same tiles. It downloads nothing
-    // extra — a neighbour is still admitted only when no download would be
-    // needed for it — but the neighbours' scoring and climbing MOVE from the
-    // second press to the first: a fresh location's first press now does
-    // what its second press used to. Unmeasured on a phone (milestone
-    // review, 2026-09-05); W7's stats still partition the search, so the
-    // number is one benchmark away.
-    const admitStart = nowMs();
-    for (const neighbour of gridDisk(tile, 1)) {
-      if (neighbour === tile) continue;
-      const cells = reachOf(neighbour, true);
-      if (cells === undefined) continue;
-      tiles.push(neighbour);
-      for (const cell of cells) reach.add(cell);
-    }
-    // The bbox objects are freshly built here, so identity is a safe key back to
-    // the tile CELL — which `EventTile` does not carry and the exhaustive scan
-    // needs in order to enumerate the tile's cells. Built inside the admit
-    // span: it is derivation, and billing it to `ensure` would blur the
-    // partition below (PR #417 review).
-    const cellOfBox = new Map<object, string>();
-    const boxes = tiles.map((each) => {
-      const [s, w, n, e] = boundsOfCell(each);
-      const box = { south: s, west: w, north: n, east: e };
-      cellOfBox.set(box, each);
-      return box;
-    });
-    const admitMs = nowMs() - admitStart;
-    deriveMs += admitMs;
-    // Scores the admitted neighbours' cells too; fetches nothing, because every
-    // cell of an admitted reach sits in a loaded tile by construction.
-    this.index.ensureScored(reach);
-    // The admit block sits inside this span and is derivation, not ensuring:
-    // take it out so derive · ensure · climb still partition the wall clock
-    // (`geo-event-stats.ts` prints them as a breakdown).
-    const ensureMs = nowMs() - ensureStart - admitMs;
-
-    // STEP 3 — pin, then climb. Nothing awaits inside this callback.
-    const climbStart = nowMs();
-    /**
-     * THIS SEARCH'S pinned count, read while the pins are still held.
-     *
-     * `stats.chunksPinnedPeak` cannot answer this: it is a session-lifetime
-     * maximum that is deliberately never reset, so after two searches it
-     * reports the larger of them for both. Inside this callback the live
-     * `chunksPinned` is exactly what this search is holding, which is the
-     * number the benchmark claims to print.
-     */
-    let chunksPinnedPeak = 0;
-    const event = this.index.withPinned(reach, () => {
-      chunksPinnedPeak = this.index.stats.chunksPinned;
-      return newGeoEventFor({
+      return newGeoEventSteps({
         user: position,
-        tiles: boxes.map((bbox) => ({ bbox })),
+        tiles: [...cellOfBox.keys()].map((bbox) => ({ bbox })),
         globalSeed: GEO_EVENT_SEED,
         eventTime,
-        toCell: countedToCell,
+        toCell,
+        heatAt,
         toLatLng,
-        heatAt: (cell) => {
-          heatLookups += 1;
-          const state = this.index.cellState(cell);
-          // `unknown` becomes `undefined`, which is what tells the climb it has
-          // run out of map. An `empty` cell is genuinely known and its heat is
-          // the multiplicative identity — collapsing the two is the ambiguity
-          // this whole round removed.
-          if (state.state === "unknown") return undefined;
-          return state.state === "empty" ? 1 : (state.score[category] ?? 1);
-        },
         neighbours: (cell) => gridDisk(cell, 1),
         steps: CLIMB_STEPS,
-        // ONE PICK PER SPOT (owner report 2026-09-04): two tiles that climbed
-        // onto one plateau from two sides report it once. The rule (higher
-        // heat, then the smaller cell id) is inside `newGeoEventFor`; what
-        // "the same spot" means — within `MIN_PICK_SEPARATION_STEPS` — is the
-        // package's, next to the resolution ladder it is measured in.
+        // ONE PICK PER SPOT: two tiles that climbed onto one plateau from two
+        // sides report it once. The rule (higher heat, then the smaller cell
+        // id) is inside `newGeoEventFor`; what "the same spot" means, within
+        // `MIN_PICK_SEPARATION_STEPS`, is the package's, next to the resolution
+        // ladder it is measured in.
         sameSpot: isSameQuestSpot,
+        houses: ground,
         // THE SAME CONSTANT THE MAP DRAWS WITH. `thresholdFor` is what decides
         // whether a cell counts as usable ground and becomes part of a region,
         // so an event should not be placed where the map itself says it is not.
@@ -1258,8 +1090,8 @@ export class DemoPipeline {
         threshold: thresholdFor(this.table, category),
         ...(EXHAUSTIVE_GEO_EVENT
           ? {
-              cellsOfTile: (each: { bbox: object }) => {
-                const cell = cellOfBox.get(each.bbox);
+              cellsOfTile: (one: { bbox: GeoBounds }) => {
+                const cell = cellOfBox.get(one.bbox);
                 return cell === undefined
                   ? []
                   : cellToChildren(cell, AFFORDANCE_RES);
@@ -1267,13 +1099,105 @@ export class DemoPipeline {
             }
           : {}),
       });
-    });
-    const climbMs = nowMs() - climbStart;
+    };
+
+    /** One search that lets other messages go before its next batch. */
+    const searchIn = (each: readonly string[]): Promise<GeoEvent> => {
+      starts.length = 0;
+      climbsStarted = 0;
+      heatLookups = 0;
+      prepareMs = 0;
+      // What another search waited for is not what this one needs.
+      ground.takeMissingTiles();
+      return inPieces(stepsIn(each), {
+        signal: signal ?? new AbortController().signal,
+        rest: this.rest,
+        now: this.clock,
+        pieceMs: SEARCH_PIECE_MS,
+      });
+    };
+
+    // STEP 1: prepare. ONLY THE USER'S OWN TILE MAY FETCH: they are standing in
+    // it, so it is searched whatever it costs.
+    const ensureStart = nowMs();
+    let tilesFetched = 0;
+    /** The map tile the last round asked for in vain, if any. */
+    let missingTile: string | undefined;
+    /** Asks for a tile. One that does not come must not fail the call. */
+    const bring = async (missing: string): Promise<void> => {
+      throwIfAborted(signal);
+      // It came, and its ground is still missing: asking again will not help.
+      if (this.loaded.has(missing)) return;
+      try {
+        const result = await this.source.fetchTile(missing, { signal });
+        this.index.acceptTile(result);
+        this.loaded.set(missing, result);
+        // COUNTED ON SUCCESS ONLY: a tile that failed is not work done.
+        tilesFetched += 1;
+      } catch {
+        throwIfAborted(signal);
+        missingTile = missing;
+      }
+    };
+    /**
+     * Searches the user's own tile until it needs no more map, or what it needs
+     * does not load. A map tile can also come from elsewhere, in a rest or during
+     * a download, even the one that is waited for: then all is asked anew. Each
+     * further round needs a tile that was not here before, so this ends.
+     */
+    const bringAllForTheCentre = async (): Promise<void> => {
+      let held: number;
+      do {
+        held = this.loaded.size;
+        missingTile = undefined;
+        await searchIn([tile]);
+        if (this.loaded.size !== held) continue;
+        const [missing] = ground.takeMissingTiles();
+        if (missing !== undefined) await bring(missing);
+      } while (this.loaded.size !== held);
+    };
+
+    // The neighbours: near an edge, your own tile's event can be 500 m away while
+    // a neighbour's sits 50 m across the boundary. But a download takes ~15-90 s,
+    // so NOTHING IS FETCHED FOR THEM: a neighbour whose search meets ground that is
+    // not here has no answer and is left out (`tilesSearched` does not count it).
+    // Every tile's event stays a function of (tile, time, map tiles held); what
+    // differs else is only which of them a device can see yet.
+    //
+    // AFTER THE CENTRE'S DOWNLOADS, which often complete a neighbour's ground.
+    // Before them, the first press showed one quest and the second press, from the
+    // same spot, several.
+    let event: GeoEvent;
+    let lastStart: number;
+    let held: number;
+    do {
+      await bringAllForTheCentre();
+      held = this.loaded.size;
+      lastStart = nowMs();
+      event = await searchIn(gridDisk(tile, 1));
+      // A map tile that came in a rest can change the ratings. A search that saw
+      // two maps is no answer, and the new one can name a further tile. This ends,
+      // because a tile comes only once.
+    } while (this.loaded.size !== held);
+    const climbMs = Math.max(0, nowMs() - lastStart - prepareMs);
+    const ensureMs = lastStart - ensureStart + prepareMs;
+    /**
+     * The chunks THIS SEARCH read. They are pinned only here, for a moment and
+     * all at once, to count them: the search itself holds none.
+     *
+     * `stats.chunksPinnedPeak` cannot answer this: it is a session-lifetime
+     * maximum that is deliberately never reset, so after two searches it
+     * reports the larger of them for both.
+     */
+    const chunksPinnedPeak = this.index.withPinned(
+      read,
+      () => this.index.stats.chunksPinned,
+    );
 
     return {
       event,
       stats: {
-        reachCells: reach.size,
+        reachCells: read.size,
         tilesFetched,
         climbsStarted,
         heatLookups,
@@ -1283,11 +1207,9 @@ export class DemoPipeline {
          * is that the index's counter can never answer this question.
          *
          * `evictBeyond` is called from `update()` and from nowhere else, so the
-         * cap is never tested while a search's pins are held: by the time the
-         * next eviction runs — the very refresh this search triggers (W1) — the
-         * pins are released and the reading belongs to something else. Reading
-         * the index's field reported a value the search could not have caused,
-         * and it is sticky, so a second cheaper search inherited it.
+         * index never tests its cap while the pins above are held. Its field
+         * reports a value this search did not cause, and it is sticky, so a
+         * second cheaper search would inherit it.
          *
          * That matters because W7's stated prediction is about exactly this
          * number. Comparing THIS search's pinned set against the cap in force
@@ -1297,10 +1219,10 @@ export class DemoPipeline {
           0,
           chunksPinnedPeak - this.index.maxRetainedChunks,
         ),
-        deriveMs,
         ensureMs,
         climbMs,
       },
+      missingTile,
     };
   }
 
