@@ -17,6 +17,9 @@ import type { SensorState } from "./phone-sensor";
 export const VARIANTS = ["a", "b", "c"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
+/** How the figures of the small play are drawn. */
+export type Drawing = "today" | "skeleton";
+
 export interface Candidate {
   readonly id: string;
   readonly name: string;
@@ -38,6 +41,10 @@ export interface TryOutState {
   /** Who is on the stage: the one chosen before, while the next is made. */
   readonly shownId: string | null;
   readonly isTalking: boolean;
+  /** Only where the page compares the two: then the small play is all of it. */
+  readonly drawing: Drawing | null;
+  /** The skeletons of all that play are made. */
+  readonly hasSkeletons: boolean;
   /** Where the person has done what the hint says. */
   readonly hasTried: Readonly<Record<Variant, boolean>>;
   readonly sensor: SensorState;
@@ -59,6 +66,7 @@ const initialState: TryOutState = {
   saved: null,
   ...{ chosenId: null, shownId: null },
   isTalking: false,
+  ...{ drawing: null, hasSkeletons: false },
   hasTried: { a: false, b: false, c: false },
   sensor: "off",
   isHeld: false,
@@ -73,6 +81,15 @@ const slice = createSlice({
       ...s,
       variant: a.payload,
       isHeld: false,
+    }),
+    /** It compares from now on. */
+    drawingChosen: (s, a: PayloadAction<Drawing>) => ({
+      ...s,
+      ...{ variant: "c" as const, drawing: a.payload },
+    }),
+    skeletonsMade: (s, a: PayloadAction<boolean>) => ({
+      ...s,
+      hasSkeletons: a.payload,
     }),
     /** `wantedId` is what the address asks for; `trouble` why the characters
      *  of this device cannot be read. */
@@ -114,6 +131,11 @@ const slice = createSlice({
       a.payload === s.chosenId
         ? { ...s, chosenId: KING_ID, note: UNREADABLE }
         : s,
+    /** The one beside it cannot be read: another one takes its place. */
+    partnerFailed: (s, a: PayloadAction<string>) => ({
+      ...s,
+      saved: s.saved && s.saved.filter(({ id }) => id !== a.payload),
+    }),
     talkToggled: (s) => ({ ...s, isTalking: !s.isTalking }),
     tried: (s) => ({ ...s, hasTried: { ...s.hasTried, [s.variant]: true } }),
     sensorChanged: (s, a: PayloadAction<SensorState>) => ({
@@ -144,6 +166,14 @@ export const isPhoneHead = (s: TryOutState): boolean =>
 export const partnerOf = (id: string): string =>
   id === KING_ID ? JESTER_ID : KING_ID;
 
+/** Who stands beside the one that is shown: another one of this device where
+ *  the page compares, the newest of them. */
+export function besideShown(s: TryOutState): string | null {
+  if (s.variant !== "c" || s.shownId === null) return null;
+  const other = s.drawing && s.saved?.find(({ id }) => id !== s.shownId);
+  return other ? other.id : partnerOf(s.shownId);
+}
+
 const FINGER =
   "Drag the head to turn it, or the body to turn all of it. Two fingers tilt the head.";
 
@@ -152,6 +182,7 @@ export function hintOf(s: TryOutState): string {
   if (s.variant === "b" && s.sensor === "missing") {
     return "This phone does not tell how it is turned, so drag the figure with your finger.";
   }
+  if (s.drawing === "skeleton" && !s.hasSkeletons) return "One moment…";
   if (s.hasTried[s.variant]) return "";
   if (s.variant === "a") return FINGER;
   if (s.variant === "c") return "Drag to walk round the stage.";

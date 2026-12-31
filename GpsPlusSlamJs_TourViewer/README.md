@@ -564,7 +564,9 @@ Every module has a sidecar `.md` next to it. In `src/`:
   (`/tour/character-try-out.html`, linked from nothing), a prototype page on which
   a person sees how a character of this device looks and moves in the theater,
   with a finger, with the phone or in a small play. Its `NOTES.md` compares the
-  three.
+  three. With `?play=skeleton` it plays the small play with figures that their
+  skeleton bends (`theater/figure-acting.ts`, `theater/walked-way.ts`), and a
+  switch draws them as the theater does now.
 - `checks/theater-puppet/`: `theater-puppet.html`
   (`/tour/theater-puppet.html`, linked from nothing), a page to feel how it is
   to lead a small figure through the room like a puppet.

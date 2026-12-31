@@ -46,6 +46,30 @@ async function saveCharacter() {
   return (await library.save({ ...request, name: "Bighead" })).libraryId;
 }
 
+/** Frames come only when they are asked for. Runs in the page. */
+function framesByHand() {
+  const w = /** @type {any} */ (window);
+  let ms = 0;
+  let waiting = /** @type {FrameRequestCallback[]} */ ([]);
+  w.requestAnimationFrame = (/** @type {FrameRequestCallback} */ one) =>
+    waiting.push(one);
+  w.__frame = (/** @type {number} */ after) => {
+    ms += after;
+    const now = waiting;
+    waiting = [];
+    for (const one of now) one(ms);
+  };
+}
+/** The picture `after` ms: with 0 it is the same moment once more. */
+const frame = (page, after) =>
+  page.evaluate((ms) => {
+    /** @type {any} */ (window).__frame(ms);
+    const canvas = /** @type {HTMLCanvasElement} */ (
+      document.querySelector("#stage canvas")
+    );
+    return canvas.toDataURL();
+  }, after);
+
 /** Tells the page 30 times a second how the phone is turned. */
 const holdPhone = (page, alpha, beta) =>
   page.evaluate(
@@ -203,6 +227,47 @@ for (const viewport of PHONES) {
         await expectInside(page);
       });
     }
+
+    // Why: it is opened on a phone to be looked at, with nothing to tap first;
+    // and what is compared has to be the same moment of the same figure.
+    test("opens in the play with skeletons, and one switch draws it as today", async ({
+      page,
+    }) => {
+      await page.addInitScript(framesByHand);
+      await page.goto("/character-try-out.html");
+      await page.evaluate(saveCharacter);
+      await page.goto("/character-try-out.html?play=skeleton");
+      const [today, skeleton] = ["Today", "Skeleton"].map((name) =>
+        page.getByRole("button", { name, exact: true }),
+      );
+      await expect(skeleton).toHaveAttribute("aria-pressed", "true");
+      const hint = page.locator("#hint");
+      await expect
+        .poll(
+          async () => {
+            for (let n = 0; n < 10; n++) await frame(page, 16);
+            return hint.textContent();
+          },
+          { timeout: 25_000, intervals: [0] },
+        )
+        .toContain("Drag");
+      await expect(page.locator("button:visible")).toHaveCount(2);
+      // As it walks across.
+      for (let n = 0; n < 135; n++) await frame(page, 100);
+      const bent = await frame(page, 0);
+      await today.click();
+      const now = await frame(page, 0);
+      await skeleton.click();
+      expect(await frame(page, 0)).toBe(bent);
+      expect(now).not.toBe(bent);
+      await expect(page).toHaveURL(/play=skeleton/);
+      await page.mouse.move(180, 300);
+      await page.mouse.down();
+      await page.mouse.move(300, 300, { steps: 4 });
+      await page.mouse.up();
+      expect(await frame(page, 0)).not.toBe(bent);
+      await expect(hint).toBeHidden();
+    });
 
     test("has targets for a thumb, and says when there is no sensor", async ({
       page,
