@@ -91,6 +91,9 @@ export interface StartScreenState {
   readonly saveFile: SaveFileState;
   readonly ar: 'closed' | 'opening' | 'failed';
   readonly arReason: string;
+  /** A recording is being loaded for a replay, from the tap until the replay
+   *  stands or failed. */
+  readonly replay: 'none' | 'loading';
   /** One sentence above the button about what just went wrong. */
   readonly problem: string | null;
   readonly scenarios: readonly string[];
@@ -124,6 +127,7 @@ export const initialStartScreenState: StartScreenState = {
   saveFile: { status: 'open' },
   ar: 'closed',
   arReason: '',
+  replay: 'none',
   problem: null,
   scenarios: [],
   notes: '',
@@ -199,6 +203,12 @@ const startScreenSlice = createSlice({
       ar: 'failed' as const,
       arReason: action.payload,
     }),
+    replayLoading: (state) => ({
+      ...state,
+      replay: 'loading' as const,
+      problem: null,
+    }),
+    replaySettled: (state) => ({ ...state, replay: 'none' as const }),
     startProblemShown: (state, action: PayloadAction<string | null>) => ({
       ...state,
       problem: action.payload,
@@ -311,6 +321,8 @@ export const {
   arOpening,
   arOpened,
   arFailed,
+  replayLoading,
+  replaySettled,
   startProblemShown,
   scenariosFound,
   scenarioAdded,

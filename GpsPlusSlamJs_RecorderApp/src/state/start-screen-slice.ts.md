@@ -8,7 +8,7 @@ What the start screen knows, in the recorder's store: which of its two lists it 
 
 - `startScreenReducer`, `initialStartScreenState`, and one action per event:
   - screen: `startScreenOpened({ mode, firstVisit })`, `scanBegun`, `scanGivenUp`, `startPageOpened(page)`, `startPageClosed`, `needsUnfolded(bool)`;
-  - what a recording needs: `storageOpened`, `storageFailed`, `permissionsAsked`, `permissionsRead`, `permissionsAnswered`, `permissionQuestionFailed`, `saveFileSettled`, `arOpening`, `arOpened`, `arFailed(reason)`, `startProblemShown(text or null)`, `nextRecordingPrepared`;
+  - what a recording needs: `storageOpened`, `storageFailed`, `permissionsAsked`, `permissionsRead`, `permissionsAnswered`, `permissionQuestionFailed`, `saveFileSettled`, `arOpening`, `arOpened`, `arFailed(reason)`, `replayLoading`, `replaySettled`, `startProblemShown(text or null)`, `nextRecordingPrepared`;
   - scenario and notes: `scenariosFound`, `scenarioAdded`, `notesWritten`;
   - the folder: `folderReading`, `recordingsCounted`, `recordingRead`, `folderRead`, `folderFailed`, `folderForgotten`, `pointsImportMoved`, `mapDataMoved`, `olderNarrowed`, `recordingChosen`, `loopClosuresIgnored`.
 - `selectStartScreen(state)`.
@@ -20,6 +20,7 @@ What the start screen knows, in the recorder's store: which of its two lists it 
 - Plain values only. File handles and a running read stay in `ui/older-recordings.ts`, keyed by a recording's `id`.
 - The slice outlives a recording (`RECORDER_KEEP_ON_RESET` in `recorder-store.ts`): the folder, the notes and the permissions stay. `nextRecordingPrepared` clears what belongs to one recording: its file and how AR opened.
 - `problem` is one sentence about the last failed tap. The next attempt, another page or another choice clears it.
+- `replay` is `loading` from the tap on "Replay" until the replay stands or failed. Meanwhile neither AR nor another replay may start.
 - Opening another folder drops the recordings and the narrowing of the one before, and keeps "Ignore loop closures".
 - Nothing is validated here: names, dates and cells come checked from `ui/recording-index.ts` and `storage/recording-discovery.ts`, and the views show names as text.
 

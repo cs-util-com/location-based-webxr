@@ -118,6 +118,18 @@ describe('the one main button', () => {
     });
   });
 
+  // Why this test matters: AR and a replay draw into the same page, so AR
+  // opened while a recording is still loading would end in both at once.
+  it('does not open AR while a recording is loading for a replay', () => {
+    const loading = {
+      goAct: 'enter',
+      goDisabled: true,
+      hint: 'Loading the recording.',
+    };
+    expect(view({ replay: 'loading' })).toMatchObject(loading);
+    expect(view({ replay: 'loading', ar: 'failed' })).toMatchObject(loading);
+  });
+
   // Why this test matters: a tap while the browser asks, or while AR opens,
   // would start the same thing twice.
   it('is off with its reason while something runs', () => {

@@ -31,6 +31,9 @@ export const UNFINISHED_HINT = 'Decide about the incomplete zips first.';
 /** Why a start is refused until the check for incomplete zips answered. */
 export const UNFINISHED_CHECKING_HINT = 'Checking for incomplete zips.';
 
+/** Why nothing else starts while a recording is loaded for a replay. */
+export const REPLAY_LOADING_HINT = 'Loading the recording.';
+
 /** What a recording cannot start without, or asks for. */
 export type StartNeed = 'store' | 'ar' | 'camera' | 'place' | 'file';
 type NeedState = 'open' | 'ok' | 'left' | 'blocked' | 'cancelled';
@@ -698,6 +701,13 @@ function rowsOf(
   ];
 }
 
+function wordsOf(input: StartViewInput, next: NextStep): Words {
+  const words = WORDS[next](input, input.start.mode === 'splat');
+  return words.goAct === 'enter' && input.start.replay === 'loading'
+    ? { ...words, hint: REPLAY_LOADING_HINT, goDisabled: true }
+    : words;
+}
+
 /** Everything the start screen shows for this state. */
 export function startView(input: StartViewInput): StartView {
   const { start } = input;
@@ -710,7 +720,7 @@ export function startView(input: StartViewInput): StartView {
   );
   const foldable = listed && folded.length > 0;
   const unfolded = start.unfolded && foldable;
-  const words = WORDS[next](input, splat);
+  const words = wordsOf(input, next);
   return {
     mode: start.mode,
     title: titleOf(start, next),

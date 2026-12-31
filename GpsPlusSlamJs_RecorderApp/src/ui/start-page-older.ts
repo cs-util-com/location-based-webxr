@@ -320,6 +320,15 @@ export function createOlderPage(
     state: OlderRecordingsState,
     chosen: RecordingSummary | null
   ): void {
+    const { problem, replay } = selectStartScreen(store.getState());
+    const loading = replay === 'loading';
+    frame.go.setAttribute('aria-busy', String(loading));
+    if (loading) {
+      frame.go.disabled = true;
+      say(frame.hint, 'A long one takes a moment.');
+      say(frame.go, 'Loading the recording');
+      return;
+    }
     const { status } = state.folder;
     const none = state.recordings.length === 0;
     frame.go.disabled = status === 'reading' && none;
@@ -343,7 +352,7 @@ export function createOlderPage(
     }
     say(
       frame.hint,
-      selectStartScreen(store.getState()).problem ??
+      problem ??
         (chosen.cells.length > 0
           ? 'The marked way on the map is this recording.'
           : 'This recording has no GPS way to show on the map.')

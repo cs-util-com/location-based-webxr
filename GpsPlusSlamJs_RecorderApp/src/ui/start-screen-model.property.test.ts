@@ -52,6 +52,7 @@ const start: fc.Arbitrary<StartScreenState> = fc
       { status: 'failed', reason: 'full' } as const
     ),
     ar: fc.constantFrom('closed', 'opening', 'failed' as const),
+    replay: fc.constantFrom('none', 'loading' as const),
     problem: fc.constantFrom(null, 'It broke.'),
   })
   .map((some) => ({ ...initialStartScreenState, ...some }));
@@ -116,14 +117,15 @@ describe('startView, over every state', () => {
       fc.property(input, (some) => {
         const view = startView(some);
         if (view.goAct !== 'enter' || view.goDisabled) return;
-        const { permissions: p, saveFile, storage, mode } = some.start;
+        const { permissions: p, saveFile, storage, mode, replay } = some.start;
         expect([
           saveFile.status,
           storage,
+          replay,
           p?.webxr.granted,
           p?.camera.granted,
           mode === 'splat' || p?.geolocation.granted,
-        ]).toEqual(['chosen', 'ready', true, true, true]);
+        ]).toEqual(['chosen', 'ready', 'none', true, true, true]);
       }),
       { numRuns: 500 }
     );

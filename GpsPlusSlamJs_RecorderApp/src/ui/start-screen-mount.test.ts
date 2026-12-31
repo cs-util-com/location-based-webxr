@@ -27,6 +27,8 @@ import {
   selectStartScreen,
   startPageClosed,
   startPageOpened,
+  replayLoading,
+  replaySettled,
   startProblemShown,
   storageOpened,
   type RecordingSummary,
@@ -554,6 +556,24 @@ describe('the page "Older recordings"', () => {
     expect(get(page).textContent).toContain('It is no longer there.');
     get('[data-filename="rec-0.zip"]').click();
     expect(get(page).textContent).not.toContain('It is no longer there.');
+  });
+
+  // Why this test matters: a long recording loads for seconds. A button that
+  // looks as before is tapped again, and would start a second replay.
+  it('is busy from the tap until the replay stands or failed', () => {
+    const { replay } = open();
+    read(tour(0), tour(1));
+    const ready = button().textContent;
+    store.dispatch(replayLoading());
+    expect(button().textContent).toBe('Loading the recording');
+    expect(button().disabled).toBe(true);
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    button().click();
+    expect(replay).not.toHaveBeenCalled();
+    store.dispatch(replaySettled());
+    expect(button().textContent).toBe(ready);
+    expect(button().disabled).toBe(false);
+    expect(button().getAttribute('aria-busy')).toBe('false');
   });
 
   // Why this test matters: a slow zip must not draw its way over the one that

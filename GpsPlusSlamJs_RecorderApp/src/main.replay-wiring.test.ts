@@ -222,8 +222,14 @@ vi.mock('./state/recording-options', () => ({
 import { checkAllPermissions } from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import { stopGpsWatch } from 'gps-plus-slam-app-framework/sensors/gps';
 import { initReplayUI } from './ui/replay-ui';
-import { updateStatus } from './ui/hud';
-import { permissionsRead, scanGivenUp } from './state/start-screen-slice';
+import { showError, updateStatus } from './ui/hud';
+import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
+import {
+  initialStartScreenState,
+  permissionsRead,
+  scanGivenUp,
+  startScreenReducer,
+} from './state/start-screen-slice';
 import { initNavigation } from './ui/navigation';
 import { startReplayMode } from './replay/replay-mode';
 
@@ -347,6 +353,65 @@ describe('main.ts replay mode wiring', () => {
       expect(wired.menu?.isRecording()).toBe(false);
       expect(wired.wheel?.store).toBe(liveStore);
       expect(wired.sunCheck?.store).toBe(liveStore);
+    }
+  );
+
+  // Why this test matters: a long recording loads for seconds, with the start
+  // screen still there. A second replay, AR or a recording started meanwhile
+  // would run in the same page beside the first.
+  it(
+    'starts nothing else while a recording is loading, and frees the screen when that fails',
+    { timeout: 30_000 },
+    async () => {
+      await startPageInReplayMode();
+      const main = await import('./main');
+      let start = initialStartScreenState;
+      const before = liveStore.getState();
+      const state = () => ({ ...before, startScreen: start });
+      liveStore.getState.mockImplementation(state);
+      liveStore.dispatch.mockImplementation(
+        (action: Parameters<typeof startScreenReducer>[1]) => {
+          start = startScreenReducer(start, action);
+        }
+      );
+      let fail!: (err: Error) => void;
+      entryOf.mockReturnValue({
+        filename: 'long.zip',
+        date: null,
+        fileHandle: {
+          getFile: () => new Promise((_, reject) => (fail = reject)),
+        },
+      });
+
+      const first = wired.start!.replay(7);
+      expect(start.replay).toBe('loading');
+      await wired.start!.replay(8);
+      expect(entryOf).toHaveBeenCalledExactlyOnceWith(7);
+      await expect(main.handleEnterARForTesting()).rejects.toThrow(
+        'Loading the recording.'
+      );
+      await main.handleStartTapForTesting();
+      expect(showError).toHaveBeenLastCalledWith('Loading the recording.');
+      expect(initAR).not.toHaveBeenCalled();
+
+      fail(new Error('broken'));
+      await first;
+      expect(start.replay).toBe('none');
+      expect(start.problem).toContain('could not be replayed');
+
+      entryOf.mockReturnValue({
+        filename: 'good.zip',
+        date: null,
+        fileHandle: {
+          getFile: () =>
+            Promise.resolve({
+              arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)),
+            }),
+        },
+      });
+      await wired.start!.replay(9);
+      expect(controller.play).toHaveBeenCalledTimes(1);
+      expect(start.replay).toBe('none');
     }
   );
 });

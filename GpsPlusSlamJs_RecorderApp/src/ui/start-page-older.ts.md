@@ -17,7 +17,7 @@ The page "Older recordings": the opened folder on a map and in a list, the way o
 - A map (`recordings-map.ts`), once a recording has a position.
 - A choice of scenario, a search by file name, "Show all", and the list, newest first.
 - "Ignore loop closures", and the offer to write map data into older zips.
-- One main button: open a folder, show all when nothing fits, or replay the chosen recording. When a replay did not start, the line above it says why.
+- One main button: open a folder, show all when nothing fits, or replay the chosen recording. From that tap until the replay stands or failed it says "Loading the recording" and is off. When a replay did not start, the line above it says why.
 
 ## Invariants & assumptions
 
@@ -34,5 +34,5 @@ createOlderPage(root, { store, recordings, openFolder, replay });
 
 ## Tests
 
-- `start-screen-mount.test.ts`: opening, listing, choosing, narrowing, the map and the way, map data, progress and failures, names with markup in them.
+- `start-screen-mount.test.ts`: opening, listing, choosing, narrowing, the map and the way, map data, progress and failures, the button while a recording loads, names with markup in them.
 - `playwright-tests/map-browser.spec.js` and `setup-modal.spec.js` in a browser.

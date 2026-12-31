@@ -10,7 +10,7 @@ The start screen as plain data: which rows it lists, what the line above its one
 - `settledNeeds(start)`: the needs that are settled, for the drawing to tell which just became so.
 - `cannotRecord(start)`: this device can replay but not record.
 - `spaceText(unfinished)`: the space warning, or null.
-- `UNFINISHED_HINT`, `UNFINISHED_CHECKING_HINT`: why a start is refused.
+- `UNFINISHED_HINT`, `UNFINISHED_CHECKING_HINT`, `REPLAY_LOADING_HINT`: why a start is refused.
 
 ## The step that is due
 
@@ -31,6 +31,7 @@ The first that applies decides the main button:
 ## Invariants & assumptions
 
 - A new recording can start only at step 11. The rule behind steps 1, 2 and 10 is `selectStartBlock` of `state/unfinished-sheet-slice.ts`; this module only words it. `main.ts` checks it again at the tap.
+- "Open AR" is off while a recording is loaded for a replay.
 - A list that is being loaded again counts as "checking": its old cards may be about a zip that is complete by now.
 - Every state has words for the button and for the line above it. When the button is off, that line is the reason, and a `problem` waits.
 - A mode lists the same rows in every state; `gone` folds them away. So a row can fold in and out without the others moving in the list.

@@ -204,6 +204,7 @@ import { initReplayUI } from './ui/replay-ui';
 import { createOlderRecordings } from './ui/older-recordings';
 import { mountStart } from './ui/start-screen-mount';
 import {
+  REPLAY_LOADING_HINT,
   UNFINISHED_CHECKING_HINT,
   UNFINISHED_HINT,
 } from './ui/start-screen-model';
@@ -218,6 +219,8 @@ import {
   permissionsAnswered,
   permissionsAsked,
   permissionsRead,
+  replayLoading,
+  replaySettled,
   scanGivenUp,
   scenariosFound,
   selectStartScreen,
@@ -1381,8 +1384,9 @@ async function handleRequestPermissions(): Promise<void> {
 
 /**
  * The start block's own guard: the disabled button is
- * the UI, this is the rule. A recording may not start while an
- * incomplete zip waits for a decision or the list is not known yet. The
+ * the UI, this is the rule. A recording may not start while another one is
+ * loaded for a replay, an incomplete zip waits for a decision or the list
+ * is not known yet. The
  * hint shown when `what` is refused (logged too), null when it may start.
  *
  * While the list is not known (`checking`) the guard shows that and loads
@@ -1393,6 +1397,11 @@ async function handleRequestPermissions(): Promise<void> {
  * that fails later, so the block stays and the reload lifts it.
  */
 function refuseBlockedStart(what: string): string | null {
+  if (selectStartScreen(store.getState()).replay === 'loading') {
+    log.warn(`${what} refused: a recording is being loaded for a replay`);
+    tellError(REPLAY_LOADING_HINT);
+    return REPLAY_LOADING_HINT;
+  }
   const block = selectStartBlock(selectUnfinishedSheet(store.getState()));
   if (block === null) return null;
   if (block === 'checking') {
@@ -1478,20 +1487,23 @@ function mountStartScreen(): void {
 }
 
 /** Replay a recording of the opened folder, on a store of its own. Leaving
- *  a replay is a reload, so nothing of a recording has to come back. */
+ *  a replay is a reload, so nothing of a recording has to come back. A tap
+ *  while one is still loading does nothing. */
 async function replayRecording(id: number): Promise<void> {
+  if (selectStartScreen(store.getState()).replay === 'loading') return;
   const entry = olderRecordings.entryOf(id);
   if (entry === null) {
     tellError('This recording is no longer there. Open the folder again.');
     return;
   }
-  store.dispatch(startProblemShown(null));
+  store.dispatch(replayLoading());
   const wasReplayMode = replayHandlers.getIsReplayMode();
   replayHandlers.setIsReplayMode(true);
   const { ignoreLoopClosures } = selectStartScreen(store.getState()).older;
   const started = await replayHandlers.startReplayForEntry(entry, {
     ignoreLoopClosures,
   });
+  store.dispatch(replaySettled());
   if (started) {
     stopGpsWatch();
     olderRecordings.stop();
