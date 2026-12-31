@@ -51,6 +51,7 @@ const waterMesh = () => ({
     blocks: new Float32Array(4),
   },
   jets: [],
+  box: { minX: -2400, minY: -2400, maxX: 2400, maxY: 2400 },
 });
 
 /**

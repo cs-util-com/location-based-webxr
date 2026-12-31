@@ -59,6 +59,22 @@ describe("buildCityWater", () => {
     expect(eastmost(surface.positions)).toBeLessThan(2425);
   });
 
+  // Why this test matters: who draws the surface softens it where it is cut off.
+  // The map data ends sooner on some sides than on others, so the size of the
+  // city does not say where that is.
+  it("says where it was cut off", () => {
+    const river = squareAt(0, 5000, { natural: "water" });
+    const near = build([river], 600).box;
+    expect(near.maxX).toBeCloseTo(600, 0);
+    expect(near.minY).toBeCloseTo(-600, 0);
+    expect(build([river], 5000).box).toEqual({
+      minX: -2400,
+      minY: -2400,
+      maxX: 2400,
+      maxY: 2400,
+    });
+  });
+
   // Why this test matters: a jet beyond the water it belongs to stands on
   // ground whose fountain is not drawn.
   it("has the jets of the fountains within", () => {

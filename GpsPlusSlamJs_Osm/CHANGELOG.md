@@ -120,6 +120,7 @@
 
 - **`buildCityWater`** (`city`): the exact water of a city and its fountains' jets,
   built in one call from the map, the levelled heights and the pillars of the bridges.
+  Its `box` says where the surface is cut off.
 - **`CityData.grid`** (`city`): `loadCityData` also hands over the height grid that
   `ground` samples, level under the water. **Breaking** for code that makes a
   `CityData` itself.

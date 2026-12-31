@@ -16,7 +16,8 @@ both use it, so the same map gives the same water in both.
   - `window`: the ground the map data covers (OsmDemo's painted ground, a
     delivery's `window`);
   - `pillars`: where the drawn bridges stand in the water, for the wakes.
-  - Returns `{ surface, jets }` (`buildWaterSurface`, `fountainJets`).
+  - Returns `{ surface, jets, box }` (`buildWaterSurface`, `fountainJets`). `box` is what it
+    was built for, east and north metres in the frame: the surface is cut off there.
   - Throws a `RangeError` when the window lies wholly outside the heights;
     the caller reports it (`waterFailed` in OsmDemo's `city-builder.ts`, `ok: false`
     in the Globe package's `globe-city-worker-core.ts`).
@@ -31,11 +32,16 @@ both use it, so the same map gives the same water in both.
 ## Example
 
 ```ts
-const { surface, jets } = buildCityWater({ features, ground, grid, window });
+const { surface, jets, box } = buildCityWater({
+  features,
+  ground,
+  grid,
+  window,
+});
 ```
 
 ## Tests
 
-`city-water.test.ts` - both ends, the jets within. When it is built: OsmDemo's
+`city-water.test.ts` - both ends, the box it says, the jets within. When it is built: OsmDemo's
 `city-builder.test.ts` ("the exact water") and the Globe package's
 `globe-city-worker-core.test.ts`.

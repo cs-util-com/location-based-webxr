@@ -13,20 +13,24 @@ them (the Tour Editor stands what a creator places on it).
 - `createReliefWaterCut({ renderer, maskPx })` - one per view; it may outlive a city.
   - `patch(tiles)` - every model the tile set loads from now on can be cut. Before the
     haze's patch, which has to be the last.
-  - `open(geometry, root, camera)` - once per frame: cuts where `geometry`, in the
-    frame of `root`, lies near the camera. `close()`, `isOpen`, `dispose()`.
-- `createReliefWater({ root, cut, look, paint?, haze? })` - the `CityWaterLayer` that
+  - `open({ geometry, box }, root, camera)` - once per frame: cuts where that water, in the
+    frame of `root`, lies inside its box, finest near the camera. `close()`, `isOpen`,
+    `dispose()`.
+- `createReliefWater({ root, cut, look, map, haze? })` - the `CityWaterLayer` that
   `createGlobeCity`'s `createWater` returns:
   - `show(built)` - another water, undefined for none;
   - `setShare(share)` - fades with the city, 0 to 1;
   - `step(camera, atMs)` - once per frame, before the relief is drawn;
   - `dispose()`.
+  - `map` is the street map's water on the relief: its colour (`paint`), and from where
+    to where the map fades out, metres from the camera.
   - `haze` gets the drawn object once, to put the page's air on it: the water mirrors
     the haze's sky, and one flat light without.
 - `cityWaterQuality(tier, reducedMotion)` - `{ look, maskPx }`: low is still water,
   medium and high move; the mask has 1024 points a side, 2048 on high. Less motion
   asked of the system is still water on every tier.
-- `RELIEF_CUT` - from 650 m the ground comes back grain by grain, at 800 m it is whole.
+- `CITY_WATER_RIM` - how the water ends inside its box: from 600 m before the end it
+  takes the map's colour, over the last 300 m it fades.
 
 A shader of the relief without one of three.js's anchors throws when it is compiled,
 naming the anchor.
@@ -35,19 +39,29 @@ naming the anchor.
 
 - **Cut only under whole water.** While the city fades in, is hidden, is another place's
   or has its water out of reach, the ground is closed. A hole shows the coarse globe.
-- **The cut ends where the water begins to fade** (`WATER_NEAR.surface.fromM`).
+- **The river is water as far as the city is drawn, from any height.** The street map
+  fades out 2.4 km from the camera, and beyond it the relief is dark and shows no river.
+  An end by the camera's distance would lie across the river in the middle of the city.
+  The city itself is gone at 30 km, the surface at 35.
+- **The water ends at the box it was built for, not at a fixed distance:** on some sides
+  the map data ends after 1.3 km instead of 2.4.
+- **The cut ends where the water begins to fade,** and there the water has the map's
+  colour already: what stands out of it does not show, and no name shines through dark
+  water. Where the map has faded out the water stays dark, like the ground there.
+- **The relief lies 30 m farther back in depth where the water fades** (`BEHIND_M`, along
+  the view): it is whole there, and its ridges would hide the fading water at once, in a
+  straight line. Only the depth moves, so the ground looks the same. Water behind a bank
+  may show through it by as much, in that strip only.
 - **A tile without its picture yet is not cut.** The stand-in for the picture takes two
   textures, and with the street map and the mask that would be 17 on a phone that reads
   16 (`globe-sea.samplers.test.ts` counts them). It is cut once its picture is there.
 - **A bank keeps its ground:** a point is cut only where all four texels round it are
   water, so at the bank the ground reaches up to a texel under the water.
-- **The mask goes with the camera:** 1800 m a side, drawn again after 100 m or for other
-  water. That is 0.9 m a point at 2048 and 1.8 m at 1024, one byte each. A mask over all
-  of a city's 4.8 km would need seven times the memory for the same grain.
-- The mask is one draw of the surface from straight above, in the frame of the city.
-- The distance is the ground's own to the camera, so the cut and the water, whose fade
-  goes by the same measure, end together.
-- Past 800 m the raw ground stands out of the water again where it is higher.
+- **One texture, two pictures of the water** from straight above, in the frame of the
+  city: red is 1800 m a side round the camera (0.9 m a point at 2048, 1.8 m at 1024), for
+  a bank seen from close by; green is all of the city's box, at most 4.8 km (2.3 m and
+  4.7 m a point), for what is farther. One texture because the relief has no unit left for
+  another; two bytes a point. Both are drawn again after 100 m or for other water.
 
 ## Example
 
@@ -58,12 +72,12 @@ air.haze(relief.tiles);
 createGlobeCity({
   // ...
   createWater: (root) =>
-    createReliefWater({ root, cut, look, haze: (o) => air.hazeObject(o) }),
+    createReliefWater({ root, cut, look, map, haze: (o) => air.hazeObject(o) }),
 });
 ```
 
 ## Tests
 
 `relief-water.test.ts` - when the mask is drawn again, the city's frame, open and
-closed in every state, the fade, the tiers, the shader's key, and that the folder takes
-no value from the rest of the package. The picture itself was looked at in a browser.
+closed in every state, the fade, the two pictures of the mask, the end at the city's edge and the depth there, any height, the tiers, the shader's key, and that the folder takes
+no value from the rest of the package.

@@ -144,7 +144,7 @@ import {
 } from "./editor3d-stations.js";
 import { editorDrawings } from "./editor3d-drawings.js";
 import { createLensHold } from "./editor3d-lens.js";
-import { createEditorTerrain } from "./editor3d-terrain.js";
+import { createEditorTerrain, editorMapWater } from "./editor3d-terrain.js";
 import { mountEditorCity, type EditorCity } from "./editor3d-globe-city.js";
 import { mountCredits } from "./editor3d-credits.js";
 import {
@@ -682,6 +682,7 @@ export async function openGlobeEditor(
                 root,
                 cut: waterCut,
                 look: water.look,
+                map: editorMapWater(knobs.osmGain),
                 // The air's sky, for the water to mirror.
                 haze: (object) => {
                   mountedAir.hazeObject(object);

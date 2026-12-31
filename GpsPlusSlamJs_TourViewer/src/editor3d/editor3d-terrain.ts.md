@@ -15,6 +15,8 @@ the credits both need.
 - `EDITOR_OSM_FADE_M` - 2400 (the map faded out, and how far it is asked
   for).
 - `EDITOR_OSM_FADE_START_SHARE` - 0.2 (the fade starts at 480 m).
+- `editorMapWater(gain)` - the map's water colour on the relief under that gain, and where
+  the map fades out: what a city's water ends on (`createReliefWater`'s `map`).
 - The map's keep of released regions (not exported), by device class
   (the globe's `reliefDeviceClass`): 64 on a phone and on a desktop (see below),
   passed to `createGlobeOsmOverlay`.

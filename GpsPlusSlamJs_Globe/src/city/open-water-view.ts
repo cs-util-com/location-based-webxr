@@ -11,6 +11,8 @@ import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountai
 import {
   OPEN_WATER_ATTRIBUTES,
   OpenWaterSurface,
+  type OpenWaterBox,
+  type OpenWaterOptions,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
 import * as THREE from "three";
 
@@ -33,6 +35,13 @@ export interface CityWater {
     readonly heightM: number;
     readonly shown: "always" | "with-models" | "without-models";
   }[];
+  /** Where the surface is cut off, east and north metres in its frame. */
+  readonly box: {
+    readonly minX: number;
+    readonly minY: number;
+    readonly maxX: number;
+    readonly maxY: number;
+  };
 }
 
 /** How the exact water is drawn: standing still or moving. */
@@ -60,6 +69,8 @@ export interface OpenWaterGround {
     built: WaterPlacement,
     now: WaterPlacement,
   ) => WaterShift;
+  /** Where the surface ends; left out: `WATER_NEAR.surface`, over a paint. */
+  readonly surface?: OpenWaterOptions;
 }
 
 /**
@@ -97,16 +108,21 @@ export interface PlacedWater {
 
 const NO_SHIFT: WaterShift = Object.freeze({ x: 0, y: 0, up: 0 });
 
+/** The box of `built` in the axes of its surface: north is -z. */
+export function boxOf({ box }: CityWater): OpenWaterBox {
+  const { minX, minY, maxX, maxY } = box;
+  return { minX, minZ: -maxY, maxX, maxZ: -minY };
+}
+
 /** A sphere of something that moves, in the frame of what was built. */
 type Moving = THREE.Sphere;
 
 export class OpenWaterView {
   readonly object = new THREE.Group();
-  private readonly water = new OpenWaterSurface({ near: WATER_NEAR.surface });
-  private readonly mesh = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    this.water.material,
-  );
+  private readonly water: OpenWaterSurface;
+  private readonly mesh: THREE.Mesh;
+  /** Farther than this from the camera there is nothing of the surface, metres. */
+  private readonly goneM: number;
   private readonly spray = new FountainSpray(WATER_NEAR.jets);
   private built: CityWater | undefined;
   /** The frame the pattern of the waves began in. */
@@ -131,6 +147,10 @@ export class OpenWaterView {
   ) {
     this.look = look;
     this.ground = ground;
+    const { surface = { near: WATER_NEAR.surface } } = ground;
+    this.water = new OpenWaterSurface(surface);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.water.material);
+    this.goneM = surface.near.toM;
     this.mesh.visible = false;
     this.mesh.name = "open-water";
     // BEFORE every other blended thing: all of them lie over the water.
@@ -207,6 +227,7 @@ export class OpenWaterView {
     this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
     this.mesh.visible = geometry.index !== null;
+    if (built !== undefined) this.water.setRimBox(boxOf(built));
     const { blocks } = surface ?? { blocks: new Float32Array(0) };
     this.waters = Array.from({ length: blocks.length / 4 }, (_, i) => {
       const [x, y, z, radius] = blocks.subarray(i * 4, i * 4 + 4);
@@ -245,7 +266,7 @@ export class OpenWaterView {
         this.sphere
           .copy(block)
           .applyMatrix4(this.mesh.matrixWorld)
-          .distanceToPoint(this.eye) < WATER_NEAR.surface.toM,
+          .distanceToPoint(this.eye) < this.goneM,
     );
   }
 

@@ -9,7 +9,7 @@
 import type { HeightfieldData } from "../elevation/heightfield.js";
 import type { CityGround } from "../mesh/city.js";
 import { fountainJets, type FountainJet } from "../mesh/fountain-jets.js";
-import { groundTintBox } from "../mesh/ground-tint.js";
+import { groundTintBox, type EnuBox } from "../mesh/ground-tint.js";
 import {
   buildWaterSurface,
   type WaterSurfaceMesh,
@@ -36,6 +36,12 @@ export interface CityWaterJob {
 export interface CityWater {
   readonly surface: WaterSurfaceMesh;
   readonly jets: readonly FountainJet[];
+  /**
+   * What the water was built for, east and north metres in the frame: the
+   * surface is cut off there. Often less than the reach, on the side where the
+   * map data ends sooner.
+   */
+  readonly box: EnuBox;
 }
 
 /**
@@ -72,5 +78,5 @@ export function buildCityWater({
       jet.y <= box.maxY,
   );
   const surface = buildWaterSurface(features, { frame, grid, box, pillars });
-  return { surface, jets };
+  return { surface, jets, box };
 }

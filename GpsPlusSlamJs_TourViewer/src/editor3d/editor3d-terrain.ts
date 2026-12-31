@@ -72,6 +72,26 @@ export const EDITOR_OSM_FADE_M = 2400;
  */
 export const EDITOR_OSM_FADE_START_SHARE = 0.2;
 
+/** Water on the street map's tiles, sRGB. */
+const OSM_WATER = 0xaad3df;
+
+/**
+ * The street map's water as the relief shows it, darkened by `gain`, and where
+ * the map fades out: what a city's water ends on. For the flat gain; the
+ * compressed one is a little brighter there.
+ */
+export function editorMapWater(gain: number): {
+  readonly paint: THREE.Color;
+  readonly fromM: number;
+  readonly toM: number;
+} {
+  return {
+    paint: new THREE.Color(OSM_WATER).multiplyScalar(gain),
+    fromM: EDITOR_OSM_FADE_M * EDITOR_OSM_FADE_START_SHARE,
+    toM: EDITOR_OSM_FADE_M,
+  };
+}
+
 /**
  * Released map regions kept in memory, by relief device class: about
  * 512 KiB each outside the relief's budget, the globe's 64 (about 32 MiB)

@@ -3,17 +3,26 @@ import { join } from "node:path";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
-import { WATER_NEAR, type CityWater } from "./open-water-view.js";
+import { type CityWater } from "./open-water-view.js";
 import {
   cityWaterQuality,
   createReliefWater,
   createReliefWaterCut,
-  RELIEF_CUT,
+  CITY_WATER_RIM,
 } from "./relief-water.js";
 
-/** A renderer that records where the mask's camera stood at each draw. */
+/** One picture of the mask: its middle, half its sides and its channel. */
+interface Draw {
+  readonly x: number;
+  readonly z: number;
+  readonly half: readonly number[];
+  readonly channel: string;
+  readonly geometry: THREE.BufferGeometry;
+}
+
+/** A renderer that records each picture drawn into the mask. */
 function fakeRenderer() {
-  const draws: { x: number; z: number; geometry: THREE.BufferGeometry }[] = [];
+  const draws: Draw[] = [];
   const page = new THREE.WebGLRenderTarget(1, 1);
   let target: THREE.WebGLRenderTarget | null = page;
   const renderer = {
@@ -26,9 +35,14 @@ function fakeRenderer() {
     getClearAlpha: () => 1,
     setClearColor: () => undefined,
     clear: () => undefined,
-    render: (scene: THREE.Object3D, camera: THREE.Camera) => {
-      const { geometry } = scene.children[0] as THREE.Mesh;
-      draws.push({ x: camera.position.x, z: camera.position.z, geometry });
+    render: (scene: THREE.Object3D, camera: THREE.OrthographicCamera) => {
+      const { geometry, material } = scene.children[0] as THREE.Mesh;
+      const { x, z } = camera.position;
+      const channel = (
+        material as THREE.MeshBasicMaterial
+      ).color.getHexString();
+      const half = [camera.right, camera.top];
+      draws.push({ x, z, half, channel, geometry });
     },
   };
   return {
@@ -51,6 +65,7 @@ function patchedTile(cut: ReturnType<typeof createReliefWaterCut>) {
   const uniforms = shader.uniforms as {
     uWaterCutBox: { value: THREE.Vector3 };
     uWaterCutFrom: { value: THREE.Matrix4 };
+    uWaterCutCity: { value: THREE.Vector4 };
   };
   return { ...shader, uniforms, material };
 }
@@ -68,7 +83,11 @@ const water = (): CityWater => ({
     blocks: Float32Array.from([0, 0, 0, 80]),
   },
   jets: [],
+  box: { minX: -2400, minY: -1300, maxX: 1600, maxY: 2400 },
 });
+
+/** The box of that water in the axes of the drawing: north is -z. */
+const BOX = { minX: -2400, minZ: -2400, maxX: 1600, maxZ: 1300 };
 
 const cameraAt = (x: number, y: number, z: number) => {
   const camera = new THREE.PerspectiveCamera();
@@ -82,37 +101,59 @@ describe("createReliefWaterCut", () => {
     const page = fakeRenderer();
     const cut = createReliefWaterCut({ renderer: page.renderer, maskPx: 4 });
     const root = new THREE.Group();
-    return { ...page, cut, root, geometry: new THREE.BufferGeometry() };
+    const geometry = new THREE.BufferGeometry();
+    return { ...page, cut, root, geometry, drawn: { geometry, box: BOX } };
   };
 
   // Why: the mask costs a draw of all the water. Drawn at every frame it
   // would cost what the water itself does; not drawn again it leaves the
   // river uncut where the camera went.
   it("draws its mask again only far from the last one or for other water", () => {
-    const { cut, root, geometry, draws, isRestored } = setup();
-    cut.open(geometry, root, cameraAt(10, 50, 20));
-    cut.open(geometry, root, cameraAt(90, 50, -60));
-    expect(draws).toEqual([{ x: 10, z: 20, geometry }]);
-    cut.open(geometry, root, cameraAt(10, 50, 140));
-    expect(draws.at(-1)).toEqual({ x: 10, z: 140, geometry });
+    const { cut, root, geometry, drawn, draws, isRestored } = setup();
+    cut.open(drawn, root, cameraAt(10, 50, 20));
+    cut.open(drawn, root, cameraAt(90, 50, -60));
+    expect(draws).toHaveLength(2);
+    expect(draws[0]).toMatchObject({ x: 10, z: 20, geometry });
+    cut.open(drawn, root, cameraAt(10, 50, 140));
+    expect(draws[2]).toMatchObject({ x: 10, z: 140, geometry });
     const next = new THREE.BufferGeometry();
-    cut.open(next, root, cameraAt(10, 50, 140));
-    expect(draws).toHaveLength(3);
+    cut.open({ geometry: next, box: BOX }, root, cameraAt(10, 50, 140));
+    expect(draws).toHaveLength(6);
     expect(draws.at(-1)!.geometry).toBe(next);
     // The page's own picture goes on where it was.
     expect(isRestored()).toBe(true);
   });
 
+  // Why: with the mask round the camera alone the ridges of the raw ground stand
+  // out of the river as dark blotches where it ends. The city's own picture of
+  // the water shares its texture, for the relief has no unit left for another.
+  it("holds the water round the camera and all of the city's in one texture", () => {
+    const { cut, root, drawn, draws } = setup();
+    cut.open(drawn, root, cameraAt(500, 50, -700));
+    const [near, city] = draws;
+    expect(near).toMatchObject({ x: 500, z: -700, channel: "ff0000" });
+    // The map data does not reach as far on every side.
+    expect(city).toMatchObject({ x: -400, z: -550, channel: "00ff00" });
+    expect(city!.half).toEqual([2000, 1850]);
+    // The near one is the finer of the two, or a bank close by is blurred.
+    expect(near!.half[0]).toBeLessThan(city!.half[0]! / 2);
+    const { fragmentShader, uniforms } = patchedTile(cut);
+    expect(uniforms.uWaterCutCity.value.toArray()).toEqual([
+      -2400, -2400, 1600, 1300,
+    ]);
+    expect(fragmentShader).toContain("cutNear ? cutMask.r : cutMask.g");
+  });
+
   // Why: the city stands somewhere on a round Earth. A mask read in the
   // world's axes would cut the ground beside the river.
   it("stands in the city's frame, wherever its root is", () => {
-    const { cut, root, geometry, draws } = setup();
+    const { cut, root, drawn, draws } = setup();
     root.matrixAutoUpdate = false;
     root.matrix.makeRotationY(Math.PI / 2).setPosition(1000, 5, -300);
     const inCity = new THREE.Vector3(30, 60, -40);
     const { x, y, z } = inCity.clone().applyMatrix4(root.matrix);
     const { uniforms } = patchedTile(cut);
-    cut.open(geometry, root, cameraAt(x, y, z));
+    cut.open(drawn, root, cameraAt(x, y, z));
     expect(draws[0]!.x).toBeCloseTo(30, 6);
     expect(draws[0]!.z).toBeCloseTo(-40, 6);
     const back = new THREE.Vector3(x, y, z).applyMatrix4(
@@ -124,23 +165,35 @@ describe("createReliefWaterCut", () => {
   // Why: closed, the shader must cut nothing, or the ground keeps a hole
   // where a hidden city's river was.
   it("cuts nothing before it is opened and after it is closed", () => {
-    const { cut, root, geometry } = setup();
+    const { cut, root, drawn } = setup();
     const { uniforms } = patchedTile(cut);
     expect(uniforms.uWaterCutBox.value.z).toBe(0);
-    cut.open(geometry, root, cameraAt(0, 50, 0));
-    // All of the cut's reach fits in, from anywhere in one step.
-    expect(uniforms.uWaterCutBox.value.z).toBeGreaterThanOrEqual(
-      RELIEF_CUT.toM + 100,
-    );
+    cut.open(drawn, root, cameraAt(0, 50, 0));
+    expect(uniforms.uWaterCutBox.value.z).toBeGreaterThan(0);
     expect(cut.isOpen).toBe(true);
     cut.close();
     expect(uniforms.uWaterCutBox.value.z).toBe(0);
   });
 
-  // Why: farther than the water is whole, a hole in the ground shows.
-  it("ends where the water begins to fade", () => {
-    expect(RELIEF_CUT.toM).toBeLessThanOrEqual(WATER_NEAR.surface.fromM);
-    expect(RELIEF_CUT.fromM).toBeLessThan(RELIEF_CUT.toM);
+  // Why: under water that fades a hole in the ground shows, and a cut that ends
+  // by the camera's distance draws a grainy band across the river from high up.
+  it("ends at the city's edge, where the water begins to fade", () => {
+    const { fragmentShader } = patchedTile(setup().cut);
+    const end = /min\(cutIn\.x, cutIn\.y\) > ([\d.]+)\)/.exec(fragmentShader);
+    expect(Number(end?.[1])).toBe(CITY_WATER_RIM.fadeM);
+    expect(fragmentShader).not.toContain("cutGrain");
+  });
+
+  // Why: where the water fades the ground is whole again, and a river's bed
+  // often stands higher than its water: it hid the fade, and the river ended in a
+  // straight line. Moved on the screen as well, the ground would tear.
+  it("puts the ground behind the water that fades, in depth only", () => {
+    const { vertexShader } = patchedTile(setup().cut);
+    const patch = vertexShader.slice(vertexShader.indexOf("vWaterCutAt = "));
+    expect(patch).toMatch(/float cutBehind = [\d.]+ \* smoothstep\(/);
+    expect(patch.match(/gl_Position\S* =/g)).toEqual(["gl_Position.z ="]);
+    // Only while the cut is open.
+    expect(patch).toContain("if (uWaterCutBox.z > 0.0) {");
   });
 
   // Why: every tile shares one program with the others, and none with a tile
@@ -149,13 +202,16 @@ describe("createReliefWaterCut", () => {
     const { cut } = setup();
     const { fragmentShader, vertexShader, material } = patchedTile(cut);
     expect(vertexShader).toContain("vWaterCutAt = ");
-    expect(fragmentShader).toMatch(/cutWater > 0\.99 [^;]*discard;/);
+    expect(fragmentShader).toMatch(/cutWater > 0\.99\) discard;/);
     expect(material.customProgramCacheKey()).toMatch(/\|water-cut$/);
     expect(patchedTile(cut).material.customProgramCacheKey()).toBe(
       material.customProgramCacheKey(),
     );
   });
 });
+
+/** The street map the water ends on. */
+const MAP = { paint: new THREE.Color(0.2, 0.3, 0.4), fromM: 480, toM: 2400 };
 
 describe("createReliefWater", () => {
   const setup = (look: "still" | "moving" = "moving") => {
@@ -174,6 +230,7 @@ describe("createReliefWater", () => {
       root,
       cut,
       look,
+      map: MAP,
       haze: (object) => hazed.push(object),
     });
     return { root, cut, layer, hazed };
@@ -195,7 +252,7 @@ describe("createReliefWater", () => {
     layer.step(NEAR, 32);
     expect(cut.isOpen, "fading").toBe(false);
     layer.setShare(1);
-    layer.step(cameraAt(0, 5000, 0), 48);
+    layer.step(cameraAt(0, 40_000, 0), 48);
     expect(cut.isOpen, "from far above").toBe(false);
     layer.step(NEAR, 64);
     layer.show(undefined);
@@ -204,6 +261,31 @@ describe("createReliefWater", () => {
     layer.step(NEAR, 80);
     layer.dispose();
     expect(cut.isOpen, "gone").toBe(false);
+  });
+
+  // Why: the river is water as far as the city is drawn. Ended by the camera's
+  // distance it stopped in the middle of the city from 1,000 m up, and beyond
+  // it lay dark ground with the names of the street map.
+  it("draws the water from any height the city is seen from, up to its edge", () => {
+    const { root, cut, layer } = setup();
+    layer.show(water());
+    layer.setShare(1);
+    layer.step(cameraAt(0, 19_000, 0), 0);
+    expect(cut.isOpen).toBe(true);
+    const mesh = root.getObjectByName("open-water") as THREE.Mesh;
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+    const shader = { vertexShader, fragmentShader, uniforms: {} };
+    material.onBeforeCompile(shader as never, {} as never);
+    const u = shader.uniforms as Record<
+      "uWaterRim" | "uWaterRimBox" | "uWaterRimPaint",
+      { value: THREE.Vector2 | THREE.Vector4 | THREE.Color }
+    >;
+    const { leanM, fadeM } = CITY_WATER_RIM;
+    expect(u.uWaterRim.value.toArray()).toEqual([leanM, fadeM]);
+    const { minX, minZ, maxX, maxZ } = BOX;
+    expect(u.uWaterRimBox.value.toArray()).toEqual([minX, minZ, maxX, maxZ]);
+    expect(u.uWaterRimPaint.value.toArray()).toEqual([0.2, 0.3, 0.4]);
   });
 
   // Why: the city fades in over a second and a half; whole water in it at

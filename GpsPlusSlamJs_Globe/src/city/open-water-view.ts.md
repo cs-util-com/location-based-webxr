@@ -13,7 +13,9 @@ water of OsmDemo and of the Tour Editor (there through `relief-water.ts`);
 - `new OpenWaterView(parent, look, ground)` - `look` is `still` or `moving`.
   `ground.liftM` is how far over the levelled ground the surface is drawn,
   `ground.shiftBetween(built, now)` the way from one frame into another; an app whose
-  frame never moves leaves it out.
+  frame never moves leaves it out. `ground.surface` is where the surface ends
+  (`OpenWaterOptions` of the framework): left out it is `WATER_NEAR.surface`, over a
+  painted ground. The box of its rim is the water's own `box`.
   - `show(built, placed, withModels?)` - draws a worker reply's water. `placed` is the
     frame it was built in (`placement`) and its `shift` into the frame of now. The same
     `built` again only moves it; undefined draws none.
@@ -35,6 +37,7 @@ water of OsmDemo and of the Tour Editor (there through `relief-water.ts`);
 - `CityWater` - the worker's water, as far as this file reads it: the Osm library's
   type of that name fits. Written out, because this package does not depend on that
   library.
+- `boxOf(built)` - where that water is cut off, in the axes of its surface.
 
 `show` throws a `RangeError` for a jet that is not finite (`FountainSpray`).
 
