@@ -14,11 +14,13 @@ write after the other, under a lock.
   - `begin(start, recording?)` - a new run trains its first piece; the recording is for the
     pieces after it.
   - `next(start)` - the run goes on with this piece, a new one or one that was found.
+  - `sharpen(start, first)` - the finished run of one piece goes on in a longer one: the splats
+    that come now are stored beside `first`. A run that was saved is stored anew.
   - `leaveOut({ number, why })` - the run goes on without this piece; what is stored of it
     goes.
   - `splat(splat, "now"?)`, `flush()` - the newest splat of the piece in progress, and "store
     every one that is not yet".
-  - `goOn()` - notes a try; `enough()` - ends the piece with the newest splat it has. One
+  - `goOn()` - notes a try; `enough()` - ends the piece, or its longer run, with the newest splat it has. One
     the disk does not have yet is stored for it, and until then the piece counts as on its way.
   - `saved(first?)` - deletes the run for good, once `first` is over, whatever came of it, or after 5 s; nothing is stored after it until the next `begin`.
 
@@ -33,8 +35,12 @@ Example: `keeper.begin(start); keeper.splat(newest);`
   A minute is not measured: it weighs 60 MB of writing against the work lost.
 - **Pieces are stored each by itself.** One that does not fit is tried again with every later
   write, the others are stored all the same, and `onKept(false)` stands until all are there.
-- **The photos of a piece go once it is over,** and the recording once every piece has a splat
-  or was left out: nothing needs them then.
+- **The first splat is never written over by a longer run.** Both are kept until one of them
+  is saved. The longer one is stored only once the first is on the disk; where there is no room
+  for both, `onKept(false)` is called and the first one stays.
+- **The photos of a piece of several go once it is over,** and the recording once every piece has a splat
+  or was left out: nothing needs them then. A run of one piece keeps its photos until it is
+  saved, so that it can still be made sharper after a reload.
 - **The recording is stored after the first splat,** once. It is worth less than a splat: it
   can be opened again. So it makes room for one that does not fit, but for a run that came
   back, which reads it from the disk. Without it a crash leaves the pieces that were begun.
@@ -57,5 +63,6 @@ Example: `keeper.begin(start); keeper.splat(newest);`
 ## Tests
 
 `run-keeper.test.ts`, `run-keeper.property.test.ts` on a storage in memory whose every step
-can fail or end the tab; `live-return.test.ts` (the page's whole way);
+can fail or end the tab; `sharper-kept.test.ts` and `sharper-kept.property.test.ts`, the same
+for a longer run; `live-return.test.ts` (the page's whole way);
 `playwright-tests/splat-live-return.spec.js` (real storage and locks).

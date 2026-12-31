@@ -1,8 +1,8 @@
 /**
  * What the live page stores of its run, and the check of what comes back: one
  * record that names two files for each piece of the walk, the piece's start
- * (its photos and all it was begun with) and its newest splat, and the
- * recording while pieces wait. Pure but for reading a file's text.
+ * (its photos and all it was begun with) and its newest splat, a third for the
+ * splat of a longer run beside it, and the recording while pieces wait. Pure but for reading a file's text.
  *
  * @see kept-run-format.ts.md
  */
@@ -35,7 +35,7 @@ import type { RunSpeed } from "./train-loop.js";
 
 /** RAISE IT when a field of either file changes its meaning or a new one is
  *  required, and keep a reader for the version left behind. */
-export const RUN_VERSION = 2;
+export const RUN_VERSION = 3;
 
 /** What the saved zip says of the recording. */
 export interface RunSource {
@@ -90,19 +90,26 @@ export const withoutPhotos = (start: RunStart): RunStart => ({
 /** How a piece ended, or null for one that did not. */
 export type RunOver = "itself" | "enough" | null;
 
-/** What is stored of one piece. */
-export interface PartRecord {
-  readonly number: number;
-  /** The start's file, its size, and how much of it is its text. */
-  readonly start: string;
-  readonly startBytes: number;
-  readonly textBytes: number;
+/** A splat's file, its size, and what is known of the splat. */
+export interface SplatRecord {
   readonly splat: string;
   readonly splatBytes: number;
   readonly step: number;
   readonly carry: RunCarry;
   readonly over: RunOver;
   readonly result: RunResult | null;
+}
+
+/** What is stored of one piece; the splat is its first run's. */
+export interface PartRecord extends SplatRecord {
+  readonly number: number;
+  /** The start's file, its size, and how much of it is its text. */
+  readonly start: string;
+  readonly startBytes: number;
+  readonly textBytes: number;
+  /** The newest splat of the longer run that makes the first one sharper; null
+   *  without one. It never takes the first one's place. */
+  readonly sharper: SplatRecord | null;
 }
 
 /** A piece that gave no splat, and why. */
@@ -144,11 +151,7 @@ const eachOnce =
     new Set((v as { number: number }[]).map((p) => p.number)).size ===
       (v as unknown[]).length;
 
-const isPart = shaped<PartRecord>({
-  number: isPositive,
-  start: fileOf(".start"),
-  startBytes: isPositive,
-  textBytes: isPositive,
+const SPLAT = {
   splat: fileOf(".ply"),
   splatBytes: isPositive,
   step: isPositive,
@@ -168,6 +171,14 @@ const isPart = shaped<PartRecord>({
       }),
     }),
   ),
+};
+const isPart = shaped<PartRecord>({
+  ...SPLAT,
+  number: isPositive,
+  start: fileOf(".start"),
+  startBytes: isPositive,
+  textBytes: isPositive,
+  sharper: orNull(shaped<SplatRecord>(SPLAT)),
 });
 
 const isRecord = shaped<RunRecord>({
@@ -189,17 +200,26 @@ const isRecord = shaped<RunRecord>({
 function ofOnePiece({ tries, log, ...part }: Json): Json {
   return {
     ...{ version: RUN_VERSION, run: part["start"], tries, log },
-    parts: [{ ...part, number: 1 }],
+    parts: [{ ...part, number: 1, sharper: null }],
     ...{ leftOut: [], recording: null },
   };
 }
+
+/** A record of the version that knew no longer run. */
+const withoutLonger = (raw: Json): Json => ({
+  ...{ ...raw, version: RUN_VERSION },
+  parts: Array.isArray(raw["parts"])
+    ? raw["parts"].map((part: Json) => ({ ...part, sharper: null }))
+    : null,
+});
 
 const checked = (raw: Json): RunRecord | null =>
   isRecord(raw) ? (raw as unknown as RunRecord) : null;
 
 export const RUN_READERS: Readers<RunRecord> = {
   1: (raw) => checked(ofOnePiece(raw)),
-  2: checked,
+  2: (raw) => checked(withoutLonger(raw)),
+  3: checked,
 };
 
 /** The start's text: all but the photos, of which it has the sizes. */
