@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from "@zip.js/zip.js";
 
-import { drawSheet, makeCharacter } from "./character-sheet.js";
+import { drawGuardSheet, drawSheet, makeCharacter } from "./character-sheet.js";
 import {
   installTourViewerArFakes,
   lockFixtureCode,
@@ -586,6 +586,23 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
   await expect(maker.locator("#panel")).toBeHidden();
   await expect(dialog).toBeVisible();
 
+  // A picture that cannot be opened: "Back" waits for that, too, and stays, so
+  // that the reason is read.
+  const back = page.locator("#characters-maker-back");
+  const trouble = maker.locator("#status.bad");
+  const isOut = String(await page.evaluate(drawGuardSheet, { isOut: true }));
+  await maker.locator("#file").setInputFiles({
+    name: "too-long-a-sword.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(isOut, "base64"),
+  });
+  await back.click();
+  await expect(trouble).toContainText("cell of its own", {
+    timeout: 30_000,
+  });
+  await expect(back).toHaveText(/Back to the tour/);
+  await expect(dialog).toBeVisible();
+
   // A second picture is still being cut when "Back" is pressed.
   const b64 = String(await page.evaluate(drawSheet));
   await maker.locator("#file").setInputFiles({
@@ -593,7 +610,6 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
     mimeType: "image/png",
     buffer: Buffer.from(b64, "base64"),
   });
-  const back = page.locator("#characters-maker-back");
   await back.click();
   await expect(back).toHaveText("Saving...");
   await expect(dialog).toBeHidden({ timeout: 60_000 });

@@ -673,7 +673,7 @@ export function startSkeletonPage(root: Document): void {
       const id = desk.cuts()?.id;
       if (id !== undefined) dispatch(mendingActions.talkChosen({ id, talk }));
     },
-    groundChosen: (ground) => dispatch(mendingActions.groundChosen(ground)),
+    groundChosen: (one) => dispatch(mendingActions.groundChosen(one)),
     left: () => desk.finish(),
     isFree: isCutFree,
   });

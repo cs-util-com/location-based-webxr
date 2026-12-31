@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { busy, offerUndo } from "./busy-and-undo.js";
+import { busy, endOffer, offerUndo } from "./busy-and-undo.js";
 
 function button(label: string): HTMLButtonElement {
   const b = document.createElement("button");
@@ -128,6 +128,23 @@ describe("busy-and-undo", () => {
     expect(undo).toHaveBeenCalledOnce();
     expect(next).not.toHaveBeenCalled();
     expect(gone).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  // Why: whoever leaves the page with an Undo still offered meant the delete.
+  // What it waits for has to happen then, once, and not a second time.
+  it("ends an offer early as if its time were over", () => {
+    vi.useFakeTimers();
+    const box = document.createElement("div");
+    const heard: string[] = [];
+    const hear = (what: string) => () => void heard.push(what);
+    endOffer(box);
+    offerUndo(box, "Deleted", hear("undo"), hear("gone"));
+    endOffer(box);
+    expect([box.childElementCount, heard]).toEqual([0, ["gone"]]);
+    endOffer(box);
+    vi.advanceTimersByTime(60_000);
+    expect(heard).toEqual(["gone"]);
     vi.useRealTimers();
   });
 });

@@ -430,6 +430,39 @@ test("a sheet of 16 has them all after a reload, also as a file", async ({
   expect(await drawingsOf(await saveAsFile(page))).toEqual(all);
 });
 
+// Why: whoever brings the wrong file has to read what is wrong with it. Without
+// words the old figure just stays, as if nothing had been chosen.
+test("a picture without a figure, and one that is broken, say why and are not kept", async ({
+  page,
+}) => {
+  await page.goto("/theater-skeleton.html");
+  await isThere(page);
+  const blank = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [800, 400];
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const status = page.locator("#status.bad");
+  await page.locator("#file").setInputFiles({
+    name: "blank.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(String(blank), "base64"),
+  });
+  await expect(status).toContainText("There is nobody in this picture.", {
+    timeout: 20_000,
+  });
+  await page.locator("#file").setInputFiles({
+    name: "photo.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0]),
+  });
+  await expect(status).toContainText("photo", { timeout: 20_000 });
+  await page.locator("#figure").click();
+  await expect(page.locator("#saved")).toContainText(
+    "No characters are saved on this device yet.",
+  );
+});
+
 // Why: a light rim is seen on a dark ground only, and a visitor sees the figure
 // on a meadow or on snow. The feet stay beside it on dark and light.
 test("a drawing is seen on the chosen ground", async ({ page }) => {
