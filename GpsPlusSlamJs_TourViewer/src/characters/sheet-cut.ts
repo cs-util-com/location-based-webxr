@@ -42,7 +42,11 @@ export type CutErrorCode =
   | "cell-empty";
 
 /** One constructor keeps background refusals recognisable by the Worker. */
-export const CutError = FrameworkCutError<CutPhase, CutErrorCode>;
+export const CutError: new (
+  ...args: ConstructorParameters<
+    typeof FrameworkCutError<CutPhase, CutErrorCode>
+  >
+) => FrameworkCutError<CutPhase, CutErrorCode> = FrameworkCutError;
 export type CutError = FrameworkCutError<CutPhase, CutErrorCode>;
 
 export interface Figures {

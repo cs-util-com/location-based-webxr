@@ -328,54 +328,53 @@ function shadowy(
   return lo >= s.shadowFloor && Math.max(r, g, b) - lo <= s.shadowSpread;
 }
 
+/** Marks the 8-connected piece around `start` as seen; returns its first
+ *  `min` pixels, so a shorter answer means the whole piece is smaller. */
+function takePiece(
+  seen: Uint8Array,
+  stack: Int32Array,
+  start: number,
+  w: number,
+  min: number
+): number[] {
+  const h = seen.length / w;
+  const piece: number[] = [];
+  let top = 0;
+  stack[top++] = start;
+  seen[start] = 1;
+  while (top > 0) {
+    const i = stack[--top]!;
+    if (piece.length < min) piece.push(i);
+    const x = i % w;
+    const y = (i - x) / w;
+    const right = Math.min(w - 1, x + 1);
+    const bottom = Math.min(h - 1, y + 1);
+    for (let ny = Math.max(0, y - 1); ny <= bottom; ny++) {
+      for (let nx = Math.max(0, x - 1); nx <= right; nx++) {
+        const j = ny * w + nx;
+        if (seen[j] === 1) continue;
+        seen[j] = 1;
+        stack[top++] = j;
+      }
+    }
+  }
+  return piece;
+}
+
 /** Turns every separate figure piece (8-connected) of fewer than `min`
  *  pixels into background; returns how many pieces it removed. Pieces
  *  inside a figure (eye whites) belong to the figure's piece and stay. */
 function dropIslands(bgMask: Uint8Array, w: number, min: number): number {
-  if (min <= 0) {
-    return 0;
-  }
-  const n = bgMask.length;
-  const seen = new Uint8Array(n);
-  const stack = new Int32Array(n);
-  const piece: number[] = [];
+  if (min <= 0) return 0;
+  // Background counts as seen: a piece never grows into it.
+  const seen = Uint8Array.from(bgMask);
+  const stack = new Int32Array(bgMask.length);
   let removed = 0;
-  for (let start = 0; start < n; start++) {
-    if (bgMask[start] === 1 || seen[start] === 1) {
-      continue;
-    }
-    piece.length = 0;
-    let top = 0;
-    stack[top++] = start;
-    seen[start] = 1;
-    while (top > 0) {
-      const i = stack[--top]!;
-      if (piece.length < min) {
-        piece.push(i);
-      }
-      const x = i % w;
-      for (let dy = -w; dy <= w; dy += w) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const j = i + dy + dx;
-          if (
-            j < 0 ||
-            j >= n ||
-            (dx === -1 && x === 0) ||
-            (dx === 1 && x === w - 1) ||
-            bgMask[j] === 1 ||
-            seen[j] === 1
-          ) {
-            continue;
-          }
-          seen[j] = 1;
-          stack[top++] = j;
-        }
-      }
-    }
+  for (let start = 0; start < bgMask.length; start++) {
+    if (seen[start] === 1) continue;
+    const piece = takePiece(seen, stack, start, w, min);
     if (piece.length < min) {
-      for (const i of piece) {
-        bgMask[i] = 1;
-      }
+      for (const i of piece) bgMask[i] = 1;
       removed++;
     }
   }
