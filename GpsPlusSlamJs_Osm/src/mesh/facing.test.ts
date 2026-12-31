@@ -188,6 +188,44 @@ describe("what a bench looks at", () => {
     expect(bearing(place)).toBe(0);
   });
 
+  it("sees water and a fountain over a low fence some way off", () => {
+    // WHY: a railing between a promenade and a river hides no river from who
+    // sits there. Not so a wall or a fence as tall as a person.
+    const river = line({ waterway: "river" }, [-50, 8], [50, 8]);
+    for (const seen of [river, point({ amenity: "fountain" }, 0, 8)]) {
+      const facing = (tags: { barrier: string; height?: string }) =>
+        bearing([seen, wall(3, tags), path(-2)]);
+      expect(facing({ barrier: "fence" })).toBe(0);
+      expect(facing({ barrier: "retaining_wall" })).toBe(0);
+      expect(facing({ barrier: "wall", height: "1.1" })).toBe(0);
+      expect(facing({ barrier: "wall" })).toBe(180);
+      expect(facing({ barrier: "hedge" })).toBe(180);
+      expect(facing({ barrier: "fence", height: "2" })).toBe(180);
+    }
+    // A path behind the fence still is not where one comes along.
+    expect(bearing([wall(3, { barrier: "fence" }), path(4)])).toBe(180);
+  });
+
+  it("keeps its back to a railing it stands against, the river behind", () => {
+    // WHY: it looks wrong at first, but of the mapped benches with a barrier
+    // at hand and water behind it four in five look away from both.
+    const river = line({ waterway: "river" }, [-50, 2], [50, 2]);
+    expect(bearing([river, wall(1, { barrier: "fence" })])).toBe(180);
+  });
+
+  it("sees through under an open roof, but leans on its edge", () => {
+    // WHY: a canopy stands on posts. A bench at its edge has the back wall of
+    // a shelter behind it all the same, as the mapped ones show.
+    for (const building of ["roof", "carport"]) {
+      const canopy = (y: number) => line({ building }, [-9, y], [9, y]);
+      const fountain = point({ amenity: "fountain" }, 0, 8);
+      expect(bearing([fountain, canopy(3), path(-2)])).toBe(0);
+      expect(bearing([canopy(3), path(5)])).toBe(0);
+      expect(bearing([canopy(1), path(2)])).toBe(180);
+      expect(bearing([canopy(3)])).toBe(180);
+    }
+  });
+
   it("does not turn its back on a statue for the sake of the path", () => {
     const statue = point({ historic: "memorial", memorial: "statue" }, 0, 3);
     expect(bearing([statue, path(-2)])).toBe(0);
@@ -218,6 +256,35 @@ describe("what a bench looks at", () => {
     // What it looks at counts more than the bin, which can move.
     const fountain = point({ amenity: "fountain" }, 0, 5);
     expect(turned(0.5, 2, [fountain])).toBe(0);
+  });
+
+  it("does not turn its back on a statue for the sake of a bin", () => {
+    // WHY: square to a bin there are two ways, and the one nearer to the path
+    // can be the one that has the statue behind it.
+    const items = (sign: number) => [
+      { position: { x: 0, y: 0 }, kind: "amenity=bench" },
+      { position: { x: sign * 0.5, y: 2 }, kind: "amenity=waste_basket" },
+    ];
+    for (const [sign, east] of [
+      [1, 104],
+      [-1, 256],
+    ] as const) {
+      const statue = point({ tourism: "artwork" }, sign * 3, 0);
+      const [yaw] = facingYaws(items(sign), [path(4), statue], frame);
+      const compass = Math.round((normalYaw(-yaw!) * 180) / Math.PI);
+      expect(compass).toBe(east);
+    }
+  });
+
+  it("takes a point tagged as a building for no wall", () => {
+    // WHY: an entry of a register can sit on the bench or beside it. It has no
+    // outline, so nobody leans on it and nothing hides behind it.
+    const register = (x: number, y: number) => point({ building: "yes" }, x, y);
+    expect(bearing([register(0, 1), path(4)])).toBe(0);
+    // Right on the item it was the nearest "wall", and hid the real one.
+    expect(bearing([register(0, 0), house(1)])).toBe(180);
+    const machine = "amenity=vending_machine";
+    expect(bearing([register(0, 0), house(0.5)], machine)).toBe(180);
   });
 
   it("leaves everything but a bench as it was", () => {

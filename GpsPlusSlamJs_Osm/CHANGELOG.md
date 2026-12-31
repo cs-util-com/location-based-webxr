@@ -7,7 +7,8 @@
 - **Benches look at what there is to see** (`mesh`): with no `direction` mapped, a bench
   turns its back to a wall it stands against, faces a fountain within 12 m or open
   water within 10 m, is not pulled by a path behind a wall, and does not turn its back on a statue
-  within 5 m. Against 8,120 mapped directions it is right for 74 % instead of 68 %.
+  within 5 m. It sees water over a barrier of 1.2 m or less, and through under an
+  open roof. Against 8,120 mapped directions it is right for 74 % instead of 68 %.
 - **A bin stands beside its bench** (`mesh`): one mapped before it or behind it is moved to
   its side, 3 m at most, and `guessed` of a `FurniturePlacement` then names
   `"position"`. **Breaking** for code that switches over every `FurnitureGuess`.

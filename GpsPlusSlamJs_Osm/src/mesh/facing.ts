@@ -15,15 +15,16 @@
 
 import { isBelowSurface } from "../model/below-surface.js";
 import type { LatLng, OsmFeature, OsmTags } from "../model/osm-feature.js";
-import { isFountainArea, isSolidBarrier } from "./barriers.js";
+import { isFountainArea, isSolidBarrier, resolveBarrier } from "./barriers.js";
 import { isBuilding } from "./building-heights.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
+import { isOpenRoof } from "./open-roofs.js";
 import { isRoad } from "./roads.js";
 
 /** What is further than this from an item says nothing, metres. */
 export const FACING_REACH_M = 10;
 /** But a fountain this close still draws the look of a bench, metres. */
-const FOUNTAIN_REACH_M = 12;
+export const FOUNTAIN_REACH_M = 12;
 /** A machine or board this close to a house stands against it, metres. */
 export const FACING_WALL_M = 1;
 /** A bench this close to a wall, hedge, fence or house has it at its back. */
@@ -32,6 +33,8 @@ const BENCH_WALL_M = 1.5;
 const STATUE_REACH_M = 5;
 /** A bin this close to a bench stands at its side, metres. */
 export const BESIDE_REACH_M = 3;
+/** Who sits on a bench looks over a barrier up to this height, metres. */
+const SEATED_EYE_M = 1.2;
 /** Closer to a line than this, the side it lies on is mapping noise, metres. */
 const ON_LINE_M = 0.3;
 const ON_WALL_M = 0.02;
@@ -82,19 +85,18 @@ export function facingYaws(
   const near = nearSegments(items);
   const paths = near(linesOf(features, isPath, frame));
   // AS FAR AS A FOUNTAIN IS SEEN: a house may stand right before it.
-  const houses = nearSegments(
-    items,
-    FOUNTAIN_REACH_M,
-  )(linesOf(features, isBuilding, frame));
+  const nearHouse = nearSegments(items, FOUNTAIN_REACH_M);
+  const closed = nearHouse(linesOf(features, isClosedHouse, frame));
+  const roofs = nearHouse(linesOf(features, isCanopy, frame));
   const benches = items.filter(({ kind }) => kind === BENCH_KIND);
   const benchFronts = frontsOfBenches(benches, items, features, frame);
   let bench = 0;
   return items.map((item, i) => {
     if (item.kind === BENCH_KIND) {
-      return yawOf(benchFronts(bench++, paths[i]!, houses[i]!));
+      return yawOf(benchFronts(bench++, paths[i]!, closed[i]!, roofs[i]!));
     }
     const path = nearestLines(paths[i]!)[0];
-    const house = nearestOf(houses[i]!, ON_WALL_M);
+    const house = nearestOf([...closed[i]!, ...roofs[i]!], ON_WALL_M);
     const isAgainst =
       house !== undefined &&
       house.d <= FACING_WALL_M &&
@@ -116,9 +118,9 @@ function frontsOfBenches(
   frame: EnuFrame,
 ) {
   const near = nearSegments(benches);
-  const isWall = (f: OsmFeature) => isSolidBarrier(f) && !isFountainArea(f);
   const nearFountain = nearSegments(benches, FOUNTAIN_REACH_M);
-  const barriers = nearFountain(linesOf(features, isWall, frame));
+  const low = nearFountain(linesOf(features, isLowBarrier, frame));
+  const high = nearFountain(linesOf(features, isHighBarrier, frame));
   const fountains = nearFountain(linesOf(features, isFountainToSee, frame));
   const waters = near(linesOf(features, isWaterToSee, frame));
   const statues = near(linesOf(features, isStatue, frame));
@@ -131,25 +133,33 @@ function frontsOfBenches(
     i: number,
     paths: readonly NearSegment[],
     houses: readonly NearSegment[],
+    roofs: readonly NearSegment[],
   ): EnuPoint | undefined => {
     const { position } = benches[i]!;
-    const walls = [...barriers[i]!, ...houses];
-    const wall = nearestOf(walls, ON_WALL_M);
+    // WHAT IT LEANS ON DOES NOT ALWAYS HIDE: an open roof has air under it, and
+    // water is seen over a low barrier.
+    const tall = [...high[i]!, ...houses];
+    const walls = [...low[i]!, ...tall];
+    const wall = nearestOf([...walls, ...roofs], ON_WALL_M);
     if (wall !== undefined && wall.d <= BENCH_WALL_M) return awayFrom(wall);
-    const seen = (segments: readonly NearSegment[]) =>
-      nearestLines(segments).find((to) => !isHidden(position, to, walls));
-    const water = seen([...waters[i]!, ...fountains[i]!]);
+    const seen = (
+      segments: readonly NearSegment[],
+      screens: readonly NearSegment[] = walls,
+    ) => nearestLines(segments).find((to) => !isHidden(position, to, screens));
+    const water = seen([...waters[i]!, ...fountains[i]!], tall);
     if (water !== undefined) return water;
     const path = seen(paths);
-    const statue = seen(statues[i]!);
+    const nearStatue = seen(statues[i]!);
+    const statue =
+      nearStatue && nearStatue.d <= STATUE_REACH_M ? nearStatue : undefined;
     if (
       statue !== undefined &&
-      statue.d <= STATUE_REACH_M &&
       (path === undefined || isBehind(path, statue))
     ) {
       return statue;
     }
-    return besideBin(path ?? awayFrom(wall), nearestOf(bins[i]!, ON_WALL_M));
+    const bin = nearestOf(bins[i]!, ON_WALL_M);
+    return besideBin(path ?? awayFrom(wall), bin, statue);
   };
 }
 
@@ -158,10 +168,14 @@ const isBehind = (front: EnuPoint, to: Nearest) =>
   front.x * to.x + front.y * to.y <
   -Math.SQRT1_2 * to.d * Math.hypot(front.x, front.y);
 
-/** `front`, or square to the bin when that stands before it or behind it. */
+/**
+ * `front`, or square to the bin when that stands before it or behind it: the
+ * way nearer to `front`, unless that one has the statue behind it.
+ */
 function besideBin(
   front: EnuPoint | undefined,
   bin: Nearest | undefined,
+  statue: Nearest | undefined,
 ): EnuPoint | undefined {
   if (front === undefined || bin === undefined || bin.d > BESIDE_REACH_M) {
     return front;
@@ -169,7 +183,10 @@ function besideBin(
   const isBefore = isBehind({ x: -front.x, y: -front.y }, bin);
   if (!isBefore && !isBehind(front, bin)) return front;
   const isLeft = bin.x * front.y - bin.y * front.x >= 0;
-  return isLeft ? { x: -bin.y, y: bin.x } : { x: bin.y, y: -bin.x };
+  const left = { x: -bin.y, y: bin.x };
+  const right = { x: bin.y, y: -bin.x };
+  const [nearer, other] = isLeft ? [left, right] : [right, left];
+  return statue !== undefined && isBehind(nearer, statue) ? other : nearer;
 }
 
 /** Whether a wall stands between `from` and the point `to` leads to. */
@@ -201,6 +218,22 @@ const isLeftOf = (a: EnuPoint, b: EnuPoint, p: EnuPoint) =>
  */
 export const isPath = (feature: OsmFeature): boolean =>
   feature.type === "way" && isRoad(feature);
+
+/** A building with an outline: a point has none to lean on or to hide behind. */
+const isHouse = (feature: OsmFeature) =>
+  feature.type !== "node" && isBuilding(feature);
+
+const isCanopy = (f: OsmFeature) => isHouse(f) && isOpenRoof(f.tags);
+const isClosedHouse = (f: OsmFeature) => isHouse(f) && !isOpenRoof(f.tags);
+
+/** As tall as it is drawn. The rim of a fountain is no wall to a bench. */
+const isBarrierWhere =
+  (isIt: (heightM: number) => boolean) => (f: OsmFeature) =>
+    isSolidBarrier(f) &&
+    !isFountainArea(f) &&
+    isIt(resolveBarrier(f.tags).heightM);
+const isLowBarrier = isBarrierWhere((heightM) => heightM <= SEATED_EYE_M);
+const isHighBarrier = isBarrierWhere((heightM) => heightM > SEATED_EYE_M);
 
 const WIDE_WATERWAYS = new Set(["river", "canal"]);
 

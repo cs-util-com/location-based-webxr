@@ -18,7 +18,8 @@ Inside `mesh/` only.
 - `normalYaw(yaw) -> number` - the same yaw in `[0, 2 pi)`.
 - `FACING_REACH_M` (10), `FACING_WALL_M` (1), `BESIDE_REACH_M` (3), in metres.
 - For the layout: `nearSegments(items, reachM?)(lines)` (the segments within reach of each
-  item), `linesOf`, `isHidden`, `isPath`, `isWaterOrFountain`, `vectorToSegment`.
+  item), `linesOf`, `isHidden`, `isPath`, `isWaterOrFountain`, `vectorToSegment`,
+  `FOUNTAIN_REACH_M` (12).
 
 No error modes.
 
@@ -36,8 +37,17 @@ A bench takes the first that applies:
 5. Undefined; the caller seeds a yaw from the feature key.
 
 After 3 and 4, a bench that would have a bin within 3 m before it or behind it
-turns square to that bin, the way that is nearer to what it had. "Can see" means
-that no wall, hedge, fence or house stands in between.
+turns square to that bin, the way that is nearer to what it had, or the other way
+when that one has a statue within 5 m behind it.
+
+"Can see" means that no wall, hedge, fence or house stands in between, with two
+exceptions:
+
+- Water and a fountain are seen over a barrier of at most 1.2 m, the eye height of
+  who sits there. The height is the one it is drawn with (`resolveBarrier`): an
+  untagged fence and retaining wall are that low, an untagged wall and hedge are not.
+- One sees through under an open roof (`building=roof`, `building=carport`). A bench
+  within 1.5 m of its edge still has it at its back.
 
 Everything else:
 
@@ -75,6 +85,24 @@ a third of them; without those two every comparison below comes out the same way
   hedge, fence or house. All limits from 1 to 2.5 m give 72.7 to 73.1 % overall.
 - **Out of sight:** with a wall between bench and path 2 to 5 m away, 5 to 10 %
   face the path and 80 to 94 % have the wall at their back.
+- **A barrier at hand and water behind it:** of 25 benches with a barrier within 1.5 m
+  and water beyond it 20 look away from both and 5 at the water. **So the back stays
+  to the railing.** Fence: 13 away, 5 at the water (18); retaining wall 5 and 0 (5);
+  wall 2 and 0 (2). Water within 3 m: 14 and 0; 5 to 9 m: 6 and 5. They stand in few
+  places (13 by one river, 5 by one pond), so this is thin. No fountain case. Turning
+  every bench at a low barrier to the water in reach changes 40 mapped benches: 18
+  right instead of 35.
+- **A barrier further off, water behind it:** fence 11 of 15 face the water, retaining
+  wall 5 of 5, wall 3 of 6; fountains behind a wall 12 of 18, in one place. Looking
+  over what is 1.2 m or lower changes 19 mapped benches: 14 right instead of 7. A
+  limit of 1.5 m gives the same; at 2 m and more, where an untagged wall
+  hides nothing either, 15 further benches change, 8 right instead of 5, two cities
+  for it and two not.
+- **Open roofs:** 33 benches stand within 1.5 m of the edge of one, 27 with their back
+  to it, many of them in shelters. Not counting the edge as a wall changes 27 mapped
+  benches: 5 right instead of 20. **So it stays a wall to lean on.** None of the
+  mapped benches has a path or water hidden behind one; that it hides nothing is a
+  choice.
 - **Bins:** of 1,181 within 3 m of such a bench 96 % stand at its side. Where the
   path rule would put one before or behind the bench it is right for 19 % (24 of
   129), square to the bin for 46 %. The reach hardly matters: 73.5 to 73.7 %
@@ -90,6 +118,7 @@ a third of them; without those two every comparison below comes out the same way
 ## Invariants & assumptions
 
 - Nothing below ground counts, neither path nor wall.
+- A point tagged as a building is no house: it has no outline.
 - An item on the line itself (path 0.3 m, wall 0.02 m) has no side; the next
   rule decides.
 - **The order of the features does not matter:** of two lines equally far the one
