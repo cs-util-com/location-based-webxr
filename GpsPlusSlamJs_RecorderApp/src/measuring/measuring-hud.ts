@@ -105,9 +105,7 @@ const MARKUP = `
   </div>
   <div class="ms-leave">
     <span class="ms-recording" role="img" aria-label="Recording"></span>
-    <button type="button" class="ms-quiet ms-exit" aria-label="Exit measuring">
-      Exit
-    </button>
+    <button type="button" class="ms-quiet ms-exit">Exit measuring</button>
   </div>
   <section class="ms-card" hidden></section>`;
 

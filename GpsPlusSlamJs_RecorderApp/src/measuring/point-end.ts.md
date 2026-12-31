@@ -19,7 +19,7 @@ Decides when a measured point is done. The app sets it by itself and asks for th
 
 ## Invariants and assumptions
 
-- **What the rule still misses,** in simulated tries with a hand of 0.15 to 0.3 degrees that follows the guidance of `aim.ts`: a second ray aimed 2 degrees off ends a point with three rays in up to 4 %. A first ray that far off does so in up to 41 % after one big step, and even with a fourth ray most such points end wrong: at 5 m by about 17 cm, more than the error they state. Only a miss of clearly more than the 1 degree at which rays disagree is found reliably.
+- **What the rule still misses,** in simulated tries with a hand of 0.15 to 0.3 degrees that follows the guidance of `aim.ts`: a second ray aimed 2 degrees off ends a point with three rays in up to 4 % when the third shot goes further on. A first ray that far off does so in up to 41 % after one big step, and even with a fourth ray most such points end wrong: at 5 m by about 17 cm, more than the error they state. Only a miss of clearly more than the 1 degree at which rays disagree is found reliably.
 
 - 0.5 degrees rests on made-up rays with 0.15 to 0.6 degrees of aiming error; no hand has been measured. A hand of 0.6 degrees or worse would rarely pass with three rays, but would not be less safe.
 - The decision is recorded with the ray that ended the point, so a changed rule never changes which rays belong to which point of an old recording.
