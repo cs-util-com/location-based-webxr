@@ -6,7 +6,7 @@ The sheets that come up from the lower edge of the page, and the place of the sh
 
 ## Public API
 
-- `createPageSheets(sheets, notes)` gives `open(sheet)`, `closeAll(other?)` (all but `other`) and `isAnyOpen()`.
+- `createPageSheets(sheets, notes)` gives `open(sheet)`, `closeAll(other?)` (all but `other`), `closeTop()` (the one that was opened last, and whether there was one) and `isAnyOpen()`.
 - The ✕ of a sheet and a tap beside it close it.
 
 ## Invariants & assumptions

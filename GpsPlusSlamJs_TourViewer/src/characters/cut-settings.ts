@@ -96,6 +96,36 @@ export const CUT_SETTINGS: CutSettings = {
   maxPixels: 4096 * 4096,
 };
 
+/** The settings "Adjust the cut" offers. */
+export type CutChoice = Pick<
+  CutSettings,
+  "whiteTol" | "shadowOn" | "shadowFloor" | "islandMin" | "edgeSoft"
+>;
+export type CutSliderKey = Exclude<keyof CutChoice, "shadowOn">;
+
+export const CUT_CHOICE_DEFAULTS: CutChoice = {
+  whiteTol: CUT_SETTINGS.whiteTol,
+  shadowOn: CUT_SETTINGS.shadowOn,
+  shadowFloor: CUT_SETTINGS.shadowFloor,
+  islandMin: CUT_SETTINGS.islandMin,
+  edgeSoft: CUT_SETTINGS.edgeSoft,
+};
+
+/** Each slider's range and step, as the page's inputs carry them. */
+export const CUT_SLIDERS: Readonly<
+  Record<CutSliderKey, { min: number; max: number; step: number }>
+> = {
+  whiteTol: { min: 8, max: 80, step: 1 },
+  shadowFloor: { min: 150, max: 230, step: 1 },
+  islandMin: { min: 0, max: 500, step: 4 },
+  edgeSoft: { min: 32, max: 160, step: 4 },
+};
+
+/** The full settings for a choice. */
+export function cutSettingsFor(choice: CutChoice): CutSettings {
+  return { ...CUT_SETTINGS, ...choice };
+}
+
 /** The range each setting is clamped to; a value outside it, or one that is
  *  no finite number, takes the default. */
 type NumberKey = {

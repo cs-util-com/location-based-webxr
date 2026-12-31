@@ -1,7 +1,7 @@
 // @ts-check
 import { expect, test } from "@playwright/test";
 
-import { makeCharacter } from "./character-sheet.js";
+import { keepCharacter } from "./character-sheet.js";
 import { fileCommand } from "./editor-menus.js";
 import { editorTour, openThroughChooser } from "./editor-tours.js";
 
@@ -11,8 +11,8 @@ import { editorTour, openThroughChooser } from "./editor-tours.js";
  * again. What the unit tests replace - the maker's library in the
  * origin-private file system, the native modal dialog, a real file input,
  * the list's own toasts over the editor - only meets in the page. These
- * make a character on the maker's own page, open a tour in the editor and
- * take him in from the list: the in-progress label and the final words,
+ * put a character into that library, open a tour in the editor and take him
+ * in from the list: the in-progress label and the final words,
  * a remove with its Undo, a refused import. A layout pin per viewport
  * keeps the arrangement chosen in the prototype
  * (`public/prototypes/character-library-1/index.html`): a sheet at the
@@ -76,9 +76,8 @@ test("the list takes a character from this device into the tour, removes him wit
 }) => {
   const errors = /** @type {string[]} */ ([]);
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/characters.html");
-  await page.locator("#makeBtn").click();
-  await makeCharacter(page, page, "Ranger Rita");
+  await page.goto("/edit.html");
+  await keepCharacter(page, "Ranger Rita");
 
   await openList(page);
   await expect(page.locator("#characters-tour li.empty-line")).toBeVisible();

@@ -10,7 +10,12 @@ import type {
   SegmentView,
 } from '../state/measurements-view';
 import { describeMeasurement } from './describe';
-import { aboutError, capital, formatLength } from './measure-format';
+import {
+  aboutError,
+  capital,
+  formatLength,
+  lengthWithError,
+} from './measure-format';
 
 export interface MeasurementListItem {
   readonly title: string;
@@ -40,10 +45,11 @@ function itemOf(m: MeasurementView): MeasurementListItem {
   return { title, value, details };
 }
 
+/** The error first: it is that of the length, not of the two after it. */
 const singleLength = (s: SegmentView): string[] => [
+  ...(s.isUncertain ? [] : [`${capital(aboutError(s.errorM))}.`]),
   `Height difference: ${formatLength(Math.abs(s.heightM))}`,
   `Level distance: ${formatLength(s.levelM)}`,
-  `${capital(aboutError(s.errorM))}.`,
 ];
 
 function lengthsOf({ segments, points }: MeasurementView): string {
@@ -55,7 +61,10 @@ function lengthsOf({ segments, points }: MeasurementView): string {
         ...(s.isUncertain ? ['not certain'] : []),
       ];
       const mark = marks.length > 0 ? ` (${marks.join(', ')})` : '';
-      return `${formatLength(s.lengthM)}${mark}`;
+      const length = s.isUncertain
+        ? formatLength(s.lengthM)
+        : lengthWithError(s.lengthM, s.errorM);
+      return `${length}${mark}`;
     })
     .join(', ');
 }

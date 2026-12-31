@@ -79,6 +79,17 @@ describe("a character that is deleted", () => {
     expect(skeletonOf(pip.libraryId)).not.toBeNull();
   });
 
+  // Why: the editor around the page lists what is on the device as soon as the
+  // page is gone, and would offer one that was deleted a moment ago.
+  it("goes at once when the page is left", async () => {
+    const { save, shelf, files, offers } = page();
+    const [rita, pip] = [await save("Rita"), await save("Pip")];
+    shelf.remove(pip, () => {});
+    await shelf.settled();
+    expect(await files.ids()).toEqual([rita.libraryId]);
+    expect(offers.childElementCount).toBe(0);
+  });
+
   it("comes back whole with Undo, and stays", async () => {
     const { save, shelf, names, undo, library, files, skeletonOf } = page();
     const rita = await save("Rita");

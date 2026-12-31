@@ -212,7 +212,7 @@ function pictureTab(f) {
       ${BUILT_IN.map((b) => tile(`builtin:${b.id}`, b.name, `<canvas data-figure="" data-builtin="${b.id}" data-mode="head" aria-hidden="true"></canvas>`, is(b.id))).join("")}
       ${tile("noPicture", "None yet", `<b>${esc(letterOf(f.name))}</b>`, !f.pic)}
       ${tile("open:examples", "Examples", ICON.examples, false)}
-      <a class="tile" href="../../characters.html" target="_blank" rel="noopener">${ICON.maker}<span>Make one</span></a>
+      <a class="tile" href="../../theater-skeleton.html?start=new" target="_blank" rel="noopener">${ICON.maker}<span>Make one</span></a>
     </div>${isAsk ? "" : note}`;
 }
 

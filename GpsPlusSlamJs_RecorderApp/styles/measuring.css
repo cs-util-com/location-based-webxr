@@ -407,10 +407,6 @@
 #measuring .ms-shutter[data-busy] .ms-disc::before {
   transform: scale(0.8);
 }
-#measuring .ms-shutter[data-kind='wait'] .ms-disc::before {
-  opacity: 0.55;
-  transform: scale(0.42);
-}
 /* Not the whole disc: the end of the pill is behind it. */
 #measuring .ms-shutter[data-kind='off'] .ms-disc::before,
 #measuring .ms-shutter[data-kind='off'] .ms-shutter-label {

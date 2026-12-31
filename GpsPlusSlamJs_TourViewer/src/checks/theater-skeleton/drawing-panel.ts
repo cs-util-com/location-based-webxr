@@ -6,7 +6,7 @@
  */
 
 import { createCutControls } from "../../characters/cut-controls";
-import type { CutChoice, TalkChoice } from "../../characters/maker-draft";
+import type { CutChoice } from "../../characters/cut-settings";
 import {
   canvasOf,
   drawFeet,
@@ -14,10 +14,13 @@ import {
   drawWhole,
   talkIndex,
 } from "../../characters/maker-preview";
-import { busy } from "../../characters/maker-ui";
+import { busy } from "../../characters/busy-and-undo";
 import type { RgbaImage } from "../../characters/rgba-image";
 import type { SheetAnalysis } from "../../characters/sheet-analyze";
-import { createTalkChoice } from "../../characters/talk-choice";
+import {
+  createTalkChoice,
+  type TalkChoice,
+} from "../../characters/talk-choice";
 import { edgesOf, pixelsOf } from "../../theater/library-sheet";
 import {
   elementIn,
@@ -25,6 +28,7 @@ import {
   setText,
   whenChanged,
 } from "../../theater/page-elements";
+import { createBackdropChoice, type Ground } from "./backdrop-choice";
 import { drawingChecks, whyItStays } from "./drawing-checks";
 import type { MendingState } from "./mending-slice";
 import type { PageSheets } from "./page-sheets";
@@ -79,6 +83,7 @@ export function createDrawingPanel(
     mark,
     cutMoved,
     talkChosen,
+    groundChosen,
     left,
     isFree,
   }: {
@@ -92,6 +97,7 @@ export function createDrawingPanel(
     readonly mark: (index: number, isOut: boolean) => Promise<void>;
     readonly cutMoved: (cut: CutChoice) => void;
     readonly talkChosen: (talk: TalkChoice) => void;
+    readonly groundChosen: (ground: Ground) => void;
     /** The two sheets are closed. */
     readonly left: () => void;
     /** Whether a cut can be changed now. Says why not. */
@@ -113,6 +119,10 @@ export function createDrawingPanel(
     elementIn(sheet, "#cut-controls"),
     cutMoved,
   );
+  const showGround = ["#drawing-ground", "#talk-ground"].map((id) =>
+    createBackdropChoice(elementIn(root, id), groundChosen),
+  );
+  let ground: Ground = "split";
   let shown: { readonly index: number; readonly isOut: boolean } | null = null;
 
   for (const one of [sheet, talkSheet]) {
@@ -139,16 +149,18 @@ export function createDrawingPanel(
     ({
       index,
       talk,
+      ground: behind,
     }: {
       readonly figure: string;
       readonly index: number;
       readonly version: number;
       readonly talk: TalkChoice | null;
+      readonly ground: Ground;
     }) => {
       const cut = talk && cutOf();
       const image = cut ? ofCut(cut, talk, index) : undefined;
       const picture = image ? cropped(image) : pictureOf(index);
-      if (picture) drawWhole(large, picture, "split");
+      if (picture) drawWhole(large, picture, behind);
       const whole = image ? canvasOf(image) : null;
       for (const { kind, canvas } of feet) drawFeet(canvas, whole, kind);
     },
@@ -182,7 +194,7 @@ export function createDrawingPanel(
     if (now === last) return;
     last = now;
     for (const way of ["drawn", "steady"] as const) {
-      drawFigure(talking.canvases[way], frames![way][now] ?? null, "split");
+      drawFigure(talking.canvases[way], frames![way][now] ?? null, ground);
     }
   }
   talkDeed.addEventListener("click", () => {
@@ -229,6 +241,7 @@ export function createDrawingPanel(
     drawPicture({
       ...{ figure: figure.key, index, version: picture?.version ?? 0 },
       talk: picture?.talk ?? null,
+      ground,
     });
   }
 
@@ -241,6 +254,9 @@ export function createDrawingPanel(
     },
     draw(figure, mending, isBusy) {
       const { drawing, picture, saving } = mending;
+      if (mending.ground !== ground) last = -1;
+      ({ ground } = mending);
+      for (const show of showGround) show(ground);
       const canCut = figure?.libraryId !== undefined && picture !== null;
       talkDeed.hidden = !canCut;
       // During a save it says why it does not open.

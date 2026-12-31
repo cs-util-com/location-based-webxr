@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <title>A skeleton for a figure</title>
+    <title>Character maker</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./design.css" />
     <link rel="stylesheet" href="./src/theater/theater.css" />
@@ -117,8 +117,17 @@
         character. You can also drop it on this page.
       </p>
       <button id="new-one" class="deed" type="button">New character</button>
-      <h3>Your characters</h3>
+      <h3>Your characters<span id="how-many"></span></h3>
       <div id="saved"></div>
+      <p id="to-editor" class="dim">
+        They are kept on this device, and the
+        <a href="./edit.html">Tour Editor</a> on this device finds them by
+        itself.
+      </p>
+      <p id="in-editor" class="dim" hidden>
+        They are kept on this device. When you go back to your tour, you can add
+        them there.
+      </p>
       <h3>Built in</h3>
       <div id="built-in"></div>
       <h3>Drawn</h3>
@@ -165,6 +174,11 @@
           &#x2715;
         </button>
       </header>
+      <p class="dim">
+        A guide stands at your stations, talks, and points visitors on to the
+        next one. You do not need to draw: an image AI draws it, and this page
+        does the cutting.
+      </p>
       <label for="description">Describe your character in a few words</label>
       <textarea
         id="description"
@@ -172,15 +186,39 @@
         rows="3"
         placeholder="For example: a friendly fox park ranger with a green hat, flat cartoon style"
       ></textarea>
+      <p id="no-words" role="alert" hidden></p>
+      <details id="ideas">
+        <summary class="deed">Need an idea?</summary>
+        <p class="dim">
+          Tap one to start from it. Flat cartoon styles with clean outlines move
+          most smoothly when they talk.
+        </p>
+        <div></div>
+      </details>
       <button id="copy-prompt" class="btn btn--prose btn--accent" type="button">
         Copy the prompt
       </button>
       <p id="copy-note" aria-live="polite" hidden></p>
-      <p class="dim">
-        Paste it into your image AI, which makes a picture with sixteen
-        drawings. Then open, paste or drop that picture here. Send it as a file,
-        not as a photo, so that it keeps its see-through background.
-      </p>
+      <ol class="dim">
+        <li>
+          Open your image AI, start a new chat and paste the prompt. On a phone,
+          long-press the text box and choose Paste.
+        </li>
+        <li>
+          Wait for the picture. It should show sixteen figures of your
+          character, in four rows of four.
+        </li>
+        <li>
+          Copy it, or save it as a file, not as a photo, so that it keeps its
+          see-through background. Then bring it here.
+        </li>
+      </ol>
+      <button id="open-made" class="deed" type="button">
+        Open the finished picture
+      </button>
+      <button id="paste-made" class="deed" type="button">
+        Paste the finished picture
+      </button>
       <pre
         id="prompt"
         tabindex="0"
@@ -191,6 +229,9 @@
         yourself.
         <a href="/legal/#privacy" target="_blank" rel="noopener">Privacy</a>
       </p>
+      <!-- The site's switch for error reports, filled by
+           src/characters/monitor-start.ts. -->
+      <p data-report-switch data-testid="report-switch"></p>
     </dialog>
     <dialog id="asks" class="from-below" aria-label="Import a character file">
       <header>
@@ -213,6 +254,7 @@
         <canvas id="feet-dark" width="320" height="200"></canvas>
         <canvas id="feet-light" width="320" height="200"></canvas>
       </div>
+      <div id="drawing-ground"></div>
       <p id="drawing-check" hidden></p>
       <p id="is-out" class="dim" hidden></p>
       <p id="why-it-stays" class="dim" hidden></p>
@@ -236,6 +278,7 @@
         </button>
       </header>
       <div id="talk-choice"></div>
+      <div id="talk-ground"></div>
     </dialog>
     <dialog id="menu" class="from-below" aria-labelledby="menu-title">
       <header>
@@ -268,6 +311,7 @@
       <div id="offers"></div>
     </div>
     <script type="module">
+      import "./src/characters/monitor-start.ts";
       import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
       import { startSkeletonPage } from "./src/checks/theater-skeleton/skeleton-page.ts";
 

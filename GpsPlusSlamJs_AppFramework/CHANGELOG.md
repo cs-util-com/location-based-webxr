@@ -18,6 +18,10 @@
   `groundFogChoice` reads a switch (`m4`, `m2`, `off`).
 - **`visualization/atmosphere/ground-fog-maps`** (deep import): `FOG_EDGE_CELLS`,
   the size of the map that `setEdge` takes.
+- **`utils/measured-point`** (deep import): `errorAlongM`, the expected error of
+  a measured point in one direction, read from its new field `covariance`.
+  `measurePoint` now raises both when the rays miss the point by more than the
+  assumed aiming error explains.
 
 ### Changed
 

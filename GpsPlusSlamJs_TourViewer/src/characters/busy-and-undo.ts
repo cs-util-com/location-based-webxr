@@ -1,6 +1,8 @@
 /**
- * Two small UI pieces of the character maker: a button's in-progress state
- * for the time an async action takes, and an "Undo" offer that lapses.
+ * Two small UI pieces of the pages with characters: a button's in-progress
+ * state for the time an async action takes, and an "Undo" offer that lapses.
+ *
+ * @see busy-and-undo.ts.md
  */
 
 const busyCount = new WeakMap<HTMLButtonElement, number>();
@@ -50,6 +52,11 @@ const UNDO_LINGER_MS = 6000;
  *  place. */
 const lapse = new WeakMap<HTMLElement, () => void>();
 
+/** Takes the offer in `box` away, as if its time was over. */
+export function endOffer(box: HTMLElement): void {
+  lapse.get(box)?.();
+}
+
 /**
  * Shows "`message` Undo" in `box` for a few seconds; pressing Undo runs `undo`
  * once and removes the offer. `gone` runs once when it can no longer be
@@ -61,7 +68,7 @@ export function offerUndo(
   undo: () => void,
   gone: () => void = () => {},
 ): void {
-  lapse.get(box)?.();
+  endOffer(box);
   box.replaceChildren();
   const offer = document.createElement("div");
   offer.className = "toast";

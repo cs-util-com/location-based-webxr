@@ -69,39 +69,23 @@ cannot reach.
   until someone classifies it. CI and the full cascade never narrow.
 - **Lanes (CI only):** every spec has exactly one lane, so a new
   spec fails `tests/repo-config/tour-viewer-e2e-plan.test.js` until it gets
-  one. The first split (2026-11-05) was balanced by hand from the per-spec
-  durations of CI runs 41761594716 and 41820703091 (one worker, about 22-30
-  min a lane); rebalance it from the uploaded `playwright-report-tour-*`
-  reports once they exist. The globe clouds spec (about 8-10 min an
-  attempt) went to lane 1 and the globe buildings spec (about 5 min) to
-  lane 3 by the per-spec cost estimates, so lane 1 is
-  the longest (about 35 min, up to about 55 with the clouds test retried).
-- **Rebalanced 2026-11-05** after a second round of test cuts, from
-  the per-spec seconds of one local full run (`E2E_TIER=full`, `dom` at 3
-  workers, `webgl` at 1): the `dom` project (1,766 s of test time, one
-  worker on CI, so about 28 min in one job) split in two of about 880 s
-  each: lane 1 `ar-mode` (442 s), `editor` (295 s), `editor-files` (96
-  s) and five short specs; lane 2 the rest. The 3D lanes (2,031 s of test
-  time, the globe spec cut short by a red test, so about 2,120 s) at about
-  490-570 s each: `editor3d-globe-start` (83 s) from lane 2 and
-  `editor3d-globe-buildings` (38 s in that run; its test waits for the
-  relief again since, so that figure is low) from lane 3 moved to lane 1,
-  the lightest by those seconds, for its clouds spec's CI retries. Local
-  seconds are not CI minutes; rebalance from the uploaded reports.
-- **3D lanes rebalanced 2026-11-18** from the per-spec minutes of the
-  uploaded reports of a CI full run of 2026-11-18, after the
-  editor's every spec moved to the globe: lanes 1, 2 and 4 took 19.5,
-  19.4 and 14.3 min of test time, lane 3 ran into the 45 min suite limit
-  at 44.8 min with `editor3d.spec.js` and two more tests not run.
-  `editor3d-folders` (10.6 min) moved from lane 3 to lane 4,
-  `editor3d-inspector` (7.5 min) to lane 2 and `editor3d-story-cards`
-  (4.2 min) to lane 1, so about 23.7, 26.9, 22.5 plus the unrun tests
-  (`editor3d.spec.js` was not measured) and 24.9 min. Lane 1 keeps its
-  clouds spec, 0.5 min in that run. A lane job adds about a minute of
-  setup to its test time. The next CI full run (2026-11-18), with every
-  spec run, measured lane 3's job (`tour-webgl-3`) at about 21 min from
-  its start to its end, setup included (its test time was not read); the
-  same job took 16 to 26 min in the day's other full runs.
+  one. Rebalance from the per-spec seconds of the uploaded
+  `playwright-report-tour-*` reports of a full run; seconds of another
+  machine are not CI's.
+- **3D lanes cut and rebalanced 2026-12-31.** The reports of one green full
+  run gave 1,582, 1,094, 1,181, 2,332 and 1,920 s of test time for lanes 1
+  to 5 (mean 1,622 s); lane 4's job took 40 min of its 45 and had been cut
+  off in other runs. `editor3d-folders`, `editor3d-character-facing`,
+  `theater-desk`, `theater-layout` and `landing-film` made the same visit
+  again for each size, pointer or assertion and now share it. Then
+  `editor3d-narration` (107 s), `theater-layout` (102 s) and
+  `editor3d-pictures` (50 s) moved from lane 4 to lane 2, `theater-room`
+  (118 s) from lane 4 to lane 3, `editor3d-clipboard` (149 s) from lane 5
+  to lane 2 and `editor3d-sound-sliders` (163 s) from lane 5 to lane 3. By
+  those seconds, before the cuts, the lanes hold 1,582, 1,502, 1,462, 1,955
+  and 1,608 s. The longest specs left are `editor3d-docking` (898 s, 36
+  tests), `theater-skeleton` (704 s, 45 tests) and `editor3d-inspector`
+  (557 s, 9 tests).
 - **Page-test lanes rebalanced 2026-12-28** from the per-spec seconds of
   the uploaded reports of a green CI full run (one worker): lane 1 took
   17.7 min of test time and lane 2 took 24.7 min, at its suite limit of
