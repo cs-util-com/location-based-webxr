@@ -12,6 +12,7 @@ import { OptimizerCrashed } from "./asset-optimizers.js";
 import {
   createOptimizerHost,
   OPTIMIZER_SILENCE_MS,
+  pictureInWorker,
   type OptimizerPage,
   type OptimizerWorker,
 } from "./optimizer-client.js";
@@ -49,6 +50,9 @@ function fakeWorker(): FakeWorker {
   };
   return worker;
 }
+
+/** The first run's picture stays as it is. */
+const KEPT = { type: "kept", job: 1, reason: "a GIF" } as const;
 
 function control(signal = new AbortController().signal) {
   return { signal, progress: vi.fn() };
@@ -502,5 +506,24 @@ describe("the optimizer's Worker client", () => {
       blob,
       extension: "glb",
     });
+  });
+});
+
+// Why: the phone draws the camera beside it, and a Worker left standing keeps
+// the memory of a decoded picture.
+describe("one picture in a Worker of its own", () => {
+  it.each([
+    ["an answer", (w: FakeWorker) => w.answer(KEPT), { reason: "a GIF" }],
+    ["a crash", (w: FakeWorker) => w.crash(), OptimizerCrashed],
+  ])("ends the Worker after %s", async (_what, end, expected) => {
+    const w = fakeWorker();
+    const picture = new Blob(["p"]);
+    const run = pictureInWorker(picture, OPTIMIZER_SETTINGS, () => w);
+    expect(w.posted[0]).toMatchObject({ kind: "image", payload: picture });
+    end(w);
+    const said = await run.catch((err: unknown) => err);
+    if (typeof expected === "function") expect(said).toBeInstanceOf(expected);
+    else expect(said).toMatchObject(expected);
+    expect(w.terminated).toBe(true);
   });
 });

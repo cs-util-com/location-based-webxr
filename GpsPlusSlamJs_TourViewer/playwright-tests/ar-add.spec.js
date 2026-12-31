@@ -306,6 +306,9 @@ for (const [kind, word, ext] of KINDS) {
     const file = await FILES[kind]?.(page);
     if (file === undefined) throw new Error(`no file for a ${kind}`);
     const picker = await openPicker(page, kind);
+    /** @type {string[]} */
+    const workers = [];
+    page.on("worker", (worker) => workers.push(worker.url()));
     await picker.setFiles(file);
     const status = page.getByTestId("setup-status");
     const title = file.name.replace(/\.\w+$/, "");
@@ -314,6 +317,11 @@ for (const [kind, word, ext] of KINDS) {
     await expect(page.getByTestId("object-list-note")).not.toContainText(
       /not shown/,
     );
+    // Why: a large picture decoded on the page holds up the camera view, and
+    // the picture comes out the same.
+    if (kind === "picture") {
+      expect(workers.join()).toContain("asset-optimizer.worker");
+    }
 
     // The tab closes; the same tour is opened again. The note comes before the
     // item's record is written, and a tab closed in between keeps the file

@@ -28,6 +28,7 @@ import type {
   OptimizerInbound,
   OptimizerOutbound,
 } from "./optimizer-protocol.js";
+import type { OptimizerSettings } from "./optimizer-settings.js";
 
 /** How long a Worker holding runs may send nothing (no progress, no
  *  answer) before it counts as crashed: 2 minutes. A healthy model run
@@ -335,4 +336,22 @@ export function spawnOptimizerWorker(): OptimizerWorker {
       type: "module",
     }),
   ) as unknown as OptimizerWorker;
+}
+
+/** One picture made smaller by `settings` in a Worker of its own, which ends
+ *  with it: for a page without a shelf. Rejects as `run` does. */
+export async function pictureInWorker(
+  picture: Blob,
+  settings: OptimizerSettings,
+  spawn = spawnOptimizerWorker,
+): Promise<OptimizeOutcome> {
+  const host = createOptimizerHost(spawn);
+  try {
+    return await host.run("image", picture, settings, {
+      signal: new AbortController().signal,
+      progress: () => undefined,
+    });
+  } finally {
+    host.close();
+  }
 }

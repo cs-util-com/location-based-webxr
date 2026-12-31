@@ -17,11 +17,6 @@ import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three
 import type { ArAddHost } from "../ar-add-host.js";
 import { creatorAddActions } from "../creator-add-slice.js";
 import type { BroughtFile } from "../draft-persistence.js";
-import {
-  optimizePicture,
-  PICTURE_DEVICE,
-} from "../editor/asset-shelf/picture-step.js";
-import { OPTIMIZER_SETTINGS } from "../editor/asset-shelf/optimizer-settings.js";
 import type { FileItemSource } from "../editor/new-file-item.js";
 import {
   readTourFile,
@@ -36,6 +31,7 @@ import { KIND_EDIT, type FileAddKind } from "../kinds/edit-kinds.js";
 import { largestSide } from "../model-scale.js";
 import { manifestNow } from "../tour-document.js";
 import { arFileItem } from "./ar-new-item.js";
+import { smallerPicture } from "./ar-smaller-picture.js";
 import { tourFilesOf } from "./ar-tour-files.js";
 
 /** The largest file the phone takes (bytes). It is held in memory, copied
@@ -61,20 +57,6 @@ const inTour = (name: string): string => `"${name}" is in your tour`;
 
 /** A picture made smaller; null when it is better left as it is. */
 type MakeSmaller = (picture: Blob) => Promise<Blob | null>;
-
-/** The editor's picture step, run on this page: a picture takes no other. */
-const madeSmaller: MakeSmaller = async (picture) => {
-  const answer = await optimizePicture(
-    picture,
-    OPTIMIZER_SETTINGS,
-    { signal: new AbortController().signal, progress: () => undefined },
-    PICTURE_DEVICE,
-  );
-  return answer.type === "done" &&
-    answer.blob.size <= picture.size * OPTIMIZER_SETTINGS.keepAbove
-    ? answer.blob
-    : null;
-};
 
 /** `file` read for the tour, a picture made smaller first. */
 async function readFor(
@@ -150,7 +132,7 @@ export function createArBringFile(
         measureModel,
         videoLookOf: deps.videoLookOf ?? ((blob) => videoLookOf(blob)),
       },
-      deps.smaller ?? madeSmaller,
+      deps.smaller ?? ((picture) => smallerPicture(picture)),
     );
     if (read.kind === "refused") return `${read.reason} ${NOTHING_ADDED}`;
     // The question about earlier work may have come up meanwhile.
