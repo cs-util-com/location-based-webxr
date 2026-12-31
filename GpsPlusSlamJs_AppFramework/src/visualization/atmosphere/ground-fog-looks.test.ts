@@ -149,6 +149,9 @@ describe('groundFogGlsl', () => {
   // be no help on a slow phone.
   it('leaves early where there is no fog, and takes fewer steps in light', () => {
     const body = code(3).split('vec3 atmGroundLayer(')[1]!;
+    // A lookup that finds nothing gives -1, which would come first as well.
+    expect(body).toContain('fogAir.x <= 0.0');
+    expect(body).toContain('beyond <= 0.0');
     expect(body.indexOf('fogAir.x <= 0.0')).toBeLessThan(
       body.indexOf('fogBeyond')
     );

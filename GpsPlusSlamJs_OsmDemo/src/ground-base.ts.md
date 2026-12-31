@@ -41,6 +41,9 @@ without the globe never makes it.
   held one again when the city's metres count from a new origin.
 - `feedGlobeGround(surface, { near, sea, gain }, distanceM | undefined)`: the same numbers for
   the globe's surface uniforms, or the globe's own picture.
+- `flatGroundLight(scene, sky | undefined, into)`: overwrites `into` with the light a
+  flat, unshadowed, matte ground gives back per unit colour. It reads the scene's
+  direct children only: a light deeper in the scene does not count.
 
 No function throws. A patched material's `onBeforeCompile` does, naming the
 chunk (`insertAfterAnchor`), when three.js no longer has one of the four chunks

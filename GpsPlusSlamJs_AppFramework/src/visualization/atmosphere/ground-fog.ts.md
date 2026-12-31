@@ -14,6 +14,7 @@ const key = groundFogChoice(params.get('fog')); // ground-fog-looks.ts
 const fog = key && createGroundFog(key, { still: reducedMotion });
 const haze = new AtmosphereHaze({ visibilityKm: 45, groundLayer: fog?.near });
 // When the drawn city changes:
+// `data` has FOG_EDGE_CELLS squared numbers (ground-fog-maps.ts).
 fog?.setEdge({ centre, halfM, data });
 // In each frame:
 fog?.drift(atMs);
@@ -68,7 +69,9 @@ fog?.matchLand({ nearFromWorld, lift, exposureRatio, height, landDrawn, atMs });
 `ground-fog.test.ts`: needs a city and its land; off in a frame without the land;
 no jump while the land arrives; no reading from too high up; forgets a place; one brightness and one map in
 both scenes; the hour; the drift; a wrong edge; and, in the haze, that it is
-compiled in only when given, under its own key, under the air. Neighbours have
+compiled in only when given, under its own key, under the air.
+`ground-fog.property.test.ts`: a valley floor within the land's heights, no gap in
+the map, a light and a cover that are never negative. Neighbours have
 their own: `ground-fog-looks.ts`, `ground-fog-land.ts`, `ground-fog-maps.ts`. The
 programs with it are counted against 16 texture units in the globe's
 `globe-sea.samplers.test.ts` and the demo's `lit-program-units.test.ts`.

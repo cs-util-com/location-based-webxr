@@ -138,8 +138,7 @@ describe("the texture units of the programs with the sea", () => {
 
   // Why this test matters: a program with one texture more links on every
   // desktop and leaves the ground undrawn on a phone with 16 units. The next
-  // map must take a unit from another, or share its texture. The fog did not
-  // at first: it had three textures of its own, and there was no globe.
+  // map must take a unit from another, or share its texture, as the fog's do.
   it("fit the 16 units of a phone, without the scene's own textures", async () => {
     for (const imagery of BOTH) {
       for (const [alongView, fog] of [

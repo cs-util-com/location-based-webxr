@@ -52,8 +52,8 @@ const square = (made: CitySurroundings) =>
   made.near.uniforms["fogEdge"]!.value as THREE.Vector3;
 
 describe("surroundingsAtBoot", () => {
-  // WHY THIS TEST MATTERS. The fog is part of the page now: a link without the
-  // key has it, and one with a value of an earlier trial must not lose it.
+  // WHY THIS TEST MATTERS. The fog is part of the page: a link without the key
+  // has it, and one with a value that names no look must not lose it.
   it("is m4 without a key, and reads m2 and off", () => {
     for (const search of ["", "?cityhaze=m4", "?cityhaze=1", "?cityhaze=a"]) {
       expect(surroundingsAtBoot(search), search).toBe("m4");
@@ -171,7 +171,7 @@ describe("createCitySurroundings", () => {
 });
 
 describe("fogPerfSection", () => {
-  // WHY THIS TEST MATTERS. A link without the key now has the fog. A log of it
+  // WHY THIS TEST MATTERS. A link without the key has the fog. A log of it
   // that said nothing of it would be read as the page without.
   it("names the look and how much of it is drawn, also for off", () => {
     const made = createCitySurroundings("m4");

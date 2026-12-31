@@ -2,9 +2,9 @@
  * All that the ground fog looks up, in one texture: how far a place lies beyond
  * the drawn city, the heights of the land, and the noise its banks follow.
  *
- * WHY ONE. A fragment program may read 16 textures on many phones, and the
+ * WHY ONE. A fragment program may read only 16 textures on many phones, and the
  * globe's relief with its sea, its sky and the clouds' shadow already reads 15.
- * Three more did not link there, and with it the globe was gone.
+ * With more than 16 it does not link there, and the globe is not drawn.
  *
  * @see ground-fog-maps.ts.md
  */
