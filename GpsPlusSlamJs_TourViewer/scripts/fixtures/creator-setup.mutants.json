@@ -199,7 +199,7 @@
       "name": "move boundary not set",
       "region": "settle",
       "file": "src/creator-settle.ts",
-      "from": "        movedInVisit.set(d.plan.levelId, visit);",
+      "from": "            changed(levelId) === \"move\" ||",
       "to": ""
     },
     {

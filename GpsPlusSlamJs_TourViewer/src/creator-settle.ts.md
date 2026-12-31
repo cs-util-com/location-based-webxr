@@ -51,10 +51,10 @@ the book, not only the one in hand.
     disagree (F3, D-F3).
   - `showSummary()` - the summary after Finish.
   - `endVisit()` / `reset()` - a visit ended (its refusal goes); a tour
-    closed (its move boundaries and decisions go).
+    closed (its decisions go).
   - `settleUndone(visit)` - the AR strip's Undo took `visit`'s settle
     back (`creator-undo.ts`): that settle's per-code
-    outcomes (the result line), move boundaries and applied decisions go,
+    outcomes (the result line), and applied decisions go,
     so the Finish's result does not report a change the creator took back;
     the visit's log entry, in the draft too, no longer names those codes
     as moved or saved. A code whose change an earlier settle of the visit
@@ -363,10 +363,15 @@ the book, not only the one in hand.
   in `creator-codes.ts`, tagged with its visit and cleared at the
   visit's end. Only the visit log reads it: such a sighting never makes a
   code the one in hand and never corrects anything.
-- **The saved pose is marked** (M3a/M3b review #2): `settleVisit` plans the
-  settle (pure) before logging, and hands every level it re-mints (one
-  per code measured in the visit, M4e) to the log as `saved`, so the
-  summary can grade each stored pose by the visit it came from.
+- **What the settle did to a code is marked**, `saved` with the pose the
+  document has for a code this visit measured or changed, so the summary
+  can grade each stored pose by the visit it came from, and `moved` for one
+  that went to a new spot or back to an earlier one. The visit is read
+  before the settle's step, and its entry written after it
+  (`visitLogger`), so a settle that threw marks no change it did not make;
+  the walk is logged then too. The draft gets the code before the log: a
+  page that dies between the two restores a moved code whose log does not
+  say so, never a move the code did not make.
 - The id is `newVisitId(pageId, arSessionGeneration)` with a random page
   id, so it stays unique across reloads; a visit settled again (a failed
   Finish) replaces its entry.
@@ -411,7 +416,7 @@ It hands these to `judgeCodeSpots` (`code-spot-settle.ts`). The decision
 is applied as follows:
 
 - **undo:** the level is restored with `writeCodeSpots` before anything
-  reads it. It is the visit log's boundary (`movedInVisit`), U3 does not
+  reads it. It is the visit log's boundary, U3 does not
   run, and the result screen says so (the `undo` outcome). It is said from
   the save on: the save stands even when the settle throws after it.
 - **confirm:** the memory is written (the spot the move left becomes a

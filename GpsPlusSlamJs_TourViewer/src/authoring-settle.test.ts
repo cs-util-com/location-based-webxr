@@ -110,6 +110,7 @@ import type { SummaryModel } from "./summary-model.js";
 import type { SummaryPanel } from "./summary-panel.js";
 import { parseVisitLogEntry } from "./visit-log.js";
 import { readCodeSpots } from "./level-spots.js";
+import { storedGeo } from "./visit-settle.js";
 import { readPrintedText } from "./level-printed.js";
 import { qrCodeId } from "gps-plus-slam-app-framework/utils/qr-payload/qr-code-id";
 import { mintQrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-geo-pose-minting";
@@ -10023,6 +10024,72 @@ describe(
       expect(finishErrorLine(a.ctx.tourDocument.state())).toBeNull();
       return a.dom.finishStatus.textContent ?? "";
     }
+
+    // Why: a code logged as moved hides every earlier visit of it from the
+    // summary. A settle that threw saved no new pose, so the code still
+    // stands where those visits measured it.
+    it.each(["a Finish", "the visit's end"])(
+      "logs no move when the settle of %s throws",
+      async (when) => {
+        const store = memoryDraftStore();
+        const a = await draftedCode(store);
+        const code = a.codes.inHand()!;
+        await a.placePin("near the code", [2, 0, -1]);
+        a.endVisit();
+        a.beginVisit();
+        a.setAlignment(yawAlignment(0, [30, 400, 0]));
+        a.seeTheCode();
+        await a.placePin("this visit", [3, 0, -2]);
+        walkThrough(a, 30);
+        if (when === "a Finish") {
+          await failFinishSettle(a);
+        } else {
+          const broken = vi
+            .spyOn(a.ctx.tourDocument, "settleBatch")
+            .mockImplementation(() => {
+              throw new Error("broken");
+            });
+          expect(() => {
+            a.endVisit();
+          }).toThrow("broken");
+          broken.mockRestore();
+        }
+        await flush();
+        const stands = storedGeo(a.codes.savedText(code.id)!);
+        const visits = await loggedVisits(store, code.id);
+        // The visit saw the code: that stays, and is all it says.
+        expect(visits).toHaveLength(2);
+        expect(visits[0]!.savedGeo).toEqual(stands);
+        expect(Object.keys(visits[1]!).sort()).toEqual(["geo", "levelId"]);
+      },
+    );
+
+    // Why: a page that dies between two writes comes back from its draft. A
+    // log that says "moved" beside the code's old pose would hide its
+    // measurements, so the code is written first.
+    it("hands the draft the moved code before the log that says so", async () => {
+      const files = memoryDraftStore();
+      const puts: string[] = [];
+      const store: DraftFileStore = {
+        ...files,
+        put: (key, data) => {
+          puts.push(
+            key.startsWith(visitKey("")) && String(data).includes('"moved"')
+              ? "moved"
+              : key,
+          );
+          return files.put(key, data);
+        },
+      };
+      const a = await draftedCode(store);
+      a.endVisit();
+      await flush();
+      puts.length = 0;
+      await visitSeeing(a, 30);
+      expect(puts.filter((key) => key === "moved")).toHaveLength(1);
+      expect(puts.at(-1)).toBe("moved");
+      expect(puts.length).toBeGreaterThan(1);
+    });
 
     // Why: the spot a code goes back to is saved before the settle's step.
     // A Finish that then throws and the visit's end settle one visit: the
