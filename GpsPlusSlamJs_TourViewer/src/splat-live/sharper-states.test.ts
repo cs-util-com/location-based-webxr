@@ -46,9 +46,9 @@ const back = (
   isSaved: { first?: boolean; sharper?: boolean } = {},
 ) => {
   const first = {
-    ...{ step: 8000, over: "itself", result: result(8000) },
-    saved: isSaved.first === true,
-  } as const;
+    ...({ step: 8000, over: "itself" } as const),
+    ...{ result: result(8000), saved: isSaved.first === true },
+  };
   const sharper = {
     ...{ step: 9000, over: how, saved: isSaved.sharper === true },
     result: how === "itself" ? result(9000, 22) : null,
@@ -141,9 +141,10 @@ describe("each state of a splat that is made sharper", () => {
     ],
     [
       "both, in no storage, the first one saved",
-      [...both, sharpenOffered(3), A.keptChanged(false)].concat(
-        ...[[switched()], saveIt],
-      ),
+      [
+        ...[...both, sharpenOffered(3), A.keptChanged(false)],
+        ...[switched(), ...saveIt],
+      ],
       "save, first | Export splat | sharpen, switch",
       ...(["Saved the first splat", /not saved\.$/] as const),
     ],
@@ -452,10 +453,10 @@ describe("each state of a splat that is made sharper", () => {
     const STILL = /splat of your earlier visit is still here/;
     expect(next([...both, ...saveIt])).toMatch(STILL);
     expect(next([...both, ...saveIt, switched(), ...saveIt])).toBe("");
-    const nowhere = [A.opening(), A.opened({ pieces: 1 })].concat([
-      ...[A.ended(result(8000)), saveChanged("saving")],
-      saveChanged("unproven"),
-    ]);
+    const nowhere = [
+      ...[A.opening(), A.opened({ pieces: 1 }), A.ended(result(8000))],
+      ...[saveChanged("saving"), saveChanged("unproven")],
+    ];
     expect(next(nowhere)).toBe("");
     expect(next([...nowhere, keptChanged(true)])).toMatch(STILL);
     // All was saved and went, and the storage takes nothing since.

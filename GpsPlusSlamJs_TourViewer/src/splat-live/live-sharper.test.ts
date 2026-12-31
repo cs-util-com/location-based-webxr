@@ -111,12 +111,14 @@ describe("making a finished splat sharper", () => {
       return state(v).minutes;
     };
     let step = STEPS;
+    const tooLow: number[] = [];
     for (; step < 11_800; step += 200) {
       const minutes = at(step);
       ms += 2500;
       const price = Math.ceil(((LONG - step) * 1.9 * 25) / 60_000);
-      if (minutes !== null) expect(minutes).toBeGreaterThanOrEqual(price);
+      if (minutes !== null && minutes < price) tooLow.push(step);
     }
+    expect(tooLow).toEqual([]);
     expect(state(v).minutes).toBe(4);
     // No splats are moved from here on: the speed is what counts.
     expect(at(12_000)).toBe(1);

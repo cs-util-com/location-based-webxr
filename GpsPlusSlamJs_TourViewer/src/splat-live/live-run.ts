@@ -725,9 +725,9 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     let which: Which | null = null;
     let unseen = unread;
     for (const one of [best, otherOf(best)]) {
-      const its = one === "first" ? splat : longer;
-      if (which !== null || its === null) continue;
-      if (await shows(its)) which = one;
+      const there = one === "first" ? splat : longer;
+      if (which !== null || there === null) continue;
+      if (await shows(there)) which = one;
       else if (one === "sharper") unseen = true;
     }
     if (which === null) {
