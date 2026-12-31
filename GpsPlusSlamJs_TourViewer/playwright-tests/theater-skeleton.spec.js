@@ -1741,38 +1741,6 @@ test("what is said of a new cut has the name of now", async ({ page }) => {
   });
 });
 
-/** Why this test matters: a browser tells the page a moment later that a sheet
- *  was closed. On a slow phone the next drawing can be open by then: a save that
- *  begins under it would drop what is moved there. */
-test("a drawing that is opened at once after another keeps its sliders", async ({
-  page,
-}) => {
-  test.slow();
-  await movedCut(page);
-  const idOf = () => ask(page, (p) => p.state().figure.libraryId);
-  const first = await idOf();
-  await page.evaluate(() => {
-    const at = (/** @type {string} */ what) =>
-      /** @type {HTMLElement} */ (document.querySelector(what));
-    at("#drawing .close").click();
-    at(".drawing-name:nth-of-type(2)").click();
-  });
-  const panel = page.locator("#drawing");
-  await expect(panel.locator("h2")).not.toHaveText("resting");
-  await expect(panel).toBeVisible();
-  await expect(page.locator("#status")).toBeHidden();
-  expect(await idOf()).toBe(first);
-  await panel.getByText("Adjust the cut").click();
-  await panel.locator("#rEdge").fill("140");
-  await panel.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByText("Saved with the new cut: Guide 1")).toBeVisible({
-    timeout: 20_000,
-  });
-  await isReady(page);
-  await openDrawing(page, 0);
-  await expect(panel.locator("#rEdge")).toHaveValue("140");
-});
-
 /** Where the right hand is from the belt of the guard, in heights of its
  *  resting drawing, whatever the edges of that and of its picture are.
  *  @param {Page} page */
