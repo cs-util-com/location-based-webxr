@@ -1047,15 +1047,16 @@ const SHARDS = [0, 1, 2, 3];
 const RUNS_TIMEOUT_MS = Math.max(120_000, RUNS * 10_000);
 
 /** The runs of every page by their names, each made once (`runOnce`). */
-const runsMade = new Map<string, Promise<void>>();
+const runsMade = new Map<string, Promise<string | undefined>>();
 
-/** `make`'s run on `page`: its own test and the count of the steps made both
- *  wait for the one run, whichever of the two comes first. */
+/** `make`'s run on `page`, and what it lost in words: its own test and the
+ *  count of the steps made both wait for the one run, whichever of the two
+ *  comes first. */
 function runOnce(
   page: string,
   name: string,
-  make: () => Promise<void>,
-): Promise<void> {
+  make: () => Promise<string | undefined>,
+): Promise<string | undefined> {
   const key = `${page}: ${name}`;
   const run = runsMade.get(key) ?? make();
   runsMade.set(key, run);
@@ -1065,23 +1066,26 @@ function runOnce(
 const knownRun = (
   [page, kind]: (typeof KINDS)[number],
   [title, known]: (typeof KNOWN)[number],
-): Promise<void> =>
+): Promise<string | undefined> =>
   runOnce(page, title, async () => {
-    expect(await firstLoss(kind, known, true)).toBeNull();
+    const loss = await firstLoss(kind, known, true);
+    return loss === null ? undefined : JSON.stringify(loss, null, 2);
   });
 
 const randomRuns = (
   [page, kind]: (typeof KINDS)[number],
   shard: number,
-): Promise<void> =>
-  runOnce(page, `part ${String(shard)}`, () => {
+): Promise<string | undefined> =>
+  runOnce(page, `part ${String(shard)}`, async () => {
     const at = KINDS.findIndex(([other]) => other === page);
-    return fc.assert(
+    const details = await fc.check(
       fc.asyncProperty(runArb, async (run) => {
-        expect(await firstLoss(kind, run)).toBeNull();
+        const loss = await firstLoss(kind, run);
+        if (loss !== null) throw new Error(JSON.stringify(loss, null, 2));
       }),
       { numRuns: RUNS, seed: SEED * 100 + at * 10 + shard },
     );
+    return fc.defaultReportMessage(details);
   });
 
 describe.each(KINDS)("%s: a tab closed around a save", (...page) => {
@@ -1090,7 +1094,7 @@ describe.each(KINDS)("%s: a tab closed around a save", (...page) => {
   it.concurrent.each(KNOWN)(
     "%s",
     async (...known) => {
-      await knownRun(page, known);
+      expect(await knownRun(page, known)).toBeUndefined();
     },
     60_000,
   );
@@ -1100,7 +1104,7 @@ describe.each(KINDS)("%s: a tab closed around a save", (...page) => {
   it.concurrent.each(SHARDS)(
     "random steps bring back the tour the page showed last (part %i)",
     async (shard) => {
-      await randomRuns(page, shard);
+      expect(await randomRuns(page, shard)).toBeUndefined();
     },
     RUNS_TIMEOUT_MS,
   );

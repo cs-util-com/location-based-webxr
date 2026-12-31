@@ -19,7 +19,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { openTourFile, type TourSession } from "../tour-session.js";
-import { selectTourDocument, tourDocumentActions } from "../tour-document.js";
+import { tourDocumentActions } from "../tour-document.js";
 import { selectTourDraft, tourDraftActions } from "../tour-draft-slice.js";
 import { editorStore } from "../test-support/editor-store.js";
 import { tourOf } from "../test-support/tour-of.js";

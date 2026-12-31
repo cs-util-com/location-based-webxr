@@ -513,17 +513,19 @@ describe("the optimizer's Worker client", () => {
 // the memory of a decoded picture.
 describe("one picture in a Worker of its own", () => {
   it.each([
-    ["an answer", (w: FakeWorker) => w.answer(KEPT), { reason: "a GIF" }],
-    ["a crash", (w: FakeWorker) => w.crash(), OptimizerCrashed],
+    ["an answer", (w: FakeWorker) => w.answer(KEPT), "kept"],
+    ["a crash", (w: FakeWorker) => w.crash(), "OptimizerCrashed"],
   ])("ends the Worker after %s", async (_what, end, expected) => {
     const w = fakeWorker();
     const picture = new Blob(["p"]);
     const run = pictureInWorker(picture, OPTIMIZER_SETTINGS, () => w);
     expect(w.posted[0]).toMatchObject({ kind: "image", payload: picture });
     end(w);
-    const said = await run.catch((err: unknown) => err);
-    if (typeof expected === "function") expect(said).toBeInstanceOf(expected);
-    else expect(said).toMatchObject(expected);
+    const ended = run.then(
+      (outcome) => outcome.kind,
+      (error: Error) => error.name,
+    );
+    expect(await ended).toBe(expected);
     expect(w.terminated).toBe(true);
   });
 });
