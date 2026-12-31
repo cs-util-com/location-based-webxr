@@ -101,6 +101,8 @@ describe('a pause of the reading', () => {
     const { root, opened, recordings, older } = await setup();
     recordings.pause();
     const read = recordings.read(root);
+    // Until the read stands at its first zip; dropped sooner, it never waits.
+    await wait();
     recordings.stop();
     recordings.resume();
     await read;
