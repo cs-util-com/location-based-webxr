@@ -24,4 +24,4 @@ A walk on one figure: the feet are put where the ground is, the hips go down unt
 
 ## Tests
 
-`figure-walk.property.test.ts`: a standing figure, the same with bent knees and steps of plain shapes, strengths 0.2, 1 and 1.8, directions from the front to the side; that a foot does not slide and legs keep their length also for any seed, direction, strength and time. How it looks was judged by eye. With a recorded head: `figure-acting.property.test.ts`.
+`figure-walk.property.test.ts`: a standing figure, the same with bent knees and steps of plain shapes, strengths 0.2, 1 and 1.8, directions from the front to the side; that a foot does not slide and legs keep their length also for any seed, direction, strength and time. How it looks was judged by eye. With a recorded head: `figure-acting.test.ts`.

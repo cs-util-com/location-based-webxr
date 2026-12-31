@@ -26,4 +26,4 @@ How a recorded head moves a figure with a skeleton: what the figure bears of it,
 
 ## Tests
 
-`figure-acting.property.test.ts`: heads as a phone records them and a wilder one, on nine figures.
+`figure-acting.test.ts`: heads as a phone records them and a wilder one, on nine figures.
