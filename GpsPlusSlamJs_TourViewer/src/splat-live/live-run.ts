@@ -50,6 +50,7 @@ import {
   preparedOf,
   otherOf,
   showsAtReturn,
+  unsaved,
   type Which,
 } from "./live-slice.js";
 import type { LiveSwitches } from "./live-switches.js";
@@ -755,9 +756,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     log.resume(found.run.log);
     for (const line of said) log.line(line);
     const waits = stopped > 0;
-    const half = splat.saved === true || longer?.saved === true;
+    const both = longer === null ? [splat] : [splat, longer];
+    const inFile = both.filter((one) => one.saved === true).length;
+    const how =
+      inFile === 0
+        ? "over and not saved"
+        : inFile === both.length
+          ? "over and saved"
+          : "over, and one of two splats saved";
     log.line(
-      `came back at step ${String(shown.step)}, ${new Date().toISOString()}, ${waits ? `stopped ${String(stopped)} in a row` : half ? "over, and one of two splats saved" : "over and not saved"}; the times count from here`,
+      `came back at step ${String(shown.step)}, ${new Date().toISOString()}, ${waits ? `stopped ${String(stopped)} in a row` : how}; the times count from here`,
     );
     const until = start.job.maxIters;
     store.dispatch(
@@ -902,11 +910,12 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
 
   /** The longer run has its turn from `splat` on. */
   function goOnLonger(splat: KeptSplat): void {
-    const { phase, piece: number } = store.getState();
+    const { phase, piece: number, sharper } = store.getState();
     if (phase !== "preparing" || onePiece === null || firstSplat === null)
       return;
     // In memory, and stored anew where a save had emptied the storage.
-    keeper?.sharpen(onePiece, firstSplat);
+    const saved = sharper?.other.save === "saved";
+    keeper?.sharpen(onePiece, { ...firstSplat, saved });
     begun.set(number, { number, start: onePiece, splat });
     finished.delete(number);
     making = null;
@@ -924,8 +933,6 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     store.dispatch(A.sharpened({ until }));
     // The next moving of splats counts from where the longer run begins.
     const { step, carry } = firstSplat;
-    // What it makes of a saved one is in no file.
-    if (longerSplat !== null) longerSplat = { ...longerSplat, saved: false };
     const begin = longerSplat ?? {
       ...firstSplat,
       carry: { ...carry, lastRefine: step },
@@ -1323,21 +1330,17 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     saved() {
       // What is stored is still needed for the pieces that are to come.
       if (packedPart) return;
-      const { scan, sharper: its, unseen } = store.getState();
-      if (its?.shows === "sharper") {
-        if (longerSplat !== null) longerSplat = { ...longerSplat, saved: true };
-      } else if (firstSplat !== null)
-        firstSplat = { ...firstSplat, saved: true };
-      // A file of one of the two is none of the other.
-      if (its !== null && !(firstSplat?.saved && longerSplat?.saved))
-        return keeper?.savedOne(its.shows);
-      if (its === null && unseen) return keeper?.savedOne("first");
+      const s = store.getState();
+      // Only the store knows what is in a file. One of the two is none of the
+      // other.
+      if (unsaved({ ...s, save: "saved" }).length > 0)
+        return keeper?.savedOne(s.sharper?.shows ?? "first");
       // The photos go with what is stored.
       if (photosStored && onePiece !== null)
         onePiece = { ...onePiece, photos: onePiece.photos.slice(0, 1) };
       offerSharper();
       // The rest of the walk can be made only from the scan.
-      const done = packedWalk ? scan : null;
+      const done = packedWalk ? s.scan : null;
       void keeper?.saved(async () => {
         if (done !== null) await deps.scanDone?.(done);
       });

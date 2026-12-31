@@ -374,6 +374,13 @@ describe("each state of a splat that is made sharper", () => {
       /first splat\. Your first splat is saved already\. Another recording/,
     ],
     [
+      "back in the middle, both saved",
+      back(1, null, { first: true, sharper: true }),
+      "go-on | First splat | -",
+      "Your splat is still here",
+      /first splat\. Both splats are saved already\. Another recording/,
+    ],
+    [
       "back, the first one taken that is saved",
       [...back(1, null, { first: true }), A.goodEnough()],
       "save, first | Export splat | switch",

@@ -88,6 +88,11 @@ Example: `store.dispatch(liveActions.paused())`.
   - `sharperFailed` turns back to the first splat in phase `ended`, with the reason in `failure`;
     what the longer run had shown stays as `other`. The next save, export or switch clears it.
   - **Saved is a run only with both:** `canStartNext` and `canReplace` ask `unsaved`, not `save`.
+  - **`save` is the last word on a splat.** A second save that was closed, failed or is unproven counts as none:
+    whoever saves again may do so because no file came, and then nothing may be let go of. The stored note of the
+    first save stays, so after a reload that splat counts as saved.
+  - `cameBack` takes over what was noted as saved: of a splat alone, of the first one, and of a longer run's
+    newest splat, also where that run can still go on. What it makes from there on is in no file.
   - `switched` turns the picture's side once the run is over, also where it failed with both there (a lost
     picture), only while nothing is saved or exported.
   - A longer run that came back is `returned` with both; Good enough takes the first splat there.

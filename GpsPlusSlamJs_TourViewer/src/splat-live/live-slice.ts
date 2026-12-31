@@ -345,7 +345,7 @@ const liveSlice = createSlice({
         until: number;
         over: RunOver;
         result: RunResult | null;
-        /** It is in a file; only of one that has a sharper one beside it. */
+        /** It is in a file. */
         saved?: boolean;
         /** There is a sharper one that could not be read or shown. */
         unread?: boolean;
@@ -389,7 +389,7 @@ const liveSlice = createSlice({
       s.unseen = a.payload.unread === true;
       const goesOn = sharper?.over === null && sharper.shows === "sharper";
       if (sharper === undefined) {
-        if (s.unseen && a.payload.saved === true) s.save = "saved";
+        if (over !== null && a.payload.saved === true) s.save = "saved";
       } else {
         const first: Side = {
           ...{ kept: { step, result }, enough: s.enough },
@@ -401,7 +401,7 @@ const liveSlice = createSlice({
         s.until = sharper.until;
         s.enough = sharper.over === "enough";
         if (goesOn) s.finished = [];
-        else if (sharper.saved === true) s.save = "saved";
+        if (sharper.saved === true) s.save = "saved";
         if (sharper.shows === "first") turnOver(s);
       }
       const waits =

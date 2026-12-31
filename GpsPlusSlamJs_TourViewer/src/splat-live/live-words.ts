@@ -19,6 +19,7 @@ import {
   type LiveState,
   nextPiece,
   sharpensOnceSaved,
+  otherOf,
   unsaved,
 } from "./live-slice.js";
 
@@ -192,7 +193,12 @@ export function wordsOf(s: LiveState): Words {
     case "asking":
       return asks(s);
     case "returned":
-      return turnedAway(s) ?? afterSave(s) ?? words(HERE, afterReturn(s));
+      return (
+        turnedAway(s) ??
+        // Of the two nothing can be saved before one of them is chosen.
+        (s.sharper === null ? afterSave(s) : null) ??
+        words(HERE, afterReturn(s))
+      );
     case "preparing":
       return words(
         STAGE[s.stage],
@@ -427,6 +433,16 @@ function afterReturnOfSeveral(s: LiveState): string {
 const often = (s: LiveState): string =>
   s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
 
+/** Which of the two splats of a longer run that can go on are in a file. */
+function savedAlready(s: LiveState): string {
+  const left = unsaved(s);
+  if (left.length === 0) return "Both splats are saved already.";
+  const [only] = left.length === 1 ? left : [];
+  return only === undefined
+    ? ""
+    : `Your ${otherOf(only)} splat is saved already.`;
+}
+
 /** What a run that came back can do, and that going on may not help. */
 function afterReturn(s: LiveState): string {
   if (s.goal > 1) return afterReturnOfSeveral(s);
@@ -436,10 +452,7 @@ function afterReturn(s: LiveState): string {
       : s.stopped < 2
         ? "Go on making it sharper, or take your first splat."
         : `It stopped ${often(s)} at this point. Take your first splat, or try once more.`;
-    const isSaved = s.sharper.other.save === "saved";
-    return joined(
-      ...[how, isSaved ? "Your first splat is saved already." : "", REPLACES],
-    );
+    return joined(how, savedAlready(s), REPLACES);
   }
   if (!canTrain(s))
     return `This browser cannot go on with it right now, but you can keep it like this. ${REPLACES}`;

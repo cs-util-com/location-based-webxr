@@ -61,7 +61,8 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   pieces are still to be made: after a save from the pause, or after a stop. For a run of a scan it calls `scanDone(scan)` first:
   a crash in between leaves the run, which can be saved again. **Of two splats a save takes the shown one:** while
   the other is in no file, `saved()` only notes which one is (`savedOne`), and the stored run, the photos and
-  the scan stay. It does not call it where the file has
+  the scan stay. What is in a file is asked of the store alone (`unsaved`), so what the card says and what is let
+  go of are one answer. It does not call it where the file has
   fewer splats than the walk has pieces ("Only the first", or a piece that was left out). Without a `keeper` nothing is stored.
 - **`sharpen()` goes on with a finished splat** in a plan twice as long (`run-plan.ts`), with the
   same photos and positions, in a new worker. It is offered with its minutes at the first run's own

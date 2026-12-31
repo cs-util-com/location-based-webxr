@@ -622,6 +622,74 @@ describe("saving one of the two splats", () => {
     }
   });
 
+  const LEFT = /is still here/;
+
+  // Why this test matters: the storage is emptied once both are in files, so
+  // the card must not name one of them as still here then. A tab that dies
+  // right after the tap must not make the page forget the file.
+  it("remembers the first file where the longer run died at its start", async () => {
+    const { bed, v } = await over();
+    expect(await save(v)).toBe("splat 8000");
+    await sharpen(v);
+    await v.dies();
+    const back = await settled(visit(bed));
+    expect(wordsOf(state(back)).head).toBe("Saved");
+    expect(wordsOf(state(back)).line).not.toMatch(/never saved/);
+    await sharpen(back);
+    await end(back, LONG, 22);
+    expect(await save(back)).toBe("splat 16000");
+    expect(wordsOf(state(back)).line).not.toMatch(LEFT);
+    expect(await bed.keys()).toEqual([]);
+  });
+
+  // Why this test matters: whoever saves again may do so because no file came.
+  // Unless that save comes to something, that splat must stay stored.
+  it.each(["idle", "failed", "unproven"] as const)(
+    "lets go of nothing after a second save that ended as %s",
+    async (how) => {
+      const { bed, v } = await over();
+      await sharpen(v);
+      await end(v, LONG, 22);
+      await save(v);
+      v.store.dispatch(A.saveChanged("saving"));
+      v.store.dispatch(A.saveChanged(how));
+      v.run.switchSplat();
+      expect(await save(v)).toBe("splat 8000");
+      expect(wordsOf(state(v)).line).toMatch(
+        /Your sharper splat is still here and not saved\.$/,
+      );
+      expect(await bed.keys()).toHaveLength(4);
+      v.run.switchSplat();
+      expect(await save(v)).toBe("splat 16000");
+      expect(wordsOf(state(v)).line).not.toMatch(LEFT);
+      expect(await bed.keys()).toEqual([]);
+    },
+  );
+
+  // Why this test matters: the longer run's newest splat can be saved before
+  // its end. A reload that forgets it says of a splat that is gone that it is
+  // still here.
+  it("remembers the file of a longer run that can go on", async () => {
+    const { bed, v } = await over();
+    await sharpen(v);
+    await v.splat(9000);
+    v.say({ type: "failed", say: "It broke.", card: true });
+    await idle();
+    v.run.switchSplat();
+    expect(await save(v)).toBe("splat 9000");
+    await v.dies();
+    const back = await settled(visit(bed));
+    expect(wordsOf(state(back))).toEqual({
+      head: "Your splat is still here",
+      line: "Go on making it sharper, or take your first splat. Your sharper splat is saved already. Another recording takes its place.",
+    });
+    back.run.goodEnough();
+    await idle();
+    expect(await save(back)).toBe("splat 8000");
+    expect(wordsOf(state(back)).line).not.toMatch(LEFT);
+    expect(await bed.keys()).toEqual([]);
+  });
+
   // Why this test matters: the photos are what makes the other one sharper, so
   // they must not go with the first file either.
   it("does not let the photos go", async () => {
