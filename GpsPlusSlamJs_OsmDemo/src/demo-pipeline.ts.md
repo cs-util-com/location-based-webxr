@@ -11,7 +11,7 @@ path, with no DOM in it.
   `features()`, `loadedTiles()` and `tileResult(tile)` (a held cell's data as it
   was fetched, for the city's cell-by-cell build), static `chunkFor(position)`
   - `geoEvent(position, category, now, signal?, options?)` →
-    `{ event, stats }`. `options.overlapMinutes` is the C#'s handover window;
+    `{ event, stats, missingTile }`. `options.overlapMinutes` is the C#'s handover window;
     omit it for the production default and pass `0` for an explicitly picked
     time, which is a request for THAT slot rather than a statement about
     arriving (see `nextEventTime`).
@@ -70,6 +70,8 @@ path, with no DOM in it.
       both. `settledRatings` would close this for more downloads
       ([what it costs and how often it happens](../docs/2026-12-31-1751-quest-heat-by-held-tiles-followup.md)).
     - **A tile that does not load ends the search** without a quest for the tile.
+      `missingTile` names it, so that the caller can report a failed download
+      instead of "no quest"; it is `undefined` when all needed map was there.
       The rest of the batch, or the next one, would give another quest than the
       device beside it has.
     - **Bound:** a tile that did not load is asked for again only when another tile

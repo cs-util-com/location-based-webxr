@@ -27,6 +27,8 @@
  * @see geo-event-stats.ts.md
  */
 
+import type { GeoEvent } from "osm-h3";
+
 /** One search's counters and timings. Plain data — it crosses a worker. */
 export interface GeoEventStats {
   /** Cells whose heat the search read: the ground its climbs looked at. */
@@ -79,6 +81,18 @@ export interface GeoEventStats {
    * the climbs of a batch is left out. What the house checks score is in it.
    */
   readonly climbMs: number;
+}
+
+/** What a search answers. Plain data, it crosses a worker. */
+export interface GeoEventAnswer {
+  readonly event: GeoEvent;
+  readonly stats: GeoEventStats;
+  /**
+   * The map tile that the player's own ground needs and that did not load, or
+   * `undefined` when all of it was there. With one, an event without a pick
+   * says nothing about whether there is a quest.
+   */
+  readonly missingTile?: string | undefined;
 }
 
 /** Milliseconds, rounded for display — sub-millisecond precision is noise. */

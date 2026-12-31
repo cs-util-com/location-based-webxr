@@ -50,7 +50,7 @@ import {
   latLngToCell,
 } from "h3-js";
 import { searchHousesOf } from "./geo-event-houses.js";
-import type { GeoEventStats } from "./geo-event-stats.js";
+import type { GeoEventAnswer } from "./geo-event-stats.js";
 import { nowMs } from "./monotonic-clock.js";
 import { inPieces } from "./worker/in-pieces.js";
 
@@ -972,8 +972,8 @@ export class DemoPipeline {
    * on the new map.
    *
    * **A tile that does not load ends the search**, and the user's tile has no
-   * event. Judging the rest of a batch, or the next batch, would give this device
-   * another event than its neighbour.
+   * event; `missingTile` names it. Judging the rest of a batch, or the next
+   * batch, would give this device another event than its neighbour.
    *
    * **The downloads are bounded**: a tile is asked for once, and one that did not
    * load again only when another tile came while the search ran. The ground that
@@ -987,7 +987,7 @@ export class DemoPipeline {
     now: number,
     signal?: AbortSignal,
     options?: { readonly overlapMinutes?: number },
-  ): Promise<{ event: GeoEvent; stats: GeoEventStats }> {
+  ): Promise<GeoEventAnswer> {
     // THE OVERLAP IS THE CALLER'S, and only because a user can pick a time now
     // (W6). It shifts the instant forward BEFORE the rounding, so the default
     // five minutes turn a request for 18:00 into 18:15 — right for "find me one
@@ -1121,6 +1121,8 @@ export class DemoPipeline {
     // it, so it is searched whatever it costs.
     const ensureStart = nowMs();
     let tilesFetched = 0;
+    /** The map tile the last round asked for in vain, if any. */
+    let missingTile: string | undefined;
     /** Asks for a tile. One that does not come must not fail the call. */
     const bring = async (missing: string): Promise<void> => {
       throwIfAborted(signal);
@@ -1134,6 +1136,7 @@ export class DemoPipeline {
         tilesFetched += 1;
       } catch {
         throwIfAborted(signal);
+        missingTile = missing;
       }
     };
     /**
@@ -1146,6 +1149,7 @@ export class DemoPipeline {
       let held: number;
       do {
         held = this.loaded.size;
+        missingTile = undefined;
         await searchIn([tile]);
         if (this.loaded.size !== held) continue;
         const [missing] = ground.takeMissingTiles();
@@ -1218,6 +1222,7 @@ export class DemoPipeline {
         ensureMs,
         climbMs,
       },
+      missingTile,
     };
   }
 

@@ -15,6 +15,8 @@ The shape of a geo-event search's cost, and the one line that reports it.
     over all tiles, without the scoring before the climbs of each batch; all else is
     `ensureMs`. Ground that is scored only for a house check, such as the area in a
     hall, counts as `climbMs`.
+- `GeoEventAnswer`: `event`, `stats` and `missingTile`, the map tile that did not
+  load for the player's own ground (`undefined` when all of it was there).
 - `describeGeoEventStats(stats): string` — one line, phases first.
 
 ## Invariants & assumptions

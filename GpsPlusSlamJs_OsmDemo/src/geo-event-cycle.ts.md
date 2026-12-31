@@ -33,10 +33,15 @@ failure without destroying the map.
 - **The search rejects** → `nonFatalError("geo-event failed: …")`, and the
   previously found event stays published. Deliberately **not** `fetchFailed`,
   which would clear the snapshot and all three selections (DEC-W2a).
+- **A map tile did not load** (`missingTile` in the answer) →
+  `nonFatalError("geo-event incomplete: …")`. Without a pick the previously found
+  event stays and nothing is republished; with one (a neighbour's), it is
+  published, and the message comes after the refresh, which writes the status
+  line itself.
 - **The republish rejects** → `nonFatalError("geo-event republish failed: …")`,
   with the search's own result left standing. Unreachable with the real wiring,
   because `latestOnly` never rejects — which is why it has a test.
-- **Nothing was found** → not an error. The empty event is published like any
+- **Nothing was found, with all map loaded** → not an error. The empty event is published like any
   other, which is what takes the previous search's markers down and lets the
   label say "No event nearby · searched 7 tiles".
 

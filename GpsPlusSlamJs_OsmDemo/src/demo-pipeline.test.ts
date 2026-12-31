@@ -1009,13 +1009,15 @@ describe("DemoPipeline.geoEvent", () => {
     };
     const pipeline = new DemoPipeline({ source: offline, table: TABLE });
 
-    const { stats } = await pipeline.geoEvent(
+    const { stats, missingTile } = await pipeline.geoEvent(
       AT,
       "walkable",
       1_700_000_000_000,
     );
 
     expect(stats.tilesFetched).toBe(0);
+    // The caller must be able to tell "no quest here" from "not all map came".
+    expect(missingTile).toBeDefined();
     // It still climbed: one unreachable tile must not fail the whole event.
     expect(stats.climbsStarted).toBeGreaterThan(0);
   });
@@ -1024,12 +1026,13 @@ describe("DemoPipeline.geoEvent", () => {
     const pipeline = new DemoPipeline({ source: wideSource(), table: TABLE });
     await pipeline.update(AT, "walkable");
 
-    const { event } = await pipeline.geoEvent(
+    const { event, missingTile } = await pipeline.geoEvent(
       AT,
       "walkable",
       1_700_000_000_000,
     );
 
+    expect(missingTile).toBeUndefined();
     expect(event.picks.length).toBeGreaterThan(0);
     // Not `unknown`: the ensure step must have covered wherever the climb
     // settled, or the answer depended on what happened to be loaded.
