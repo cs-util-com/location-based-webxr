@@ -352,10 +352,13 @@ function beyond({ count, bones, shares, joints, x, y }: FigureSkin): Side[] {
   return isMore(left, right) ? ["L"] : [];
 }
 
+const heldIn = (skin: FigureSkin): Side[] =>
+  SIDES.filter((side) => skin.held.some((h) => h.side === side));
+
 /** The hands with something stiff in them, or that are held still as if they
  *  had: a blade is too wide to be taken for something held. */
 function ladenIn(skin: FigureSkin): Side[] {
-  const held = SIDES.filter((side) => skin.held.some((h) => h.side === side));
+  const held = heldIn(skin);
   return held.length > 0 ? held : beyond(skin);
 }
 
@@ -376,12 +379,11 @@ function armsOf(
   /** The arm with something in its hand, or at least one that is held still as
    *  if it had, or one with much more beyond its hand: a blade is too wide to
    *  be taken for something held. Else the one that goes farther. */
-  const held = SIDES.filter((side) => skin.held.some((h) => h.side === side));
-  const far = beyond(skin);
+  const held = heldIn(skin);
   const stiff = SIDES.filter((side) => !limbs[`arm${side}`].swings);
   const holder =
-    [held, stiff, far].find(({ length }) => length === 1)?.[0] ?? free;
-  return { free, holder, laden: held.length > 0 ? held : far };
+    [held, stiff, beyond(skin)].find(({ length }) => length === 1)?.[0] ?? free;
+  return { free, holder, laden: ladenIn(skin) };
 }
 
 /** The movements for one figure, still without what it bears as a whole. */

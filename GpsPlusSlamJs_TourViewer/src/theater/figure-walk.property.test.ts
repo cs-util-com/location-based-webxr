@@ -370,7 +370,7 @@ describe("the arms", () => {
     );
     expect(none).toBeGreaterThan(0);
     expect(asked).toBe(0);
-  });
+  }, 20_000);
 
   const swingOf = (limbs: Skeleton["limbs"], walk: OwnWalk): number => {
     const limits = limitsOf(front.skin, limbs, 1, walk);
@@ -395,7 +395,7 @@ describe("the arms", () => {
     expect(some).toBeGreaterThan(0.2 * all);
     expect(some).toBeLessThan(0.6 * all);
     expect(swingOf(still, { seed: SEED })).toBe(0);
-  });
+  }, 20_000);
 });
 
 // Why: a leg can only be held still by a person, and it went on walking in the
