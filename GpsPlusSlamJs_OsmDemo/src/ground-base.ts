@@ -35,6 +35,12 @@ interface PlacedCut {
   readonly heightM: number;
 }
 
+/**
+ * Set to true in the `userData` of a see-through material that `paintCity`
+ * should fade by its alpha in place of its colour.
+ */
+export const LEAVES_BY_STRENGTH = "leavesByStrength";
+
 export interface GroundBaseOptions {
   /** The ground's lit material, with or without the land-use tint. */
   readonly lit: THREE.Material;
@@ -181,7 +187,6 @@ export function feedGlobeGround(
 
 const DECLARATIONS = `
 varying vec2 vGroundBaseXZ;
-#define GROUND_BASE
 varying float vGroundBaseY;
 uniform float baseOn;
 uniform vec3 baseNear;
@@ -199,8 +204,6 @@ uniform vec3 baseSquare;
 uniform sampler2D baseCut;
 uniform vec4 baseCutPlace;
 ${GROUND_BASE_GLSL}
-// The water the last \`groundBaseHere\` found, 0 to 1, for a later patch.
-float groundBaseWater = 0.0;
 // The height over the sea. The rim is drawn lowered by the Earth's curve
 // (worker/rim-blend.ts): 2 to 5 m, which made the rivers land there.
 float groundHeightHere() {
@@ -233,7 +236,6 @@ vec3 groundBaseHere( float painted ) {
   float heightM = groundHeightHere();
   float water = groundWater( ( 1.0 - sum.a ) * known, groundSeaAt( heightM ), 0.0, baseHeights.y, heightM );
   float land = 1.0 - max( water, painted );
-  groundBaseWater = 1.0 - land;
   return mix( mix( baseNear, baseSea, ( 1.0 - land ) * baseSeaMix ), groundBaseColour( baseNear, baseSea, sum.rgb, sum.a, land, baseLandMix, baseSeaMix, basePicture, baseGain ), known );
 }`;
 
@@ -268,14 +270,25 @@ if ( baseOn > 0.0 ) {
 #define ATM_HAZE_WATER groundFarWater
 #endif`;
 
-/** The ground's own edge: there the houses leave first. */
-const CITY = `
-if ( baseOn > 0.0 ) {
+/** What a house keeps of itself. At the ground's own edge they leave first. */
+const CITY_SHARE = `
   vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
   float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
-  float own = basePaint * inside;
+  float own = basePaint * inside;`;
+
+const CITY = `
+if ( baseOn > 0.0 ) {${CITY_SHARE}
   if ( own < 1.0 ) diffuseColor.rgb = mix( groundBaseHere( 0.0 ), diffuseColor.rgb, own );
   diffuseColor.rgb *= baseLift;
+}`;
+
+/**
+ * What is drawn in its hue at full strength cannot go over into a colour, so
+ * it leaves by its strength, with the same share as the houses.
+ */
+const CITY_STRENGTH = `
+if ( baseOn > 0.0 ) {${CITY_SHARE}
+  diffuseColor.a *= own;
 }`;
 
 /** The ramp has no light of its own: the base takes the flat ground's. */
@@ -301,7 +314,7 @@ function noCut(): THREE.DataTexture {
 }
 
 /** The light a flat, unshadowed, matte ground gives back per unit colour. */
-function flatGroundLight(
+export function flatGroundLight(
   scene: THREE.Scene,
   sky: THREE.Color | undefined,
   into: THREE.Vector3,
@@ -427,7 +440,9 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     const { fog } = material as THREE.Material & { fog?: boolean };
     if (fog !== true || material instanceof THREE.ShaderMaterial) return;
     if (material instanceof THREE.SpriteMaterial) return;
-    install(material, "city", CITY);
+    if (material.userData[LEAVES_BY_STRENGTH] === true) {
+      install(material, "city-strength", CITY_STRENGTH);
+    } else install(material, "city", CITY);
   };
   return {
     near,

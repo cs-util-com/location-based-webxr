@@ -60,6 +60,7 @@ import {
 } from "osm-h3/three";
 
 import { AREA_LIFT_M, RENDER_ORDER, groundLift } from "./layer-order.js";
+import { LEAVES_BY_STRENGTH } from "./ground-base.js";
 import type { LayerSet } from "./layers.js";
 import { PLATE_COLOUR } from "./surface-colours.js";
 import type { TransferableMesh } from "./worker/protocol.js";
@@ -466,6 +467,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
           // disagreement the store was introduced to prevent.
           const object = areaObject(tiles, context.colourForScore(medianScore));
           object.position.y = AREA_LIFT_M;
+          object.material.userData[LEAVES_BY_STRENGTH] = true;
           // THE ID A CLICK RESOLVES TO. `building-view.ts` adds every object
           // carrying this key to the raycast set, so the marker and the
           // membership are one fact rather than two that can disagree.

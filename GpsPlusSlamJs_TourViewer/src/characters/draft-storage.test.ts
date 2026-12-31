@@ -24,7 +24,8 @@ describe("the description of the next character", () => {
     expect(storedDescription(storage)).toBe("a red fox");
   });
 
-  // Why: the words of a finished character would describe the next one.
+  // Why: with that page a character was finished when it was saved. Now each
+  // picture is saved as it is opened, and the words stay for another try.
   it("is empty once that character was saved", () => {
     const storage = memoryStorage();
     storage.setItem(KEY, JSON.stringify({ ...OLD, savedId: "x" }));

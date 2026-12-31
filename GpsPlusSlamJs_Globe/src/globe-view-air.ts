@@ -30,12 +30,14 @@
 import type { Ellipsoid } from "3d-tiles-renderer";
 import * as THREE from "three";
 
-import type { HazeSource } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
+import type {
+  HazeGroundLayer,
+  HazeSource,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import {
   EARTH_ATMOSPHERE,
   mieExtinctionForVisibility,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
-import type { HazeGroundLayer } from "gps-plus-slam-app-framework/visualization/atmosphere/haze-ground-layer";
 
 import { createGlobeAir, type AirParams } from "./globe-air.js";
 import {

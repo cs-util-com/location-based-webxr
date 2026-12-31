@@ -12,8 +12,8 @@ import { answerHosts, gotoEditor } from "./editor3d-fixture.js";
  * here, and check what a creator sees: a 3D view whose code cannot load is
  * said on a page of its own (`#view3d-failed`), the tour still open behind
  * it; a later try that shows the view takes that page away; a first frame
- * that fails leaves nothing of the view behind; and seventeen opens never
- * run out of the browser's WebGL contexts.
+ * that fails leaves nothing of the view behind; and each open gives the
+ * last view's WebGL context back.
  */
 
 /**
@@ -134,41 +134,76 @@ test("a 3D view whose first frame fails is said on its page, with nothing left",
   await expect(page.locator("#view3d-credits")).toBeEmpty();
 });
 
-// Why: each open makes a WebGL renderer, and a renderer's dispose() does
-// not give its context back; anything still holding the renderer (the
-// code squares' shared face texture did, through its dispose listener)
-// keeps it alive too. A creator opening tour after tour would reach the
-// browser's limit (16 in Chromium), which then drops the oldest context -
-// the next 3D view's among them. Seventeen opens must never warn of too
-// many contexts: a leak of one context per open shows from the 16th, and
-// one more keeps a spare.
-test("opening a tour seventeen times keeps the browser's WebGL contexts free", async ({
-  page,
-}) => {
-  test.setTimeout(480_000);
-  /** @type {string[]} */
-  const warnings = [];
-  page.on("console", (message) => {
-    if (/too many active webgl contexts/i.test(message.text())) {
-      warnings.push(message.text());
+/**
+ * Before the page's first script: keep every WebGL context any canvas of
+ * the page hands out. Kept by a strong reference, so a context whose
+ * canvas nobody holds any more is still counted until it is given back.
+ * @param {import("@playwright/test").Page} page
+ */
+async function keepContexts(page) {
+  await page.addInitScript(() => {
+    const made = /** @type {Set<WebGLRenderingContext>} */ (new Set());
+    /** @type {any} */ (window).__webglMade = made;
+    for (const proto of [
+      HTMLCanvasElement.prototype,
+      OffscreenCanvas.prototype,
+    ]) {
+      const real = proto.getContext;
+      /** @type {any} */ (proto).getContext = function (
+        /** @type {string} */ kind,
+        /** @type {unknown[]} */ ...rest
+      ) {
+        const context = /** @type {any} */ (real).call(this, kind, ...rest);
+        if (context !== null && /webgl/.test(kind)) made.add(context);
+        return context;
+      };
     }
   });
+}
+
+/**
+ * The contexts made so far, and whose canvas each one not lost has: the
+ * shown 3D view's, or another ("stray").
+ * @param {import("@playwright/test").Page} page
+ */
+function contexts(page) {
+  return page.evaluate(() => {
+    const made = [
+      .../** @type {Set<WebGLRenderingContext>} */ (
+        /** @type {any} */ (window).__webglMade
+      ),
+    ];
+    const shown = document.querySelector("#view3d canvas");
+    return {
+      made: made.length,
+      live: made
+        .filter((context) => !context.isContextLost())
+        .map((context) => (context.canvas === shown ? "view" : "stray")),
+    };
+  });
+}
+
+// Why: each open makes a WebGL renderer, and a renderer's dispose() does
+// not give its context back. A creator opening tour after tour would reach
+// the browser's limit (16 in Chromium), which then drops the oldest
+// context - the next 3D view's among them. So after each open the shown
+// view's context is the only one not given back; a leak of one context per
+// open shows at the second. The count is stricter than the browser's: a
+// context left to the garbage collector is a leak here. It does not see a
+// context made in a worker, nor a leak that starts after the third open.
+test("opening a tour again gives the last 3D view's WebGL context back", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
   // The sample is never edited here, so no open asks about unsaved work;
   // should one ask, it goes on.
   page.on("dialog", (dialog) => void dialog.accept());
   await answerHosts(page);
-  // Each open goes straight at the tour, the globe's heavy clouds off
-  // (`gotoEditor`): with them each menu click waits on frames of about
-  // 0.7 s here, which ran past the budget on a slower CI runner. The
-  // contexts are the renderer's, made and given back per open whatever
-  // the view draws; seventeen, since fewer than Chromium's 16 could
-  // not show a leak.
+  await keepContexts(page);
   await openExample(page);
-  for (let i = 0; i < 17; i++) {
-    // Each open's time in the run's log: the budget above moves only on
-    // these numbers, never on a guess.
-    const started = Date.now();
-    if (i > 0) {
+  let made = 0;
+  for (const open of ["first", "second", "third"]) {
+    if (open !== "first") {
       await openAnother(page);
       await expect(page.locator("#open-modal")).toBeVisible();
       await page.locator(".start-choice:has(#start-example)").click();
@@ -182,9 +217,12 @@ test("opening a tour seventeen times keeps the browser's WebGL contexts free", a
       timeout: 60_000,
     });
     await expect(page.locator("#view3d canvas")).toHaveCount(1);
-    console.log(
-      `open ${String(i + 1)} of 17: ${String(Date.now() - started)} ms`,
-    );
+    await expect
+      .poll(async () => (await contexts(page)).live, `the ${open} open`)
+      .toEqual(["view"]);
+    // The open made a context of its own, and the count saw it.
+    const now = (await contexts(page)).made;
+    expect(now, `made by the ${open} open`).toBeGreaterThan(made);
+    made = now;
   }
-  expect(warnings).toEqual([]);
 });

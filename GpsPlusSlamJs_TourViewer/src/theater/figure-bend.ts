@@ -9,6 +9,7 @@
 
 import { MathUtils } from "three";
 import { BONE, BONES, MOST_BONES, type FigureSkin } from "./figure-skin";
+import { bendWalk, type WalkPose } from "./figure-walk";
 import { LIMBS, type LimbName, type Spot } from "./skeleton";
 
 /** One limb against how it was drawn, radians, counter-clockwise as the
@@ -41,6 +42,8 @@ export interface Moment {
   /** How much taller the head and the whole of it are, as when it speaks. */
   readonly stretch: number;
   readonly rise: number;
+  /** All of a walk; then of the others only `turn` and `headTurn` count. */
+  readonly walk?: WalkPose;
 }
 
 const HANGS: LimbTurn = Object.freeze({ upper: 0, lower: 0 });
@@ -118,6 +121,16 @@ function gripOf(
   ];
 }
 
+/** A point in the middle of a longer side stays on it, or the mesh opens
+ *  there. */
+function tie({ ties }: FigureSkin, out: Float32Array): void {
+  for (let t = 0; t < ties.length; t += 3) {
+    const [middle, a, b] = [ties[t]!, ties[t + 1]!, ties[t + 2]!];
+    out[2 * middle] = (out[2 * a]! + out[2 * b]!) / 2;
+    out[2 * middle + 1] = (out[2 * a + 1]! + out[2 * b + 1]!) / 2;
+  }
+}
+
 /**
  * Puts the place of each point of `skin` at the moment `m` into `out`, x and y
  * of one after the other: parts of the height, y from the ground. Says how far
@@ -128,6 +141,12 @@ export function bendFigure(
   m: Moment,
   out: Float32Array,
 ): number {
+  if (m.walk !== undefined) {
+    // Its feet are where the ground is, some nearer and some farther.
+    bendWalk(skin, m.walk, out);
+    tie(skin, out);
+    return 0;
+  }
   const { count, x, y, bones, shares, head, room, down } = skin;
   const { neck, hips, headH, joints } = skin;
   const { nod } = m;
@@ -196,14 +215,7 @@ export function bendFigure(
       out[2 * i + 1]! += k * (g[1]! * ox + g[3]! * oy + g[5]! - softY);
     }
   }
-  // A point in the middle of a longer side stays on it, or the mesh opens
-  // there.
-  const { ties } = skin;
-  for (let t = 0; t < ties.length; t += 3) {
-    const [middle, a, b] = [ties[t]!, ties[t + 1]!, ties[t + 2]!];
-    out[2 * middle] = (out[2 * a]! + out[2 * b]!) / 2;
-    out[2 * middle + 1] = (out[2 * a + 1]! + out[2 * b + 1]!) / 2;
-  }
+  tie(skin, out);
 
   let lowest = Infinity;
   for (const { corners, parts } of skin.soles) {
@@ -231,6 +243,9 @@ export interface Strain extends Stretch {
   readonly beside: Stretch;
   /** One of them lies the other way round. */
   readonly isFolded: boolean;
+  /** Of its `seams`, which do not count for the others: the part of the figure
+   *  that is folded there, and the longest that a length became. */
+  readonly seams: { readonly folded: number; readonly most: number };
 }
 
 /** How far the mesh is stretched, pressed and folded at the places `at`. */
@@ -240,15 +255,17 @@ export function strainOf(
     x,
     y,
     beside,
+    seams,
     firm = index.length,
   }: Pick<FigureSkin, "index" | "x" | "y"> &
-    Partial<Pick<FigureSkin, "beside" | "firm">>,
+    Partial<Pick<FigureSkin, "beside" | "firm" | "seams">>,
   at: Float32Array,
   isAway = false,
 ): Strain {
   const most = [0, 0];
   const least = [Infinity, Infinity];
   let isFolded = false;
+  let [folded, longest, all] = [0, 0, 0];
   const turned = isAway ? -1 : 1;
   for (let t = 0; t < firm; t += 3) {
     const o = index[t]!;
@@ -267,12 +284,21 @@ export function strainOf(
     const p = Math.sqrt((a + d) ** 2 + (b - c) ** 2);
     const q = Math.sqrt((a - d) ** 2 + (b + c) ** 2);
     const which = beside?.[t / 3] ?? 0;
+    const size = Math.abs(dx * dy);
+    all += size;
+    if (seams?.[t / 3] === 1) {
+      const now = turned * (a * d - b * c);
+      if (now < 0) folded -= now * size;
+      longest = Math.max(longest, (p + q) / 2);
+      continue;
+    }
     most[which] = Math.max(most[which]!, (p + q) / 2);
     least[which] = Math.min(least[which]!, Math.abs(p - q) / 2);
     isFolded ||= turned * (a * d - b * c) <= 0;
   }
   return {
     ...{ most: most[0]!, least: least[0]!, isFolded },
+    seams: { folded: all > 0 ? folded / all : 0, most: longest },
     beside: { most: most[1]!, least: least[1]! },
   };
 }

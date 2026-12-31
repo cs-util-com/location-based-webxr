@@ -617,8 +617,26 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
   await expect(back).toHaveText(/Back to the tour/);
   await expect(dialog).toBeVisible();
 
-  // A second picture is still being cut when "Back" is pressed.
+  // One that nobody waited for, because another one was opened meanwhile, holds
+  // "Back" up in the same way: its fault is only said in a note.
   const b64 = String(await page.evaluate(drawSheet));
+  for (const [name, data] of [
+    ["left-behind.png", isOut],
+    ["after-it.png", b64],
+  ]) {
+    await maker.locator("#file").setInputFiles({
+      ...{ name: String(name), mimeType: "image/png" },
+      buffer: Buffer.from(String(data), "base64"),
+    });
+  }
+  await back.click();
+  await expect(
+    maker.locator("#notes .bad", { hasText: "left-behind.png" }),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(back).toHaveText(/Back to the tour/, { timeout: 60_000 });
+  await expect(dialog).toBeVisible();
+
+  // A second picture is still being cut when "Back" is pressed.
   await maker.locator("#file").setInputFiles({
     name: "second.png",
     mimeType: "image/png",
@@ -628,9 +646,10 @@ test("the maker over the editor: whole on a phone and a desktop, Escape goes one
   await expect(back).toHaveText("Saving...");
   await expect(dialog).toBeHidden({ timeout: 60_000 });
   const onDevice = page.locator("#characters-lib li");
-  await expect(onDevice).toHaveCount(2, { timeout: 30_000 });
+  await expect(onDevice).toHaveCount(3, { timeout: 30_000 });
   await expect(onDevice.filter({ hasText: "Ranger Rita" })).toHaveCount(1);
   await expect(onDevice.filter({ hasText: "Guide 1" })).toHaveCount(1);
+  await expect(onDevice.filter({ hasText: "Guide 2" })).toHaveCount(1);
 
   // "Rename or delete" begins with the list. With nothing open Escape leaves,
   // as it does without a frame.

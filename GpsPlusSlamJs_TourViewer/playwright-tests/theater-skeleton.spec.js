@@ -206,6 +206,21 @@ const smallSheet = (page) => page.evaluate(drawSheet).then(String);
  * strike in the stance of the first drawing is bent, that a lunge is shown as
  * it is and says so, and that a sheet that was refused is no figure.
  */
+// Why: whoever is sent the link sees the walk at once, on a phone, without a tap.
+test("the address opens the page at its walking copy", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/theater-skeleton.html?show=walking");
+  await isReady(page);
+  const { x, y } = /** @type {any} */ (
+    await ask(page, (p) => p.copyAt("walking"))
+  );
+  expect(Math.abs(x - 180)).toBeLessThan(20);
+  expect(y).toBeGreaterThan(100);
+  expect(y).toBeLessThan(500);
+  const { px } = /** @type {any} */ (await ask(page, (p) => p.state().view));
+  expect(px).toBeGreaterThan(180);
+});
+
 test("a sheet of 16: bent in the stance, as it is in a lunge, refused in words", async ({
   page,
 }) => {

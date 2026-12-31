@@ -8,7 +8,8 @@ The character maker: a person brings a drawn sheet, puts the points of the figur
 
 - `?start=new` begins with a new character: a built-in figure is on the canvas, not the newest character, and "New character" is open.
 - `?in=editor` is the page in the dialog of the Tour Editor. Without `start=new` it begins with the list open ("Rename or delete characters"): the list has no link to the editor and says instead how to get back to the tour.
-- Both can come together, and are read once, when the page starts (`src/characters/maker-frame.ts`).
+- `?show=walking` opens the page at the walking copy of the newest character, or of a built-in figure: it fills the view and moves, and nothing has to be tapped. The same goes for each other copy by its id in `figure-poses.ts` (`talking`, `strike`, ...). An unknown name changes nothing.
+- All of them can come together, and are read once, when the page starts (`src/characters/maker-frame.ts`).
 
 ## What it does
 
@@ -25,11 +26,12 @@ The character maker: a person brings a drawn sheet, puts the points of the figur
 - A drawing and the talking figure are seen on dark, on light, on both, or on one of four outdoor pictures ("Seen on").
 - Escape closes the open sheet, else the panel of a point. Only an Escape that the page had no use for reaches the dialog around it.
 - A saved character comes with its drawings, too. They lie small beside the copies, each with its name.
+- A walk goes half to the side until its copy is turned. Seen from there it shows the sheet's own drawing of a step, the sixth, bent by a skeleton that is read from it; from the front, and where a sheet has none, the first drawing steps to the viewer. No two steps are quite alike, and each character walks its own way.
 - The copies of strike, cast and guard show the drawing of that name while their arms are up or the weapon comes down: bent by the skeleton where it stands as the first drawing does, or as it is, which is said there.
 - The skeleton is kept on this device for each figure, and the places of the copies for all. That of a saved character goes with its file ("Save as file") and is removed with it.
 
 ## Code and tests
 
-- `src/checks/theater-skeleton/`: `skeleton-page.ts` wires it. What is made to last is in `src/theater/`: `skeleton.ts`, `figure-skin.ts`, `figure-bend.ts`, `figure-poses.ts`, `figure-player.ts`, `posed-figure.ts`, `kept-skeleton.ts`, `held-guess.ts`.
+- `src/checks/theater-skeleton/`: `skeleton-page.ts` wires it. What is made to last is in `src/theater/`: `skeleton.ts`, `figure-skin.ts`, `figure-bend.ts`, `figure-poses.ts`, `figure-gait.ts`, `figure-walk.ts`, `step-guess.ts`, `step-skin.ts`, `figure-player.ts`, `posed-figure.ts`, `kept-skeleton.ts`, `held-guess.ts`.
 - Looks: `design.css`, `src/theater/theater.css` and `src/checks/theater-skeleton/skeleton-page.css`.
 - `playwright-tests/theater-skeleton.spec.js` drives it at a phone's size, `character-maker.spec.js` follows a sheet into the character's file and back, `editor3d-characters.spec.js` has it in the dialog of the Tour Editor.
