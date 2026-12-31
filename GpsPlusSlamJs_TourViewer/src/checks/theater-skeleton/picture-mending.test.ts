@@ -269,6 +269,24 @@ describe("a new cut of a character", () => {
     expect(skeletonOf(libraryId)).toBeNull();
   });
 
+  // Why: the small storage has room for one skeleton only. The old one goes
+  // when the new character is there, and then the points fit.
+  it("has its points also when they find room only after the old one went", async () => {
+    const { figures, libraryId, skeletons, all, skeletonOf } = await rita();
+    const write = skeletons.setItem.bind(skeletons);
+    skeletons.setItem = (key, value) => {
+      const has = [...skeletons.all.keys()];
+      if (has.some((one) => one !== key)) throw new DOMException("full");
+      write(key, value);
+    };
+    const { news } = await figures.recut({
+      ...{ libraryId, skeleton: WITH, cut: otherCut(), ...STEADY },
+    });
+    const [now] = await all();
+    expect(skeletonOf(now!.libraryId)).toEqual(WITH);
+    expect(news).toBe("Saved with the new cut: Rita");
+  });
+
   const files = [
     ...["frames.png", "bottom.png"],
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `action-${n}.png`),

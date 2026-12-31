@@ -413,10 +413,10 @@ export function createPictureFigures({
         });
         const { name, isOldThere } = rec;
         const now = newestOf(key);
+        // It may have found no room only as long as the old one was there.
         const isKept =
-          now === own
-            ? rec.isSkeletonLost === undefined
-            : keepSkeleton(savedFigure(rec.libraryId), fitting(now), storage);
+          (now === own && rec.isSkeletonLost === undefined) ||
+          keepSkeleton(savedFigure(rec.libraryId), fitting(now), storage);
         newest.delete(key);
         const lost = isKept ? {} : { isSkeletonLost: true as const };
         const old = isOldThere

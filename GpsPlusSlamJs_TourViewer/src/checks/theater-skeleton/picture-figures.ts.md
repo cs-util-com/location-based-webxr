@@ -29,7 +29,7 @@ What a person brings as a file becomes a figure: a sheet of drawings and a chara
 - A character's file without its record cannot be told from a drawing and is cut as one.
 - `leaveOut` and `recut` wait for their turn as pictures do. Both carry the skeleton over by the crown, the feet and the middle of the resting drawing when the edge of the figure moves: only the mouths and the back make that edge. A new cut can also give the resting drawing itself another edge, so `recut` goes by where the old edge was in the sheet.
 - `leaveOut` writes the record first, then the skeleton. All pictures stay.
-- `recut` takes the name, the time and what is left out from the old character, writes the skeleton with the new one, and removes the old one last. When that cannot be removed both are there, and the words say so. A drawing that was left out and is not found by the new cut is gone.
+- `recut` takes the name, the time and what is left out from the old character, writes the skeleton with the new one, and removes the old one last. A skeleton that found no room beside the old one is written once more after that. When that cannot be removed both are there, and the words say so. A drawing that was left out and is not found by the new cut is gone.
 - The same file opened twice makes two characters.
 - What the cut does not know for a sheet, such as one whose background cannot be taken away, is taken for one figure alone. It says that it is not saved, also when another figure came after it.
 
