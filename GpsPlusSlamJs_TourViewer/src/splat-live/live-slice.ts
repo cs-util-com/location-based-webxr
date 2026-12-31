@@ -192,6 +192,8 @@ export interface LiveState {
   /** The sharper splat could not be put in the picture the last time; without
    *  `sharper` the storage names one that could not be read. */
   readonly unseen: boolean;
+  /** The first one could not be put in the picture the last time. */
+  readonly firstUnseen: boolean;
 }
 /** One of the two splats, as the page calls it. */
 export type Which = NonNullable<LiveState["sharper"]>["shows"];
@@ -227,7 +229,7 @@ const initialLiveState: LiveState = {
   failure: null,
   save: "idle",
   export: { status: "closed" },
-  ...{ offer: null, sharper: null, unseen: false },
+  ...{ offer: null, sharper: null, unseen: false, firstUnseen: false },
 };
 
 const share = (x: number): number =>
@@ -349,6 +351,8 @@ const liveSlice = createSlice({
         saved?: boolean;
         /** There is a sharper one that could not be read or shown. */
         unread?: boolean;
+        /** This one could not be shown. */
+        unshown?: boolean;
         stopped: number;
         scan?: string | undefined;
         pieces?: number | undefined;
@@ -387,6 +391,7 @@ const liveSlice = createSlice({
       s.leftOut = [...(a.payload.leftOut ?? [])];
       s.enough = over === "enough";
       s.unseen = a.payload.unread === true;
+      s.firstUnseen = a.payload.unshown === true;
       const goesOn = sharper?.over === null && sharper.shows === "sharper";
       if (sharper === undefined) {
         if (over !== null && a.payload.saved === true) s.save = "saved";
@@ -599,12 +604,22 @@ const liveSlice = createSlice({
         ...{ step: s.kept.step, from: 0, until: a.payload.until },
         ...{ finished: [], offer: null, enough: false, failure: null },
         ...{ save: "idle", export: { status: "closed" }, refusal: null },
-        ...{ walkFailed: false, stopped: 0, unseen: false },
+        ...{ walkFailed: false, stopped: 0 },
+        ...{ unseen: false, firstUnseen: false },
       });
     },
-    /** Whether the sharper one of two splats could be put in the picture. */
-    sharperSeen(s, a: PayloadAction<boolean>) {
-      if (s.sharper !== null) s.unseen = !a.payload;
+    /** Whether one of two splats could be put in the picture. */
+    splatSeen(
+      s,
+      {
+        payload: { which, seen },
+      }: PayloadAction<{
+        which: Which;
+        seen: boolean;
+      }>,
+    ) {
+      if (which === "first") s.firstUnseen = !seen;
+      else if (s.sharper !== null) s.unseen = !seen;
     },
     /** The longer run stopped: the first splat is there again, and what the
      *  longer one had to show stays beside it. */

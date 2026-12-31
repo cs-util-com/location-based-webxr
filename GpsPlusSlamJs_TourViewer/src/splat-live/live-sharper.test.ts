@@ -511,6 +511,37 @@ describe("a longer run after the page died", () => {
     expect(back.phase()).toBe("ended");
     expect(await inPicture(back)).toBe("splat 16000");
     expect(await toSave(back)).toBe("splat 16000");
+    expect(wordsOf(state(back)).line).toMatch(
+      /The first one could not be shown just now\. It can still be saved\./,
+    );
+    // The card names the one that Save takes, over the picture of the other.
+    back.run.switchSplat();
+    await idle();
+    expect(await inPicture(back)).toBe("splat 16000");
+    expect(wordsOf(state(back))).toMatchObject({
+      head: "This is your first splat",
+      line: expect.stringMatching(
+        /It could not be shown just now, so the picture stays as it was\./,
+      ) as string,
+    });
+    expect(await toSave(back)).toBe("splat 8000");
+  });
+
+  // Why this test matters: "here is your first splat again" over the picture of
+  // the run that failed is a wrong picture for the splat that is saved.
+  it("says so where a longer run failed and the first one cannot be shown", async () => {
+    const cannotShow = /none/;
+    const { v } = await over(undefined, { cannotShow });
+    await sharpen(v);
+    await v.splat(9000);
+    cannotShow.compile("8000");
+    v.say({ type: "failed", say: "It broke.", card: true });
+    await idle();
+    expect(wordsOf(state(v))).toEqual({
+      head: "Making it sharper did not work",
+      line: "Your first splat is as it was. It could not be shown just now, so the picture stays as it was.",
+    });
+    expect(await toSave(v)).toBe("splat 8000");
   });
 });
 

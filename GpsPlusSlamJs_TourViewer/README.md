@@ -336,7 +336,7 @@ still saves the newest one it showed; that file says that it has no score.
     that one after a reload. One that could not be stored has to be saved before the page is closed, and the
     page says so.
     A crash, a failed card, a full storage or a reload never leave less than that one.
-    A sharper splat that cannot be read back or shown just now is told of and stays, until a new longer run
+    A sharper splat that cannot be read back just now, and either one that cannot be shown, is told of and stays, until a new longer run
     or another recording takes its place.
   - It can be paused and ended early like the first run. After a reload the page offers to go on,
     or the first splat. If it fails, the page says so and shows the first splat again.

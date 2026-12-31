@@ -253,7 +253,9 @@ export function wordsOf(s: LiveState): Words {
           : words(
               "Making it sharper did not work",
               joined(
-                "Here is your first splat again, as it was.",
+                s.firstUnseen
+                  ? `Your first splat is as it was. ${AS_IT_WAS}`
+                  : "Here is your first splat again, as it was.",
                 ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
               ),
             )) ??
@@ -348,13 +350,16 @@ const unread = (s: LiveState): string =>
         s.offer === null ? "" : "Making it sharper again takes its place.",
       );
 
-/** What there is to look at in the two: both, or that the sharper one could
- *  not be put in the picture. */
+const AS_IT_WAS =
+  "It could not be shown just now, so the picture stays as it was.";
+/** What there is to look at in the two: both, or which one could not be put in
+ *  the picture. */
 function toCompare(s: LiveState): string {
-  if (!s.unseen) return "Compare the two.";
-  return s.sharper?.shows === "first"
-    ? "The sharper one could not be shown just now. It can still be saved."
-    : "It could not be shown just now, so the picture stays as it was.";
+  const isFirst = s.sharper?.shows === "first";
+  if (isFirst ? s.firstUnseen : s.unseen) return AS_IT_WAS;
+  if (isFirst ? s.unseen : s.firstUnseen)
+    return `The ${isFirst ? "sharper" : "first"} one could not be shown just now. It can still be saved.`;
+  return "Compare the two.";
 }
 
 /** Of a longer run that gave no better splat: that it did not, and why the

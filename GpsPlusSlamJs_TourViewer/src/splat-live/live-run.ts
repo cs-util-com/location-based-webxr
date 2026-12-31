@@ -403,13 +403,13 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     finished.set(piece, { source: onePiece.source, ply, result });
     // Without its memory there is no picture to put it into.
     if (lost) return;
-    const isSharper = splat === longerSplat;
+    const which: Which = splat === longerSplat ? "sharper" : "first";
     try {
       await view?.show(ply);
-      if (isSharper) store.dispatch(A.sharperSeen(true));
+      store.dispatch(A.splatSeen({ which, seen: true }));
     } catch (err) {
       log.line(`the splat could not be shown: ${errorText(err)}`);
-      if (isSharper) store.dispatch(A.sharperSeen(false));
+      store.dispatch(A.splatSeen({ which, seen: false }));
     }
   }
 
@@ -417,7 +417,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
    *  first one is shown, and the other one can still be saved. */
   function turnBack(): void {
     if (!isLonger()) return;
-    store.dispatch(A.sharperSeen(false));
+    store.dispatch(A.splatSeen({ which: "sharper", seen: false }));
     if (store.getState().sharper?.shows === "sharper") switchSplat();
   }
 
@@ -725,11 +725,13 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const best = longer === null ? "first" : showsAtReturn(splat, longer);
     let which: Which | null = null;
     let unseen = unread;
+    let unshown = false;
     for (const one of [best, otherOf(best)]) {
       const there = one === "first" ? splat : longer;
       if (which !== null || there === null) continue;
       if (await shows(there)) which = one;
       else if (one === "sharper") unseen = true;
+      else unshown = true;
     }
     if (which === null) {
       for (const line of said) log.line(line);
@@ -771,7 +773,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     store.dispatch(
       A.cameBack({
         ...{ ...toldOf(splat), until, stopped, pieces: start.pieces },
-        ...{ scan: start.scan, unread: unseen },
+        ...{ scan: start.scan, unread: unseen, unshown },
         ...{ goal: plan.length, piece: part.number },
         ...{ finished: [...finished.keys()], leftOut: [...missing.keys()] },
         ...(longer === null

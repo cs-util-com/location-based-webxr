@@ -388,14 +388,14 @@ describe("each state of a splat that is made sharper", () => {
     ],
     [
       "both, the sharper one cannot be shown",
-      [...both, switched(), A.sharperSeen(false)],
+      [...both, switched(), A.splatSeen({ which: "sharper", seen: false })],
       "save, first | Export splat | switch",
       "This is your first splat",
       /^The sharper one could not be shown just now\. It can still be saved\. Save keeps the first one\.$/,
     ],
     [
       "both, turned to the sharper one that cannot be shown",
-      [...both, A.sharperSeen(false)],
+      [...both, A.splatSeen({ which: "sharper", seen: false })],
       "save, sharper | Export splat | switch",
       "This is your sharper splat",
       /^It could not be shown just now, so the picture stays as it was\. Save keeps the sharper one\.$/,

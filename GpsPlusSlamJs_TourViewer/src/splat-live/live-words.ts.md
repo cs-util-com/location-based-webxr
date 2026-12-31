@@ -42,8 +42,9 @@ What the live page says, from its state alone.
   saved before the page is closed; never that it is "still here".
 - Where the first splat is neither stored nor saved the card says that it can be made sharper once it is
   saved. Not of a run that came back, whose photos can go with that save.
-- A sharper splat that could not be read or shown gets one sentence: that it is still here, what would take its place,
-  or that it can be saved all the same.
+- A sharper splat that could not be read gets one sentence: that it is still here, and what would take its place.
+- Either of the two that could not be shown gets one: that the picture stays as it was, or that it can be saved all
+  the same while the other one is shown.
 - A longer run that failed is told in one sentence without its reason, which is in the log; of a run that came
   back also that another recording takes its place. Where the picture is lost with both splats there, the card says
   that both can still be saved, and which one Save keeps.
