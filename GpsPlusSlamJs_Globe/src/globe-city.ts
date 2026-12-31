@@ -363,6 +363,23 @@ function settle(
   load.resolve({ outcome, counts: load.counts, ...report });
 }
 
+/** RangeError for an option `createGlobeCity` cannot build a city from. */
+function checkCityOptions(
+  buildingLight: number,
+  heightsUrl: string | undefined,
+  deepHeightsZoom: number | undefined,
+): void {
+  if (!(Number.isFinite(buildingLight) && buildingLight > 0)) {
+    throw new RangeError(
+      `a city needs a positive finite building light, got ${buildingLight}`,
+    );
+  }
+  if (heightsUrl !== undefined) cityHeights(1, heightsUrl);
+  if (deepHeightsZoom !== undefined) {
+    checkZoom(deepHeightsZoom, "a city needs a deep heights zoom");
+  }
+}
+
 /**
  * The city on `parent` (`GlobeCityOptions`). RangeError for a
  * `heightsUrl` that is not a `{z}/{x}/{y}` template.
@@ -381,15 +398,7 @@ export function createGlobeCity({
   buildingLight = GLOBE_BUILDING_LIGHT,
   createWater,
 }: GlobeCityOptions): GlobeCity {
-  if (!(Number.isFinite(buildingLight) && buildingLight > 0)) {
-    throw new RangeError(
-      `a city needs a positive finite building light, got ${buildingLight}`,
-    );
-  }
-  if (heightsUrl !== undefined) cityHeights(1, heightsUrl);
-  if (deepHeightsZoom !== undefined) {
-    checkZoom(deepHeightsZoom, "a city needs a deep heights zoom");
-  }
+  checkCityOptions(buildingLight, heightsUrl, deepHeightsZoom);
   const root = new THREE.Group();
   root.name = "globe-city";
   root.matrixAutoUpdate = false;
@@ -541,6 +550,12 @@ export function createGlobeCity({
     settle(load, reply.outcome as string, reply as Record<string, unknown>);
   };
 
+  /** A delivery of the city: drawn, or why there is none. */
+  const onCity = (reply: CityReply, load: CityLoad) => {
+    if (!reply.ok) return fail(reply.message as string);
+    drawing = drawCity(reply, load);
+  };
+
   const onMessage = (event: MessageEvent) => {
     const reply = event.data as CityReply | null | undefined;
     // Superseded, or aborted after the worker posted this.
@@ -551,9 +566,7 @@ export function createGlobeCity({
       return onSettled(reply, load);
     }
     if (reply.kind === "water") return void drawWater(reply, load);
-    if (reply.kind !== "city") return;
-    if (!reply.ok) return fail(reply.message as string);
-    drawing = drawCity(reply, load);
+    if (reply.kind === "city") onCity(reply, load);
   };
 
   /** The worker, made on the first load and after one failed. */
