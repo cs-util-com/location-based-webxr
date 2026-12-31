@@ -573,6 +573,7 @@ A curated surface over `gps-plus-slam-js`, so apps need only **one** direct npm 
 
 ### `utils/`: Logging & Helpers
 
+- `cutPicture(image, { crop: true })` removes a plain background and trims transparent margins. Omit the options to keep the original dimensions. Import it or the separate colour and alpha cut `cutBackground` from `gps-plus-slam-app-framework/utils/cut-background`.
 - `createLogger(channel)`: Channeled logger with level control.
 - `getLogBuffer()` / `clearLogBuffer()` / `subscribeToLogs()` / `setGlobalLogLevel()`: Inspect, subscribe to, or configure the in-memory log ring.
 - `computeFusedPath(input)` / `fusedGpsFromOdom(...)`: Compute a fused GPS+odometry path.

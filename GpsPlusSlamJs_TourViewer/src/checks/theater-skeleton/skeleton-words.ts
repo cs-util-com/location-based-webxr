@@ -68,7 +68,7 @@ export function spokenNameOf(name: SpotName): string {
 const useOf = (name: SpotName): string => PARTS[name.replace(/[RL]$/, "")]![1];
 
 /** `holds`: whether the hand of the arm holds something stiff. */
-type Setting = keyof LimbSettings | "holds";
+type Setting = keyof Pick<LimbSettings, "swings" | "front"> | "holds";
 interface Choice {
   readonly setting: Setting;
   readonly asks: string;
@@ -94,19 +94,21 @@ function choicesOf(
   effects: Effects | null,
   hand: Side | null,
 ): Choice[] {
-  const { swings, front } = limbs[limb];
+  const { swings, front, isHeldStill } = limbs[limb];
+  const isLittle =
+    !swings && !isHeldStill && effects?.[limb].movesUnasked === true;
   const isArm = limb.startsWith("arm");
   const choice = (
     setting: Setting,
     asks: string,
-    now: boolean,
+    now: boolean | null,
     [yes, no]: readonly [string, string],
   ): Choice => ({
     setting,
     asks,
     options: [
-      { label: yes, value: true, isChosen: now },
-      { label: no, value: false, isChosen: !now },
+      { label: yes, value: true, isChosen: now === true },
+      { label: no, value: false, isChosen: now === false },
     ],
   });
   return [
@@ -121,10 +123,14 @@ function choicesOf(
     ...(effects?.[limb].swings
       ? [
           isArm
-            ? choice("swings", "When walking, this arm", swings, [
+            ? choice(
                 "swings",
-                "is held still (it carries something)",
-              ])
+                isLittle
+                  ? "When walking (now it swings a little), this arm"
+                  : "When walking, this arm",
+                isLittle ? null : swings,
+                ["swings", "is held still (it carries something)"],
+              )
             : choice("swings", "When walking, this leg", swings, [
                 "takes steps",
                 "is held still",

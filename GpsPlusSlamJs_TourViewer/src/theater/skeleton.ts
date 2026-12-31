@@ -42,6 +42,9 @@ export const LIMB_POINTS = Object.freeze({
 export interface LimbSettings {
   /** It moves in a walk; else it is held still. */
   readonly swings: boolean;
+  /** A person said that it is held still, not a guess or a thing in its hand:
+   *  then it does not move at all. Only without `swings`. */
+  readonly isHeldStill?: true;
   /** Where it lies over the rest of the figure it is before it. */
   readonly front: boolean;
 }
@@ -187,7 +190,9 @@ export function withHeld(
 ): Skeleton {
   const { [side]: _, ...others } = skeleton.held ?? {};
   if (thing === null) return { ...skeleton, held: others };
-  const { limbs } = withLimb(skeleton, `arm${side}`, { swings: false });
+  const arm = `arm${side}` as const;
+  const own = { ...skeleton.limbs[arm], swings: false };
+  const limbs = { ...skeleton.limbs, [arm]: own };
   return { ...skeleton, limbs, held: { ...others, [side]: thing } };
 }
 
@@ -246,15 +251,18 @@ export function withPoint(
   };
 }
 
-/** Of two legs one is before the other. */
+/** What a person says of a limb. Of two legs one is before the other. */
 export function withLimb(
   skeleton: Skeleton,
   limb: LimbName,
-  change: Partial<LimbSettings>,
+  change: Partial<Pick<LimbSettings, "swings" | "front">>,
 ): Skeleton {
+  const { isHeldStill, ...own } = { ...skeleton.limbs[limb], ...change };
+  const isStill =
+    change.swings === undefined ? isHeldStill === true : !change.swings;
   const limbs = {
     ...skeleton.limbs,
-    [limb]: { ...skeleton.limbs[limb], ...change },
+    [limb]: { ...own, ...(isStill && { isHeldStill: true as const }) },
   };
   const other = limb === "legR" ? "legL" : limb === "legL" ? "legR" : null;
   if (other !== null && change.front !== undefined) {
@@ -304,7 +312,8 @@ export function skeletonIn(value: unknown): Skeleton | null {
       return (
         isJsonObject(one) &&
         typeof one["swings"] === "boolean" &&
-        typeof one["front"] === "boolean"
+        typeof one["front"] === "boolean" &&
+        [undefined, true].includes(one["isHeldStill"] as undefined | true)
       );
     });
   const held = value["held"] === undefined ? {} : holdingIn(value["held"]);
@@ -317,8 +326,8 @@ export function skeletonIn(value: unknown): Skeleton | null {
   return {
     points: only(POINTS, (name) => points[name] as Spot),
     limbs: only(LIMBS, (name) => {
-      const { swings, front } = limbs[name] as LimbSettings;
-      return { swings, front };
+      const { swings, front, isHeldStill } = limbs[name] as LimbSettings;
+      return { swings, front, ...(isHeldStill && !swings && { isHeldStill }) };
     }),
     sure: only(POINTS, (name) => sure[name] as number),
     ...(value["held"] === undefined ? {} : { held }),

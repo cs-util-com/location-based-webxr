@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { CUT_SETTINGS } from "./cut-settings.js";
 import { alignFrames } from "./sheet-align.js";
 import { checkFrames, diffShare, steadyBody } from "./sheet-check.js";
-import { cutBackground, findFigures } from "./sheet-cut.js";
+import { cutBackground } from "gps-plus-slam-app-framework/utils/cut-background";
+import { findFigures } from "./sheet-cut.js";
 import {
   syntheticSheet,
   type SheetSpec,

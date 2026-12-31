@@ -64,8 +64,13 @@ export const BEARABLE = Object.freeze({
   }),
 });
 
-/** How strongly all movements are followed. */
-export const STRENGTH = Object.freeze({ least: 0.2, most: 1.8, start: 1 });
+/** How strongly all movements are followed. `step`: of the slider. */
+export const STRENGTH = Object.freeze({
+  least: 0.2,
+  most: 1.8,
+  start: 1,
+  step: 0.05,
+});
 
 /** The ways that a joint is turned; radians, counter-clockwise. */
 type Joint = `${LimbName}.${keyof LimbTurn}` | "tilt" | "lean";
@@ -89,8 +94,8 @@ const LOOKS = 16;
 const LOOKS_ASIDE = 10;
 const LESS = 0.8;
 const TRIES = 12;
-/** The strengths that are tried for a walk are so far apart. */
-const WILDER = 0.1;
+/** So many looks at the mesh are made without a rest. */
+const AT_ONCE = 20;
 /** From where it is looked at then: a body that is turned to the side has the
  *  least room, and a walk to the side the longest steps. */
 const ASIDE = Array.from({ length: 7 }, (_, n) => ((n + 1) * Math.PI) / 4);
@@ -194,23 +199,40 @@ function* rangesOf(
   return ranges as FigureLimits["ranges"];
 }
 
+/** Whether all `looks` at the mesh are `good`, with a rest between them; the
+ *  number of the first one that is not, or -1. */
+function* firstBad<Look>(
+  looks: readonly Look[],
+  isGood: (look: Look) => boolean,
+): Generator<undefined, number> {
+  for (const [n, look] of looks.entries()) {
+    if (n > 0 && n % AT_ONCE === 0) yield;
+    if (!isGood(look)) return n;
+  }
+  return -1;
+}
+
 /** How much narrower a turned body may get: less where two stiff things, or
  *  one and the outline, would be pushed into each other, and where the head and
  *  a shield or an ear beside it would. A turn that is not borne leaves nothing
  *  for the arms and legs. */
-function narrowOf(skin: FigureSkin, out: Float32Array): number {
+function* narrowOf(
+  skin: FigureSkin,
+  out: Float32Array,
+): Generator<undefined, number> {
   const [aside, bearable] =
     skin.held.length > 0 ? [ASIDE_HELD, NARROW.least] : [ASIDE, NARROW.bare];
-  return (
-    NARROW.tries.find((narrow) =>
-      aside.every((turn) => {
-        const m = { ...AT_REST, turn, headTurn: turn, narrow };
-        bendFigure(skin, m, out);
-        const { isFolded, least, beside } = strainOf(skin, out, isAwayAt(m));
-        return !isFolded && Math.min(least, beside.least) >= bearable;
-      }),
-    ) ?? 0
-  );
+  for (const narrow of NARROW.tries) {
+    const bad = yield* firstBad(aside, (turn) => {
+      const m = { ...AT_REST, turn, headTurn: turn, narrow };
+      bendFigure(skin, m, out);
+      const { isFolded, least, beside } = strainOf(skin, out, isAwayAt(m));
+      return !isFolded && Math.min(least, beside.least) >= bearable;
+    });
+    yield;
+    if (bad < 0) return narrow;
+  }
+  return 0;
 }
 
 /** Where a part of a limb points: 0 down, and on to its own side. */
@@ -328,6 +350,13 @@ function beyond({ count, bones, shares, joints, x, y }: FigureSkin): Side[] {
     a >= BEYOND.least && a >= BEYOND.times * b;
   if (isMore(right, left)) return ["R"];
   return isMore(left, right) ? ["L"] : [];
+}
+
+/** The hands with something stiff in them, or that are held still as if they
+ *  had: a blade is too wide to be taken for something held. */
+function ladenIn(skin: FigureSkin): Side[] {
+  const held = SIDES.filter((side) => skin.held.some((h) => h.side === side));
+  return held.length > 0 ? held : beyond(skin);
 }
 
 /** Which arm does what. */
@@ -501,29 +530,28 @@ function* mostOf<Look>(
   walks?: number,
 ): Generator<undefined, Follow> {
   const looks = [...given];
-  const isFineAt = (now: Follow): boolean => {
-    const bad = looks.findIndex(
-      (look) => !isBorne(skin, momentOf(look, now), BEARABLE.whole, out),
+  function* isFineAt(now: Follow): Generator<undefined, boolean> {
+    const bad = yield* firstBad(looks, (look) =>
+      isBorne(skin, momentOf(look, now), BEARABLE.whole, out),
     );
+    yield;
     // What looked broken first is mostly broken with a little less too.
     if (bad > 0) looks.unshift(...looks.splice(bad, 1));
     return bad < 0;
-  };
+  }
   function* most(
     of: (k: number) => Follow,
     from = 1,
   ): Generator<undefined, number> {
     let k = from;
     for (let n = 0; n < TRIES; n++) {
-      const isFine = isFineAt(of(k));
-      yield;
-      if (isFine) return k;
+      if (yield* isFineAt(of(k))) return k;
       k *= LESS;
     }
     return 0;
   }
-  /** The wildest walk that is borne, on one scale for all strengths: so a
-   *  higher one never makes a shorter step. All of the body together, or else
+  /** The wildest walk that is borne, on the steps of the slider: so one that is
+   *  asked to be wilder never makes a shorter step. All of the body together, or else
    *  the legs first: at times one half only bears it with the other. */
   function* ofWalk(strength: number): Generator<undefined, Follow> {
     /** `least`: that one is known to be borne. */
@@ -531,14 +559,12 @@ function* mostOf<Look>(
       of: (k: number) => Follow,
       least = 0,
     ): Generator<undefined, number> {
-      if (isFineAt(of(1))) return 1;
-      const top = Math.ceil(strength / WILDER - 1e-6) - 1;
+      if (yield* isFineAt(of(1))) return 1;
+      const top = Math.ceil(strength / STRENGTH.step - 1e-6) - 1;
       for (let n = top; n > 0; n--) {
-        const k = (n * WILDER) / strength;
+        const k = (n * STRENGTH.step) / strength;
         if (k <= least) break;
-        const isFine = isFineAt(of(k));
-        yield;
-        if (isFine) return k;
+        if (yield* isFineAt(of(k))) return k;
       }
       return least;
     }
@@ -552,7 +578,7 @@ function* mostOf<Look>(
   // mostly all of it is borne at once.
   const whole = { head: 1, rest: 1 };
   let found: Follow = whole;
-  if (!isFineAt(whole)) {
+  if (!(yield* isFineAt(whole))) {
     if (walks !== undefined) found = yield* ofWalk(walks);
     else {
       const head = yield* most((k) => ({ head: k, rest: 0 }));
@@ -560,7 +586,8 @@ function* mostOf<Look>(
       found = { head, rest };
     }
   }
-  for (const look of looks) {
+  for (const [n, look] of looks.entries()) {
+    if (n % AT_ONCE === 0) yield;
     bendFigure(skin, momentOf(look, found), out);
     onLook();
   }
@@ -670,19 +697,28 @@ function* followWalk(
   return besides(steps);
 }
 
+const has = (sides: readonly Side[] | undefined, limb: LimbName): boolean =>
+  sides?.some((side) => limb === `arm${side}`) === true;
+
+/** Whether a limb swings a little in a walk although it counts as held still,
+ *  as long as no person said that it is. */
+export const movesUnasked = (
+  { arms, walk }: Pick<FigureLimits, "arms" | "walk">,
+  limb: LimbName,
+): boolean => has(arms.laden, limb) || has(walk.unsure, limb);
+
 /** How much each limb takes part in a walk. */
 const swingsOf = (
   limbs: Skeleton["limbs"],
   { arms, walk }: Pick<FigureLimits, "arms" | "walk">,
-): WalkAsk["swings"] => {
-  const has = (sides: readonly Side[] | undefined, limb: LimbName): boolean =>
-    sides?.some((side) => limb === `arm${side}`) === true;
-  return byLimb((limb) => {
+): WalkAsk["swings"] =>
+  byLimb((limb) => {
+    const { swings, isHeldStill } = limbs[limb];
+    if (isHeldStill) return 0;
     if (has(arms.laden, limb)) return LADEN;
-    if (limbs[limb].swings) return 1;
+    if (swings) return 1;
     return has(walk.unsure, limb) ? UNSURE : 0;
   });
-};
 
 /** The drawing of a step, and how much of the walk it bears. */
 export interface StepLimits {
@@ -701,13 +737,14 @@ export function* measureStep(
   strength: number,
   { arms, walk }: Pick<FigureLimits, "arms" | "walk">,
 ): Generator<undefined, StepLimits> {
-  const laden = beyond(skin);
+  const laden = ladenIn(skin);
   const was = arms.laden;
   const isSwapped =
     laden.length === 1 && was.length === 1 && laden[0] !== was[0];
   const armOf = (side: Side): number => {
-    if (laden.includes(side)) return LADEN;
     const own = isSwapped ? (side === "R" ? "L" : "R") : side;
+    if (limbs[`arm${own}`].isHeldStill) return 0;
+    if (laden.includes(side)) return LADEN;
     // From the side the arms are seen to hang free.
     const isFree =
       limbs[`arm${own}`].swings ||
@@ -717,7 +754,12 @@ export function* measureStep(
   };
   const walker: Walker = {
     ...{ seed: walk.seed, strength, narrow: 0, feet },
-    swings: { armR: armOf("R"), armL: armOf("L"), legR: 1, legL: 1 },
+    swings: {
+      ...{ armR: armOf("R"), armL: armOf("L") },
+      // No guess ever holds a leg still.
+      legR: limbs.legR.swings ? 1 : 0,
+      legL: limbs.legL.swings ? 1 : 0,
+    },
   };
   const follow = yield* mostOf(
     skin,
@@ -742,7 +784,7 @@ export function* measureLimits(
 ): Generator<undefined, FigureLimits> {
   const out = new Float32Array(2 * skin.count);
   const ranges = yield* rangesOf(skin, out);
-  const narrow = narrowOf(skin, out);
+  const narrow = yield* narrowOf(skin, out);
   const arms = armsOf(skin, limbs, ranges);
   const script = scriptOf(skin, strength, { ranges, narrow, arms });
   const seesOverlap = overlapsIn(skin);
@@ -860,7 +902,11 @@ export function createFigurePlayer(
       const round = Math.atan2(Math.sin(heading), Math.cos(heading));
       const aside = Math.abs(MathUtils.radToDeg(round));
       const isOwn =
-        stepped && aside >= STEP_SEEN.from && aside <= STEP_SEEN.to - 1e-6;
+        stepped &&
+        // One that bears nothing of a walk would stand there stiff.
+        step!.follow.rest > 0 &&
+        aside >= STEP_SEEN.from &&
+        aside <= STEP_SEEN.to - 1e-6;
       if (isOwn) {
         const look = {
           second,
