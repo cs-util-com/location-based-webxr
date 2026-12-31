@@ -241,16 +241,18 @@ describe.each([
         const legs = { strides: n / 25, share };
         const { at, moment, skin } = bent(actor, head, legs, was);
         const { isFolded, most, least } = strainOf(skin, at, isAwayAt(moment));
+        const where = `${name} at ${n}, ${was}, share ${share.toFixed(2)}`;
+        if (isFolded) faults.push(`${where}: folded`);
+        const { never } = BEARABLE;
+        if (most > never.most) faults.push(`${where}: ${most.toFixed(2)}`);
+        if (least >= never.least) continue;
+        // Legs that are pressed by the walk itself are no fault of the head.
         const legsOnly = { ...STILL, turn: head.turn };
         const alone = bent(actor, legsOnly, legs, was);
         const own = strainOf(alone.skin, alone.at, isAwayAt(alone.moment));
-        const where = `${name} at ${n}, ${was}, share ${share.toFixed(2)}`;
-        if (isFolded) faults.push(`${where}: folded`);
-        // Legs that are pressed by the walk itself are no fault of the head.
-        const { never } = BEARABLE;
-        if (most > never.most || least < Math.min(never.least, own.least)) {
+        if (least < own.least) {
           faults.push(
-            `${where}: ${most.toFixed(2)} ${least.toFixed(3)}, alone ${own.least.toFixed(3)}`,
+            `${where}: ${least.toFixed(3)}, alone ${own.least.toFixed(3)}`,
           );
         }
       }
