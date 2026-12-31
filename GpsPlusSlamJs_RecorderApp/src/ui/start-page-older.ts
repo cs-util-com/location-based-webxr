@@ -20,7 +20,14 @@ import {
 import type { OlderRecordings } from './older-recordings';
 import { plural } from './plural';
 import { createRecordingsMap, type RecordingsMap } from './recordings-map';
-import { el, fadeEnd, pageFrame, say, startRow } from './start-elements';
+import {
+  drawRows,
+  el,
+  fadeEnd,
+  pageFrame,
+  say,
+  startRow,
+} from './start-elements';
 import type { StartPageView } from './start-screen';
 import { cannotRecord } from './start-screen-model';
 
@@ -100,14 +107,22 @@ function mapDataRow(older: OlderRecordingsState): HTMLElement | null {
         arrow: true,
       });
     case 'done':
+      if (mapData.failed > 0) {
+        return startRow({
+          ...common,
+          tone: 'no',
+          mark: 'warn',
+          name: `${plural(mapData.failed, 'recording')} could not be written`,
+          text: `written into ${mapData.written}, tap to try again`,
+          act: 'map-data',
+          arrow: true,
+        });
+      }
       return startRow({
         ...common,
-        tone: mapData.failed > 0 ? 'no' : 'ok',
-        mark: mapData.failed > 0 ? 'warn' : 'check',
-        name:
-          mapData.failed > 0
-            ? `${plural(mapData.failed, 'recording')} could not be written`
-            : 'Map data written',
+        tone: 'ok',
+        mark: 'check',
+        name: 'Map data written',
         text: `into ${plural(mapData.written, 'recording')}`,
       });
   }
@@ -243,7 +258,7 @@ export function createOlderPage(
   function drawIntro(state: OlderRecordingsState): void {
     const records = !cannotRecord(selectStartScreen(store.getState()));
     intro.replaceChildren(...introOf(state, records));
-    folder.replaceChildren(...folderRows(state));
+    drawRows(folder, folderRows(state));
   }
 
   function drawScenarios(state: OlderRecordingsState): void {
@@ -373,9 +388,8 @@ export function createOlderPage(
     showAll.hidden = listed.length === state.recordings.length;
     drawList(listed, chosen);
     loops.checked = state.ignoreLoopClosures;
-    mapData.replaceChildren(
-      ...[mapDataRow(state)].filter((row) => row !== null)
-    );
+    const offer = mapDataRow(state);
+    drawRows(mapData, offer === null ? [] : [offer]);
     drawFoot(state, chosen);
     drawMap(state, chosen);
     fadeEnd(frame.body);

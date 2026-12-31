@@ -705,8 +705,30 @@ describe('the page "Older recordings"', () => {
     expect(box.querySelector('button')).not.toBeNull();
     store.dispatch(mapDataMoved({ kind: 'done', written: 0, failed: 1 }));
     expect(box.textContent).toContain('1 recording could not be written');
+    box.querySelector('button')!.click();
+    expect(recordings.writeMapData).toHaveBeenCalledTimes(2);
     store.dispatch(mapDataMoved({ kind: 'done', written: 1, failed: 0 }));
     expect(box.textContent).toContain('Map data written');
+  });
+
+  // Why this test matters: a folder is read zip by zip. A button that is made
+  // anew with each one loses the press under way and the keyboard's focus.
+  it('keeps its buttons while the folder is read', () => {
+    open();
+    store.dispatch(folderReading('Walks'));
+    store.dispatch(recordingsCounted(2));
+    store.dispatch(recordingRead(tour(0, { lacksMapData: true })));
+    const folder = get(`${page} [data-act="folder"]`);
+    folder.focus();
+    store.dispatch(recordingRead(tour(1, { lacksMapData: true })));
+    store.dispatch(folderRead());
+    expect(get(`${page} [data-act="folder"]`)).toBe(folder);
+    expect(folder.textContent).toContain('2 recordings, 2 scenarios');
+    expect(document.activeElement).toBe(folder);
+
+    const faster = get(`${page} [data-act="map-data"]`);
+    store.dispatch(pointsImportMoved({ kind: 'running', done: 1, total: 2 }));
+    expect(get(`${page} [data-act="map-data"]`)).toBe(faster);
   });
 
   it('says how reading the folder stands, and what it ended with', () => {

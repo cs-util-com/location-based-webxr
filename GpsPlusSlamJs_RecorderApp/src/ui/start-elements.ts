@@ -60,6 +60,31 @@ export function startRow(spec: RowSpec): HTMLElement {
   return row;
 }
 
+/**
+ * Show `rows` in `box`. One that differs only in its words stays the element
+ * it was: a press under way and the keyboard's focus stay with it.
+ */
+export function drawRows(box: HTMLElement, rows: readonly HTMLElement[]): void {
+  const shape = (row: Element): string => {
+    const bare = row.cloneNode(true) as Element;
+    bare
+      .querySelectorAll('b, span')
+      .forEach((words) => words.replaceChildren());
+    return bare.outerHTML;
+  };
+  const before = [...box.children];
+  const same =
+    before.length === rows.length &&
+    rows.every((row, i) => shape(row) === shape(before[i]!));
+  if (!same) return box.replaceChildren(...rows);
+  rows.forEach((row, i) => {
+    const words = row.querySelectorAll('b, span');
+    before[i]!.querySelectorAll<HTMLElement>('b, span').forEach((node, n) =>
+      say(node, words[n]!.textContent)
+    );
+  });
+}
+
 /** The parts of a second-level page: the same panel, taller, with a way
  *  back at the top and one main action at the bottom. */
 export interface PageFrame {
