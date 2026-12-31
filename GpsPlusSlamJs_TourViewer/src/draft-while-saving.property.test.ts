@@ -1044,15 +1044,53 @@ function run(
 const RUNS = Number(process.env["DRAFT_SAVE_RUNS"] ?? 7);
 const SEED = Number(process.env["DRAFT_SAVE_SEED"] ?? 1);
 const SHARDS = [0, 1, 2, 3];
+const RUNS_TIMEOUT_MS = Math.max(120_000, RUNS * 10_000);
 
-describe.each(KINDS)("%s: a tab closed around a save", (name, kind) => {
-  const page = KINDS.findIndex(([other]) => other === name);
+/** The runs of every page by their names, each made once (`runOnce`). */
+const runsMade = new Map<string, Promise<void>>();
+
+/** `make`'s run on `page`: its own test and the count of the steps made both
+ *  wait for the one run, whichever of the two comes first. */
+function runOnce(
+  page: string,
+  name: string,
+  make: () => Promise<void>,
+): Promise<void> {
+  const key = `${page}: ${name}`;
+  const run = runsMade.get(key) ?? make();
+  runsMade.set(key, run);
+  return run;
+}
+
+const knownRun = (
+  [page, kind]: (typeof KINDS)[number],
+  [title, known]: (typeof KNOWN)[number],
+): Promise<void> =>
+  runOnce(page, title, async () => {
+    expect(await firstLoss(kind, known, true)).toBeNull();
+  });
+
+const randomRuns = (
+  [page, kind]: (typeof KINDS)[number],
+  shard: number,
+): Promise<void> =>
+  runOnce(page, `part ${String(shard)}`, () => {
+    const at = KINDS.findIndex(([other]) => other === page);
+    return fc.assert(
+      fc.asyncProperty(runArb, async (run) => {
+        expect(await firstLoss(kind, run)).toBeNull();
+      }),
+      { numRuns: RUNS, seed: SEED * 100 + at * 10 + shard },
+    );
+  });
+
+describe.each(KINDS)("%s: a tab closed around a save", (...page) => {
   // Why: each of these brought back a wrong tour once; the random runs below
   // reach most of them only in some seeds.
   it.concurrent.each(KNOWN)(
     "%s",
-    async (_title, known) => {
-      expect(await firstLoss(kind, known, true)).toBeNull();
+    async (...known) => {
+      await knownRun(page, known);
     },
     60_000,
   );
@@ -1062,14 +1100,9 @@ describe.each(KINDS)("%s: a tab closed around a save", (name, kind) => {
   it.concurrent.each(SHARDS)(
     "random steps bring back the tour the page showed last (part %i)",
     async (shard) => {
-      await fc.assert(
-        fc.asyncProperty(runArb, async (run) => {
-          expect(await firstLoss(kind, run)).toBeNull();
-        }),
-        { numRuns: RUNS, seed: SEED * 100 + page * 10 + shard },
-      );
+      await randomRuns(page, shard);
     },
-    Math.max(120_000, RUNS * 10_000),
+    RUNS_TIMEOUT_MS,
   );
 });
 
@@ -1279,12 +1312,24 @@ describe("the phone page: an item of each kind around a Finish", () => {
 });
 
 // Why: a generator whose steps mostly change nothing would pass on any draft.
-it("the runs above made every kind of step while a save built, and undo and redo around it", () => {
-  const never = [...counts].flatMap(([kind, by]) => {
-    const made = STEPS_BACK.has(kind)
-      ? by["before a save"] + by["after it"]
-      : by["while it builds"];
-    return made > 0 ? [] : [kind];
-  });
-  expect(never).toEqual([]);
-});
+// It waits for the runs itself, so that it also holds when it is run alone; a
+// loss they find is their own tests' to say.
+it(
+  "the runs above make every kind of step while a save builds, and undo and redo around it",
+  async () => {
+    await Promise.allSettled(
+      KINDS.flatMap((page) => [
+        ...KNOWN.map((known) => knownRun(page, known)),
+        ...SHARDS.map((shard) => randomRuns(page, shard)),
+      ]),
+    );
+    const never = [...counts].flatMap(([kind, by]) => {
+      const made = STEPS_BACK.has(kind)
+        ? by["before a save"] + by["after it"]
+        : by["while it builds"];
+      return made > 0 ? [] : [kind];
+    });
+    expect(never).toEqual([]);
+  },
+  RUNS_TIMEOUT_MS,
+);
