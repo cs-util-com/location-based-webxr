@@ -1010,15 +1010,22 @@ export function startSkeletonPage(root: Document): void {
     );
     drawRename(entry);
     drawUnsaved(state);
-    const bad = trouble || (isKept || isBusy ? "" : NOT_KEPT);
+    const { saving } = mending();
+    // A new cut that is saved behind another figure. What went wrong is still
+    // there after it.
+    const cutLine =
+      saving === null || isBusy ? "" : `Saving the new cut of ${saving.name}…`;
+    const bad = cutLine ? "" : trouble || (isKept || isBusy ? "" : NOT_KEPT);
     setLine(
       elementIn(root, "#status"),
-      bad || (isBusy ? state.doing || "Getting the figure ready…" : ""),
+      bad ||
+        cutLine ||
+        (isBusy ? state.doing || "Getting the figure ready…" : ""),
     );
     const { classList } = elementIn(root, "#status");
     classList.toggle("bad", bad !== "");
     // That nothing is kept stays true: only what went wrong once can go away.
-    classList.toggle("dismissable", trouble !== "");
+    classList.toggle("dismissable", bad !== "" && trouble !== "");
     button("#undo").disabled = state.past.length === 0;
     button("#redo").disabled = state.future.length === 0;
     button("#to-guess").disabled = skeleton === guess;
@@ -1053,9 +1060,11 @@ export function startSkeletonPage(root: Document): void {
     if (isAllSeen(state)) seeFigure(true);
     else dispatch(pageActions.viewed(viewOfAll(state)));
   });
-  elementIn(root, "#status").addEventListener("click", () =>
-    dispatch(pageActions.troubleRead()),
-  );
+  elementIn(root, "#status").addEventListener("click", ({ currentTarget }) => {
+    // Other words can stand there first.
+    const { classList } = currentTarget as Element;
+    if (classList.contains("dismissable")) dispatch(pageActions.troubleRead());
+  });
   button("#done").addEventListener("click", () =>
     dispatch(pageActions.selected(null)),
   );
@@ -1194,7 +1203,8 @@ export function startSkeletonPage(root: Document): void {
       size === seen.size &&
       moved === seen.moved &&
       selected === seen.selected;
-    if ((state.isBusy || mending().isMarking) && isSeen) return;
+    const { isMarking, saving } = mending();
+    if ((state.isBusy || isMarking || saving !== null) && isSeen) return;
     seen = { view, size, moved, selected };
     cost = stage.frame({
       ...{ view, size, places },

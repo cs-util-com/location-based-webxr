@@ -1466,6 +1466,40 @@ for (const way of ["a picture that is refused", "the same one in the list"]) {
   });
 }
 
+/** Why this test matters: a new cut that is saved behind another figure took a
+ *  quarter of a minute beside moving copies. Who sees no word of it closes the
+ *  page, and the cut is gone. */
+test("a new cut that is saved behind another figure is told, and nothing moves", async ({
+  page,
+}) => {
+  test.slow();
+  const close = await movedCut(page);
+  await holdWrites(page);
+  await close.click();
+  await page.locator("#figure").click();
+  await page.locator("#built-in button").first().click();
+  const status = page.locator("#status");
+  await expect(status).toHaveText("Saving the new cut of Guide 1…", {
+    timeout: 20_000,
+  });
+  await isReady(page);
+  const isMoving = () =>
+    page.evaluate(async () => {
+      const probe = /** @type {any} */ (window).__skeleton;
+      const before = probe.cost();
+      for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+      return probe.cost() !== before;
+    });
+  await expect.poll(isMoving).toBe(false);
+  await expect(status).toBeVisible();
+  await release(page);
+  await expect(page.getByText("Saved with the new cut: Guide 1")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(status).toBeHidden();
+  await expect.poll(isMoving).toBe(true);
+});
+
 /** Where the right hand is from the belt of the guard, in heights of its
  *  resting drawing, whatever the edges of that and of its picture are.
  *  @param {Page} page */
