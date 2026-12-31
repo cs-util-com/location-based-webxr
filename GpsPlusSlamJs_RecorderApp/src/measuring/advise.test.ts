@@ -5,7 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import type { UnknownAction } from '@reduxjs/toolkit';
 import type { Vector3 } from 'gps-plus-slam-app-framework/core';
-import { measurePoint } from 'gps-plus-slam-app-framework/utils/measured-point';
+import {
+  measurePoint,
+  type MeasuredPoint,
+} from 'gps-plus-slam-app-framework/utils/measured-point';
 import {
   lineFinished,
   measurementsReducer,
@@ -185,6 +188,25 @@ describe('advise', () => {
         shutter: { kind: 'ready', label: 'Last shot' },
       });
     }
+  });
+
+  // Why: where no angle is enough, "further to the side" leads nowhere.
+  it('invites closer when the spot is too far away', () => {
+    const view = viewAfter(...shoot(from(0), from(20), from(40)));
+    const quality = {
+      ...view.open!.quality,
+      state: 'weak',
+      reason: 'large-error',
+    } as MeasuredPoint;
+    const far = { ...view, open: { ...view.open!, quality } };
+    const aim = readAim(far.open, from(40));
+    expect(
+      advise({ view: far, aim, target: null, isLost: false })
+    ).toMatchObject({
+      text: 'Go closer and shoot again',
+      shutter: { kind: 'ready' },
+      side: null,
+    });
   });
 
   it('waits while the view is lost', () => {

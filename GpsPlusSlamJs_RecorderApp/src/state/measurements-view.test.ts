@@ -7,6 +7,10 @@ import { describe, expect, it } from 'vitest';
 import type { UnknownAction } from '@reduxjs/toolkit';
 import { webxrToNUE, type Vector3 } from 'gps-plus-slam-app-framework/core';
 import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
+import {
+  bellCurve,
+  turnedBy,
+} from 'gps-plus-slam-app-framework/test-utils/aim-rays';
 import { distance } from 'gps-plus-slam-app-framework/utils/spacing';
 import { dot, sub, unitOf } from 'gps-plus-slam-app-framework/utils/vector3';
 import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
@@ -177,6 +181,41 @@ describe('selectMeasurementsView', () => {
         }),
         { numRuns: 50 }
       );
+    });
+
+    // Why: over few degrees the depth of both ends is open, which tilts a
+    // short line and makes it longer. Read along the true line instead of the
+    // measured one, "10 cm ± 2 cm" would hold in a third of the tries.
+    it.each([0.05, 0.1, 0.5, 1.87])('holds for a length of %f m', (lengthM) => {
+      const random = bellCurve(3);
+      const shaky = (mark: Vector3): UnknownAction[] =>
+        raysAt(mark, { ...near, arcDeg: 12, count: 4 }).map((ray, i) =>
+          rayFired({
+            ray: {
+              ...ray,
+              origin: ray.origin.map(
+                (v) => v + 0.01 * random()
+              ) as unknown as Vector3,
+              direction: turnedBy(
+                ray.direction,
+                0.3 * random(),
+                0.3 * random()
+              ),
+            },
+            completesPoint: i === 3,
+          })
+        );
+      const segments = Array.from(
+        { length: 200 },
+        () =>
+          viewAfter(...shaky(START), ...shaky([lengthM, 1, 0])).active!
+            .segments[0]
+      ).filter((s) => s !== undefined);
+      const kept = segments.filter(
+        (s) => Math.abs(s.lengthM - lengthM) <= s.errorM
+      );
+      expect(segments.length).toBeGreaterThan(150);
+      expect(kept.length / segments.length).toBeGreaterThan(0.9);
     });
 
     // Why: a relocalization turns the points. An error that kept its old
