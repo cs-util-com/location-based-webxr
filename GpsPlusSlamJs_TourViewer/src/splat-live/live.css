@@ -66,6 +66,10 @@ a.main[hidden] {
   text-underline-offset: 3px;
   pointer-events: auto;
 }
+/* Nobody taps what they cannot see: it goes to the picture. */
+.live-say.away .live-other {
+  pointer-events: none;
+}
 /* Two words, of which the one that is shown stands out. */
 .live-switch {
   display: flex;

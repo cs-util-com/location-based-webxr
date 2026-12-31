@@ -21,8 +21,8 @@ None.
 - The switch between two splats is two buttons of one word in the card, the pressed one underlined: quieter than the
   control, as high a tap area as its neighbours.
 - A file's kind and size take the circle's whole room, so the icon goes.
-- Only the control, the line of the walk and "Open another zip file" take taps:
-  the rest of the card lets them through to the picture.
+- Only the control, the line of the walk and the quiet buttons of the card (`.live-other`) take taps:
+  the rest of the card lets them through to the picture, and the faded card does with all of it.
 - The start page begins at its top where it is higher than the screen (`safe center`), so that
   its first line stays in reach.
 
@@ -30,4 +30,4 @@ None.
 
 ## Tests
 
-None.
+`live-page.test.ts` pins that the faded card takes no taps; the look is seen in the browser run.

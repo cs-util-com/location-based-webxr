@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { configureStore } from "@reduxjs/toolkit";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type LivePageDeps, mountLivePage } from "./live-page.js";
@@ -348,6 +349,34 @@ describe("a finished splat that can be made sharper", () => {
     p.el("main").click();
     await p.saveEnds(true);
     expect(p.words()).toMatch(/^Saved \//);
+  });
+});
+
+describe("the faded card", () => {
+  // Why this test matters: a tap where nothing is to be seen must reach the
+  // picture under it. A save, a file dialog or minutes of work would start out
+  // of nothing.
+  it("takes no taps on any of its buttons, and takes them again with new words", () => {
+    const p = mounted();
+    p.train();
+    const style = document.createElement("style");
+    style.textContent = readFileSync("src/splat-live/live.css", "utf8");
+    document.head.append(style);
+    const buttons = [...p.el("say").querySelectorAll(".live-other")].concat(
+      ...p.el("switch").querySelectorAll("button"),
+    );
+    const taking = () =>
+      buttons.filter((b) => getComputedStyle(b).pointerEvents !== "none");
+    expect(p.away()).toBe(false);
+    for (const name of ["now", "other", "sharpen", "first", "sharper"])
+      expect(buttons).toContain(p.el(name));
+    expect(taking()).toEqual(buttons);
+    vi.advanceTimersByTime(10_000);
+    expect(p.away()).toBe(true);
+    expect(taking()).toEqual([]);
+    p.store.dispatch(A.paused());
+    expect(taking()).toEqual(buttons);
+    style.remove();
   });
 });
 
