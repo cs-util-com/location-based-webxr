@@ -618,7 +618,7 @@ export function getImportedRefPoints() {
 }
 
 /**
- * Replace the imported ref-point set wholesale (for testing).
+ * Replace the imported ref points (for testing).
  * Dispatches `setImportedRefPointEntries` into the V2 slice. Each input
  * becomes a `RefPointEntry` with `timestamp: 0` (sidecar marker).
  */
