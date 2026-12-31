@@ -6,7 +6,7 @@ A prototype to choose from. `character-try-out.html?v=a|b|c`; the figure is the 
 
 - **a, Finger.** The figure is large. A drag on the head turns and nods it, a drag on the body turns all of it up to its back, two fingers tilt the head and the body leans along. Let go, it stands quietly again. The hint goes with the first drag.
 - **b, Phone.** One large place to hold. While it is held the figure does what the phone does. Without a sensor one sentence says so, and the finger works as in a.
-- **c, Scene.** 11 seconds beside the King (beside the Jester when the King is chosen): quiet, looks at him, speaks, nods, tilts its head, walks to the back, turns round, comes back. A finger walks round the stage.
+- **c, Scene.** 27 seconds beside the King (beside the Jester when the King is chosen): quiet, looks at him, speaks, nods, tilts its head, walks to the back, turns round, comes back, and walks across there and back. A finger walks round the stage.
 - **In all:** "Talk" moves the mouth until it is tapped again. The faces at the bottom choose who is on the stage.
 
 ## Recommendation

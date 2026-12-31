@@ -93,9 +93,9 @@ const LOUD: Readonly<Record<Mouth, number>> = {
 
 /** The picture of a figure alone: the stage has a shadow for it already. */
 function pictureOf(look: FigureLook, geometry: SkinGeometry) {
-  const { object, wear, update } = createPosedFigure(look);
-  wear(geometry);
-  return { picture: object.getObjectByName("picture")!, update };
+  const figure = createPosedFigure(look);
+  figure.wear(geometry);
+  return { figure, picture: figure.object.getObjectByName("picture")! };
 }
 
 /** Makes one, a little at a time: it takes a second or more. */
@@ -167,7 +167,7 @@ export function* makeActedFigure(
         ...([limits, head, steps, side] as const),
       );
       const seen = isStep ? aside! : front;
-      seen.update(moment, LOUD[mouth]);
+      seen.figure.update(moment, LOUD[mouth]);
       const high = isStep ? aside!.high : 1;
       seen.picture.scale.set(isMirrored ? -high : high, high, high);
       front.picture.visible = !isStep;

@@ -181,8 +181,8 @@ export function startTryOut(
     });
     if (drawing !== null && !hasSkeletons) {
       const isWaited = drawing === "skeleton";
-      const ms = isWaited ? MAKING_MS.waited : MAKING_MS.beside;
-      const isMade = stage.work(ms) && stage.has(besideShown(getState())!);
+      const share = isWaited ? MAKING_MS.waited : MAKING_MS.beside;
+      const isMade = stage.work(share) && stage.has(besideShown(getState())!);
       if (isMade) dispatch(did.skeletonsMade(true));
       // It begins with what is to be looked at.
       if (isMade && isWaited) {
@@ -212,8 +212,8 @@ export function startTryOut(
     const sheet = isCompared ? await device.acted(id) : null;
     if (!stage.has(id)) {
       stage.add(id, performer);
-      const way = { placeAt: placesOf(as), lengthS: PLAY_S, part: partOf(id) };
-      if (sheet) stage.act(id, sheet, way);
+      const role = { placeAt: placesOf(as), lengthS: PLAY_S, part: partOf(id) };
+      if (sheet) stage.act(id, sheet, role);
     }
     return performer;
   }
@@ -286,9 +286,9 @@ export function startTryOut(
     }
   });
   const keepAddress = whenChanged(
-    ([way, id]: readonly [Variant | Drawing, string | null]) => {
-      const isCompared = way === "today" || way === "skeleton";
-      address.set(isCompared ? "play" : "v", way);
+    ([shown, id]: readonly [Variant | Drawing, string | null]) => {
+      const isCompared = shown === "today" || shown === "skeleton";
+      address.set(isCompared ? "play" : "v", shown);
       // The one to compare is the newest, also the next time.
       if (id !== null && !isCompared) address.set("character", id);
       page.history.replaceState(null, "", `?${address.toString()}`);
