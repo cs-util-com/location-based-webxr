@@ -501,7 +501,10 @@ export function createArGestureLayer(host: ArGestureLayerHost): ArGestureLayer {
     // Many small moves must not carry it along.
     const { x, z } = before ?? now.item.foot;
     now.seen = [
-      ...(ground.guessed ? [] : [{ x, z, ...ground }]),
+      // The mesh's height seen here stays where the record tells the ground.
+      ...(ground.guessed
+        ? []
+        : [{ x, z, ...ground, meshY: ground.meshY ?? before?.meshY }]),
       ...now.seen.filter((s) => s !== before),
     ];
     now.shape = shapeOf(host.rootOf(now.id), now.item.sizeM);
