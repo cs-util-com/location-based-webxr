@@ -985,27 +985,28 @@ test("a character deleted while it is fetched is not shown", async ({
 });
 
 /** Undo stays, and with it all else that lasts six seconds, until `lapse` is
- *  called. @param {Page} page */
-const holdUndo = (page) =>
-  page.evaluate(() => {
-    const all = /** @type {any} */ (window);
-    const { setTimeout: set, clearTimeout: clear } = window;
-    const held = new Map();
-    all.setTimeout = (/** @type {any} */ run, /** @type {number} */ ms) => {
-      const id = set(ms === 6000 ? () => {} : run, ms);
-      if (ms === 6000) held.set(id, run);
-      return id;
-    };
-    all.clearTimeout = (/** @type {number} */ id) => {
-      held.delete(id);
-      clear(id);
-    };
-    all.lapse = () => {
-      const due = [...held.values()];
-      held.clear();
-      for (const run of due) run();
-    };
-  });
+ *  called. Runs in the page. */
+function holdLong() {
+  const all = /** @type {any} */ (window);
+  const { setTimeout: set, clearTimeout: clear } = window;
+  const held = new Map();
+  all.setTimeout = (/** @type {any} */ run, /** @type {number} */ ms) => {
+    const id = set(ms === 6000 ? () => {} : run, ms);
+    if (ms === 6000) held.set(id, run);
+    return id;
+  };
+  all.clearTimeout = (/** @type {number} */ id) => {
+    held.delete(id);
+    clear(id);
+  };
+  all.lapse = () => {
+    const due = [...held.values()];
+    held.clear();
+    for (const run of due) run();
+  };
+}
+/** @param {Page} page */
+const holdUndo = (page) => page.evaluate(holdLong);
 const undoOf = (/** @type {Page} */ page) =>
   page.locator("#offers").getByRole("button", { name: "Undo" });
 
@@ -1900,5 +1901,37 @@ test.describe("with a finger", () => {
     await touch("touchEnd");
     await expect.poll(px).toBeCloseTo(before * 2, 0);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  /** Why this test matters: "Saved on this device" stands over the canvas for
+   *  six seconds, and how high depends on the font. Whoever taps a copy that is
+   *  seen beside or behind it must not wonder why nothing happens. */
+  test("a tap goes through a short note to the copy behind it", async ({
+    page,
+  }) => {
+    test.slow();
+    await page.addInitScript(holdLong);
+    await sheetOfEight(page, { width: 360, height: 640 });
+    const all = page.getByRole("button", { name: "Show everything" });
+    if (await all.isVisible()) await all.click();
+    const note = page.getByText("Saved on this device: Guide 1");
+    const { x, y, width, height } = /** @type {any} */ (
+      await note.boundingBox()
+    );
+    const middle = { x: x + width / 2, y: y + height / 2 };
+    const copy = /** @type {any} */ (
+      await ask(page, (p) => p.copyAt("turning"))
+    );
+    const ground = { x: 20, y: 80 };
+    await drag(page, ground, {
+      x: ground.x + middle.x - copy.x,
+      y: ground.y + middle.y - copy.y,
+    });
+    await page.mouse.up();
+    await tap(page, middle);
+    await expect
+      .poll(() => ask(page, (p) => p.state().selected))
+      .toEqual({ is: "copy", id: "turning" });
+    await expect(note).toBeVisible();
   });
 });
