@@ -4,6 +4,14 @@
 
 ### Changed
 
+- **Benches look at what there is to see** (`mesh`): with no `direction` mapped, a bench
+  turns its back to a wall it stands against, faces a fountain or open water within
+  10 m, is not pulled by a path behind a wall, and does not turn its back on a statue
+  within 5 m. Against 8,120 mapped directions it is right for 74 % instead of 68 %.
+- **A bin stands beside its bench** (`mesh`): one mapped before it or behind it is moved to
+  its side, 3 m at most, and `guessed` of a `FurniturePlacement` then names
+  `"position"`. **Breaking** for code that switches over every `FurnitureGuess`.
+  `LAYOUT_REACH_M` says how far around an object the map decides about it.
 - **A scored area is drawn from its hexagon tiles** (`mesh`, `three`):
   `buildAreaTiles` gives the tiles with each point's distance to the area's and
   the tile's edge, and `areaObject` draws them as an outline with the tiles faint
