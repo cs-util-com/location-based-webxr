@@ -4,7 +4,9 @@
  * must cost no more than the places in it, and a copy that is moved must not
  * move the others.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { STRENGTH } from "../../theater/figure-player";
 import {
   aroundAll,
   copyAsked,
@@ -116,6 +118,26 @@ describe("what is remembered", () => {
     expect(places.strike).toEqual(copyPlaces({}, phone, 0.5).strike);
   });
 
+  // Why: such a copy was turned to the side by the movement itself. Now its
+  // place does that, and without the turn it walks straight at the viewer.
+  it("turns a walk from before once, and what a person sets then stays", () => {
+    const place = (turnDeg: number) => ({ x: 1, y: 2, turnDeg });
+    const text = (turnDeg: number): string =>
+      JSON.stringify({
+        ...{ version: 1, strength: 1 },
+        moved: { walking: place(turnDeg), hurt: place(turnDeg) },
+      });
+    const { moved } = readKeptPage(text(0));
+    expect(moved).toEqual({ walking: place(48), hurt: place(0) });
+    expect(readKeptPage(text(330)).moved.walking).toEqual(place(18));
+    // The first page whose place turned it still wrote version 1.
+    expect(readKeptPage(text(48)).moved.walking).toEqual(place(48));
+    keepPage(localStorage, { moved, strength: 1 });
+    expect(keptPage(localStorage).moved).toEqual(moved);
+    keepPage(localStorage, { moved: { walking: place(0) }, strength: 1 });
+    expect(keptPage(localStorage).moved.walking).toEqual(place(0));
+  });
+
   it("loses only what is wrong", () => {
     const good = { x: 1, y: 2, turnDeg: 90 };
     const text = JSON.stringify({
@@ -131,4 +153,17 @@ describe("what is remembered", () => {
       expect(readKeptPage(broken)).toEqual(NEW_PAGE);
     }
   });
+});
+
+// Why: what a figure bears is looked for on the steps of the slider. Between
+// them a wilder walk could step shorter than a calmer one.
+it("the slider goes by the steps that a walk is measured in", () => {
+  const html = readFileSync("theater-skeleton.html", "utf8");
+  const slider = new DOMParser()
+    .parseFromString(html, "text/html")
+    .querySelector("#strength")!;
+  const { least, most, step } = STRENGTH;
+  expect(
+    ["min", "max", "step"].map((name) => Number(slider.getAttribute(name))),
+  ).toEqual([least, most, step]);
 });

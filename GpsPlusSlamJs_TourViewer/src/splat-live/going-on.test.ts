@@ -12,7 +12,7 @@ import {
   type FromLive,
   type ToLive,
 } from "./live-trainer.js";
-import { RUN_STEPS } from "./run-plan.js";
+import { longerPlan, RUN_STEPS } from "./run-plan.js";
 import type { GpuContext } from "./splat-js/context.js";
 import { GSTrainer } from "./splat-js/trainer.js";
 
@@ -126,12 +126,19 @@ interface Step {
   readonly small: boolean;
 }
 
+type Open = Extract<ToLive, { type: "open" }>;
+
 /** Runs the real trainer on the fake card to its end. */
-async function run(resume?: Extract<ToLive, { type: "open" }>["resume"]) {
+async function run(
+  resume?: Open["resume"],
+  { planned = RUN_STEPS, reuse }: { planned?: number; reuse?: true } = {},
+) {
   const card = fakeCard();
   const steps = new Map<number, Step>();
   const added: number[] = [];
   const splats: Splat[] = [];
+  /** The one the run ended with. */
+  const ends: Pick<Splat, "step" | "ply" | "carry">[] = [];
   const stages: string[] = [];
   let trainer: (GSTrainer & Inside) | null = null;
   let sh: Float32Array | undefined;
@@ -143,7 +150,10 @@ async function run(resume?: Extract<ToLive, { type: "open" }>["resume"]) {
           splats.push(m);
           queueMicrotask(() => hear({ type: "shown" }));
         }
-        if (m.type === "ended") resolve();
+        if (m.type === "ended") {
+          ends.push({ step: m.result.step, ply: m.ply, carry: m.carry });
+          resolve();
+        }
         if (m.type === "failed") reject(new Error(m.say));
       },
       {
@@ -180,15 +190,21 @@ async function run(resume?: Extract<ToLive, { type: "open" }>["resume"]) {
     hear({
       type: "open",
       setup: { switches: liveSwitches("?discs=0"), maxSplats: 2000 },
-      ...{ job, photos: poses.map(() => new Blob()) },
+      ...{ job: { ...job, maxIters: planned } },
+      photos: poses.map(() => new Blob()),
       ...(resume === undefined ? {} : { resume }),
+      ...(reuse === undefined ? {} : { reuse }),
     });
   });
-  return { steps, added, splats, stages, sh, trainer: () => trainer };
+  return { steps, added, splats, ends, stages, sh, trainer: () => trainer };
 }
 
 /** What a run that came back is given of `splat`. */
-const back = ({ ply, step, carry }: Splat) => ({ ply, step, ...carry });
+const back = ({ ply, step, carry }: Pick<Splat, "step" | "ply" | "carry">) => ({
+  ply,
+  step,
+  ...carry,
+});
 
 describe("a run that came back", () => {
   // Why this test matters: the calculation goes on in the middle of one plan.
@@ -246,4 +262,65 @@ describe("a run that came back", () => {
       run({ ...resume, ply: new Blob(["not a splat"]) }),
     ).rejects.toThrow(/splat file/);
   });
+});
+
+describe("a finished run that is made sharper", () => {
+  // Why this test matters: the gain was measured with these values and no
+  // others. The step sizes go back up to those of the longer plan, unused
+  // splats are moved more often and more of them at once, and that stops at
+  // three quarters. A value that slips costs minutes on a phone for nothing.
+  it("trains each later step with the values of the longer plan", async () => {
+    expect(longerPlan(RUN_STEPS)).toBe(30_000);
+    const long = { planned: 30_000 };
+    const first = await run();
+    const [last] = first.ends;
+    if (last === undefined) throw new Error("no splat at the end");
+    expect(last.step).toBe(15_000);
+    const from = { ...last, carry: { ...last.carry, lastRefine: 15_000 } };
+    const [whole, later] = [
+      await run(undefined, long),
+      await run(back(from), { ...long, reuse: true }),
+    ];
+    const rest = [...whole.steps].filter(([step]) => step > 15_000);
+    expect(rest).toHaveLength(15_000);
+    expect([...later.steps].filter(([step]) => step > 1)).toEqual(rest);
+    // Up again: the first plan was at its smallest steps.
+    const sizeAt = (r: typeof first, step: number): readonly number[] =>
+      r.steps.get(step)?.sizes ?? [];
+    const [was, now] = [sizeAt(first, 15_000), sizeAt(later, 15_001)];
+    expect(now[0]).toBeGreaterThan(4 * (was[0] ?? NaN));
+    // The running averages begin at zero and count from here.
+    expect(later.trainer()?.adamT0).toBe(15_000);
+    expect(later.trainer()?.opts).toMatchObject({
+      ...{ maxIters: 30_000, moveCap: 0.2 },
+      stepSizes: { until: 30_000 },
+    });
+    // Each time at the end of the batch that gets there: up to 32 steps late.
+    const gaps = later.added.map((s, i) => s - (later.added[i - 1] ?? 15_000));
+    expect(gaps).toHaveLength(7);
+    expect(gaps.filter((g) => g < 1000 || g > 1032)).toEqual([]);
+    expect(later.added.at(-1)).toBeLessThan(22_500);
+    // The first run is as it was.
+    expect(first.trainer()?.opts).not.toHaveProperty("moveCap");
+  }, 60_000);
+
+  // Why this test matters: a run ended by "Good enough" is made sharper from
+  // where it was, and a longer run that came back goes on in the same plan.
+  it.each([4000, 21_000])(
+    "goes on from step %i",
+    async (step) => {
+      const [splat] = (await run()).ends;
+      if (splat === undefined) throw new Error("no splat at the end");
+      const carry = { ...splat.carry, lastRefine: step };
+      const later = await run(back({ ...splat, step, carry }), {
+        ...{ planned: 30_000, reuse: true },
+      });
+      expect(later.ends[0]?.step).toBe(30_000);
+      expect(later.added[0]).toBeGreaterThanOrEqual(step + 1000);
+      expect(later.added[0]).toBeLessThanOrEqual(step + 1032);
+      expect(later.added.at(-1)).toBeLessThan(22_500);
+      expect(later.trainer()?.adamT0).toBe(step);
+    },
+    60_000,
+  );
 });

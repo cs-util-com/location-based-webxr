@@ -3,8 +3,7 @@
 ## Purpose
 
 The recorder's shared path and view style tokens for its Leaflet views:
-[preview-map.ts](preview-map.ts), [map-browser.ts](map-browser.ts) and
-[summary-map.ts](summary-map.ts) - polyline thickness/opacity, initial zoom,
+[recordings-map.ts](recordings-map.ts) and [summary-map.ts](summary-map.ts) - polyline thickness/opacity, initial zoom,
 and `fitBounds` padding - so the screens stay visually consistent.
 
 **The basemap layer moved to the framework** (2026-10-01):
@@ -51,7 +50,7 @@ map.fitBounds(bounds, { padding: FIT_BOUNDS_PADDING });
 ## Tests
 
 - Behavior is exercised through the consumers'
-  [preview-map.test.ts](preview-map.test.ts) and
+  [recordings-map.test.ts](recordings-map.test.ts) and
   [summary-map.test.ts](summary-map.test.ts), which both assert the OSM tile
   URL and the `fitBounds` padding.
 - Direct unit coverage in [map-osm-base.test.ts](map-osm-base.test.ts) pins

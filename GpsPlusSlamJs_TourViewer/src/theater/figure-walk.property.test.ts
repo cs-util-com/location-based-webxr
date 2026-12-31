@@ -3,6 +3,7 @@
  * does not slide, no leg gets longer, and nothing folds. Legs that swing in the
  * plane of a picture from the front open and close like scissors.
  */
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { DRAWN_FIGURES } from "../checks/theater-skeleton/drawn-figures";
 import { standingFigure, stepFigure } from "../test-support/step-figure";
@@ -23,7 +24,7 @@ import {
 import { createSkin, type FigureSkin } from "./figure-skin";
 import { walkPose, type StepFeet, type WalkPose } from "./figure-walk";
 import { planSheet } from "./library-sheet";
-import type { Skeleton, Spot } from "./skeleton";
+import { type Skeleton, type Spot } from "./skeleton";
 import { guessSkeleton } from "./skeleton-guess";
 import { seenStep, stepSkeleton } from "./step-guess";
 import { createStepSkin } from "./step-skin";
@@ -44,6 +45,18 @@ const stepOf = (how: Parameters<typeof stepFigure>[0]) => {
 };
 const step = stepOf({ rear: -0.2, front: 0.35 });
 const skirted = stepOf({ rear: -0.2, front: 0.35, skirt: 50 });
+/** One that bears a strength of 0.65 and not one of 0.7. */
+const tight = stepOf({ rear: -0.2, front: 0.35, skirt: 60 });
+/** Its knees stand out to its sides. */
+const bent = (() => {
+  const { skin } = front;
+  const kneesOut = (leg: "legR" | "legL", by: number): readonly Spot[] => {
+    const [hip, [x, y], foot] = skin.joints[leg] as [Spot, Spot, Spot];
+    return [hip, [x + by, y], foot];
+  };
+  const legs = { legR: kneesOut("legR", -0.05), legL: kneesOut("legL", 0.05) };
+  return { skin: { ...skin, joints: { ...skin.joints, ...legs } } };
+})();
 
 type Drawing = { readonly skin: FigureSkin; readonly feet?: StepFeet };
 const poseOf = (
@@ -51,17 +64,21 @@ const poseOf = (
   second: number,
   heading: number,
   strength: number,
+  seed = SEED,
 ): WalkPose =>
   walkPose(skin, {
-    ...{ seed: SEED, second, heading, strength, legs: 1, upper: 1, narrow: 1 },
+    ...{ seed, second, heading, strength, legs: 1, upper: 1, narrow: 1 },
     swings: { armR: 1, armL: 1, legR: 1, legL: 1 },
     ...(feet && { feet }),
   });
 
 const CASES = [
   { name: "from the front", drawing: front, headings: [0, 0.4, 1.57, 2.8] },
+  { name: "with bent knees", drawing: bent, headings: [0, 0.4, 1.57, 2.8] },
   { name: "of a step", drawing: step, headings: [0.8, 1.2, 1.57] },
 ] as const;
+const long = (a: readonly number[], b: readonly number[]): number =>
+  Math.hypot(...a.map((v, i) => v - (b[i] ?? 0)));
 const STRENGTHS = [STRENGTH.least, STRENGTH.start, STRENGTH.most];
 
 describe.each(CASES)("the drawing $name", ({ drawing, headings }) => {
@@ -97,8 +114,6 @@ describe.each(CASES)("the drawing $name", ({ drawing, headings }) => {
 
   // Why: hips that do not go down far enough pull the leg off its foot.
   it("reaches each foot with legs that keep their length", () => {
-    const long = (a: readonly number[], b: readonly number[]): number =>
-      Math.hypot(...a.map((v, i) => v - b[i]!));
     const { joints } = drawing.skin;
     for (const heading of headings) {
       for (let second = 0; second < 12; second += 0.05) {
@@ -132,6 +147,70 @@ describe.each(CASES)("the drawing $name", ({ drawing, headings }) => {
   });
 });
 
+// Why: every character has a seed of its own, and the slider and the ring go
+// anywhere. What holds for one walk has to hold for all of them.
+describe("in every walk", () => {
+  const drawings = { front, bent, step };
+  const walk = fc.record({
+    of: fc.constantFrom("front" as const, "bent" as const, "step" as const),
+    seed: fc.nat(99_999),
+    begin: fc.double({ min: 0, max: 600, noNaN: true }),
+    aside: fc.double({ min: 0, max: 1, noNaN: true }),
+    strength: fc.double({
+      ...{ min: STRENGTH.least, max: STRENGTH.most, noNaN: true },
+    }),
+  });
+  type Walk = typeof walk extends fc.Arbitrary<infer T> ? T : never;
+  const posesOf = ({ of, seed, begin, aside, strength }: Walk) =>
+    Array.from({ length: 50 }, (_, n) => {
+      const second = begin + n * 0.03;
+      // The drawing of a step is seen from the side only.
+      const heading =
+        of === "step" ? 0.8 + aside * 0.9 : (aside * 2 - 1) * Math.PI;
+      const pose = poseOf(drawings[of], second, heading, strength, seed);
+      return { pose, strides: stridesAt(seed, second) };
+    });
+
+  it("a foot that stands does not slide", () => {
+    fc.assert(
+      fc.property(walk, (one) => {
+        const stands = new Map<string, number[][]>();
+        for (const { pose, strides } of posesOf(one)) {
+          const [fx, fz] = pose.way;
+          const gone = (strides * 2 * pose.step) / STANCE;
+          pose.legs.forEach(({ foot, ankle: [x, y, z] }, leg) => {
+            if (!foot.isOnGround) return;
+            const key = `${leg}:${Math.floor(strides + leg / 2)}`;
+            const at = [x + fx * gone, y, z + fz * gone];
+            stands.set(key, [...(stands.get(key) ?? []), at]);
+          });
+        }
+        for (const all of stands.values()) {
+          for (const axis of [0, 1, 2]) {
+            const line = all.map((at) => at[axis]!);
+            expect(Math.max(...line) - Math.min(...line)).toBeLessThan(0.01);
+          }
+        }
+      }),
+    );
+  });
+
+  it("legs keep their length", () => {
+    fc.assert(
+      fc.property(walk, (one) => {
+        const { joints } = drawings[one.of].skin;
+        for (const { pose } of posesOf(one)) {
+          for (const { name, hip, knee, ankle } of pose.legs) {
+            const [h, k, f] = joints[name] as readonly [Spot, Spot, Spot];
+            expect(long(hip, knee)).toBeCloseTo(long(h, k), 3);
+            expect(long(knee, ankle)).toBeCloseTo(long(k, f), 3);
+          }
+        }
+      }),
+    );
+  });
+});
+
 it("steps mainly to the viewer in a picture from the front", () => {
   const [aside, near] = poseOf(front, 1, Math.PI / 2, 1).way;
   expect(Math.abs(aside)).toBeLessThan(0.4);
@@ -153,6 +232,9 @@ function limitsOfStep(
 }
 const limitsOfFront = (strength: number, walk: OwnWalk = { seed: SEED }) =>
   limitsOf(front.skin, front.skeleton.limbs, strength, walk);
+/** Measured once: it takes a second. How far an arm swings is a rule of the
+ *  player on top of it, so the tests of the arms change only what it reads. */
+const measured = limitsOfFront(1);
 
 describe("the drawing of a step in the player", () => {
   const limits = limitsOfFront(STRENGTH.start);
@@ -206,21 +288,37 @@ describe("the drawing of a step in the player", () => {
     }
   });
 
-  // Why: the slider goes from calm to wild. A figure that bears no wild walk
-  // moved less there than in the middle.
-  it("never steps shorter with more strength", () => {
-    for (const drawing of [step, skirted]) {
-      const steps = [0.2, 0.6, 1, 1.4, 1.8].map((strength) => {
-        const { walker, follow } = limitsOfStep(drawing, strength);
-        return walkPose(drawing.skin, {
-          ...{ ...walker, second: 1, heading: 1.2 },
-          ...{ upper: follow.head, legs: follow.rest },
-        }).step;
-      });
-      steps.slice(1).forEach((long, n) => {
-        expect(long).toBeGreaterThanOrEqual(steps[n]! - 1e-6);
-      });
-    }
+  // Why: a drawing that bears nothing of a walk would stand there stiff, and
+  // the one from the front could walk.
+  it("is not seen when it bears nothing of the walk", () => {
+    const stiff = { ...limitsOfStep(step, 1), follow: { head: 0, rest: 0 } };
+    const other = createFigurePlayer(front.skin, front.skeleton.limbs, {
+      ...{ strength: 1, limits: measured, hasMouths: false },
+      step: stiff,
+    });
+    const [one, two] = [0, 0.5].map((second) => other("walking", second, 0.9));
+    expect(one!.isOwn).toBe(false);
+    expect(one!.moment.walk!.legs).not.toEqual(two!.moment.walk!.legs);
+  });
+
+  // Why: the slider goes from calm to wild in steps of 0.05. A figure that
+  // bears no wild walk moved less there than in the middle, or one step of the
+  // slider further.
+  it.each([
+    { name: "trousers", drawing: step, all: [0.2, 0.6, 1, 1.4, 1.8] },
+    { name: "a skirt", drawing: skirted, all: [0.2, 0.6, 1, 1.4, 1.8] },
+    { name: "a tight skirt", drawing: tight, all: [0.6, 0.65, 0.7, 0.75, 0.8] },
+  ])("never steps shorter with more strength in $name", ({ drawing, all }) => {
+    const steps = all.map((strength) => {
+      const { walker, follow } = limitsOfStep(drawing, strength);
+      return walkPose(drawing.skin, {
+        ...{ ...walker, second: 1, heading: 1.2 },
+        ...{ upper: follow.head, legs: follow.rest },
+      }).step;
+    });
+    steps.slice(1).forEach((far, n) => {
+      expect(far).toBeGreaterThanOrEqual(steps[n]! - 1e-6);
+    });
   });
 });
 
@@ -244,8 +342,40 @@ function foldedIn(
 }
 
 describe("the arms", () => {
+  // Why: a person may say it of an arm that the guess was not sure of. Then the
+  // guess no longer counts, neither from the front nor from the side.
+  it("stand still in both drawings when a person said so of an unsure one", () => {
+    const { limbs } = front.skeleton;
+    const armR = { ...limbs.armR, swings: false, isHeldStill: true as const };
+    const asked = { ...limbs, armR };
+    const walk = { seed: SEED, unsure: ["R", "L"] as const };
+    expect(swingOf(asked, walk)).toBe(0);
+    const { swings } = limitsOfStep(step, 1, walk, asked).walker;
+    expect([swings.armR, swings.armL]).toEqual([0, 1]);
+  });
+
+  // Why: the same for one with something in its hand, which swings a little.
+  // That a figure with a sword is measured as such is tested with the measuring.
+  it("stand still with something in the hand when a person said so", () => {
+    const { limbs } = front.skeleton;
+    const armR = { ...limbs.armR, swings: false };
+    const laden = ["R"] as const;
+    const limits = { ...measured, arms: { ...measured.arms, laden } };
+    const [none, asked] = [armR, { ...armR, isHeldStill: true as const }].map(
+      (one) => {
+        const own = { ...limbs, armR: one };
+        const player = createFigurePlayer(front.skin, own, {
+          ...{ strength: 1, limits, hasMouths: false },
+        });
+        return player("walking", 0.3, 0).moment.walk!.ask.swings.armR;
+      },
+    );
+    expect(none).toBeGreaterThan(0);
+    expect(asked).toBe(0);
+  });
+
   const swingOf = (limbs: Skeleton["limbs"], walk: OwnWalk): number => {
-    const limits = limitsOf(front.skin, limbs, 1, walk);
+    const limits = { ...measured, walk };
     const player = createFigurePlayer(front.skin, limbs, {
       ...{ strength: 1, limits, hasMouths: false },
     });
@@ -268,6 +398,35 @@ describe("the arms", () => {
     expect(some).toBeLessThan(0.6 * all);
     expect(swingOf(still, { seed: SEED })).toBe(0);
   });
+});
+
+// Why: a leg can only be held still by a person, and it went on walking in the
+// drawing of a step, which is the one that is seen first.
+it("holds a leg still in the drawing of a step, and moves the other", () => {
+  const { limbs } = front.skeleton;
+  const legR = { ...limbs.legR, swings: false };
+  const { walker, follow } = limitsOfStep(
+    step,
+    1,
+    { seed: SEED },
+    {
+      ...limbs,
+      legR,
+    },
+  );
+  expect(follow.rest).toBeGreaterThan(0);
+  const xs = Array.from({ length: 24 }, (_, n) =>
+    walkPose(step.skin, {
+      ...{ ...walker, second: n * 0.05, heading: 1.2 },
+      ...{ upper: follow.head, legs: follow.rest },
+    }).legs.map(({ ankle }) => ankle[0]),
+  );
+  const [right, left] = [0, 1].map((leg) => {
+    const line = xs.map((one) => one[leg]!);
+    return Math.max(...line) - Math.min(...line);
+  });
+  expect(right).toBeLessThan(1e-9);
+  expect(left).toBeGreaterThan(0.05);
 });
 
 // Why: a point in the middle of a longer side has no place of its own. Left

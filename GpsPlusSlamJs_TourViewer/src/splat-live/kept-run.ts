@@ -22,6 +22,7 @@ import {
   RUN_VERSION,
   type RunRecord,
   type RunStart,
+  type SplatRecord,
   startFile,
 } from "./kept-run-format.js";
 
@@ -29,11 +30,17 @@ const RECORD = "record";
 
 /** A splat with what is known of it. */
 export interface KeptSplat extends Pick<
-  PartRecord,
-  "step" | "carry" | "over" | "result"
+  SplatRecord,
+  "step" | "carry" | "over" | "result" | "saved"
 > {
   readonly ply: Blob;
 }
+
+/** What is known of a splat, without its file. */
+const knownOf = (its: Omit<KeptSplat, "ply">): Omit<KeptSplat, "ply"> => ({
+  ...{ step: its.step, carry: its.carry, over: its.over, result: its.result },
+  ...(its.saved === true ? { saved: true } : {}),
+});
 
 /** A piece's start once it is on the disk. */
 export type StoredStart = Pick<
@@ -46,6 +53,10 @@ export interface FoundPart {
   readonly number: number;
   readonly start: RunStart;
   readonly splat: KeptSplat;
+  /** Of the longer run that makes it sharper; null without a whole one. */
+  readonly sharper: KeptSplat | null;
+  /** The record names one that is not whole or could not be read. It stays. */
+  readonly unread: boolean;
   readonly stored: StoredStart;
 }
 
@@ -103,6 +114,7 @@ function refusalOf(
 
 const filesOf = ({ parts, recording }: RunRecord): readonly string[] => [
   ...[RECORD, ...parts.flatMap(({ start, splat }) => [start, splat])],
+  ...parts.flatMap(({ sharper }) => (sharper === null ? [] : [sharper.splat])),
   ...(recording === null ? [] : [recording.file]),
 ];
 
@@ -117,6 +129,25 @@ export async function sweep(
   const named = found.kind === "none" ? [] : filesOf(found.record);
   for (const key of (await store.listKeys()) ?? []) {
     if (!named.includes(key) && !spared.includes(key)) await store.remove(key);
+  }
+}
+
+/** The splat of a longer run, in memory. Null for one that is not whole or
+ *  cannot be read: the first one is there all the same. */
+async function readSharper(
+  store: CheckedDraftFileStore,
+  { step: first, sharper }: PartRecord,
+): Promise<KeptSplat | null> {
+  if (sharper === null) return null;
+  const { splat, splatBytes, step, carry } = sharper;
+  const file = await store.read(splat);
+  if (typeof file !== "object" || file.size !== splatBytes) return null;
+  if (step < first || carry.lastRefine > step) return null;
+  try {
+    const ply = new Blob([await file.arrayBuffer()]);
+    return { ply, ...knownOf(sharper) };
+  } catch {
+    return null;
   }
 }
 
@@ -138,12 +169,14 @@ async function readPart(
     return null;
   try {
     const begun = await readStart(start, part.textBytes);
-    const { number, step, carry, over, result } = part;
+    const { number, step, carry } = part;
     if (begun === null || numberOf(begun) !== number || carry.lastRefine > step)
       return null;
     const ply = new Blob([await splat.arrayBuffer()]);
+    const sharper = await readSharper(store, part);
     return {
-      ...{ number, start: begun, splat: { ply, step, carry, over, result } },
+      ...{ number, start: begun, splat: { ply, ...knownOf(part) } },
+      ...{ sharper, unread: part.sharper !== null && sharper === null },
       stored: part,
     };
   } catch {
@@ -183,7 +216,7 @@ export async function findRun(
   const { leftOut, tries, log } = record;
   const begun = new Set([...parts, ...leftOut].map(({ number }) => number));
   const waits =
-    parts.some(({ splat }) => splat.over === null) ||
+    parts.some(({ splat, sharper }) => (sharper ?? splat).over === null) ||
     (recording !== null &&
       plannedNumbers(first.start).some((n) => !begun.has(n)));
   const run: FoundRun = {
@@ -223,6 +256,9 @@ async function writeRecord(
 
 /** One piece's newest splat, and what the record says beside it. */
 export interface SplatWrite {
+  /** It is the longer run's, and goes beside the first one, which must be on
+   *  the disk already. */
+  readonly longer: boolean;
   /** The run's own name. */
   readonly id: string;
   readonly number: number;
@@ -240,7 +276,7 @@ export interface SplatWrite {
 }
 
 /** Stores a piece's newest splat in place of its older one, beside the run's
- *  other pieces; or as the first of a run in place of a damaged record or of
+ *  other pieces, and the longer run's beside the first one; or as the first of a run in place of a damaged record or of
  *  the run `replaces`. */
 export async function writeSplat(
   store: CheckedDraftFileStore,
@@ -251,13 +287,22 @@ export async function writeSplat(
   if (refusal !== null) return refusal;
   const own =
     found.kind === "ok" && found.record.run === w.id ? found.record : null;
-  const { ply, step, carry, over, result } = w.splat;
+  const { ply } = w.splat;
   const { start, startBytes, textBytes } = w.start;
-  const part: PartRecord = {
-    ...{ number: w.number, start, startBytes, textBytes },
+  const written: SplatRecord = {
     ...{ splat: `${crypto.randomUUID()}.ply`, splatBytes: ply.size },
-    ...{ step, carry, over, result },
+    ...knownOf(w.splat),
   };
+  const was = own?.parts.find((p) => p.number === w.number);
+  // Without a first one beside it nobody could tell it from one.
+  if (w.longer && was === undefined) return "storage-failed";
+  const part: PartRecord =
+    w.longer && was !== undefined
+      ? { ...was, sharper: written }
+      : {
+          ...{ number: w.number, start, startBytes, textBytes },
+          ...{ ...written, sharper: null },
+        };
   const others = (own?.parts ?? []).filter((p) => p.number !== w.number);
   const record: RunRecord = {
     ...{ version: RUN_VERSION, run: w.id },
@@ -271,8 +316,8 @@ export async function writeSplat(
     judgeRecord(JSON.stringify(record), RUN_READERS, RUN_VERSION).kind !== "ok"
   )
     return "not-allowed";
-  if (!(await store.put(part.splat, ply))) {
-    await store.remove(part.splat);
+  if (!(await store.put(written.splat, ply))) {
+    await store.remove(written.splat);
     return "storage-failed";
   }
   const landed = await writeRecord(store, record);
@@ -281,7 +326,7 @@ export async function writeSplat(
     return "kept";
   }
   // Taking the splat back where the record may name it would lose both.
-  if (landed === "not") await store.remove(part.splat);
+  if (landed === "not") await store.remove(written.splat);
   return "storage-failed";
 }
 

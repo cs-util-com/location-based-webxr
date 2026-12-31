@@ -245,7 +245,7 @@ export interface UnfinishedSheetActions {
    *  the cards not freed wait for the next finished scan. */
   stopFree(): void;
   closeDialog(): void;
-  /** "Continue to setup", once every card is decided. */
+  /** "Continue", once every card is decided. */
   close(): void;
 }
 

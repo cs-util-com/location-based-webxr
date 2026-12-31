@@ -23,6 +23,20 @@ const ms = (n: number | null): string =>
 const db = (n: number | null): string =>
   n === null ? "not measured" : `${n.toFixed(2)} dB`;
 
+/** The scores of a finished splat and of the one a longer run made of it. */
+export function bothScores(
+  ...both: readonly [
+    { step: number; result: RunResult | null },
+    { step: number; result: RunResult | null },
+  ]
+): string {
+  const [first, sharper] = both.map(
+    ({ step, result: r }) =>
+      `step ${String(step)}, held out ${db(r?.heldOutDb ?? null)}, trained on ${db(r?.atCameraDb ?? null)}`,
+  );
+  return `first splat: ${first ?? ""}; sharper one: ${sharper ?? ""}`;
+}
+
 export interface RunNumbers {
   /** Time between two pictures of the moving view, ms. */
   gap(ms: number): void;

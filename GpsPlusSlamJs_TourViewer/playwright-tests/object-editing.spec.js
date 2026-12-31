@@ -245,7 +245,9 @@ test("Delete offers Undo beside its outcome, which brings a hosted pin back; the
     /Deleted "Fixture pin"/,
   );
   await expect(row(page, "Fixture pin")).toHaveCount(0);
-  await expect(page.getByTestId("object-undo")).toHaveText("Undo delete");
+  await expect(page.getByTestId("object-undo")).toHaveText(
+    'Undo delete: "Fixture pin"',
+  );
   await page.getByTestId("object-undo").click();
   await expect(page.getByTestId("object-list-note")).toHaveText(
     /Restored "Fixture pin"/,
@@ -262,6 +264,27 @@ test("Delete offers Undo beside its outcome, which brings a hosted pin back; the
   );
   await expect(page.getByTestId("object-undo")).toBeHidden();
   await expect(row(page, "Fixture pin")).toHaveCount(0);
+});
+
+test("the Undo of a delete with a long text stays inside a narrow phone's page", async ({
+  page,
+}) => {
+  // Why: the button says its item's text, which can be one long word; a button
+  // that grows with it pushes the page wider than the phone.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openTour(page);
+  await row(page, "Fixture pin").getByTestId("object-edit").click();
+  await page.getByTestId("object-edit-input").fill("W".repeat(40));
+  await page.getByTestId("object-edit-save").click();
+  await expect(page.getByTestId("object-list-note")).toHaveText(/^Saved/);
+  await page.getByTestId("object-delete").first().click();
+  const undo = page.getByTestId("object-undo");
+  await expect(undo).toContainText('Undo delete: "WWW');
+  const { page: wide, phone } = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    phone: innerWidth,
+  }));
+  expect(wide).toBeLessThanOrEqual(phone);
 });
 
 test("in AR a delete is taken back by the strip's persistent Undo, which names it and outlives the note's hold", async ({

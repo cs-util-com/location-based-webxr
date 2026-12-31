@@ -60,7 +60,7 @@ copy of the tour.
     or changes to `joinStation` (the creator's answer, `move-question.ts`),
     and the station it left goes when that empties an automatic one. A
     move never starts a station. `placement` replaces the AR placement (a
-    move in AR), else it is kept (a settle's re-pose);
+    move in AR; null takes it away), else it is kept (a settle's re-pose);
   - `remove(id, what)` - null for an id the tour does not carry;
   - `moveStation(stationId, geo, what)` - D17, null for an unknown station;
   - `settleBatch()` - a settle's changes as ONE change:

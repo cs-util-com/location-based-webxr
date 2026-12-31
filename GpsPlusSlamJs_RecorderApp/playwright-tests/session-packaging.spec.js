@@ -1,15 +1,19 @@
 import { test, expect } from './e2e-test.js';
-import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
+import {
+  fakeWebXRSupport,
+  openIncomplete,
+  waitForTestHooks,
+} from './test-helpers.js';
 
 /**
- * Background packaging, and the setup screen's sheet of incomplete zips.
+ * Background packaging, and the start screen's page of incomplete zips.
  *
  * Why this test matters: Stop shows the summary at once and builds the zip
  * after it, and a recording whose zip is not known to be complete blocks the
  * next one until it is completed or its loss accepted. Unit tests pin the
  * slices, the actions and the views one by one; only a real page shows that
  * the store reaches the buttons, that the list survives a reload, and that
- * Enter AR really waits.
+ * the next recording really waits.
  *
  * Only the sheet's cancel and loss path is in the per-PR tier: it is the
  * safety net against a lost recording. The summary tests, the sheet's
@@ -64,7 +68,7 @@ test.describe('summary while the zip packages', () => {
   });
 });
 
-test.describe('setup screen: incomplete zips', () => {
+test.describe('start screen: incomplete zips', () => {
   test.use({ viewport: PHONE });
 
   const ENTRY = {
@@ -77,6 +81,7 @@ test.describe('setup screen: incomplete zips', () => {
   const UNLISTED = 'recording-older';
 
   const sheet = (page) => page.locator('#unfinished-sheet');
+  const unsafe = (page) => page.locator('[data-row="unfinished"]');
   const dialog = (page) => page.locator('#unfinished-dialog');
   const card = (page, name) =>
     sheet(page).locator('article.card', { hasText: name });
@@ -127,15 +132,26 @@ test.describe('setup screen: incomplete zips', () => {
     await waitForTestHooks(page);
   });
 
+  /** Nothing but the incomplete recordings can be reached from the start. */
+  async function expectHeld(page) {
+    await expect(page.locator('#start-hint')).toHaveText(
+      'A new recording can start once each one has a decision.'
+    );
+    await expect(unsafe(page)).toBeVisible();
+    await expect(unsafe(page)).toContainText('not safe yet');
+    await expect(page.locator('#start-go')).toHaveText(/^Look at/);
+  }
+
   // Why this test matters: this is the safety net against a lost recording.
-  // The sheet must block Enter AR, a closed dialog must keep the card and
+  // They must hold the next recording, a closed dialog must keep the card and
   // say the zip is unchanged, and a loss must need the tick and survive a
   // reload. A status-unknown folder is not counted as incomplete.
-  test('blocks Enter AR, keeps the card on a cancel, and accepts a loss only after the tick @pr', async ({
+  test('blocks a new recording, keeps the card on a cancel, and accepts a loss only after the tick @pr', async ({
     page,
   }) => {
-    await expect(sheet(page)).toBeVisible();
-    await expect(sheet(page).locator('h1')).toHaveText(
+    await expectHeld(page);
+    await openIncomplete(page);
+    await expect(sheet(page).locator('h2#uz-title')).toHaveText(
       '1 zip on your phone is incomplete'
     );
     await expect(card(page, ENTRY.fileName)).toBeVisible();
@@ -146,10 +162,6 @@ test.describe('setup screen: incomplete zips', () => {
     ]);
     await expect(card(page, ENTRY.fileName)).toContainText(
       'in the browser copy'
-    );
-    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
-    await expect(page.locator('#enter-ar-hint')).toHaveText(
-      'Decide about the incomplete zips first'
     );
 
     // The sheet fits a phone: no sideways scroll.
@@ -192,7 +204,7 @@ test.describe('setup screen: incomplete zips', () => {
     await dialog(page).getByRole('checkbox').check();
     await confirm.click();
     await expect(card(page, UNLISTED)).toContainText('Loss accepted');
-    await expect(sheet(page).locator('h1')).toHaveText(
+    await expect(sheet(page).locator('h2#uz-title')).toHaveText(
       '1 zip on your phone is incomplete'
     );
     await expect(sheet(page)).toContainText('1 of 2 decided');
@@ -200,9 +212,10 @@ test.describe('setup screen: incomplete zips', () => {
     // After a reload only the undecided recording is left, still blocking.
     await page.reload();
     await waitForTestHooks(page);
+    await expectHeld(page);
+    await openIncomplete(page);
     await expect(card(page, ENTRY.fileName)).toBeVisible();
     await expect(sheet(page).locator('article.card')).toHaveCount(1);
-    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
   });
 
   // Why this test matters: the success path on a real page: the recording
@@ -220,6 +233,7 @@ test.describe('setup screen: incomplete zips', () => {
         return root.getFileHandle(`out-${suggestedName}`, { create: true });
       };
     });
+    await openIncomplete(page);
     await card(page, ENTRY.fileName)
       .getByRole('button', { name: /Save a new complete file/ })
       .click();
@@ -246,26 +260,24 @@ test.describe('setup screen: incomplete zips', () => {
     await dialog(page)
       .getByRole('button', { name: 'Delete and accept the loss' })
       .click();
-    await expect(sheet(page).locator('h1')).toHaveText(
+    await expect(sheet(page).locator('h2#uz-title')).toHaveText(
       'No incomplete zips left'
     );
-    await sheet(page)
-      .getByRole('button', { name: 'Continue to setup' })
-      .click();
+    await expect(sheet(page)).toBeVisible();
+    await sheet(page).getByRole('button', { name: 'Continue' }).click();
     await expect(sheet(page)).toBeHidden();
-    await expect(page.locator('#enter-ar-hint')).not.toHaveText(
-      'Decide about the incomplete zips first'
-    );
+    await expect(page.locator('#start-go')).toHaveText('Allow access');
+    await expect(unsafe(page)).toBeHidden();
   });
 
   // Why this test matters: leaving a summary swaps in a fresh store, which
   // must load the list again (the seeded entry stands for the one a failed
   // Stop leaves; the unit tests of the stop path prove it stays) and keep
-  // Enter AR closed until the sheet's cards are decided.
-  test('keeps Enter AR closed after a summary whose final save failed', async ({
+  // the next recording closed until the cards are decided.
+  test('keeps a new recording closed after a summary whose final save failed', async ({
     page,
   }) => {
-    await expect(sheet(page)).toBeVisible();
+    await expectHeld(page);
     await page.evaluate(() => {
       window.testHooks.startRecordingWithoutAr();
       window.testHooks.stopRecordingWithoutAr([
@@ -277,12 +289,9 @@ test.describe('setup screen: incomplete zips', () => {
     await newRecording(page).click();
     // A failed zip asks before leaving.
     await page.getByRole('button', { name: 'Leave' }).click();
-    await expect(sheet(page)).toBeVisible();
+    await expectHeld(page);
+    await openIncomplete(page);
     await expect(card(page, ENTRY.fileName)).toBeVisible();
-    await expect(page.locator('#btn-enter-ar')).toBeDisabled();
-    await expect(page.locator('#enter-ar-hint')).toHaveText(
-      'Decide about the incomplete zips first'
-    );
   });
 
   // Why this test matters: the sheet is the first thing a user sees after
@@ -290,6 +299,7 @@ test.describe('setup screen: incomplete zips', () => {
   // the same gap between the cards, every button inside the screen's
   // width, and the foot with "Complete all" in view without scrolling.
   test('lays the sheet out on a phone without overlap', async ({ page }) => {
+    await openIncomplete(page);
     await expect(card(page, UNLISTED)).toBeVisible();
     // The sheet rises in; boxes read mid-animation would not line up.
     // Only the sheet's own, finite animations: the page and a busy card
@@ -307,7 +317,7 @@ test.describe('setup screen: incomplete zips', () => {
       if (b === null) throw new Error('not laid out');
       return b;
     };
-    const head = await box(sheet(page).locator('.head'));
+    const head = await box(sheet(page).locator('.start-head'));
     const body = await box(sheet(page).locator('.body'));
     const foot = await box(sheet(page).locator('.foot'));
     expect(head.y + head.height).toBeLessThanOrEqual(body.y + 1);

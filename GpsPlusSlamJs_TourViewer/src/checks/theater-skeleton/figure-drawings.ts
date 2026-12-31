@@ -120,6 +120,9 @@ function placedOver(
   return { picture: canvas, frame: placed.frame };
 }
 
+/** Lets the page answer a finger before it goes on. */
+const rest = (): Promise<void> => new Promise((done) => setTimeout(done));
+
 function stepOf(
   placed: Pick<StepDrawing, "picture" | "frame">,
 ): StepDrawing | null {
@@ -144,10 +147,10 @@ function shownOf(
 
 /** What a page shows of the drawings of a sheet, whose first one is cut to
  *  `box`. */
-function drawingsOf(
+async function drawingsOf(
   drawings: readonly SheetDrawing[],
   { box, sheet }: ReturnType<typeof performerIn>,
-): FigureDrawings {
+): Promise<FigureDrawings> {
   const cell = pixelsOf(drawings[0]!.picture);
   const first: CellDrawing = { picture: cell, scale: 1, feet: feetOf(cell) };
   const { crownTop, neck, neckX = 0 } = sheet.layout;
@@ -171,7 +174,10 @@ function drawingsOf(
   });
   const back = drawings.find(({ index }) => index === BACK);
   const stepping = drawings.find((one) => one.index === STEP && !one.isOut);
+  // It has a skeleton of its own to be guessed, which takes as long as all else.
+  await rest();
   const step = stepping && stepOf(placedOver(cell, box, stepping, AS_IT_IS));
+  await rest();
   return {
     ...(step && { step }),
     ...{ shown: drawings.map((one) => shownOf(one, box)), own },
@@ -186,17 +192,17 @@ export interface DrawnFigureSheet extends Pick<Performer, "sheet" | "sure"> {
   readonly drawings: FigureDrawings;
 }
 
-function figureOf(
+async function figureOf(
   mouths: readonly HTMLCanvasElement[],
   drawings: readonly SheetDrawing[],
-): DrawnFigureSheet {
+): Promise<DrawnFigureSheet> {
   const back = drawings.find(({ index, isOut }) => index === BACK && !isOut);
   const performer = performerIn(
     mouths,
     back && asTall(back.picture, 1 / back.scale),
   );
   const { sheet, sure } = performer;
-  return { sheet, sure, drawings: drawingsOf(drawings, performer) };
+  return { sheet, sure, drawings: await drawingsOf(drawings, performer) };
 }
 
 /** The pictures of a character that is about to be saved, as `figureOfSaved`
@@ -230,6 +236,8 @@ export function drawingsToSave({
 /** So many of the drawings say how a figure is cut out: a skeleton needs no
  *  more of them. */
 export const SHAPE_DRAWINGS = BACK + 1;
+/** With so many the one of a step is among them. */
+export const WALK_DRAWINGS = STEP + 1;
 
 /** The figure of a saved character with all of its drawings, or the first
  *  `most` of them. `leftOut`: those

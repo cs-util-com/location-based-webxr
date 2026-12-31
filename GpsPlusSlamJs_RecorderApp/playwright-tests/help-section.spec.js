@@ -1,102 +1,46 @@
 import { test, expect } from './e2e-test.js';
+import { fakeWebXRSupport, waitForStartScreen } from './test-helpers.js';
 
 /**
- * Help Section Tests
+ * "About this app": what the recorder is for and what its words mean.
  *
- * Tests the collapsible "What is this?" help section on the setup screen.
- * The help section explains key concepts: app purpose, scenarios, sessions,
- * and reference points.
- *
- * Why this test matters: Users reported confusion about the terminology
- * on the setup screen. This help section addresses that by providing
- * contextual explanation that's visible by default for first-time users.
+ * Why this test matters: the words on the start screen are not known to
+ * someone new, and the screen itself stays short, so the explanation has to be
+ * one tap away and complete.
  */
+test('the first visit explains itself, and About explains the words, the legal notice and the way to the settings', async ({
+  page,
+}) => {
+  await fakeWebXRSupport(page);
+  await page.goto('/');
+  await waitForStartScreen(page);
+  await expect(page.locator('#start-sub')).toContainText(/zip/i);
 
-// ⚠️ Also defined in src/ui/hud.ts — keep in sync!
-const HELP_COLLAPSED_KEY = 'gps-recorder-help-collapsed';
-const HELP_SEEN_KEY = 'gps-recorder-help-seen';
+  const about = page.locator('#start-about');
+  await page.locator('#start-about-link').click();
+  await expect(about).toBeVisible();
+  await expect(about).toContainText(/photos[\s\S]*AR[\s\S]*GPS/i);
+  // The concrete thing a person gets, not "3D reconstructions".
+  await expect(about).toContainText(/COLMAP/i);
+  await expect(about).toContainText(/reference point/i);
+  await expect(page.getByTestId('legal-link')).toHaveAttribute(
+    'href',
+    '/legal/'
+  );
 
-/**
- * Helper to toggle the help section by dispatching a click on the summary.
- * We use evaluate to bypass Playwright's viewport checks since the modal
- * content may extend beyond the viewport on smaller screens.
- *
- * @param {import('@playwright/test').Page} page - Playwright page object
- */
-async function toggleHelpSection(page) {
-  await page.evaluate(() => {
-    const summary = document.querySelector('#help-section summary');
-    if (summary) {
-      summary.click();
-    }
-  });
-}
+  await page.keyboard.press('Escape');
+  await expect(about).toBeHidden();
+  await expect(page.locator('#start-about-link')).toBeFocused();
 
-test.describe('Help Section', () => {
-  test('explains the concepts on a first launch, and collapses and re-expands', async ({
-    page,
-  }) => {
-    // Simulate a genuine FIRST-TIME user: clear BOTH the collapsed preference and
-    // the "seen" marker, then reload so that reload is the first launch this user
-    // has ever made (open by default). The "show the manual once" behaviour
-    // (2026-06-19) collapses on every *subsequent* start, so the seen marker must
-    // be cleared too or the reload would already count as a return visit.
-    await page.goto('/');
-    await page.evaluate(
-      ([collapsedKey, seenKey]) => {
-        localStorage.removeItem(collapsedKey);
-        localStorage.removeItem(seenKey);
-      },
-      [HELP_COLLAPSED_KEY, HELP_SEEN_KEY]
-    );
-    // Reload to pick up the cleared state (this reload = the first-ever launch).
-    await page.reload();
-    // Wait for setup modal to be visible
-    await page.locator('#setup-modal').waitFor({ state: 'visible' });
+  // What a scenario is stands where one is chosen.
+  await page.locator('[data-row="scenario"] button').click();
+  await expect(page.locator('#start-scenario')).toContainText(
+    /place you visit again[\s\S]*reference points/i
+  );
+  await page.keyboard.press('Escape');
 
-    const helpContent = page.locator('#help-section-content');
-
-    await test.step('it explains the app', async () => {
-      // Should explain what the app is for. `[\s\S]*` (not `.*`) so the match
-      // tolerates the prettier-wrapped multi-line Purpose paragraph — "Record
-      // synchronized AR + GPS data …" spans several source lines.
-      await expect(helpContent).toContainText(/record[\s\S]*AR[\s\S]*GPS/i);
-
-      // The Purpose copy foregrounds the concrete artifact - the ZIP's COLMAP
-      // folder structure - rather than an abstract "build 3D reconstructions".
-      // Assert the COLMAP linkage survives so the wording can't silently
-      // regress to generic framing. Kept loose (`/COLMAP/i`) so the exact
-      // phrasing ("COLMAP folder structure" / "COLMAP-conform") can be tuned
-      // without churning the test.
-      await expect(helpContent).toContainText(/COLMAP/i);
-
-      // Should explain what Reference Points are
-      await expect(helpContent).toContainText(/reference point/i);
-    });
-
-    // The Scenario/Session explanations live in the self-contained (collapsed)
-    // scenario/session section rather than the top "What is this app?" help,
-    // so the manual does not dominate the first viewport. The explanations
-    // must still exist in that section.
-    await test.step('scenario and session are explained in their own section', async () => {
-      const scenarioSection = page.locator('#scenario-section');
-      // toContainText reads textContent, so it works even while collapsed.
-      await expect(scenarioSection).toContainText(/scenario/i);
-      await expect(scenarioSection).toContainText(/session/i);
-      // And they are no longer duplicated in the help text.
-      await expect(helpContent).not.toContainText(
-        /A named[\s\S]*physical area/i
-      );
-    });
-
-    await test.step('it collapses and re-expands', async () => {
-      // Collapse using helper
-      await toggleHelpSection(page);
-      await expect(helpContent).not.toBeVisible();
-
-      // Re-expand using helper
-      await toggleHelpSection(page);
-      await expect(helpContent).toBeVisible();
-    });
-  });
+  // The explaining lines are for the first visit only.
+  await page.reload();
+  await waitForStartScreen(page);
+  await expect(page.locator('#start-sub')).toBeHidden();
 });

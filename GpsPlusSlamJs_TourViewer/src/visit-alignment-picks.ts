@@ -32,10 +32,11 @@ import {
 } from "gps-plus-slam-app-framework/state/alignment-maturity";
 
 import { stationKey } from "./station-key.js";
-import type {
-  CodeSighting,
-  TimedAlignment,
-  VisitAlignmentPicks,
+import {
+  CODE_EVENT_REACH_M,
+  type CodeSighting,
+  type TimedAlignment,
+  type VisitAlignmentPicks,
 } from "./visit-settle.js";
 
 /**
@@ -132,6 +133,47 @@ function timedAlignment(t: Timed): TimedAlignment {
     ...(alignmentInfo === undefined
       ? {}
       : { alignmentInfo: { ...alignmentInfo } }),
+  };
+}
+
+/** `now` with the picks `then` settled a zip's items through: an event
+ *  `then` had keeps its pick, every later one goes through `end`. `end` is
+ *  null once the odometry's origin moved: later events keep their own pick,
+ *  and the earlier ones count as walked out of their reach, as no distance
+ *  is known across the move. */
+export function picksHeldAt(
+  then: VisitAlignmentPicks,
+  now: VisitAlignmentPicks,
+  through: Omit<TimedAlignment, "atMs"> | null,
+): VisitAlignmentPicks {
+  const end = through && {
+    alignment: through.alignment,
+    alignmentInfo: through.alignmentInfo,
+    gpsExtentM: through.gpsExtentM,
+  };
+  const held = <T extends TimedAlignment>(
+    t: T,
+    was?: TimedAlignment | null,
+  ): T => {
+    if (was?.atMs !== t.atMs) return { ...t, ...end };
+    const { walkedM } = was;
+    return end !== null || walkedM === undefined
+      ? { ...t, ...was }
+      : { ...t, ...was, walkedM: walkedM - CODE_EVENT_REACH_M - 1 };
+  };
+  const each = (
+    map?: ReadonlyMap<string, TimedAlignment>,
+    was?: ReadonlyMap<string, TimedAlignment>,
+  ) => new Map([...(map ?? [])].map(([id, t]) => [id, held(t, was?.get(id))]));
+  const sightingAs = (t: VisitAlignmentPicks["sightings"][number]) =>
+    then.sightings.find(
+      (s) => s.atMs === t.atMs && s.sighting.levelId === t.sighting.levelId,
+    );
+  return {
+    objects: each(now.objects, then.objects),
+    measurement: now.measurement && held(now.measurement, then.measurement),
+    measurements: each(now.measurements, then.measurements),
+    sightings: now.sightings.map((t) => held(t, sightingAs(t))),
   };
 }
 

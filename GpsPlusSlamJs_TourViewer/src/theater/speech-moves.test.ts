@@ -396,7 +396,8 @@ describe("a take that waits and goes on from another", () => {
 
   // Why this test matters: a play has many takes of one actor. The last word
   // before the waiting take is then one of an earlier take, and the limit of
-  // the take that is cut must hold all the same.
+  // the take that is cut must hold all the same. That one comes along here, up
+  // to the earlier one, which ends at 2.
   it.each([0, 0.15])(
     "leaves enough of that one also after an earlier take, first word at %s s",
     (wordS) => {
@@ -414,24 +415,88 @@ describe("a take that waits and goes on from another", () => {
       const { times } = moveOf(takes, blocks, move);
       const startOf = (takeId: string, startS: number) =>
         times.find((one) => one.takeId === takeId)?.to.startS ?? startS;
-      expect(startOf("w", 3.5)).toBeCloseTo(3.3, 6);
+      expect(startOf("k", 3)).toBeCloseTo(2, 6);
+      expect(startOf("w", 3.5)).toBeCloseTo(2.3, 6);
       expect(startOf("w", 3.5) - startOf("k", 3)).toBeGreaterThan(0.3 - 1e-6);
     },
   );
 
-  it.each([
-    ["its first word is short", [{ fromS: 0, toS: 0.11 }]],
-    ["it is cut before its first word", [{ fromS: 1, toS: 3 }]],
-  ])("leaves enough of that one to be cut where %s", (_, kingSays) => {
-    for (const startS of [0, 3]) {
-      // The first word at once, and after a quiet that gives way.
-      for (const wordS of [0, 0.15]) {
-        const { beginsS, leftS } = pulled(startS, wordS, kingSays);
-        // Counted from where that one began. One that moves along, as its
-        // first word comes later, may keep more than it needs.
-        expect(beginsS).toBeCloseTo(startS + 0.3, 6);
-        expect(leftS).toBeGreaterThan(0.3 - 1e-6);
-      }
-    }
+  // Why this test matters: a pull that is tried out and taken back has to leave
+  // the play as it was. The take that is cut comes along both ways, so where
+  // it began before the move back is no limit for the way back.
+  it.each<[string, EditedTake[], SpeechBlock[]]>([
+    ["is the first one", [], [{ fromS: 0.5, toS: 2.5 }]],
+    [
+      "shares its quiet with an earlier one",
+      [take("a", "king", 0, 9)],
+      [{ fromS: 1, toS: 2.5 }],
+    ],
+  ])(
+    "comes back all the way where the one that is cut %s",
+    (_, earlier, kingSays) => {
+      const takes = [
+        ...earlier,
+        take("k", "king", 9, 3, { shownS: 0.3011 }),
+        take("w", "king", 9.3011, 1, { waits: { cutsId: "k" } }),
+      ];
+      const blocks = {
+        a: [{ fromS: 1, toS: 7 }],
+        k: kingSays,
+        w: [{ fromS: 0, toS: 1 }],
+      };
+      const speech = { takeId: "w", index: 0 };
+      const there = moveOf(takes, blocks, { speech, byS: 3 });
+      const moved = withTimes(takes, there.times);
+      const [cut, waits] = moved.slice(-2) as [EditedTake, EditedTake];
+      const shownS = waits.startS - cut.startS;
+      const after = [...moved.slice(0, -2), { ...cut, shownS }, waits];
+      const back = moveOf(after, blocks, { speech, byS: -3 });
+      expect(back).toMatchObject({ byS: -3, stoppedBy: null });
+      withTimes(after, back.times).forEach((one, i) => {
+        expect(one.startS).toBeCloseTo(takes[i]!.startS, 9);
+        expect(one.lengthS).toBeCloseTo(takes[i]!.lengthS, 9);
+      });
+    },
+  );
+
+  // Why this matters: at its stop exactly the least is left of the one that is
+  // cut. After a pull to the right a rounding is missing from that, and the way
+  // back to the stop was shut.
+  it("goes back to its stop when a rounding is missing", () => {
+    const fromS = 8.2358;
+    const missingS = 1e-13;
+    const takes = [
+      take("k", "king", fromS, 3.7, { shownS: 0.3 - missingS }),
+      take("w", "king", fromS + 0.3 - missingS, 3, { waits: { cutsId: "k" } }),
+    ];
+    expect(takes[1]!.startS - fromS).toBeLessThan(0.3);
+    const blocks = {
+      k: [{ fromS: 1.5, toS: 3 }],
+      w: [{ fromS: 0, toS: 2.5 }],
+    };
+    const speech = { takeId: "w", index: 0 };
+    const back = moveOf(takes, blocks, { speech, byS: -2 });
+    expect(back).toMatchObject({ byS: -2, stoppedBy: null });
+    const [cut, waits] = withTimes(takes, back.times);
+    expect(waits!.startS - cut!.startS).toBeCloseTo(0.3, 9);
   });
+
+  // One that is cut before its first word comes along when it begins after the
+  // start of the scene, and stays a tenth of a millisecond behind that.
+  it.each([
+    ["its first word is short", [{ fromS: 0, toS: 0.11 }], 3.3],
+    ["it is cut before its first word", [{ fromS: 1, toS: 3 }], 0.3001],
+  ])(
+    "leaves enough of that one to be cut where %s",
+    (_, kingSays, fromLateS) => {
+      for (const startS of [0, 3]) {
+        // The first word at once, and after a quiet that gives way.
+        for (const wordS of [0, 0.15]) {
+          const { beginsS, leftS } = pulled(startS, wordS, kingSays);
+          expect(beginsS).toBeCloseTo(startS === 0 ? 0.3 : fromLateS, 6);
+          expect(leftS).toBeGreaterThan(0.3 - 1e-6);
+        }
+      }
+    },
+  );
 });

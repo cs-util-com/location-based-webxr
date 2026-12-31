@@ -875,7 +875,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
     store.dispatch(
       editorViewActions.dockFolded({ dock: "tree", folded: false }),
     );
-    dockHost?.reveal("list");
+    revealPanel("list");
   };
   let stopKeyboard: (() => void) | null = null;
 
@@ -2393,6 +2393,14 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
       dockFormFactor(window.innerWidth, window.innerHeight) === "desk";
     dockWait.wait({ list, details: folded || rests });
   };
+  const revealPanel = (id: DockPanelId) => {
+    // The store learns of an unfold from the docking (`syncFromDock`).
+    if (dockHost !== null) dockHost.reveal(id);
+    else if (view !== null) {
+      askedFor = id;
+      if (dockLoading) keepPlace();
+    }
+  };
   const dockEmpty = document.createElement("p");
   dockEmpty.className = "dock-empty";
   dockEmpty.textContent =
@@ -2555,14 +2563,7 @@ export function createEditorShell(deps: EditorShellDeps): EditorShell {
         dockHost?.conceal(id, instead);
       });
     },
-    reveal(id) {
-      // The store learns of an unfold from the docking (`syncFromDock`).
-      if (dockHost !== null) dockHost.reveal(id);
-      else if (view !== null) {
-        askedFor = id;
-        if (dockLoading) keepPlace();
-      }
-    },
+    reveal: revealPanel,
     badge: setBadge,
     show(next, options) {
       view = next;

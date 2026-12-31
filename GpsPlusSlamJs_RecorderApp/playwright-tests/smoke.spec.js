@@ -71,40 +71,16 @@ test.describe('Recorder App Smoke Tests', () => {
     await test.step('the setup modal and its title', async () => {
       await expect(page.locator('#setup-modal')).toBeVisible();
       await expect(
-        page.getByRole('heading', { name: 'GPS + SLAM Recorder' })
+        page.getByRole('heading', { name: 'Record a walk' })
       ).toBeVisible();
     });
 
     await test.step('the required controls', async () => {
-      // Storage setup section should be visible with mandatory buttons (Task 1a-fix)
-      await expect(page.locator('#storage-setup')).toBeVisible();
-
-      // The save location is the mandatory storage step and is visible by default.
-      // The folder-import step is an optional collapsed section (D5), so its
-      // button is present but hidden until expanded.
-      const openFolderBtn = page.locator('#btn-open-folder');
-      await expect(openFolderBtn).toBeAttached();
-      await expect(openFolderBtn).toContainText('Open Previous Recordings');
-
-      // Choose save location button should be visible
-      const chooseSaveBtn = page.locator('#btn-choose-save');
-      await expect(chooseSaveBtn).toBeVisible();
-      await expect(chooseSaveBtn).toContainText('Choose Save Location');
-
-      // Scenario dropdown lives in the collapsed scenario/session section (D6
-      // item 3), so it is present but hidden until the section is expanded.
-      const scenarioSelect = page.locator('#scenario-select');
-      await expect(scenarioSelect).toBeAttached();
-      await page.evaluate(() => {
-        const section = document.getElementById('scenario-section');
-        if (section) section.open = true;
-      });
-      await expect(scenarioSelect).toBeVisible();
-
-      // Enter AR button (initially disabled)
-      const enterButton = page.locator('#btn-enter-ar');
-      await expect(enterButton).toBeVisible();
-      await expect(enterButton).toBeDisabled();
+      for (const key of ['ar', 'camera', 'place', 'file', 'scenario']) {
+        await expect(page.locator(`[data-row="${key}"]`)).toBeVisible();
+      }
+      // The first step; AR is offered only once the steps before are done.
+      await expect(page.locator('#start-go')).toHaveText('Allow access');
     });
 
     /**

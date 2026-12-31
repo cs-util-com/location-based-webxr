@@ -12,10 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReplayModeController } from './replay-mode';
-import type {
-  SessionEntry,
-  ScenarioSessionMap,
-} from '../storage/recording-discovery';
+import type { SessionEntry } from '../storage/recording-discovery';
 import type { RecorderStore } from '../state/recorder-store';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────
@@ -54,29 +51,17 @@ vi.mock('./replay-mode', () => ({
   startReplayMode: mockStartReplayMode,
 }));
 
-vi.mock('../storage/external-file-storage', () => ({
-  getReadFolderHandle: vi.fn().mockReturnValue(null),
-}));
-
-vi.mock('../storage/recording-discovery', () => ({
-  listSessionZipsInScenario: vi.fn().mockResolvedValue([]),
-  discoverScenariosFromZipMetadata: vi.fn().mockResolvedValue({
-    scenarioSessions: new Map(),
-    scenarioNames: [],
-  }),
-}));
-
 vi.mock('../ui/replay-ui', () => ({
-  populateReplaySessions: vi.fn(),
   updateReplayProgress: vi.fn(),
   showReplayControls: vi.fn(),
   updatePlayPauseButton: vi.fn(),
   updateCameraModeButton: vi.fn(),
-  isIgnoreLoopClosuresChecked: vi.fn(() => false),
 }));
 
 vi.mock('../ui/hud', () => ({
+  hideSetupModal: vi.fn(),
   showError: vi.fn(),
+  showSetupModal: vi.fn(),
   updateStatus: vi.fn(),
 }));
 
@@ -115,27 +100,6 @@ vi.mock(
   })
 );
 
-const {
-  mockCreatePreviewMap,
-  mockPreviewMapInstance,
-  mockLoadGpsPathFromBlob,
-} = vi.hoisted(() => {
-  const instance = { destroy: vi.fn() };
-  return {
-    mockCreatePreviewMap: vi.fn().mockReturnValue(instance),
-    mockPreviewMapInstance: instance,
-    mockLoadGpsPathFromBlob: vi.fn().mockResolvedValue([{ lat: 50, lng: 8 }]),
-  };
-});
-
-vi.mock('../ui/preview-map', () => ({
-  createPreviewMap: mockCreatePreviewMap,
-}));
-
-vi.mock('gps-plus-slam-app-framework/storage/zip-reader', () => ({
-  loadGpsPathFromBlob: mockLoadGpsPathFromBlob,
-}));
-
 vi.mock('gps-plus-slam-app-framework/ar/replay-scene', () => ({
   toggleCameraMode: vi.fn(),
   getCameraMode: vi.fn().mockReturnValue('orbit'),
@@ -154,18 +118,17 @@ vi.mock('gps-plus-slam-app-framework/utils/logger', () => ({
 // ── Imports (after mocks) ──────────────────────────────────────────────
 
 import { createReplayHandlers, type ReplayHandlers } from './replay-handlers';
-import { getReadFolderHandle } from '../storage/external-file-storage';
-import { listSessionZipsInScenario } from '../storage/recording-discovery';
 import {
-  populateReplaySessions,
   showReplayControls,
   updatePlayPauseButton,
   updateCameraModeButton,
 } from '../ui/replay-ui';
-import { createPreviewMap } from '../ui/preview-map';
-import { loadGpsPathFromBlob } from 'gps-plus-slam-app-framework/storage/zip-reader';
-import { showError, updateStatus } from '../ui/hud';
-import { showToast } from '../ui/toast';
+import {
+  hideSetupModal,
+  showError,
+  showSetupModal,
+  updateStatus,
+} from '../ui/hud';
 import {
   toggleCameraMode,
   getCameraMode,
@@ -195,16 +158,6 @@ function createMockSessionEntry(
   };
 }
 
-function createMockFolderHandle(
-  name: string = 'TestFolder'
-): FileSystemDirectoryHandle {
-  return {
-    kind: 'directory',
-    name,
-    getDirectoryHandle: vi.fn(),
-  } as unknown as FileSystemDirectoryHandle;
-}
-
 // ── Test suites ────────────────────────────────────────────────────────
 
 describe('createReplayHandlers', () => {
@@ -218,435 +171,26 @@ describe('createReplayHandlers', () => {
   // Why: The factory must return an object with all required handler functions
   // and state accessors, matching the contract used by main.ts.
   it('should return all handler functions and state accessors', () => {
-    expect(handlers.handleReplayScenarioChange).toBeTypeOf('function');
-    expect(handlers.handleReplaySessionSelect).toBeTypeOf('function');
-    expect(handlers.handleStartReplay).toBeTypeOf('function');
+    expect(handlers.startReplayForEntry).toBeTypeOf('function');
     expect(handlers.handleReplayPlayPause).toBeTypeOf('function');
     expect(handlers.handleReplaySpeedChange).toBeTypeOf('function');
     expect(handlers.handleReplayCameraToggle).toBeTypeOf('function');
     expect(handlers.handleReplayMapToggle).toBeTypeOf('function');
     expect(handlers.handleReplayMapZoomIn).toBeTypeOf('function');
     expect(handlers.handleReplayMapZoomOut).toBeTypeOf('function');
-    expect(handlers.getSessionEntries).toBeTypeOf('function');
     expect(handlers.getIsReplayMode).toBeTypeOf('function');
     expect(handlers.setIsReplayMode).toBeTypeOf('function');
-    expect(handlers.setReplayZipScenariosCache).toBeTypeOf('function');
     expect(handlers.reset).toBeTypeOf('function');
   });
 
   // Why: Default state must match the original module-level initialization.
   it('should initialize with default state', () => {
     expect(handlers.getIsReplayMode()).toBe(false);
-    expect(handlers.getSessionEntries()).toEqual([]);
   });
 });
 
 // ============================================================================
-// handleReplayScenarioChange
-// ============================================================================
-
-describe('handleReplayScenarioChange', () => {
-  let handlers: ReplayHandlers;
-  let mockFolderHandle: FileSystemDirectoryHandle;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    handlers = createReplayHandlers();
-
-    mockFolderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(mockFolderHandle);
-  });
-
-  // Why: When no folder is selected, scenario change should clear the session list
-  // and not crash.
-  it('should clear sessions when no folder handle is available', async () => {
-    vi.mocked(getReadFolderHandle).mockReturnValue(null);
-
-    await handlers.handleReplayScenarioChange('TestScenario');
-
-    expect(populateReplaySessions).toHaveBeenCalledWith([]);
-  });
-
-  // Why: Empty scenario name should also clear the list (guard clause).
-  it('should clear sessions when scenario name is empty', async () => {
-    await handlers.handleReplayScenarioChange('');
-
-    expect(populateReplaySessions).toHaveBeenCalledWith([]);
-  });
-
-  // Why: The handler must list ZIP files from the scenario subdirectory.
-  it('should list sessions from scenario subdirectory', async () => {
-    const mockScenarioHandle = createMockFolderHandle('TestScenario');
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(mockScenarioHandle);
-
-    const sessions = [
-      createMockSessionEntry('session1.zip'),
-      createMockSessionEntry('session2.zip'),
-    ];
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue(sessions);
-
-    await handlers.handleReplayScenarioChange('TestScenario');
-
-    expect(mockFolderHandle.getDirectoryHandle).toHaveBeenCalledWith(
-      'TestScenario'
-    );
-    expect(listSessionZipsInScenario).toHaveBeenCalledWith(mockScenarioHandle);
-    expect(handlers.getSessionEntries()).toHaveLength(2);
-  });
-
-  // Why: When getDirectoryHandle throws NotFoundError, cache sessions should
-  // still be served (metadata-only scenarios).
-  it('should serve cache sessions when directory does not exist', async () => {
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockRejectedValue(new DOMException('Not found', 'NotFoundError'));
-
-    const cachedSession = createMockSessionEntry('cached.zip');
-    const cache: ScenarioSessionMap = new Map([
-      ['MetadataScenario', [cachedSession]],
-    ]);
-    handlers.setReplayZipScenariosCache(cache);
-
-    await handlers.handleReplayScenarioChange('MetadataScenario');
-
-    expect(handlers.getSessionEntries()).toHaveLength(1);
-    expect(handlers.getSessionEntries()[0].filename).toBe('cached.zip');
-  });
-
-  // Why: Sessions from both directory AND cache must be merged and deduplicated.
-  it('should merge directory and cache sessions without duplicates', async () => {
-    const mockScenarioHandle = createMockFolderHandle('Scenario');
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(mockScenarioHandle);
-
-    const dirSession = createMockSessionEntry('session1.zip');
-    const cacheSession = createMockSessionEntry('session1.zip'); // duplicate
-    const cacheOnly = createMockSessionEntry('session2.zip');
-
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([dirSession]);
-    handlers.setReplayZipScenariosCache(
-      new Map([['Scenario', [cacheSession, cacheOnly]]])
-    );
-
-    await handlers.handleReplayScenarioChange('Scenario');
-
-    // Deduplicated: session1.zip (from dir, preferred) + session2.zip (from cache)
-    expect(handlers.getSessionEntries()).toHaveLength(2);
-  });
-
-  // Why: Sessions must be sorted newest-first (reverse-alphabetical by filename,
-  // since filenames contain timestamps). UX feedback 2026-03-23 Issue 3.
-  it('should sort merged sessions by filename in reverse order (newest first)', async () => {
-    const mockScenarioHandle = createMockFolderHandle('Scenario');
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(mockScenarioHandle);
-
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([
-      createMockSessionEntry('z-session.zip'),
-    ]);
-    handlers.setReplayZipScenariosCache(
-      new Map([['Scenario', [createMockSessionEntry('a-session.zip')]]])
-    );
-
-    await handlers.handleReplayScenarioChange('Scenario');
-
-    const entries = handlers.getSessionEntries();
-    expect(entries[0].filename).toBe('z-session.zip');
-    expect(entries[1].filename).toBe('a-session.zip');
-  });
-
-  // Why: Non-NotFoundError exceptions from getDirectoryHandle must be
-  // re-thrown (permissions issues, bugs), not silently swallowed.
-  it('should show error toast on unexpected directory error', async () => {
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockRejectedValue(new Error('Permission denied'));
-
-    await handlers.handleReplayScenarioChange('TestScenario');
-
-    expect(showToast).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to list sessions'),
-      expect.objectContaining({ severity: 'error' })
-    );
-    expect(handlers.getSessionEntries()).toEqual([]);
-  });
-
-  // Why: populateReplaySessions should receive display-friendly entries
-  // (filename + date, without fileHandle).
-  it('should call populateReplaySessions with display entries', async () => {
-    const mockScenarioHandle = createMockFolderHandle('Scenario');
-    vi.mocked(
-      mockFolderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(mockScenarioHandle);
-
-    const date = new Date('2026-03-01');
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([
-      createMockSessionEntry('rec.zip', date),
-    ]);
-
-    await handlers.handleReplayScenarioChange('Scenario');
-
-    expect(populateReplaySessions).toHaveBeenCalledWith([
-      { filename: 'rec.zip', date },
-    ]);
-  });
-});
-
-// ============================================================================
-// handleReplaySessionSelect
-// ============================================================================
-
-describe('handleReplaySessionSelect', () => {
-  let handlers: ReplayHandlers;
-  let previewMapContainer: HTMLElement;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    handlers = createReplayHandlers();
-
-    // Create the preview map container that the handler looks up by ID
-    previewMapContainer = document.createElement('div');
-    previewMapContainer.id = 'replay-preview-map';
-    previewMapContainer.classList.add('hidden');
-    document.body.appendChild(previewMapContainer);
-  });
-
-  afterEach(() => {
-    previewMapContainer.remove();
-  });
-
-  // Why: The handler stores the selected index for use by handleStartReplay.
-  it('should store the selected session index', async () => {
-    await handlers.handleReplaySessionSelect(2);
-    expect(handlers.getSelectedSessionIndex()).toBe(2);
-  });
-
-  // Why: When a session is selected and entries exist, the handler should
-  // load GPS coords from the zip and render a preview map.
-  it('should load GPS path and create a preview map', async () => {
-    // Populate session entries via scenario change
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    const session = createMockSessionEntry('rec.zip');
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-    await handlers.handleReplayScenarioChange('Scenario');
-
-    await handlers.handleReplaySessionSelect(0);
-
-    expect(loadGpsPathFromBlob).toHaveBeenCalled();
-    expect(createPreviewMap).toHaveBeenCalledWith(previewMapContainer, [
-      { lat: 50, lng: 8 },
-    ]);
-    expect(previewMapContainer.classList.contains('hidden')).toBe(false);
-  });
-
-  // Why: When switching sessions, the previous preview map must be destroyed
-  // before creating a new one to prevent Leaflet memory leaks.
-  it('should destroy previous preview map when switching sessions', async () => {
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([
-      createMockSessionEntry('a.zip'),
-      createMockSessionEntry('b.zip'),
-    ]);
-    await handlers.handleReplayScenarioChange('S');
-
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleReplaySessionSelect(1);
-
-    expect(mockPreviewMapInstance.destroy).toHaveBeenCalledOnce();
-  });
-
-  // Why: If no session entries exist for the selected index, no GPS loading
-  // or preview map creation should occur.
-  it('should not load GPS path when session index is out of range', async () => {
-    await handlers.handleReplaySessionSelect(99);
-
-    expect(mockLoadGpsPathFromBlob).not.toHaveBeenCalled();
-    expect(mockCreatePreviewMap).not.toHaveBeenCalled();
-  });
-
-  // Why: If GPS extraction returns no coordinates, the container should
-  // remain hidden (no empty map).
-  it('should hide preview map when GPS path is empty', async () => {
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([
-      createMockSessionEntry('empty.zip'),
-    ]);
-    await handlers.handleReplayScenarioChange('S');
-
-    mockLoadGpsPathFromBlob.mockResolvedValueOnce([]);
-
-    await handlers.handleReplaySessionSelect(0);
-
-    expect(previewMapContainer.classList.contains('hidden')).toBe(true);
-  });
-});
-
-// ============================================================================
-// handleStartReplay
-// ============================================================================
-
-describe('handleStartReplay', () => {
-  let handlers: ReplayHandlers;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    handlers = createReplayHandlers();
-
-    // Create required DOM elements
-    const app = document.createElement('div');
-    app.id = 'app';
-    document.body.appendChild(app);
-
-    const modal = document.createElement('div');
-    modal.id = 'setup-modal';
-    document.body.appendChild(modal);
-  });
-
-  afterEach(() => {
-    document.getElementById('app')?.remove();
-    document.getElementById('setup-modal')?.remove();
-  });
-
-  // Why: Without a selected session, startReplay should show an error and abort.
-  it('should show error when no session is selected', async () => {
-    await handlers.handleStartReplay(1);
-
-    expect(showError).toHaveBeenCalledWith('No session selected.');
-    expect(mockStartReplayMode).not.toHaveBeenCalled();
-  });
-
-  // Why: The handler must read the zip file, call startReplayMode, and
-  // set up the replay controller.
-  it('should initialize replay from selected session zip', async () => {
-    // Set up session entries
-    const mockScenarioHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(mockScenarioHandle);
-    vi.mocked(
-      mockScenarioHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(mockScenarioHandle);
-
-    const session = createMockSessionEntry('test.zip');
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('Scenario');
-    await handlers.handleReplaySessionSelect(0);
-
-    await handlers.handleStartReplay(2);
-
-    expect(mockStartReplayMode).toHaveBeenCalledWith(
-      expect.any(Uint8Array),
-      expect.objectContaining({
-        container: document.getElementById('app'),
-        ignoreLoopClosures: false,
-      })
-    );
-  });
-
-  // Why: checking "Ignore loop closures" in the replay setup must be forwarded
-  // to startReplayMode so loop-closure actions are dropped at replay start.
-  it('should forward ignoreLoopClosures when the checkbox is checked', async () => {
-    const { isIgnoreLoopClosuresChecked } = await import('../ui/replay-ui');
-    vi.mocked(isIgnoreLoopClosuresChecked).mockReturnValueOnce(true);
-
-    const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
-
-    expect(mockStartReplayMode).toHaveBeenCalledWith(
-      expect.any(Uint8Array),
-      expect.objectContaining({
-        ignoreLoopClosures: true,
-      })
-    );
-  });
-
-  // Why: The setup modal must be hidden and replay controls shown.
-  it('should hide setup modal and show replay controls', async () => {
-    const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-
-    await handlers.handleStartReplay(1);
-
-    expect(
-      document.getElementById('setup-modal')?.classList.contains('hidden')
-    ).toBe(true);
-    expect(showReplayControls).toHaveBeenCalled();
-    expect(updatePlayPauseButton).toHaveBeenCalledWith('playing');
-  });
-
-  // Why: Playback must start at the requested speed factor.
-  it('should start playback at the requested speed', async () => {
-    const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-
-    await handlers.handleStartReplay(4);
-
-    expect(mockReplayController.play).toHaveBeenCalledWith(4);
-  });
-
-  // Why: startReplayMode failure must be caught and displayed as error.
-  it('should show error when startReplayMode fails', async () => {
-    mockStartReplayMode.mockRejectedValueOnce(new Error('corrupt zip'));
-
-    const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-
-    await handlers.handleStartReplay(1);
-
-    expect(showError).toHaveBeenCalledWith('Failed to start replay — see logs');
-  });
-});
-
-// ============================================================================
-// startReplayForEntry (map-browser single-tour playback, Step 4C)
+// startReplayForEntry
 // ============================================================================
 
 describe('startReplayForEntry', () => {
@@ -673,27 +217,75 @@ describe('startReplayForEntry', () => {
     vi.clearAllMocks();
   });
 
-  // Why: the map browser plays the tour the user picked directly, without going
-  // through the scenario dropdown / session-list selection. It must start a
-  // replay of exactly that entry's zip.
-  it('starts a replay for the given entry without prior selection', async () => {
-    const session = createMockSessionEntry('picked-on-map.zip');
+  // Why: the handler must read the zip file and hand its bytes to
+  // startReplayMode, with the page's container.
+  it('starts a replay of exactly the given entry', async () => {
+    const session = createMockSessionEntry('picked.zip');
 
-    await handlers.startReplayForEntry(session, 2);
+    const started = await handlers.startReplayForEntry(session);
 
+    expect(started).toBe(true);
+    expect(session.fileHandle.getFile).toHaveBeenCalledTimes(1);
     expect(mockStartReplayMode).toHaveBeenCalledWith(
       expect.any(Uint8Array),
-      expect.objectContaining({ container: document.getElementById('app') })
+      expect.objectContaining({
+        container: document.getElementById('app'),
+        ignoreLoopClosures: false,
+      })
     );
   });
 
-  // Why: speedFactor defaults to 1 so the map browser can call it with one arg.
-  it('defaults the speed factor to 1', async () => {
-    const session = createMockSessionEntry('picked.zip');
+  // Why: "Without drift correction" must be forwarded to startReplayMode so
+  // loop-closure actions are dropped at replay start.
+  it('forwards ignoreLoopClosures', async () => {
+    await handlers.startReplayForEntry(createMockSessionEntry('test.zip'), {
+      ignoreLoopClosures: true,
+    });
 
-    await handlers.startReplayForEntry(session);
+    expect(mockStartReplayMode).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      expect.objectContaining({ ignoreLoopClosures: true })
+    );
+  });
 
-    expect(mockReplayController.play).toHaveBeenCalledWith(1);
+  // Why: the start screen must be hidden and the replay controls shown.
+  it('hides the start screen and shows the replay controls', async () => {
+    await handlers.startReplayForEntry(createMockSessionEntry('test.zip'));
+
+    expect(hideSetupModal).toHaveBeenCalledTimes(1);
+    expect(showSetupModal).not.toHaveBeenCalled();
+    expect(showReplayControls).toHaveBeenCalled();
+    expect(updatePlayPauseButton).toHaveBeenCalledWith('playing');
+  });
+
+  // Why: playback must start at the requested speed factor, 1 unless given.
+  it.each([
+    [undefined, 1],
+    [{ speedFactor: 4 }, 4],
+  ])('plays with the options %o at speed %d', async (options, speed) => {
+    await handlers.startReplayForEntry(
+      createMockSessionEntry('test.zip'),
+      options
+    );
+
+    expect(mockReplayController.play).toHaveBeenCalledWith(speed);
+  });
+
+  // Why: a broken zip must be said, and the start screen must come back, or
+  // a black page without a way on is left.
+  it('says a failure and gives the start screen back', async () => {
+    mockStartReplayMode.mockRejectedValueOnce(new Error('corrupt zip'));
+
+    const started = await handlers.startReplayForEntry(
+      createMockSessionEntry('test.zip')
+    );
+
+    expect(started).toBe(false);
+    expect(showError).toHaveBeenCalledWith(
+      'This recording could not be replayed. The log says why.'
+    );
+    expect(showSetupModal).toHaveBeenCalledTimes(1);
+    expect(showReplayControls).not.toHaveBeenCalled();
   });
 });
 
@@ -716,12 +308,6 @@ describe('handleReplayPlayPause', () => {
 
     // Start a replay to get a controller
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     // Set up DOM
     const app = document.createElement('div');
@@ -731,9 +317,7 @@ describe('handleReplayPlayPause', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
     vi.clearAllMocks();
 
     // Simulate playing state
@@ -754,12 +338,6 @@ describe('handleReplayPlayPause', () => {
     const handlers = createReplayHandlers();
 
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -768,9 +346,7 @@ describe('handleReplayPlayPause', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
     vi.clearAllMocks();
 
     vi.mocked(mockReplayController.getState).mockReturnValue('paused');
@@ -800,12 +376,6 @@ describe('handleReplaySpeedChange', () => {
     const handlers = createReplayHandlers();
 
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -814,9 +384,7 @@ describe('handleReplaySpeedChange', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     handlers.handleReplaySpeedChange(4);
 
@@ -880,14 +448,8 @@ describe('handleReplayMapToggle', () => {
   it('should not create MapOverlay when replay scene state is null', async () => {
     // Start a replay to get a controller
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
-    // Create DOM elements for handleStartReplay
+    // Create the DOM elements a replay needs
     const app = document.createElement('div');
     app.id = 'app';
     document.body.appendChild(app);
@@ -895,9 +457,7 @@ describe('handleReplayMapToggle', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     vi.mocked(getReplayState).mockReturnValue(null);
 
@@ -913,12 +473,6 @@ describe('handleReplayMapToggle', () => {
   // with the replay scene + camera + cameraFollower, then toggle.
   it('should lazily create MapOverlay on first toggle', async () => {
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -927,9 +481,7 @@ describe('handleReplayMapToggle', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     const mockScene = {} as unknown as ReplaySceneState['scene'];
     const mockCamera = {} as unknown as ReplaySceneState['camera'];
@@ -959,12 +511,6 @@ describe('handleReplayMapToggle', () => {
   // and not create a new one.
   it('should reuse existing MapOverlay on subsequent toggles', async () => {
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -973,9 +519,7 @@ describe('handleReplayMapToggle', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     vi.mocked(getReplayState).mockReturnValue({
       scene: {},
@@ -998,12 +542,6 @@ describe('handleReplayMapToggle', () => {
   // GPS position on the MapOverlay before the first toggle.
   it('should set GPS position from store state on first creation', async () => {
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -1012,9 +550,7 @@ describe('handleReplayMapToggle', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     // Set up store to return GPS data
     vi.mocked(mockReplayStore.getState).mockReturnValue({
@@ -1046,12 +582,6 @@ describe('handleReplayMapToggle', () => {
   // store subscriber can update the map with future GPS events.
   it('should register overlay with replay controller', async () => {
     const session = createMockSessionEntry('test.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(createMockFolderHandle());
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
     const app = document.createElement('div');
     app.id = 'app';
@@ -1060,9 +590,7 @@ describe('handleReplayMapToggle', () => {
     modal.id = 'setup-modal';
     document.body.appendChild(modal);
 
-    await handlers.handleReplayScenarioChange('S');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     vi.mocked(getReplayState).mockReturnValue({
       scene: {},
@@ -1100,43 +628,15 @@ describe('replay handler state management', () => {
     expect(handlers.getIsReplayMode()).toBe(true);
   });
 
-  // Why: The zip scenarios cache must be settable from handleOpenFolder
-  // (which stays in main.ts) and readable by handleReplayScenarioChange.
-  it('should accept and use replayZipScenariosCache', async () => {
-    const handlers = createReplayHandlers();
-
-    const session = createMockSessionEntry('cached.zip');
-    const cache: ScenarioSessionMap = new Map([['CacheOnly', [session]]]);
-    handlers.setReplayZipScenariosCache(cache);
-
-    // Set up folder handle that throws NotFoundError for directory
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockRejectedValue(new DOMException('Not found', 'NotFoundError'));
-
-    await handlers.handleReplayScenarioChange('CacheOnly');
-
-    expect(handlers.getSessionEntries()).toHaveLength(1);
-    expect(handlers.getSessionEntries()[0].filename).toBe('cached.zip');
-  });
-
   // Why: reset() must clear all replay state for test isolation or app reset.
-  it('should reset all state', async () => {
+  it('should reset all state', () => {
     const handlers = createReplayHandlers();
 
     handlers.setIsReplayMode(true);
-    handlers.setReplayZipScenariosCache(
-      new Map([['S', [createMockSessionEntry('x.zip')]]])
-    );
-    await handlers.handleReplaySessionSelect(5);
 
     handlers.reset();
 
     expect(handlers.getIsReplayMode()).toBe(false);
-    expect(handlers.getSessionEntries()).toEqual([]);
-    expect(handlers.getSelectedSessionIndex()).toBe(-1);
   });
 
   // Why (Issue #1): reset() must dispose the replayController (Three.js scene,
@@ -1151,20 +651,8 @@ describe('replay handler state management', () => {
       '<div id="app"></div><div id="setup-modal"></div>';
     const session = createMockSessionEntry('session.zip');
     handlers.setIsReplayMode(true);
-    handlers.setReplayZipScenariosCache(new Map());
 
-    // Manually set session entries by triggering scenario change
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    const scenarioHandle = createMockFolderHandle('scenario');
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(scenarioHandle);
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
-
-    await handlers.handleReplayScenarioChange('TestScenario');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     expect(mockReplayController.dispose).not.toHaveBeenCalled();
 
@@ -1182,17 +670,8 @@ describe('replay handler state management', () => {
     document.body.innerHTML =
       '<div id="app"></div><div id="setup-modal"></div>';
     const session = createMockSessionEntry('session.zip');
-    const folderHandle = createMockFolderHandle();
-    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
-    const scenarioHandle = createMockFolderHandle('scenario');
-    vi.mocked(
-      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
-    ).mockResolvedValue(scenarioHandle);
-    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
 
-    await handlers.handleReplayScenarioChange('TestScenario');
-    await handlers.handleReplaySessionSelect(0);
-    await handlers.handleStartReplay(1);
+    await handlers.startReplayForEntry(session);
 
     // Trigger map creation by toggling with scene state
     const mockScene = {} as unknown as Object3D;

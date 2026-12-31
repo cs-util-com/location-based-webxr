@@ -40,4 +40,5 @@ lines.onCapture(image);
 ## Tests
 
 - `wire-view-coverage.test.ts`: counting without GPS, the depth nearest in time and none close enough, a jump, photos and depth from before it, a new recording, `dispose`, errors.
+- `wire-view-coverage.property.test.ts`: for any order of depth, photos and jumps, only a photo of the current frame with depth within a second counts, once, with the nearest of the last samples.
 - `occupancy-stack.test.ts` and `main.splat-scan-wiring.test.ts`: on in a scan for a splat only, and the options of the recording unchanged.

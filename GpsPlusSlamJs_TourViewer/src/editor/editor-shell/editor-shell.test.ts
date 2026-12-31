@@ -2836,6 +2836,27 @@ describe("docked folds and counts", () => {
     made.shell.hide();
   });
 
+  // Why: a phone's List button shows with the 3D view, before the panels
+  // do. A press then must bring the list once they stand, also where the
+  // kept layout has another tab in front and where the assets were asked
+  // for before it: the last press counts.
+  it.each([null, "files"] as const)(
+    "shows the list on a List pressed before the panels dock (asked before it: %s)",
+    async (before) => {
+      const made = await setUp();
+      const dock = sharedGroupDock();
+      made.shell.hide();
+      Object.assign(made.deps, { dock: dock.load });
+      made.shell.show(made.view);
+      if (before !== null) made.shell.reveal(before);
+      document.getElementById("studio-list")?.click();
+      expect(dock.host.reveal).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(dock.host.reveal).toHaveBeenLastCalledWith("list");
+      made.shell.hide();
+    },
+  );
+
   // Why: the shelf hands its count to the shell before the docking has
   // loaded; a count dropped then would leave the Files tab silent about
   // files that failed until the next change.

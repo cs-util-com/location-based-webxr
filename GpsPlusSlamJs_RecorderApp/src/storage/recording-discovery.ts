@@ -9,13 +9,6 @@
  * Also supports metadata-based discovery: reading session.json from inside
  * root-level zip files to determine the scenario name.
  *
- * Lived in `ui/session-browser.ts` until 2026-07-30. Sitting in `ui/` while
- * being a storage module forced two workarounds that are gone with the move:
- * `folder-manager` had to receive three of these functions as injected
- * callbacks (storage may not import ui) plus a structural copy of
- * `SessionEntry`, and the naming helpers had to be split into
- * `session-zip-naming.ts` and re-exported from here.
- *
  * The expected folder structure:
  *   <RootFolder>/
  *   ├── Scenario A/
@@ -190,7 +183,7 @@ const METADATA_SCAN_CONCURRENCY = 4;
  * Validating the cell ids here (not just their type) is the only safe place to
  * catch this class of corruption: an invalid id does not fail loudly
  * downstream. `cellToLatLng('garbage')` does not throw — it returns a garbage
- * coordinate that would mis-frame the map in `map-browser.ts` `fitToCoverage`,
+ * coordinate that would mis-frame the map of the recordings,
  * and `clusterCellsByZoom` silently drops invalid cells — so a bad id would
  * otherwise corrupt the view without ever raising an error.
  */

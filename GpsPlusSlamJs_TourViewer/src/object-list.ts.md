@@ -26,10 +26,12 @@ action, **Edit**. A pure model half and a DOM half.
     buttons, `object-question-yes` ("Change station") and
     `object-question-no` ("Keep its station"); hidden when absent. Drawn
     in an `aria-live` line that persists across redraws.
-  - `state.undo` - the last delete can still be undone: the model's `undo`
-    puts an **Undo delete** button on the note's line and keeps the list shown
-    though the delete emptied it. It names its target, because the note beside it
-    can be the failed backup of an older change.
+  - `state.undo` - the name of the item an undo of the last delete brings
+    back, null while there is none: the model's `undo` puts an
+    **Undo delete: "Gate"** button on the note's line and keeps the list shown
+    though the delete emptied it. It names its item, because the note beside it
+    can be the failed backup of an older change, another delete's included. A
+    long name wraps inside the row (`index.html`).
   - `state.opening` - in AR: "Edit" was pressed and the sheet's code is on
     its way. The card's main action then reads "Opening…" and is off.
 - `ObjectRowModel` - `title` (`object-describe.ts` `objectTitle`: a pin's

@@ -72,7 +72,10 @@ function page(r: Room, b: Before, plain = false) {
       if (written === null) return "refused";
       writes += 1;
       object = written.object;
-      placement = written.placement ?? placement;
+      // As the page does: a turn in a code's frame takes the placement away,
+      // and one that stayed would be drawn on, without the turn.
+      if (written.unplaced === true) placement = undefined;
+      else placement = written.placement ?? placement;
       return "written";
     },
   };

@@ -12,7 +12,7 @@ The rhythm of a walk: which way of walking is shown, how it wanders, and where e
 - `gaitAt(seed, strides, style?) -> Gait`: how it walks then.
 - `footfallAt(seed, strides, leg, style?) -> Footfall`: one foot, on the ground or in the air.
 - `seedOf(key)`, `drift(seed, at)`: the numbers behind it. `OWN`: what each thing that wanders adds to the seed.
-- `WALK_SECONDS`, `STANCE`, `eased`. Nothing throws.
+- `WALK_SECONDS`, `STANCE`. Nothing throws.
 
 ## Invariants & assumptions
 

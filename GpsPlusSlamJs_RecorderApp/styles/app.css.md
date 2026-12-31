@@ -2,7 +2,7 @@
 
 ## Purpose
 
-External stylesheet extracted from the inline `<style>` block in `index.html` (Phase 0 refactoring). Contains all CSS rules for the Recorder App's structural layout, overlay stacking model, log panel, and legend color indicators.
+The structural layout, the overlay stacking, the log panel and the legend colours of the recorder. The start screen has its own sheet, [start-screen.css](start-screen.css.md).
 
 ## Public API (CSS selectors)
 

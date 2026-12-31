@@ -1,5 +1,10 @@
 import { test, expect } from './e2e-test.js';
-import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
+import {
+  fakeWebXRSupport,
+  setPermissions,
+  waitForStartScreen,
+  waitForTestHooks,
+} from './test-helpers.js';
 
 /**
  * A scan for a splat, opened by its link, on a phone's screen.
@@ -36,20 +41,35 @@ test('one line and Done while scanning, then the way on to the splat @pr', async
     );
   const firstOpen = storageOpen();
   await page.goto('/?for=splat');
-  await waitForTestHooks(page);
+  await waitForStartScreen(page);
   await firstOpen;
 
-  await test.step('setup asks only for what a scan needs', async () => {
-    await expect(page.locator('#permission-section')).toBeVisible();
-    await expect(page.locator('#btn-choose-save')).toBeVisible();
-    for (const id of [
-      'btn-settings',
-      'help-section',
-      'scenario-section',
-      'folder-import-section',
-    ]) {
-      await expect(page.locator(`#${id}`)).toBeHidden();
+  await test.step('the start asks only for what a scan needs', async () => {
+    const row = (key) => page.locator(`#start-rows [data-row="${key}"]`);
+    const go = page.locator('#start-go');
+    await expect(go).toHaveText('Start scanning');
+    await go.click();
+    // Permissions first, and no picture of the camera before AR.
+    await expect(go).toHaveText('Allow access');
+    for (const key of ['ar', 'camera', 'place', 'file']) {
+      await expect(row(key)).toBeVisible();
     }
+    await expect(row('place')).toContainText('optional');
+    await expect(page.locator('#setup-modal video')).toHaveCount(0);
+    for (const key of ['older', 'scenario', 'settings']) {
+      await expect(row(key)).toHaveCount(0);
+    }
+    await expect(page.locator('#start-about-link')).toBeHidden();
+
+    // A refused location does not hold the scan.
+    await setPermissions(page, {
+      geolocation: { supported: true, granted: false },
+      allMandatoryReady: false,
+    });
+    await expect(go).toHaveText('Choose where to save');
+    await go.click();
+    await expect(go).toHaveText('Open AR');
+    await expect(go).toBeEnabled();
   });
 
   await test.step('a scan shows one line and one button', async () => {
