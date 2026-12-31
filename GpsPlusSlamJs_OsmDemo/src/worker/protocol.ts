@@ -110,6 +110,12 @@ export interface TransferableMesh {
    */
   readonly poi: readonly PoiMarker[];
   /**
+   * Markers that an earlier cell draws and this one knows better
+   * (`edge-markers.ts`): the page draws them in place of the other cell's, and
+   * does not count them. Absent when there are none.
+   */
+  readonly settledPoi?: readonly PoiMarker[];
+  /**
    * Roads (W13), CHUNKED like the plates and for the same reason (W20).
    *
    * Also said "one merged mesh" until PR #239. See `plates` above: merging was

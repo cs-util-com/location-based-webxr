@@ -75,6 +75,9 @@ worker can answer something else in between.
   (`cell-order.ts`); a later cell skips it by its key. Nothing is stored as
   taken: the order and the data alone decide, so any order of arrivals that
   leads to the same order of cells gives the same parts.
+- **A marker at the edge of a cell stands as the cell says that reaches furthest beyond
+  it** ([`edge-markers.ts`](edge-markers.ts.md)), whichever cell draws it: that one gives
+  it in `settledPoi`, and no earlier part is built again.
 - **Every cell is built from its whole data**, also what it skips, so a
   building's neighbours and a marker's host are known.
 - **What two cells cannot agree on.** A building whose outline is in one file

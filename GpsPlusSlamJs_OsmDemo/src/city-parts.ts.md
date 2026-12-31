@@ -28,7 +28,9 @@ objects, and the objects of the others keep their buffers.
   - `joined` (trees, furniture, markers): one set over all parts, so the number
     of draws does not grow with the cells. Each placement is moved by its
     part's shift, a marker together with the hosts it can stand on. Built anew
-    when any part, shift or host layer changed.
+    when any part, shift or host layer changed. A marker that a part names in
+    `settledPoi` takes the place of the drawn one, the last such part's before
+    the others'; it never adds one.
   - `pass` (the areas): drawn anew every time, because their colour scale
     changes with the view.
 - While a scheme change is under way the trees are two sets: the library packs

@@ -321,8 +321,24 @@ function joinedMesh(parts: readonly PlacedPart[]): TransferableMesh {
     ...NO_MESH,
     trees: parts.flatMap(({ part, shift }) => moved(part.trees, shift)),
     furniture: parts.flatMap(({ part, shift }) => moved(part.furniture, shift)),
-    poi: parts.flatMap(({ part, shift }) => movedMarkers(part.poi, shift)),
+    poi: joinedMarkers(parts),
   };
+}
+
+/** Every marker once, as the last cell says that knows it better than its own. */
+function joinedMarkers(parts: readonly PlacedPart[]): readonly PoiMarker[] {
+  const settled = new Map(
+    parts.flatMap(({ part, shift }) =>
+      movedMarkers(part.settledPoi ?? [], shift).map(
+        (marker) => [marker.feature, marker] as const,
+      ),
+    ),
+  );
+  return parts.flatMap(({ part, shift }) =>
+    movedMarkers(part.poi, shift).map(
+      (marker) => settled.get(marker.feature) ?? marker,
+    ),
+  );
 }
 
 function isStill(shift: PartShift): boolean {

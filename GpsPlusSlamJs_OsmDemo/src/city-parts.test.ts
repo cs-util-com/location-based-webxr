@@ -241,6 +241,34 @@ describe("CityParts", () => {
     expect(two.map((o) => o.count)).toEqual(one.map((o) => 2 * o.count));
   });
 
+  // WHY: a bench at a cell's edge is drawn by the cell that came first, and the
+  // one that sees the fountain in front of it has the last word. A word on a
+  // marker nobody draws must not add one, or the counters and the taps differ.
+  it("draws a marker as the last part says that knows it better", () => {
+    const first = fullPart("a");
+    const [cafe] = first.poi;
+    const better = (x: number) => ({ ...cafe!, position: { x, y: 20 } });
+    const { root } = drawn(
+      { ...first, poi: [cafe!] },
+      cityPart({
+        cell: "b",
+        settledPoi: [better(30), { ...better(50), feature: "node/999" }],
+      }),
+      cityPart({ cell: "c", settledPoi: [better(40)] }),
+    );
+    const matrix = new THREE.Matrix4();
+    const places = root.children
+      .filter((o) => o.userData["cityLayer"] === "poi")
+      .flatMap((o) => {
+        const set = o as THREE.InstancedMesh;
+        return Array.from({ length: set.count }, (_, i) => {
+          set.getMatrixAt(i, matrix);
+          return new THREE.Vector3().setFromMatrixPosition(matrix).x;
+        });
+      });
+    expect(new Set(places)).toEqual(new Set([40]));
+  });
+
   // WHY: the AR sight limit and the picking walk the root's children, one
   // level deep; a group per part would hide every building from both.
   it("puts every object directly under the root", () => {
