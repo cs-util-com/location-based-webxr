@@ -1,6 +1,7 @@
 /**
  * The controls of the measuring mode: crosshair and ring, one instruction,
- * the shutter with Undo and one quiet action, a card, and Exit.
+ * the shutter with Undo and one quiet action, a card, and
+ * "Exit measuring".
  *
  * Draws what it is given and reports presses; it knows no store.
  *
@@ -105,9 +106,7 @@ const MARKUP = `
   </div>
   <div class="ms-leave">
     <span class="ms-recording" role="img" aria-label="Recording"></span>
-    <button type="button" class="ms-quiet ms-exit" aria-label="Exit measuring">
-      Exit
-    </button>
+    <button type="button" class="ms-quiet ms-exit">Exit measuring</button>
   </div>
   <section class="ms-card" hidden></section>`;
 
