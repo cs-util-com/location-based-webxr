@@ -22,7 +22,9 @@ places never move a spot.
 - `HouseFacts`: what an app knows about houses. `createHouseMap` of
   `osm-h3/houses` makes one. Left out, nobody looks at houses.
   - `groundAt(cell, purpose?)`: `"outside"`, `"house"` or `"usableHouse"`.
-  - `isInHouse(position)`: the same for a point.
+  - `isInHouse(position, purpose?)`: for a point, `true` in a house, `false`
+    outside, `undefined` while the map there is missing. With a purpose a house that
+    is usable for it does not count, so the answer there is `false`.
 - `Spot`: plain data that can go to and from a worker.
 
 ## Invariants & assumptions
@@ -43,8 +45,9 @@ places never move a spot.
   To forbid that costs 6 to 8 % of the places from 12 m of ground on.
 - **A usable house is the last resort.** Only when nothing fits outside a second
   row of 80 tries starts from the cells in usable houses. Until then nobody asks
-  which house is usable, because that can take more map. A drawn point is up to
-  half a cell from the middle of its cell, so it can lie just behind the wall
+  which house is usable, because that can take more map. The middle of the ground
+  and the point of the place lie in no other house there either: a drawn point is
+  up to half a cell from the middle of its cell, and can lie just behind the wall
   such a house shares with the next.
 - A house that is not known yet leaves the kind open. Whatever came after it in
   the row would hang on it.
@@ -81,6 +84,6 @@ if (ratings.length === 0) spotIn(flat, kind, facts, circleShape(10), row);
 
 `spot.test.ts`: pinned spots, whole on good ground and inside the margin
 (property), lots by the score, no middle and
-no point of a place in a house, usable houses last, no answer while a house is unknown, best ground first, each reason to find none, unknown cells, the
+no point of a place in a house, usable houses last and none beside them, no answer while a house is unknown, best ground first, each reason to find none, unknown cells, the
 limit of a slope, the order of factors, and the limit where rounding
 does not hide it.

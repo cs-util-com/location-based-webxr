@@ -262,8 +262,11 @@ describe("houses", () => {
             : purpose === "trade"
               ? inside
               : "house",
-      isInHouse: (position) =>
-        isKnown ? field.frame.toEnu(position).x > metres : undefined,
+      isInHouse: (position, purpose) =>
+        isKnown
+          ? field.frame.toEnu(position).x > metres &&
+            !(purpose === "trade" && inside === "usableHouse")
+          : undefined,
     };
   };
   const xOf = (spot: Spot | null): number | undefined =>
@@ -354,23 +357,59 @@ describe("houses", () => {
     }
   });
 
-  // Why this test matters: the way into a hall that may be used is no way into
-  // the flats beside it.
-  it("starts in no other house when it uses a usable one", () => {
+  /** A hall that may be used west of a line, and flats east of it. */
+  const hallWestOf = (metres: number): HouseFacts => {
     const hall = new Set(
-      field.cells.filter(({ at }) => at.x < 0).map(({ cell }) => cell),
+      field.cells.filter(({ at }) => at.x < metres).map(({ cell }) => cell),
     );
-    const houses: HouseFacts = {
+    return {
       groundAt: (cell, purpose) =>
         purpose === "trade" && hall.has(cell) ? "usableHouse" : "house",
-      isInHouse: () => true,
+      isInHouse: (position, purpose) =>
+        purpose !== "trade" || field.frame.toEnu(position).x >= metres,
     };
-    for (const row of seeds) {
-      // A drawn point lies at most half a cell from the middle of its cell.
-      expect(
-        xOf(spotWith({}, { ...evenGround(), houses }, row)),
-      ).toBeLessThanOrEqual(4);
+  };
+
+  // Why this test matters: the way into a hall that may be used is no way into
+  // the flats beside it. A point is drawn up to half a cell from the middle of
+  // its cell, and the outline of an app can lie farther from its point.
+  it.each([
+    ["the middle of the ground", circleShape(10)],
+    [
+      "the point of a ground to one side",
+      outlineShape([
+        { x: 0, y: -5 },
+        { x: 20, y: -5 },
+        { x: 20, y: 5 },
+        { x: 0, y: 5 },
+      ]),
+    ],
+  ])("puts %s in no other house than a usable one", (_name, shape) => {
+    let count = 0;
+    // The wall behind the middles of a row of cells, wherever it runs exactly.
+    for (const wall of [1, 2, 4, 6]) {
+      const facts = { ...evenGround(), houses: hallWestOf(wall) };
+      for (const row of seeds) {
+        const x = xOf(known(spotIn(field, kiosk, facts, shape, row)));
+        if (x === undefined) continue;
+        expect(x).toBeLessThan(wall);
+        count++;
+      }
     }
+    expect(count).toBeGreaterThan(200);
+  });
+
+  // Why this test matters: a point can need more map than the cell it was drawn
+  // from. Taking the next one meanwhile would move the place later.
+  it("has no answer while the house of a point in a hall is not known", () => {
+    const houses: HouseFacts = {
+      ...hallWestOf(0),
+      isInHouse: (_position, purpose) =>
+        purpose === undefined ? true : undefined,
+    };
+    const facts = { ...evenGround(), houses };
+    const row = rowOfText("a row");
+    expect(spotIn(field, kiosk, facts, circleShape(10), row)).toBeUndefined();
   });
 
   // Why this test matters: no score makes up for a wall.

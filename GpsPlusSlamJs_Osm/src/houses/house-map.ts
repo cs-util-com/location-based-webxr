@@ -177,31 +177,41 @@ export function createHouseMap({ index, table }: HouseMapOptions): HouseMap {
     return { area, answer: area.size > 1 && isInside };
   };
 
+  /** What a point in a small cell is. */
+  const groundOf = (
+    point: PlanarPoint,
+    cell: string,
+    purpose: string | undefined,
+  ): GroundAnswer | undefined => {
+    const houses = housesAt(cellToParent(cell, SCORE_CHUNK_RES));
+    if (houses === undefined) return undefined;
+    const over = houses.filter((house) => isIn(house, point));
+    if (over.length === 0) return "outside";
+    if (purpose === undefined) return "house";
+    return namingIfOpen(() => {
+      const answers = over.map((house) =>
+        namingIfOpen(() => isUsable(house, cell, purpose)),
+      );
+      if (answers.includes(true)) return "usableHouse";
+      return answers.includes(undefined) ? undefined : "house";
+    });
+  };
+
   return {
-    groundAt(cell, purpose): GroundAnswer | undefined {
+    groundAt(cell, purpose) {
       if (getResolution(cell) !== AFFORDANCE_RES) {
         throw new RangeError(
           `${cell} is no cell of level ${AFFORDANCE_RES}, the only one that is rated`,
         );
       }
-      const houses = housesAt(cellToParent(cell, SCORE_CHUNK_RES));
-      if (houses === undefined) return undefined;
       const { lat, lng } = cellCentre(cell);
-      const over = houses.filter((house) => isIn(house, { x: lng, y: lat }));
-      if (over.length === 0) return "outside";
-      if (purpose === undefined) return "house";
-      return namingIfOpen(() => {
-        const answers = over.map((house) =>
-          namingIfOpen(() => isUsable(house, cell, purpose)),
-        );
-        if (answers.includes(true)) return "usableHouse";
-        return answers.includes(undefined) ? undefined : "house";
-      });
+      return groundOf({ x: lng, y: lat }, cell, purpose);
     },
 
-    isInHouse({ lat, lng }) {
-      const houses = housesAt(latLngToCell(lat, lng, SCORE_CHUNK_RES));
-      return houses?.some((house) => isIn(house, { x: lng, y: lat }));
+    isInHouse({ lat, lng }, purpose) {
+      const cell = latLngToCell(lat, lng, AFFORDANCE_RES);
+      const ground = groundOf({ x: lng, y: lat }, cell, purpose);
+      return ground === undefined ? undefined : ground === "house";
     },
 
     takeMissingTiles() {

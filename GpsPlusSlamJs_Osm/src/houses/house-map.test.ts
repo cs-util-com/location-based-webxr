@@ -368,6 +368,24 @@ describe("while map tiles are missing", () => {
     expect(groundIn(town.indexOf(tiles))).toEqual(new Set(["outside"]));
   });
 
+  // Why this test matters: a place in a hall is moved within its cell, and only
+  // the point itself tells the hall from the flats behind its wall.
+  it("tells a usable house from the one beside it for a point too", () => {
+    const town = new LittleTown(IN_A_TILE)
+      .draw(house, [-40, -40, 40, 40])
+      .draw(house, [40, -40, 80, 40])
+      .draw(lawn, [-38, -38, 38, 38]);
+    const houses = mapOf(town);
+    const at = (x: number) => town.frame.toLatLng({ x, y: 0 });
+    expect(houses.isInHouse(at(0))).toBe(true);
+    expect(houses.isInHouse(at(0), "trade")).toBe(false);
+    expect(houses.isInHouse(at(41), "trade")).toBe(true);
+    expect(houses.isInHouse(at(100), "trade")).toBe(false);
+    expect(mapOf(town, town.indexOf([])).isInHouse(at(0), "trade")).toBe(
+      undefined,
+    );
+  });
+
   // Why this test matters: an answer hangs on the tiles around the ground, and
   // never on another tile that only some people hold.
   it("does not hang on tiles that lie elsewhere", () => {

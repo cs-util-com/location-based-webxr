@@ -19,8 +19,10 @@ chest, an enemy and a quest keep to the same rule. Entry point `osm-h3/houses`.
   - `purpose` is a column of the table. Without one no house is usable, and less
     map is needed.
   - Throws `RangeError` for a cell of another level.
-- `isInHouse({ lat, lng })`: the same for a point, `undefined` while unknown. A
-  cell can lie half in a house, so whoever moves a point within a cell asks here.
+- `isInHouse({ lat, lng }, purpose?)`: `true` when the point lies in a house,
+  `false` when not, `undefined` while the map there is not known. With a purpose a
+  house that may be used for it at the point's own cell does not count. A cell can
+  lie half in a house, so whoever moves a point within a cell asks here.
 - `takeMissingTiles()`: the tiles that answers of `undefined` waited for since
   the last call, sorted, without those that have come since. A certain answer
   names none, even when the walk over its area touched missing map.
@@ -94,13 +96,14 @@ function allowedIn(
 - On `undefined` place nothing in that hexagon, fetch `takeMissingTiles()`, hand
   the tiles to `index.acceptTile` and ask again.
 - An app that lets nobody indoors leaves out the second half.
-- An app that shifts the place within its cell asks `isInHouse` for the point.
+- An app that shifts the place within its cell asks `isInHouse` for the point, and
+  for one in a usable house with the purpose too.
 - To draw among them as `osm-h3/allocate` does, give each candidate
   `Math.floor(Math.sqrt(100 * score))` lots.
 
 ## Tests
 
 - `house-map.test.ts`: yards, areas in one and in two houses, parts, roofs, the
-  limit of 7 tenths, single cells, a house gone in one tile, missing tiles, the early no, no early yes.
+  limit of 7 tenths, single cells, points, a house that is gone in the higher tile, missing tiles, the early no, no early yes.
 - `house-map.property.test.ts`: places of a whole small town with map objects in
   another order and with tiles coming in another order. None moves.

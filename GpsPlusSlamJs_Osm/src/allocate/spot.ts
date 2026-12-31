@@ -49,8 +49,11 @@ export type GroundAnswer = "outside" | "house" | "usableHouse";
 export interface HouseFacts {
   /** Without a purpose, which is a rating column, no house is usable. */
   groundAt(cell: string, purpose?: string): GroundAnswer | undefined;
-  /** The same for a point: a cell can lie half in a house. */
-  isInHouse(position: LatLng): boolean | undefined;
+  /**
+   * The same for a point: a cell can lie half in a house. With a purpose a house
+   * that is usable for it does not count.
+   */
+  isInHouse(position: LatLng, purpose?: string): boolean | undefined;
 }
 
 /** Where a place of a kind would stand. Plain data. */
@@ -186,16 +189,14 @@ export function spotIn(
   if (!outside.includes("house")) return null;
   const inside = lands(kind.ratingColumn);
   if (isUnknown) return undefined;
-  return bestOf(
-    field,
-    kind,
-    searchIn(field, {
-      worths,
-      shape,
-      startsAt: (i) => inside[i] === "usableHouse",
-    }),
-    row,
-  );
+  const searchInside = searchIn(field, {
+    worths,
+    shape,
+    startsAt: (i) => inside[i] === "usableHouse",
+    fits: (point) => known(houses.isInHouse(point, kind.ratingColumn)) !== true,
+  });
+  const spotInside = bestOf(field, kind, searchInside, row);
+  return isUnknown ? undefined : spotInside;
 }
 
 /** The first of the tries that fits, or the best one when a kind asks for it. */
