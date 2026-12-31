@@ -195,22 +195,22 @@ it("always has the first splat while it is made sharper", () => {
         const was = store.getState();
         store.dispatch(a);
         const s = store.getState();
-        const { sharper } = s;
-        if (sharper === null) {
-          expect(s.kept).toEqual({ step: 4000, result: first });
-          continue;
-        }
+        const shows = s.sharper?.shows ?? "first";
+        const other = s.sharper?.other.kept ?? null;
         // One of the two is the first one, as it was, and it is said which.
-        const [its, other] =
-          sharper.shows === "first"
-            ? [s.kept, sharper.other.kept]
-            : [sharper.other.kept, s.kept];
-        expect(its).toEqual({ step: 4000, result: first });
-        expect(other).not.toBeNull();
-        if (!isOver(s)) expect(sharper.shows).toBe("sharper");
-        if (isOver(s)) expect(canSave(s)).toBe(true);
-        if (s.phase === "training" && was.phase === "preparing")
-          expect(progressOf(s)).toBeGreaterThanOrEqual(progressOf(was));
+        expect(shows === "first" ? s.kept : other).toEqual({
+          ...{ step: 4000, result: first },
+        });
+        expect([isOver(s), shows]).not.toEqual([false, "first"]);
+        expect([isOver(s), canSave(s)]).not.toEqual([true, false]);
+        // A trainer never begins before the splat it was given.
+        const begins =
+          was.phase === "preparing" &&
+          s.phase === "training" &&
+          s.step >= was.step;
+        expect(progressOf(s)).toBeGreaterThanOrEqual(
+          begins ? progressOf(was) : 0,
+        );
       }
     }),
     { numRuns: 300 },

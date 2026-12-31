@@ -46,6 +46,8 @@ it("never loses the first splat, nor a longer one that was confirmed", async () 
         /** The longer run's newest step the disk confirmed; 0 for none. */
         let safe = 0;
         let sharpens = false;
+        /** A second tab believed that it could store a run of its own. */
+        let took = false;
         const reload = async (): Promise<void> => {
           tab.die();
           tab = bed.tab();
@@ -58,10 +60,9 @@ it("never loses the first splat, nor a longer one that was confirmed", async () 
           expect(part?.start.photos).toHaveLength(3);
           const longer = part?.sharper ?? null;
           expect(longer?.step ?? 0).toBeGreaterThanOrEqual(safe);
-          if (longer !== null)
-            expect(await longer.ply.text()).toBe(
-              `splat ${String(longer.step)}`,
-            );
+          expect(await longer?.ply.text()).toBe(
+            longer === null ? undefined : `splat ${String(longer.step)}`,
+          );
           safe = longer?.step ?? 0;
           sharpens = longer !== null;
           // Nothing that no record names stays.
@@ -97,7 +98,7 @@ it("never loses the first splat, nor a longer one that was confirmed", async () 
             its.splat(runSplat(99_999));
             await idle();
             second.die();
-            expect(its.kept).not.toContain(true);
+            took ||= its.kept.includes(true);
           }
           await idle();
           if (asked > 0 && keeper.kept.at(-1) === true) safe = asked;
@@ -107,6 +108,7 @@ it("never loses the first splat, nor a longer one that was confirmed", async () 
           if (how === "dies" || does === "reload") await reload();
         }
         await reload();
+        expect(took).toBe(false);
       },
     ),
     { numRuns: 120 },

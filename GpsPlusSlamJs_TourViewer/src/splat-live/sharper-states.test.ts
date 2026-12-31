@@ -112,29 +112,29 @@ describe("each state of a splat that is made sharper", () => {
     ],
     [
       ...(["both, the sharper one", both] as const),
-      "save, the sharper one | Export splat | switch",
+      "save, sharper | Export splat | switch",
       ...(["This is your sharper splat", /keeps the sharper one/] as const),
     ],
     [
       ...(["both, the first one", [...both, switched()]] as const),
-      "save, the first one | Export splat | switch",
+      "save, first | Export splat | switch",
       ...(["This is your first splat", /keeps the first one/] as const),
     ],
     [
       "both, ended early",
       [...both, sharpenOffered(3)],
-      "save, the sharper one | Export splat | sharpen, switch",
+      "save, sharper | Export splat | sharpen, switch",
       ...(["This is your sharper splat", /Compare/] as const),
     ],
     [
       ...(["the sharper one saved", [...both, ...saveIt]] as const),
-      "save, the sharper one | Export splat | switch",
+      "save, sharper | Export splat | switch",
       ...(["Saved the sharper splat", /downloads/] as const),
     ],
     [
       "the first one exported",
       [...both, switched(), ...exported],
-      "save, the first one | Export splat | switch",
+      "save, first | Export splat | switch",
       ...(["Exported the first splat", /downloads/] as const),
     ],
     [
@@ -147,7 +147,7 @@ describe("each state of a splat that is made sharper", () => {
     [
       "failed later",
       [...on, sharperFailed("why"), sharpenOffered(8)],
-      "save, the first one | Export splat | sharpen, switch",
+      "save, first | Export splat | sharpen, switch",
       "Making it sharper did not work",
       /^Here is your first splat again, as it was\.$/,
     ],
@@ -174,12 +174,12 @@ describe("each state of a splat that is made sharper", () => {
     [
       "back, the first one taken",
       [...back(1, null), A.goodEnough(), sharpenOffered(8)],
-      "save, the first one | Export splat | sharpen, switch",
+      "save, first | Export splat | sharpen, switch",
       ...(["This is your first splat", /Save keeps the first one\.$/] as const),
     ],
     [
       ...(["back with both over", back(0, "itself")] as const),
-      "save, the sharper one | Export splat | switch",
+      "save, sharper | Export splat | switch",
       ...(["This is your sharper splat", /Never saved so far/] as const),
     ],
   ])("%s", (_, actions, all, head, line) => {

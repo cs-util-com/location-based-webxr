@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 /**
  * Taps a button until it is taken: a button takes no tap in the first moment
  * after it came, nor right after another one was tapped.
- * @param {import("@playwright/test").Page} page @param {string} name
+ * @param {import("@playwright/test").Page} page @param {string | RegExp} name
  */
 export const tap = (page, name) =>
   expect(async () => {
@@ -19,16 +19,19 @@ export const tap = (page, name) =>
 
 /**
  * The trainer's worker with nothing behind it: a new run gets to step 3,000
- * and stays there until "Good enough"; one that came back is trained to its end. It says in the
- * log what it was given. `ply` is the splat it shows, in base64.
+ * and stays there until "Good enough"; one that came back is trained to its
+ * end. A finished splat that is made sharper gets 500 steps further and stays
+ * there in the same way. It says in the log what it was given. `ply` is the
+ * splat it shows, in base64.
  * @param {string} ply
  */
 export const fakeWorker = (ply) => `
 const ply = new Blob([Uint8Array.from(atob("${ply}"), (c) => c.charCodeAt(0))]);
 const carry = { radius: 3, lastRefine: 2500 };
 let shown = () => {};
+let until = 8000;
 const show = (step) => {
-  postMessage({ type: "step", step: Math.max(1, step), from: 0, until: 8000 });
+  postMessage({ type: "step", step: Math.max(1, step), from: 0, until });
   postMessage({ type: "splat", step, ply, carry });
   return new Promise((resolve) => (shown = resolve));
 };
@@ -36,20 +39,21 @@ onmessage = async ({ data }) => {
   if (data.type === "shown") shown();
   if (data.type === "finish") end();
   if (data.type !== "open") return;
-  const { photos, resume, job } = data;
+  const { photos, resume, job, reuse } = data;
+  if (reuse) until = 16000;
   const sizes = await Promise.all(photos.map(async (p) => (await createImageBitmap(p)).width));
   const splat = resume && new TextDecoder().decode(await resume.ply.slice(0, 3).arrayBuffer());
-  postMessage({ type: "note", text: "given " + JSON.stringify({ photos: sizes.length, of: job.photos.length, splat, step: resume?.step, lastRefine: resume?.lastRefine }) });
+  postMessage({ type: "note", text: "given " + JSON.stringify({ photos: sizes.length, of: job.photos.length, splat, step: resume?.step, lastRefine: resume?.lastRefine, reuse }) });
   if (!resume) {
     for (const step of [0, 500, 3000]) await show(step);
     return;
   }
   await show(resume.step + 500);
-  end();
+  if (!reuse || resume.step > 8000) end();
 };
 function end() {
   postMessage({ type: "ended", ply, carry, result: {
-    step: 8000, splats: 5, heldOutDb: 22, atCameraDb: 27, photosUsed: 5,
+    step: until, splats: 5, heldOutDb: 22, atCameraDb: 27, photosUsed: 5,
     speed: { steps: 1, s: 1, restedS: 0 },
   } });
 }`;

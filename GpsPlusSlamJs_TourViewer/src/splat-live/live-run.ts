@@ -668,8 +668,8 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     const { start, splat } = part;
     // The first splat is there also where the longer run's cannot be shown.
     let longer = part.sharper;
-    const shows = (its: FoundPart["splat"]): Promise<boolean> =>
-      showReturned(start, its).then(
+    const shows = (one: FoundPart["splat"]): Promise<boolean> =>
+      showReturned(start, one).then(
         () => true,
         (err: unknown) => {
           view?.dispose();
@@ -866,18 +866,18 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     store.dispatch(A.sharpened({ until }));
     // The next moving of splats counts from where the longer run begins.
     const { step, carry } = firstSplat;
-    const from = longerSplat ?? {
+    const begin = longerSplat ?? {
       ...firstSplat,
       carry: { ...carry, lastRefine: step },
     };
     log.line(
-      `making it sharper, from step ${String(from.step)} to ${String(until)}`,
+      `making it sharper, from step ${String(begin.step)} to ${String(until)}`,
     );
-    goOnLonger(from);
+    goOnLonger(begin);
     // It goes on from the one that is not in the picture.
-    if (from.ply !== shown) {
-      kept = from.ply;
-      view?.show(from.ply).catch((err: unknown) => {
+    if (begin.ply !== shown) {
+      kept = begin.ply;
+      view?.show(begin.ply).catch((err: unknown) => {
         log.line(`the splat could not be shown: ${errorText(err)}`);
       });
     }

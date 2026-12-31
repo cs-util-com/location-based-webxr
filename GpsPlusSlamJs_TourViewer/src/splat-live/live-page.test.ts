@@ -282,7 +282,7 @@ describe("a finished splat that can be made sharper", () => {
     );
     expect(p.control()).toEqual({
       ...{ main: "Save, the sharper one", wait: null },
-      second: "Export splatthe sharper one, for an editor",
+      second: "Export splatthe sharper one",
     });
     expect(p.el("switch").textContent).toBe("SharperFirst");
     expect(p.el("sharper").className).toBe("on");

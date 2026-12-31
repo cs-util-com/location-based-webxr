@@ -183,10 +183,12 @@ function whenOver(s: LiveState, nextScan: boolean): Control {
   if (file.status === "writing")
     return only(main(file.kind, "file", "Exporting", { busy: true }));
   if (file.status === "choosing") return choice(file);
-  const note = chosen(s);
+  const which = chosen(s);
+  // One word: more of it does not fit into the round button.
+  const note = s.sharper?.shows ?? "";
   const save = (icon: ControlIcon, text: string, strong = true) =>
     main("save", icon, text, {
-      ...{ note, strong, label: note === "" ? text : `${text}, ${note}` },
+      ...{ note, strong, label: which === "" ? text : `${text}, ${which}` },
     });
   return {
     // The browser does not say whether the file really arrived.
@@ -200,7 +202,7 @@ function whenOver(s: LiveState, nextScan: boolean): Control {
     second: {
       ...{ does: "export", icon: "file" },
       text: "Export splat",
-      note: note === "" ? "for an editor" : `${note}, for an editor`,
+      note: which === "" ? "for an editor" : which,
     },
   };
 }
