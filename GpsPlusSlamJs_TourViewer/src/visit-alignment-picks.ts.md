@@ -156,11 +156,11 @@ picks.reset();
   stamped with the walked distance of its own moment; reset; copies; a property test against the search
   over the alignment history.
   `picksHeldAt`: earlier picks kept, later events through the end, nothing
-  changed when nothing came since.
+  changed when nothing came since, and a property test over random visits
+  split at a zip, held once and twice.
 - `visit-settle.test.ts` ("each object at its own moment") and
   `visit-settle.left-behind.test.ts` (the shipped path at three sweep
   cells, and the `SHIPPED` sweep columns).
 - `authoring-settle.test.ts` - the wiring through the real creator setup.
 - `visit-alignment-picks.no-segments.test.ts` - no Tour Viewer source
-  dispatches a tracking restart or loop closure or wires their hooks (R8); a property test over
-  random visits split at a zip, held once and twice.
+  dispatches a tracking restart or loop closure or wires their hooks (R8).
