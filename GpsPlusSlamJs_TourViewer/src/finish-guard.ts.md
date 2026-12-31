@@ -14,7 +14,8 @@ the page knows.
 deletedCount, tourChanged, codeCount, rebuilt: { delivered } | null,
 draftPersists, finishFailed, editWaits, textWaits }`. `editWaits`: an edit waits
   for the draft question (`draft-edit-gate.ts`), held in memory only. `textWaits`: a
-  text typed in AR was refused and is in its field only (`creator-ar-edit.ts`). `tourChanged`: the tour's own fields
+  text typed in AR is in its field only: refused in the sheet (`creator-ar-edit.ts`)
+  or not saved in a new item's form (`creator-placement.ts`). `tourChanged`: the tour's own fields
   (its name, a station's frame) changed since the last Finish - work like
   a placement, so a rename alone can be saved (the parity contract). `codeCount` (code book plan M4c-1): codes measured or
   improved that no Finish has written yet - unsaved work like a placement.
@@ -29,7 +30,7 @@ draftPersists, finishFailed, editWaits, textWaits }`. `editWaits`: an edit waits
   its flow, plan review D-8); never after a failed Finish, so its retry
   stays reachable (U2 milestone review #4).
 - `leaveNeedsConfirm(input)` - always while an edit waits (`editWaits`)
-  or a refused text is kept (`textWaits`),
+  or a typed text is in its field only (`textWaits`),
   while a rebuilt file was not saved, and,
   when no draft backs them up (`draftPersists` false), while there are
   unfinished changes at all; with the draft they are offered again, so they

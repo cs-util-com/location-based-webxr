@@ -603,13 +603,30 @@ describe("the height of an item that is moved to another ground", () => {
     );
   });
 
+  // Why: the lower edge of a raised model says nothing: raised until it stands
+  // on the ground, it is as far down as the ground. Only the mesh's own height
+  // shows it, not the ground at hand, which is never over that edge.
+  it("is what one was raised by over the mesh where its pose is not the middle", () => {
+    fc.assert(
+      fc.property(
+        ...[HEIGHT, HEIGHT, EDGE, between(0.31, 4)],
+        (newY, meshY, edgeM, raisedM) => {
+          const y = meshY + raisedM;
+          const ground = { ...on(Math.min(meshY, y + edgeM)), meshY };
+          const at = heightOn(newY, item(y, false), edgeM, ground);
+          expect(at - newY).toBeCloseTo(raisedM, 9);
+        },
+      ),
+    );
+  });
+
   it("puts one that stands on its lower edge or on its pose", () => {
     fc.assert(
       fc.property(
         ...[HEIGHT, HEIGHT, EDGE, between(0, 0.29)],
         fc.boolean(),
         (newY, groundY, edgeM, gapM, middle) => {
-          const y = over(groundY, gapM, edgeM);
+          const y = middle ? over(groundY, gapM, edgeM) : groundY + gapM;
           const at = heightOn(newY, item(y, middle), edgeM, on(groundY));
           expect(at - newY).toBeCloseTo(middle ? -Math.min(0, edgeM) : 0, 9);
         },

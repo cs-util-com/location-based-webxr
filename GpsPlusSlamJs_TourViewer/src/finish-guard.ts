@@ -34,8 +34,9 @@ export interface FinishGuardInput {
   /** An edit waits for the draft question (`draft-edit-gate.ts`): held in
    *  memory only, in no backup and no tour file. */
   readonly editWaits: boolean;
-  /** A text typed in AR was refused (`creator-ar-edit.ts` `holdsText`): it
-   *  stands in its field and nowhere else. */
+  /** A text typed in AR stands in its field and nowhere else: refused in the
+   *  sheet (`creator-ar-edit.ts` `holdsText`) or not saved in the form of a
+   *  new item (`creator-placement.ts` `holdsText`). */
   readonly textWaits: boolean;
 }
 

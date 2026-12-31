@@ -564,6 +564,28 @@ describe("the height of an item at the ring", () => {
     },
   );
 
+  // Why: a new model whose pose is its middle stands half in the floor, so its
+  // creator raises it until it stands on it. Its lower edge is on the floor
+  // then as before, and the next move put it back into the floor by half.
+  it.each([
+    ["raised onto the floor", 1, 1],
+    ["raised by half of that", 0.5, 0.5],
+    ["raised over the floor", 1.35, 1.35],
+    ["as it was placed", 0, 0],
+    ["as it was placed, the mesh 0.3 m too low", 0.3, 0],
+  ])("keeps what a model was raised by: %s", (_, raisedM, keptM) => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0);
+    page.stands.get("free-model")!.at[1] = raisedM;
+    page.roots.get("free-model")!.position.y = raisedM;
+    body(page, "free-model", 2, -1);
+    page.take("free-model");
+    // Seen once is enough: the creator turns to the new place.
+    page.page.surfaceAt = () => null;
+    for (let i = 0; i < 60; i++) page.frame();
+    expect(at(page, "free-model")).toBeCloseTo(RING + keptM, 6);
+  });
+
   // Why: a sound's icon floats over its spot. Its pose stays the spot.
   it("sinks none whose drawing begins over its pose", () => {
     const page = setUp();
@@ -582,6 +604,53 @@ describe("the height of an item at the ring", () => {
 
   it("is the ring's own for an item it does not know", () => {
     expect(at(picture(1.5, FLOOR), "free-model")).toBeNull();
+  });
+
+  // Why: a creator tries a spot, takes it back and tries again, still facing
+  // the new place. What was seen under the item where it stands again was
+  // forgotten, and a model on a string lay on the floor at the second try.
+  // Over a table it must not gain the table's height at each try either.
+  it.each([
+    [0, 0],
+    [0, 60],
+    [0.5, 0],
+    [0.5, 60],
+  ])(
+    "is the same after an Undo out of sight (ground at %s, looked for %s frames)",
+    (groundM, frames) => {
+      const page = setUp();
+      const stand = page.stands.get("free-model")!;
+      page.page.surfaceAt = floorOf(page, () => groundM);
+      stand.at[1] = groundM + 1.5;
+      body(page, "free-model", 0.6, 0);
+      page.take("free-model");
+      const before = [...stand.at] as Nue;
+      for (let i = 0; i < 3; i++) {
+        const y = at(page, "free-model");
+        expect(y).toBeCloseTo(RING + 1.5, 6);
+        page.page.surfaceAt = floorOf(page, () => 0.1);
+        stand.at = [5, y!, 1];
+        for (let n = 0; n <= frames; n++) page.frame();
+        page.page.surfaceAt = () => null;
+        stand.at = [...before];
+        page.frame();
+      }
+    },
+  );
+
+  // Why: a tap that seems to do nothing is made again at once. The next look
+  // at the ground was up to half a second away, and till then the item counted
+  // as one that stands.
+  it("is the same at a second tap a quarter of a second later", () => {
+    const page = setUp();
+    page.page.surfaceAt = floorOf(page, () => 0.1);
+    const stand = page.stands.get("free-model")!;
+    stand.at[1] = 1.6;
+    body(page, "free-model", 0.6, 0);
+    page.take("free-model");
+    stand.at = [5, at(page, "free-model")!, 1];
+    for (let ms = 0; ms < 250; ms += 16) page.frame();
+    expect(at(page, "free-model")).toBeCloseTo(RING + 1.5, 6);
   });
 
   // Why: how deep it stands is its record's word, which the move keeps.

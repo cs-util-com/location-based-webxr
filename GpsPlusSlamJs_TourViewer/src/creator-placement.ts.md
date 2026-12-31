@@ -70,6 +70,10 @@ each placement.
   - `countLine()` - " · N items placed" for the readout: only objects
     the zip does not carry (an edit of a hosted object is not a placement),
     or "" with none.
+  - `holdsText()` - a typed text stands in the form, or is on its way back
+    into it, and nowhere else: leaving the tour asks first.
+  - `reset()` - a tour closed: the texts typed in it go, the field's and
+    those on their way back.
 
 ## Invariants & assumptions
 
@@ -112,6 +116,7 @@ each placement.
   second tap cannot make it twice. Refused, it stands in the open form again.
   One that waited and is not made (Restore, "Not now") comes back into the
   field; while other words stand there it waits for the next empty form.
+  One whose tour closed is gone: its words are not the next tour's.
 - A pin's pick opens when the document takes it: at Save, or, for one that
   waited for the draft question, when it lands in the visit it was placed
   in. A station the item started takes the item's moment as its own
@@ -270,7 +275,7 @@ Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (pins and
 photos placed rigid, the late-arriving photo and its one step in the
 history, the gate),
 `creator-setup.test.ts` (a text that waits for the draft question: saved
-once, said, given back; "New station here": the armed state and a second
+once, said, given back, gone with its tour; "New station here": the armed state and a second
 tap, a pin within R starting its own station with the note, the one-shot,
 the arm kept when nothing was placed, the undo, the visit's end),
 `authoring-settle.test.ts` ("New station here" and a photo: the arm taken
