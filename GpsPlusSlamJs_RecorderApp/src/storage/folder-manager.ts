@@ -461,12 +461,15 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
 
   async function handleScenarioChange(scenarioName: string): Promise<void> {
     log.info('Scenario changed to:', scenarioName);
-    const { dispatch } = deps.getStore();
+    const { dispatch, getState } = deps.getStore();
     const again = isActive(scenarioName);
-    // The default scenario and a name just given have no directory before
-    // their first recording: nothing saved is the truth about them.
+    // The default scenario and a name given on this page have no directory
+    // before their first recording: nothing saved is the truth about them.
+    const listed = selectStartScreen(getState()).scenarios;
     const mayBeUnsaved =
-      (again || scenarioName === DEFAULT_SCENARIO) &&
+      (again ||
+        scenarioName === DEFAULT_SCENARIO ||
+        listed.includes(scenarioName)) &&
       !cachedOpfsScenarios.includes(scenarioName);
     dispatch(setCurrentScenarioName(scenarioName));
     // The points of the one before are not this scenario's.

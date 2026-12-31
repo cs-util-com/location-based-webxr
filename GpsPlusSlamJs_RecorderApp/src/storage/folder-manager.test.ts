@@ -29,6 +29,7 @@ import { refPointsReducer } from '../state/ref-points-slice';
 import {
   initialStartScreenState,
   permissionsRead,
+  scenarioAdded,
   selectStartScreen,
   startScreenReducer,
   type StartScreenState,
@@ -649,6 +650,18 @@ describe('createFolderManager', () => {
       const { manager, deps, store } = createFolderManagerWithDefaults();
       await manager.handleScenarioChange('Default Scenario');
       manager.setCurrentScenarioName('Pier');
+      await manager.handleScenarioChange('Pier');
+      expect(shown(store)).toEqual([]);
+      expect(deps.showError).not.toHaveBeenCalled();
+    });
+
+    // Why this test matters: a person may change their mind before the first
+    // recording. A name the page still lists must not fail when it is chosen.
+    it('takes a new name that was left and is chosen again as empty', async () => {
+      vi.mocked(setCurrentScenario).mockResolvedValue(null);
+      const { manager, deps, store } = createFolderManagerWithDefaults();
+      store.dispatch(scenarioAdded('Pier'));
+      await manager.handleScenarioChange('Default Scenario');
       await manager.handleScenarioChange('Pier');
       expect(shown(store)).toEqual([]);
       expect(deps.showError).not.toHaveBeenCalled();
