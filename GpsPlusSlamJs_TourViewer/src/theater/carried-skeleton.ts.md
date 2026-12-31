@@ -16,4 +16,4 @@
 
 ## Tests
 
-`carried-skeleton.test.ts`, with sticks and shadows of several lengths that a cut takes away and brings back; with a back that ends 150 pixels above the crown in `checks/theater-skeleton/figure-drawings.test.ts`.
+`carried-skeleton.property.test.ts`: there and back, over a third edge, and a pixel of the sheet from two boxes. `carried-skeleton.test.ts`, with sticks and shadows of several lengths that a cut takes away and brings back; with a back that ends 150 pixels above the crown in `checks/theater-skeleton/figure-drawings.test.ts`.
