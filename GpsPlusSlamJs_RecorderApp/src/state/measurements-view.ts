@@ -20,7 +20,9 @@ import {
   type ArSpaceCorrectionState,
 } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import {
+  errorAlongM,
   measurePoint,
+  type MeasuredPoint,
   type PointQuality,
 } from 'gps-plus-slam-app-framework/utils/measured-point';
 import {
@@ -32,6 +34,7 @@ import {
   type OutlineArea,
 } from 'gps-plus-slam-app-framework/utils/measured-shape';
 import { distance } from 'gps-plus-slam-app-framework/utils/spacing';
+import { addScaled, dot, sub } from 'gps-plus-slam-app-framework/utils/vector3';
 import { MAX_RAYS } from '../measuring/point-end';
 import {
   selectMeasurements,
@@ -45,7 +48,7 @@ import {
 export interface PointView {
   readonly id: string;
   readonly position: Vector3;
-  /** The expected error; about 95 % of points are closer. */
+  /** The expected error the worst way; about 95 % of points are closer. */
   readonly errorM: number;
   readonly isWeak: boolean;
   /** The tracking frame of its rays. */
@@ -63,7 +66,8 @@ export interface SegmentView {
   readonly levelM: number;
   /** Positive when it goes up. */
   readonly heightM: number;
-  /** From its two points only; drift over a long way is not in it. */
+  /** About 95 % of lengths are less wrong: that of both points along the
+   *  line between them. Drift over a long way is not in it. */
   readonly errorM: number;
   /** The tracking moved its frame between the two points. */
   readonly isUncertain: boolean;
@@ -175,10 +179,11 @@ function viewOfOne(
   { activeId, open }: MeasurementsState,
   carryOver: CarryOver
 ): MeasurementView {
-  const points = stored.flatMap((p) =>
-    pointView(p, open?.isRetake === true && open.id === p.id, carryOver)
+  const placed = stored.flatMap((p) =>
+    placePoint(p, open?.isRetake === true && open.id === p.id, carryOver)
   );
-  const segments = neighbourPairs(points, isClosed).map(segmentView);
+  const points = placed.map((p) => p.view);
+  const segments = neighbourPairs(placed, isClosed).map(segmentView);
   return {
     id,
     isActive: id === activeId,
@@ -191,36 +196,76 @@ function viewOfOne(
   };
 }
 
+interface PlacedPoint {
+  readonly view: PointView;
+  /** Its expected error in one direction of the frame of now. */
+  readonly errorAlongM: (direction: Vector3) => number;
+}
+
 /** A list, because rays without a meeting point (an edited recording) make
  *  no point. */
-function pointView(
+function placePoint(
   { id, rays }: MeasuredPointRays,
   isRetaken: boolean,
   carryOver: CarryOver
-): PointView[] {
+): PlacedPoint[] {
   const quality = qualityOf(rays);
   const last = rays.at(-1);
   if (quality.state === 'none' || !last) return [];
+  const toNow = (place: Vector3): Vector3 =>
+    carryOver(webxrToNUE(place), last.capturedAt);
   return [
     {
-      id,
-      position: carryOver(webxrToNUE(quality.point), last.capturedAt),
-      errorM: quality.errorM,
-      isWeak: quality.state !== 'good',
-      frame: last.frame,
-      isRetaken,
+      view: {
+        id,
+        position: toNow(quality.point),
+        errorM: quality.errorM,
+        isWeak: quality.state !== 'good',
+        frame: last.frame,
+        isRetaken,
+      },
+      errorAlongM: errorAlongIn(quality, toNow),
     },
   ];
 }
 
-const segmentView = ([a, b]: readonly [PointView, PointView]): SegmentView => ({
-  fromId: a.id,
-  toId: b.id,
-  from: a.position,
-  to: b.position,
-  lengthM: distance(a.position, b.position),
-  levelM: levelDistanceM(a.position, b.position),
-  heightM: heightDifferenceM(a.position, b.position),
-  errorM: Math.hypot(a.errorM, b.errorM),
-  isUncertain: a.frame !== b.frame,
-});
+const RAW_AXES: readonly [Vector3, Vector3, Vector3] = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+/** The error in a direction of the frame of now, while the point knows it in
+ *  that of its rays. `toNow` only turns and moves, so where it takes the raw
+ *  axes says how to turn a direction back. */
+function errorAlongIn(
+  quality: MeasuredPoint,
+  toNow: (place: Vector3) => Vector3
+): PlacedPoint['errorAlongM'] {
+  const { point } = quality;
+  const start = toNow(point);
+  const [x, y, z] = RAW_AXES.map((axis) =>
+    sub(toNow(addScaled(point, axis)), start)
+  ) as [Vector3, Vector3, Vector3];
+  return (d) => errorAlongM(quality, [dot(x, d), dot(y, d), dot(z, d)]);
+}
+
+const segmentView = ([one, other]: readonly [
+  PlacedPoint,
+  PlacedPoint,
+]): SegmentView => {
+  const [a, b] = [one.view, other.view];
+  const along = sub(b.position, a.position);
+  return {
+    fromId: a.id,
+    toId: b.id,
+    from: a.position,
+    to: b.position,
+    lengthM: distance(a.position, b.position),
+    levelM: levelDistanceM(a.position, b.position),
+    heightM: heightDifferenceM(a.position, b.position),
+    // The two points miss independently of each other.
+    errorM: Math.hypot(one.errorAlongM(along), other.errorAlongM(along)),
+    isUncertain: a.frame !== b.frame,
+  };
+};

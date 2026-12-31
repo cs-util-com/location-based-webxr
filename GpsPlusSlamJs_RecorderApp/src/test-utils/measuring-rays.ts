@@ -13,19 +13,21 @@ interface RayOptions {
   readonly capturedAt?: number;
   readonly count?: number;
   readonly arcDeg?: number;
+  /** How far the phone is from the mark. */
+  readonly fromM?: number;
 }
 
-/** One ray at the mark, from `turnDeg` around it and 5 m away. */
+/** One ray at the mark, from `turnDeg` around it. */
 export function rayFrom(
   mark: Vector3,
   turnDeg: number,
-  { frame = 0, capturedAt = 1000 }: RayOptions = {}
+  { frame = 0, capturedAt = 1000, fromM = 5 }: RayOptions = {}
 ): MeasuredRay {
   const turn = toRad(turnDeg);
   const origin: Vector3 = [
-    mark[0] + 5 * Math.sin(turn),
+    mark[0] + fromM * Math.sin(turn),
     mark[1],
-    mark[2] + 5 * Math.cos(turn),
+    mark[2] + fromM * Math.cos(turn),
   ];
   return { origin, direction: sub(mark, origin), capturedAt, frame };
 }

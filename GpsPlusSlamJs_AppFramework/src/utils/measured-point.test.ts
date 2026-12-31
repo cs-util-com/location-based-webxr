@@ -12,6 +12,7 @@ import {
   type ArcOptions,
 } from '../test-utils/aim-rays.js';
 import {
+  errorAlongM,
   MEASURED_POINT_LIMITS,
   measurePoint,
   type AimRay,
@@ -19,6 +20,7 @@ import {
   type PointQuality,
 } from './measured-point.js';
 import { distance } from './spacing.js';
+import { dot, sub, toRad, unitOf } from './vector3.js';
 
 const MARK: Vector3 = [0.4, 1.2, -2];
 
@@ -188,5 +190,52 @@ describe('measurePoint', () => {
     expect(wrong).toBeLessThan(0.05 * TRIES);
     expect(right).toBeGreaterThan(10 * wrong);
     expect(right).toBeGreaterThan(0.5 * TRIES);
+  });
+});
+
+describe('errorAlongM', () => {
+  // Why this test matters: rays from few degrees are sharp to the side and
+  // blunt along the view. One number for both hides how good a width is.
+  it('is small across the view and large along it', () => {
+    const quality = found(measurePoint(raysOnArc({ fromM: 2, arcDeg: 12 })));
+    // 1 cm and 0.3 degrees at 2 m are 1.45 cm for one ray: twice that over
+    // the root of three rays.
+    const across = (2 * Math.hypot(0.01, 2 * toRad(0.3))) / 3 ** 0.5;
+    expect(errorAlongM(quality, [0, 1, 0])).toBeCloseTo(across, 4);
+    expect(errorAlongM(quality, [5, 0, 0])).toBeCloseTo(across, 3);
+    expect(errorAlongM(quality, [0, 0, -1])).toBeCloseTo(quality.errorM, 9);
+    expect(quality.errorM).toBeGreaterThan(5 * across);
+  });
+
+  // Why this test matters: a length of zero has no direction, and NaN would
+  // reach the screen.
+  it('is the largest error without a direction', () => {
+    const quality = found(measurePoint(raysOnArc()));
+    expect(errorAlongM(quality, [0, 0, 0])).toBe(quality.errorM);
+  });
+
+  // Why this test matters: "± 3 cm" is a promise about real misses.
+  it('holds for about 95 % of the points, in each direction', () => {
+    const random = bellCurve(5);
+    const options = { aimDeg: 0.3, positionM: 0.01, random };
+    const tries = Array.from({ length: 600 }, () =>
+      found(
+        measurePoint(raysOnArc({ ...options, fromM: 2, arcDeg: 30, count: 4 }))
+      )
+    );
+    for (const direction of [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+      [1, 0, 1],
+    ] as Vector3[]) {
+      const within = tries.filter(
+        (q) =>
+          Math.abs(dot(sub(q.point, [0, 1, 0]), unitOf(direction))) <=
+          errorAlongM(q, direction)
+      );
+      expect(within.length / tries.length).toBeGreaterThan(0.92);
+      expect(within.length / tries.length).toBeLessThan(0.98);
+    }
   });
 });

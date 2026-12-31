@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Vector3 } from 'gps-plus-slam-js';
-import { eigenRange, outerSum, smallestAxis } from './symmetric3.js';
+import {
+  eigenRange,
+  inverseOf,
+  outerSum,
+  smallestAxis,
+  squareAlong,
+} from './symmetric3.js';
 
 describe('symmetric 3x3 matrices', () => {
   it('has the smallest and the largest eigenvalue', () => {
@@ -44,5 +50,25 @@ describe('symmetric 3x3 matrices', () => {
       )
     ).toBeNull();
     expect(smallestAxis([3, 0, 0, 3, 0, 3])).toBeNull();
+  });
+
+  // Why this test matters: the error of a length is read from an inverse, in
+  // the direction of the length.
+  it('is inverted, and read along a direction', () => {
+    const m = [4, 1, 0.5, 3, -1, 5] as const;
+    const inverse = inverseOf(m);
+    const v: Vector3 = [1, -2, 3];
+    // m times its inverse's rows gives v back.
+    const [xx, xy, xz, yy, yz, zz] = inverse;
+    const w: Vector3 = [
+      xx * v[0] + xy * v[1] + xz * v[2],
+      xy * v[0] + yy * v[1] + yz * v[2],
+      xz * v[0] + yz * v[1] + zz * v[2],
+    ];
+    expect(4 * w[0] + 1 * w[1] + 0.5 * w[2]).toBeCloseTo(v[0], 12);
+    expect(1 * w[0] + 3 * w[1] - 1 * w[2]).toBeCloseTo(v[1], 12);
+    expect(0.5 * w[0] - 1 * w[1] + 5 * w[2]).toBeCloseTo(v[2], 12);
+    // 4 + 4*3 + 9*5 + 2*(1*-2*1 + 1*3*0.5 + -2*3*-1)
+    expect(squareAlong(m, v)).toBeCloseTo(72, 12);
   });
 });

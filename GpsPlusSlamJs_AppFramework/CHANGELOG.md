@@ -8,6 +8,8 @@
   that reports nothing itself, with their stack.
 - **`utils/worker-errors`** (deep import): `forwardWorkerErrors`, the line such a
   worker calls. It loads no error service.
+- **`errorAlongM`** (`utils/measured-point`, deep import): the expected error of
+  a measured point in one direction, from its new field `covariance`.
 
 ### Changed
 

@@ -12,15 +12,18 @@ A point measured with rays: a person aims at one spot from several places, and t
     - `weak`: `few-rays` (two), `small-angle` (a step to the side helps most), `large-error` (go closer or add a ray).
     - `good`: `ok`.
     - `conflict`: `views-disagree`. There is a `point`, but do not use it.
-  - `errorM`: the expected error; about 95 % of points are closer.
+  - `errorM`: the expected error the worst way, which is along the view; about 95 % of points are closer.
+  - `covariance`: the variance of the point (`Symmetric3`, square metres), in the frame of the rays.
   - `angleDeg` (largest between two rays), `distanceM` (mean), `residualDeg` (the worst used ray), `used`.
   - `badRay`: the index of the one ray that is left out, or null.
+- `errorAlongM(point, direction): number`: the expected error in one direction, given in the frame of the rays with any length; `errorM` for a direction of length zero. Never throws.
 - `MEASURED_POINT_LIMITS`: the default limits.
 
 ## Invariants & assumptions
 
 - **Three signals together,** because each alone is fooled: rays from nearly one spot always agree and still miss in depth, and a small expected error says nothing about a ray aimed at something else.
 - **One bad ray is named from four rays on.** Any two of three can meet well enough to blame the third. It is named only when all others agree without it and the next suspect fits at least four times worse.
+- **The error has a direction.** Rays over few degrees are sharp across the view and blunt along it: three rays over 12 degrees at 2 m give 2 cm to the side and about 20 cm along. `errorAlongM` is never larger than `errorM`. To know the error of a length, read both ends along the line between them. That is a first order: for a length not longer than the errors across it, it says too little.
 - **Rays are weighted by distance:** the error across a ray grows with it, on top of the error of the phone's own position. Five rounds settle the weights.
 - The limit of `residualDeg` is 1 degree, and more from closer than about 2 m, where 1 cm of position error alone is a large angle.
 - **All limits are provisional.** They rest on made-up rays with 0.3 degrees of aiming error and 1 cm of position error per axis; how steadily a hand aims a phone has not been measured.
@@ -37,6 +40,6 @@ if (quality.state === 'good') place(quality.point, quality.errorM);
 
 ## Tests
 
-- `measured-point.test.ts`: exact rays, each state and reason, one missed ray, broken rays, the real error against the expected one, and how often the right ray is blamed.
-- `measured-point.property.test.ts`: any mark and places, and a shifted frame.
+- `measured-point.test.ts`: exact rays, each state and reason, one missed ray, broken rays, the real error against the expected one, also by direction, and how often the right ray is blamed.
+- `measured-point.property.test.ts`: any mark and places, a shifted frame, and the error by direction.
 - Made-up rays: `test-utils/aim-rays.ts`.

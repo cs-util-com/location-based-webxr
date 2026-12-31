@@ -11,8 +11,22 @@
 import type { Vector3 } from 'gps-plus-slam-js';
 import { raysPoint } from './rays-point.js';
 import { distance } from './spacing.js';
-import { eigenRange, outerSum, type Symmetric3 } from './symmetric3.js';
-import { angleBetweenDeg, dot, sub, toDeg, toRad, unitOf } from './vector3.js';
+import {
+  eigenRange,
+  inverseOf,
+  outerSum,
+  squareAlong,
+  type Symmetric3,
+} from './symmetric3.js';
+import {
+  angleBetweenDeg,
+  dot,
+  lengthOf,
+  sub,
+  toDeg,
+  toRad,
+  unitOf,
+} from './vector3.js';
 
 export interface AimRay {
   readonly origin: Vector3;
@@ -83,8 +97,11 @@ export interface MeasuredPoint {
   readonly point: Vector3;
   /** The largest angle between two rays. */
   readonly angleDeg: number;
-  /** The expected error: about 95 % of points are closer. */
+  /** The expected error the worst way: about 95 % of points are closer. */
   readonly errorM: number;
+  /** The variance of the point in the frame of its rays, in square metres.
+   *  Read it with {@link errorAlongM}. */
+  readonly covariance: Symmetric3;
   /** How far away the point is from its rays' origins, on average. */
   readonly distanceM: number;
   /** By how much the worst used ray misses the point. */
@@ -112,6 +129,7 @@ interface Fit {
   readonly agrees: boolean;
   readonly misfit: number;
   readonly errorM: number;
+  readonly covariance: Symmetric3;
   readonly distanceM: number;
 }
 interface FailedFit {
@@ -145,6 +163,21 @@ export function measurePoint(
     : judge(all, lines.length, null, limits);
 }
 
+/**
+ * The expected error of the point in one direction, about 95 % again: large
+ * along the view, small across it. Never larger than its `errorM`, and just
+ * that for a direction without a length.
+ *
+ * @param direction in the frame of the rays, of any length
+ */
+export function errorAlongM(
+  { covariance, errorM }: MeasuredPoint,
+  direction: Vector3
+): number {
+  if (lengthOf(direction) === 0) return errorM;
+  return 2 * Math.sqrt(squareAlong(covariance, unitOf(direction)));
+}
+
 const noPoint = (
   reason: NoPointReason,
   used: number,
@@ -167,12 +200,13 @@ function judge(
   if (found.problem !== null) {
     return noPoint(found.problem, used, found.angleDeg);
   }
-  const { point, angleDeg, errorM, distanceM, residualDeg } = found;
+  const { point, angleDeg, errorM, covariance, distanceM, residualDeg } = found;
   return {
     ...verdict(found, used, limits),
     point,
     angleDeg,
     errorM,
+    covariance,
     distanceM,
     residualDeg,
     badRay,
@@ -242,6 +276,7 @@ function fit(
     agrees: misses.every((m) => m.part <= 1),
     misfit: misses.reduce((sum, m) => sum + m.part ** 2, 0),
     errorM: met.errorM,
+    covariance: met.covariance,
     distanceM: farAll / lines.length,
   };
 }
@@ -251,26 +286,30 @@ function fit(
 function meet(
   lines: readonly AimRay[],
   limits: MeasuredPointLimits
-): { point: Vector3; errorM: number } | null {
+): Pick<Fit, 'point' | 'errorM' | 'covariance'> | null {
   const origins = lines.map((l) => l.origin);
   const directions = lines.map((l) => l.direction);
   let weights = lines.map(() => 1);
   let point: Vector3 | null = null;
-  let smallest = 0;
+  let said: Symmetric3 | null = null;
   for (let round = 0; round < ROUNDS; round++) {
-    const { min, max } = eigenRange(across(directions, weights));
+    said = across(directions, weights);
+    const { min, max } = eigenRange(said);
     if (!(min > 1e-6 * max)) return null;
     point = raysPoint(origins, directions, weights);
     if (point === null) return null;
     const met = point;
-    smallest = min;
     weights = origins.map((origin) => {
       const aim = toRad(limits.sigmaAngDeg) * distance(met, origin);
       return 1 / (limits.sigmaPosM ** 2 + aim ** 2);
     });
   }
-  // The inverse of the matrix is the covariance of the point.
-  return point && { point, errorM: 2 / Math.sqrt(smallest) };
+  if (!point || !said) return null;
+  return {
+    point,
+    errorM: 2 / Math.sqrt(eigenRange(said).min),
+    covariance: inverseOf(said),
+  };
 }
 
 /** What the rays say about the point: each only across its own line. */

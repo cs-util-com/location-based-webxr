@@ -17,7 +17,7 @@ Works out everything that is shown of the measurements from their rays: places, 
 - **After a relocalization** older points are carried over by `selectCorrectionTrack`, so marks and numbers agree, and the framework's own corrected content too.
 - **`isUncertain`** says that the tracking moved its frame between the points: the correction is an estimate, and after a restart of the tracking there is none.
 - **`isWeak`** is judged from the rays now, not stored.
-- `errorM` of a length comes from its two points. The drift of the tracking over a long way is not in it.
+- **`errorM` of a length** is that of its two points along the line between them (`errorAlongM` of `measured-point`), turned with them by a relocalization. So a width measured from the front is exact to centimetres although its points are not in depth. It ends no point: at a corner the next length runs another way. A length not longer than the errors across it is less exact than it says. The drift of the tracking over a long way is not in it.
 - A finished point whose rays do not meet (only possible in an edited recording) is left out.
 
 ## Example
@@ -29,4 +29,4 @@ active?.segments.map((s) => s.lengthM);
 
 ## Tests
 
-`measurements-view.test.ts`: known marks, a relocalization, weak and missing points, reuse. `measurements-replay.test.ts`: the same view after a replay.
+`measurements-view.test.ts`: known marks, a relocalization, weak and missing points, the error of a length by its direction, reuse. `measurements-replay.test.ts`: the same view after a replay.
