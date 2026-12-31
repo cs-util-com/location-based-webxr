@@ -63,6 +63,7 @@ import {
   type Spot,
   type Skeleton,
   type SpotName,
+  SIDES,
 } from "../../theater/skeleton";
 import { guessHeld, withGuessedHeld } from "../../theater/held-guess";
 import { guessSkeleton } from "../../theater/skeleton-guess";
@@ -447,6 +448,7 @@ export function startSkeletonPage(root: Document): void {
         })),
       {
         seed: seedOf(key),
+        unsure: SIDES.filter((side) => !guess.limbs[`arm${side}`].swings),
         ...(step && stepLook && { step: { ...step, look: stepLook } }),
       },
     );

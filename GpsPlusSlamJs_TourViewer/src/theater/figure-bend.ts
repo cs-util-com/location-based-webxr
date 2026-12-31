@@ -121,6 +121,16 @@ function gripOf(
   ];
 }
 
+/** A point in the middle of a longer side stays on it, or the mesh opens
+ *  there. */
+function tie({ ties }: FigureSkin, out: Float32Array): void {
+  for (let t = 0; t < ties.length; t += 3) {
+    const [middle, a, b] = [ties[t]!, ties[t + 1]!, ties[t + 2]!];
+    out[2 * middle] = (out[2 * a]! + out[2 * b]!) / 2;
+    out[2 * middle + 1] = (out[2 * a + 1]! + out[2 * b + 1]!) / 2;
+  }
+}
+
 /**
  * Puts the place of each point of `skin` at the moment `m` into `out`, x and y
  * of one after the other: parts of the height, y from the ground. Says how far
@@ -134,6 +144,7 @@ export function bendFigure(
   if (m.walk !== undefined) {
     // Its feet are where the ground is, some nearer and some farther.
     bendWalk(skin, m.walk, out);
+    tie(skin, out);
     return 0;
   }
   const { count, x, y, bones, shares, head, room, down } = skin;
@@ -204,14 +215,7 @@ export function bendFigure(
       out[2 * i + 1]! += k * (g[1]! * ox + g[3]! * oy + g[5]! - softY);
     }
   }
-  // A point in the middle of a longer side stays on it, or the mesh opens
-  // there.
-  const { ties } = skin;
-  for (let t = 0; t < ties.length; t += 3) {
-    const [middle, a, b] = [ties[t]!, ties[t + 1]!, ties[t + 2]!];
-    out[2 * middle] = (out[2 * a]! + out[2 * b]!) / 2;
-    out[2 * middle + 1] = (out[2 * a + 1]! + out[2 * b + 1]!) / 2;
-  }
+  tie(skin, out);
 
   let lowest = Infinity;
   for (const { corners, parts } of skin.soles) {
@@ -248,9 +252,10 @@ export function strainOf(
     x,
     y,
     beside,
+    seams,
     firm = index.length,
   }: Pick<FigureSkin, "index" | "x" | "y"> &
-    Partial<Pick<FigureSkin, "beside" | "firm">>,
+    Partial<Pick<FigureSkin, "beside" | "firm" | "seams">>,
   at: Float32Array,
   isAway = false,
 ): Strain {
@@ -274,8 +279,9 @@ export function strainOf(
     // No `hypot`: thousands of these are measured for one figure.
     const p = Math.sqrt((a + d) ** 2 + (b - c) ** 2);
     const q = Math.sqrt((a - d) ** 2 + (b + c) ** 2);
-    const which = beside?.[t / 3] ?? 0;
+    const which = (beside?.[t / 3] ?? 0) || (seams?.[t / 3] ?? 0);
     most[which] = Math.max(most[which]!, (p + q) / 2);
+    if (seams?.[t / 3] === 1) continue;
     least[which] = Math.min(least[which]!, Math.abs(p - q) / 2);
     isFolded ||= turned * (a * d - b * c) <= 0;
   }

@@ -15,6 +15,7 @@ import {
   measureStep,
   type FigureLimits,
   type FigurePlayer,
+  type OwnWalk,
   type StepLimits,
 } from "../../theater/figure-player";
 import { createSkin } from "../../theater/figure-skin";
@@ -25,6 +26,7 @@ import {
 } from "../../theater/posed-figure";
 import type { ActId, PoseId } from "../../theater/figure-poses";
 import { stepSkeleton } from "../../theater/step-guess";
+import { createStepSkin } from "../../theater/step-skin";
 import type { Skeleton } from "../../theater/skeleton";
 import type { Frame } from "./drawing-place";
 import { skeletonIn, type StepDrawing } from "./figure-drawings";
@@ -49,10 +51,8 @@ export interface BentDrawing {
   readonly frame: Frame;
 }
 
-/** What the walk of a figure has of its own. */
-export interface OwnWalk {
-  /** For `chance`: the same character always walks the same way. */
-  readonly seed: number;
+/** What the walk of a figure has of its own, and the drawing of its step. */
+interface Walks extends OwnWalk {
   readonly step?: Pick<StepDrawing, "seen" | "frame"> & {
     readonly look: Pick<FigureLook, "uvOf">;
   };
@@ -73,7 +73,7 @@ export function createFigureBuilder(
   look: Pick<FigureLook, "uvOf" | "hasMouths">,
   onLimits: (limits: FigureLimits) => void,
   bent: readonly BentDrawing[] = [],
-  { seed, step }: OwnWalk = { seed: 1 },
+  { step, ...walk }: Walks = { seed: 1 },
 ): FigureBuilder {
   const bentGrounds = bent.map((one) => groundOf(one.pixels));
   const grounds: Record<"coarse" | "fine", Ground> = {
@@ -118,7 +118,7 @@ export function createFigureBuilder(
       player:
         limits &&
         createFigurePlayer(geometry.skin, skeleton.limbs, {
-          ...{ strength, limits, hasMouths, seed },
+          ...{ strength, limits, hasMouths },
           ...(stepped && { step: stepped }),
         }),
     };
@@ -137,11 +137,11 @@ export function createFigureBuilder(
   function* measureWalk(skeleton: Skeleton, strength: number) {
     const { seen, frame, look: stepLook } = step!;
     const { skeleton: bones, feet } = stepSkeleton(seen, skeleton, frame);
-    const skin = createSkin(seen.ground, bones);
+    const skin = createStepSkin(seen.ground, bones);
     const geometry = geometryOf(skin, bones.limbs, stepLook);
     yield;
     const found = yield* measureStep(
-      ...([skin, feet, skeleton.limbs, strength, limits!, seed] as const),
+      ...([skin, feet, skeleton.limbs, strength, limits!] as const),
     );
     own.set("walking", geometry);
     return found;
@@ -192,7 +192,7 @@ export function createFigureBuilder(
         // While a finger moves a point it bears about what it bore before.
         if (!isMoving) {
           const { skin } = made.geometry;
-          measuring = measureLimits(skin, skeleton.limbs, strength, seed);
+          measuring = measureLimits(skin, skeleton.limbs, strength, walk);
         }
         return built();
       }

@@ -58,9 +58,14 @@ interface LegPose {
   readonly ankle: Vec;
   readonly tip: number;
 }
+interface Borne {
+  readonly strength: number;
+  readonly share: number;
+}
 /** All of a walk at one moment, for one figure. */
 export interface WalkPose {
   readonly ask: WalkAsk;
+  readonly borne: { readonly upper: Borne; readonly legs: Borne };
   /** Seen from behind the picture is the other way round. */
   readonly mirror: 1 | -1;
   /** To where it walks: in its picture, and to the viewer. */
@@ -93,6 +98,9 @@ const MOST = { step: 1.5, all: 1.35, arms: 1.1 } as const;
 const FRONT_ASIDE = 0.35;
 /** Further round than this it shows its back. */
 const AWAY = Math.cos(MathUtils.degToRad(100));
+/** In the drawing of a step the legs are apart and the hips low: so much higher
+ *  they go over a leg that stands. */
+const VAULT = 0.035;
 /** A leg is never quite straight. */
 const STRETCHED = 0.995;
 
@@ -127,23 +135,35 @@ export function halfStep(
   return isStepDrawing ? Math.min(now, STEP.ofDrawing) : now;
 }
 
+/** What of the strength of a walk is borne when `share` of it is followed: first
+ *  it is less wild, and only a figure that does not bear a common walk either
+ *  follows less of that. So with more strength it never moves less. */
+function borneOf(strength: number, share: number): Borne {
+  const own = strength > 1 ? Math.max(1, strength * share) : strength;
+  return { strength: own, share: Math.min(1, (strength * share) / own) };
+}
+
 /** What the body is at one moment of a walk. */
 export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
   const { seed, heading, feet, swings, style = WALK_STYLE } = ask;
   const t = stridesAt(seed, ask.second, style);
   const gait = gaitAt(seed, t, style);
   const { uneven } = style;
-  const strength = ask.strength;
-  const big = Math.min(MOST.all, strength);
-  const up = big * ask.upper;
-  const low = big * ask.legs;
-  const chances = uneven * ask.upper * Math.min(1, strength);
+  const borne = {
+    upper: borneOf(ask.strength, ask.upper),
+    legs: borneOf(ask.strength, ask.legs),
+  };
+  const { strength, share } = borne.legs;
+  const up = Math.min(MOST.all, borne.upper.strength) * borne.upper.share;
+  const low = Math.min(MOST.all, strength) * share;
+  const calm = Math.min(1, borne.upper.strength) * borne.upper.share;
+  const chances = uneven * calm;
   const mirror = Math.cos(heading) < AWAY ? -1 : 1;
   const side = mirror * Math.sin(heading);
   const near = Math.cos(heading);
   const fx = feet ? side : side * FRONT_ASIDE;
   const fz = feet ? near : Math.sqrt(1 - fx * fx) * (mirror < 0 ? -1 : 1);
-  const step = halfStep(skin, strength, feet !== undefined) * ask.legs;
+  const step = halfStep(skin, strength, feet !== undefined) * share;
   /** 1: over the right leg. */
   const beat = Math.cos(TAU * (t - 0.3));
   const wander = (own: number, pace: number): number =>
@@ -167,25 +187,25 @@ export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
     const foot = footfallAt(seed, t, i as 0 | 1, style);
     const k = swings[`leg${name}`];
     const u = step * k * (foot.ahead + foot.spot);
-    const wide = foot.wide * ask.legs * k * Math.min(1, strength);
+    const wide = foot.wide * share * k * Math.min(1, strength);
     // Aside of each other they come nearer to the middle line: too near, and
     // the flat legs would tangle.
     const close = lerp(
       1,
       lerp(foot.together, 1, fx),
-      Math.min(1, ask.legs * k * strength * 1.2),
+      Math.min(1, share * k * strength * 1.2),
     );
     const own = feet?.[name];
     const x = own
-      ? lerp(leg.foot[0], lerp(hips[0], leg.hip[0], 0.5), ask.legs)
+      ? lerp(leg.foot[0], lerp(hips[0], leg.hip[0], 0.5), share)
       : hips[0] + (leg.foot[0] - hips[0]) * close;
-    const high = own ? lerp(leg.foot[1], own.ankle, ask.legs) : leg.foot[1];
+    const high = own ? lerp(leg.foot[1], own.ankle, share) : leg.foot[1];
     const ankle: Vec = [
       x + fx * u + fz * wide,
       high + gait.lift * low * k * foot.up,
       fz * u - fx * wide,
     ];
-    const tip = foot.tip * Math.min(1, strength) * ask.legs * k;
+    const tip = foot.tip * Math.min(1, strength) * share * k;
     return { name: `leg${name}` as const, leg, foot, ankle, tip };
   });
 
@@ -197,11 +217,14 @@ export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
       x * Math.sin(a),
     ];
   };
+  /** 1: the feet are furthest apart, -1: one passes the other. */
+  const bob = Math.cos(2 * TAU * (t - 0.05));
   // The hips go down until both legs reach.
   let drop =
     gait.squat * low +
-    0.006 * uneven * ask.legs * (1 + drift(seed + OWN.squat, t * 0.8)) +
-    0.007 * low * Math.cos(2 * TAU * (t - 0.05));
+    0.006 * uneven * share * (1 + drift(seed + OWN.squat, t * 0.8)) +
+    0.007 * low * bob -
+    (feet ? VAULT * low * (1 - bob) * 0.5 : 0);
   for (const { leg, ankle } of goal) {
     const reach = (leg.upper + leg.lower) * STRETCHED;
     for (let n = 0; n < 3; n++) {
@@ -250,15 +273,26 @@ export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
   const armOf = (name: Side, i: number): number => {
     const own =
       gait.arm *
-      Math.min(strength, MOST.arms) *
+      Math.min(borne.upper.strength, MOST.arms) *
+      borne.upper.share *
       Math.sin(TAU * (t + 0.25 + (i === 0 ? 0.5 : 0)));
-    const idle = 0.07 * uneven * drift(seed + OWN.armSway + i, t * 0.55);
-    return (
-      (own + idle * Math.min(1, strength)) * ask.upper * swings[`arm${name}`]
-    );
+    const idle = 0.07 * drift(seed + OWN.armSway + i, t * 0.55);
+    return (own + idle * chances) * swings[`arm${name}`];
   };
   return {
-    ...{ ask, mirror, way: [fx, fz], step, sway, drop, roll, yaw, lean, nod },
+    ...{
+      ask,
+      borne,
+      mirror,
+      way: [fx, fz],
+      step,
+      sway,
+      drop,
+      roll,
+      yaw,
+      lean,
+      nod,
+    },
     ...{ headTip, arms: { R: armOf("R", 0), L: armOf("L", 1) } },
     legs: legs as unknown as WalkPose["legs"],
   };
@@ -333,7 +367,7 @@ export function bendWalk(
   out: Float32Array,
 ): void {
   const { hips, neck, joints } = skin;
-  const { ask, mirror, sway, drop, roll, yaw, lean, nod } = pose;
+  const { ask, borne, mirror, sway, drop, roll, yaw, lean, nod } = pose;
   const [fx, fz] = pose.way;
   const { feet } = ask;
   const bones: Placer[] = new Array<Placer>(BONES);
@@ -376,7 +410,7 @@ export function bendWalk(
     const painted = own?.tip ?? 0;
     bones[BONE[name]] = between(h, k, a, b);
     const shin = between(k, f, b, c, true);
-    const turn = tip * fx - painted * ask.legs;
+    const turn = tip * fx - painted * borne.legs.share;
     // From the front a foot that is tipped is seen taller or flatter.
     const tall = 1 + tip * fz * (tip < 0 ? -0.55 : 0.5);
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -393,7 +427,7 @@ export function bendWalk(
     };
   }
 
-  const big = Math.min(1, ask.strength) * ask.upper;
+  const big = Math.min(1, borne.upper.strength) * borne.upper.share;
   const hands = SIDES.map((side) => {
     const name = `arm${side}` as const;
     const [s, e, h] = joints[name] as readonly [Spot, Spot, Spot];
