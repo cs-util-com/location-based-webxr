@@ -20,6 +20,9 @@ session negotiation and the user-facing status/error paths.
   - `appContainer: HTMLElement` — the `#app` dom-overlay root the stats
     overlay composites into.
   - `options: RecordingOptions` — read once, at call time (see below).
+  - `viewCoverage?: boolean`: draw the measured surface as lines that show
+    which spots have enough photos (a scan for a splat; default off). Not one
+    of the `options`, because a recording carries those.
   - `scope: ArSessionScope` — teardown registry.
   - `resources: ArSessionResources` — slots this function fills.
   - `store: RecorderStore`: the live store, reset at each new recording.

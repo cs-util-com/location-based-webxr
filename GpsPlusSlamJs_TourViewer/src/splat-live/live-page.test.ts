@@ -173,6 +173,26 @@ describe("a scan of this phone beside a splat", () => {
     });
     expect(p.el("main").disabled).toBe(true);
   });
+
+  // Why this test matters: a save begun here would keep the splat, and the
+  // scan that was asked for would be dropped without a word.
+  it.each([
+    [null, true, "Go on"],
+    ["opening", false, "One moment"],
+  ] as const)("offers Save now, scan %s: %s", (busy, offers, main) => {
+    const p = mounted({ ...waits, busy });
+    p.store.dispatch(A.probed("ready"));
+    p.store.dispatch(A.earlierRun("opening"));
+    p.store.dispatch(
+      A.cameBack({
+        ...{ step: 3000, until: 8000, over: null, result: null, stopped: 1 },
+        ...{ pieces: 3, goal: 3, piece: 2, finished: [1] },
+      }),
+    );
+    expect(p.store.getState().phase).toBe("returned");
+    expect(p.control().main).toBe(main);
+    expect(p.shows("now")).toBe(offers);
+  });
 });
 
 describe("a scan of this phone on the start page", () => {

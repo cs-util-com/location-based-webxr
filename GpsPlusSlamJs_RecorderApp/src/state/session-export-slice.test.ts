@@ -9,6 +9,7 @@ import {
   stopReset,
   stopStepReached,
   zipDelivered,
+  zipShared,
   zipExtended,
   type SessionExportState,
 } from './session-export-slice';
@@ -233,6 +234,25 @@ describe('sessionExport slice: packaging', () => {
       sessionExportReducer(ready, zipDelivered(undefined as unknown as string))
         .delivered
     ).toBe(false);
+  });
+
+  // Why: a zip written to the picked file has left the page too, but nobody
+  // shared it, and what the page says next differs.
+  it('tells a share from another delivery', () => {
+    const ready = sessionExportReducer(
+      packaging(),
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
+    );
+    const after = (a: Parameters<typeof sessionExportReducer>[1]) => {
+      const { delivered, shared } = sessionExportReducer(ready, a);
+      return [delivered, shared];
+    };
+    expect(after(zipDelivered('rec-1'))).toEqual([true, false]);
+    expect(after(zipShared('rec-1'))).toEqual([true, true]);
+    expect(after(zipShared('rec-0'))).toEqual([false, false]);
+    expect(sessionExportReducer(packaging(), zipShared('rec-1')).shared).toBe(
+      false
+    );
   });
 
   // Why: the summary shows the size and the files of the zip on the phone, also

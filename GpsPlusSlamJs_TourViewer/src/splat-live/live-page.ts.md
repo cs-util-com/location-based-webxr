@@ -30,7 +30,7 @@ progress and a card of words above it.
   that moved less than 10 px), and when the page becomes visible again.
 - A walk of several pieces is asked about on the same card and control: "Make all" and "Only
   the first" (`onChoose`).
-- "Save now" stands quietly in the card while the run is held and a piece is finished, but not
+- "Save now" stands quietly in the card while the run is held and a piece is finished, but not while a scan opens in its place, nor
   while a chosen file is looked into.
 - The second button takes no tap in the first 600 ms after its action changed, also where
   it was there before with another one: "Good enough" comes where "Pause" was, and a

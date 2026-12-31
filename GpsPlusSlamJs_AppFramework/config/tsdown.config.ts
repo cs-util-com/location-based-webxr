@@ -97,6 +97,8 @@ const entryFiles = [
   // missing entry breaks Vite resolution at runtime).
   'src/ar/elevation-offset-estimator.ts',
   'src/ar/occupancy-grid.ts',
+  // Photos per surface cell; a consumer that draws them deep-imports it.
+  'src/ar/view-coverage.ts',
   // Pure voxel→surface mesher — deep-importable (the `./ar/*` wildcard
   // advertises this subpath), so it must be built per-file.
   'src/ar/occupancy-mesher.ts',

@@ -537,6 +537,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       isOver(s) ||
       !canSave(s) ||
       s.save === "saving" ||
+      scan.busy === "opening" ||
       control?.main?.does === "save";
     renderAr(s);
     renderControl(control, progressOf(s));
