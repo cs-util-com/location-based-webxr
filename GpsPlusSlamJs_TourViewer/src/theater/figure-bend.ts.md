@@ -25,4 +25,4 @@ Where every point of a figure's mesh is at one moment, and how far that strains 
 
 ## Tests
 
-`figure-bend.test.ts`, `figure-stiff.test.ts`, `figure-player.property.test.ts`, `figure-walk.property.test.ts`, `figure-acting.property.test.ts`.
+`figure-bend.test.ts`, `figure-stiff.test.ts`, `figure-player.property.test.ts`, `figure-walk.property.test.ts`, `figure-acting.test.ts`.
