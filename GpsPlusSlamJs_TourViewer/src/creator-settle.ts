@@ -160,6 +160,12 @@ interface VisitView {
   readonly alignmentInfo: MintAlignmentInfo;
 }
 
+/** What a settle went through; `end` is its own end alignment, corrected
+ *  onto the code it saw. */
+interface SettledView extends VisitView {
+  readonly end: number[];
+}
+
 /** One code's automatic code-spot result in a visit (M6 v5.1). */
 interface CodeSpotResult {
   readonly decision: CodeSpotDecision;
@@ -871,11 +877,10 @@ export function wireCreatorSettle(deps: {
 
   /** What a zip of the running visit was settled through, when its Finish
    *  failed after it: the visit settles on through that, so its codes and
-   *  items stay in step with the zip's. `end` is that settle's own end
-   *  alignment, corrected onto the code it saw. */
-  let zipView: (VisitView & { readonly end: number[] }) | null = null;
+   *  items stay in step with the zip's. */
+  let zipView: SettledView | null = null;
   /** What the last settle went through. */
-  let settledView: typeof zipView = null;
+  let settledView: SettledView | null = null;
 
   function viewOf(visit: number, state: VisitView["state"]): VisitView {
     const picks = deps.alignmentPicks.picks();
