@@ -104,39 +104,30 @@ async function settledAt(page, deg, open) {
   }
 }
 
-for (const [width, height] of [
-  [1280, 800],
-  [844, 390],
-]) {
-  test(`at ${width} x ${height}: name tags until a character is selected, his bubble then, every figure facing the camera`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(300_000);
-    await page.setViewportSize({ width, height });
-    await keepRejections(page);
-    await openSampleIn3d(page);
-    await select(page, `station:${STATION}`);
-    const canvas = page.locator("canvas").first();
-    for (const deg of [0, 90, 180, 270]) {
-      // The station selected, no character: only name tags.
-      await settledAt(page, deg, null);
-      if (deg === 0 || deg === 90) {
-        await capture(
-          canvas,
-          testInfo.outputPath(`${width}x${height}-none-${deg}.png`),
-        );
-      }
+// On a phone held sideways alone: neither the bubble's rule nor the turn to
+// the camera knows the screen's size, and a small picture is drawn faster.
+test("name tags until a character is selected, his bubble then, every figure facing the camera", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await keepRejections(page);
+  await openSampleIn3d(page);
+  await select(page, `station:${STATION}`);
+  const canvas = page.locator("canvas").first();
+  for (const deg of [0, 90, 180, 270]) {
+    // The station selected, no character: only name tags.
+    await settledAt(page, deg, null);
+    if (deg === 0 || deg === 90) {
+      await capture(canvas, testInfo.outputPath(`none-${deg}.png`));
     }
-    await select(page, CHARACTERS[0]);
-    for (const deg of [0, 90, 225]) {
-      await settledAt(page, deg, CHARACTERS[0]);
-      if (deg !== 225) {
-        await capture(
-          canvas,
-          testInfo.outputPath(`${width}x${height}-selected-${deg}.png`),
-        );
-      }
+  }
+  await select(page, CHARACTERS[0]);
+  for (const deg of [0, 90, 225]) {
+    await settledAt(page, deg, CHARACTERS[0]);
+    if (deg !== 225) {
+      await capture(canvas, testInfo.outputPath(`selected-${deg}.png`));
     }
-    expect(await rejections(page)).toEqual([]);
-  });
-}
+  }
+  expect(await rejections(page)).toEqual([]);
+});

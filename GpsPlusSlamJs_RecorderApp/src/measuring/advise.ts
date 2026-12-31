@@ -24,11 +24,10 @@ export type Target =
 
 /**
  * - `ready` shoots; `aside` too, but the crosshair is not on the spot.
- * - `wait` warns first that a shot from here adds nothing.
  * - `close` asks about the area, `undo` takes the last shot back.
  * - `off` does nothing.
  */
-export type ShutterKind = 'ready' | 'aside' | 'wait' | 'close' | 'undo' | 'off';
+export type ShutterKind = 'ready' | 'aside' | 'close' | 'undo' | 'off';
 
 export interface Advice {
   readonly text: string;
@@ -49,7 +48,6 @@ const DETAILS = { action: 'details', label: 'Details' } as const;
 
 const shoot = (label = 'Shoot') => ({ kind: 'ready', label }) as const;
 const TAKE_BACK = { kind: 'undo', label: 'Undo shot' } as const;
-const MOVE_FIRST = { kind: 'wait', label: 'Move first' } as const;
 const FIRST = shoot('First shot');
 
 /** Fewer than two points have no length to finish. */
@@ -141,16 +139,19 @@ function aiming(view: MeasurementsView, aim: Aim): Words {
       shutter: FIRST,
     };
   }
-  return trouble(open, view.canAddRay, aim) ?? nextShot(open, aim);
+  return trouble(open, view.canAddRay) ?? nextShot(open, aim);
 }
 
 /** What has to be said before any walking: shots that do not make a point. */
-function trouble(
-  { quality }: OpenPointView,
-  canAddRay: boolean,
-  aim: Aim
-): Words | null {
+function trouble({ quality }: OpenPointView, canAddRay: boolean): Words | null {
   if (!canAddRay) {
+    if (quality.reason === 'same-view') {
+      return {
+        text: 'All shots come from one place',
+        detail: 'Undo the last one, then step to the side.',
+        shutter: TAKE_BACK,
+      };
+    }
     return {
       text: 'These shots do not meet',
       detail: 'Take the last ones back and aim again.',
@@ -160,18 +161,12 @@ function trouble(
   switch (quality.reason) {
     case 'views-disagree':
       // More shots from one place cannot show which of the others missed.
-      return aim.isGoodPlace
-        ? {
-            text: 'The shots do not match',
-            detail: 'Shoot exactly the same spot again, or undo.',
-            shutter: shoot(),
-          }
-        : {
-            text: 'The shots do not match',
-            detail: 'Shoot the spot from another place, or undo.',
-            shutter: MOVE_FIRST,
-            side: 'both',
-          };
+      return {
+        text: 'The shots do not match',
+        detail: 'Shoot again from another place, or undo.',
+        shutter: shoot(),
+        side: 'both',
+      };
     case 'behind-camera':
     case 'too-far':
     case 'degenerate':
@@ -185,58 +180,53 @@ function trouble(
   }
 }
 
+/** An invitation, never a condition: every shot counts, and the error so far
+ *  says how much is still to be gained. */
 function nextShot({ quality, rays }: OpenPointView, aim: Aim): Words {
-  const now = quality.point ? `${capital(aboutError(quality.errorM))}.` : '';
+  const soFar = quality.point
+    ? `${capital(aboutError(quality.errorM))} so far.`
+    : '';
   if (quality.state === 'good') {
-    // From the place of an earlier shot it would only repeat that one.
-    return aim.isGoodPlace
-      ? {
-          text: 'Good. One more shot',
-          detail: `${now} The last shot confirms it.`,
-          shutter: shoot('Last shot'),
-        }
-      : {
-          text: 'Good. One more shot',
-          detail: `${now} Take it from another place.`,
-          shutter: MOVE_FIRST,
-          side: 'both',
-        };
+    return {
+      text: 'Good. One more shot',
+      // Shots from two places cannot show that one of them is wrong.
+      detail: `${capital(aboutError(quality.errorM))}. Best from another place.`,
+      shutter: shoot('Last shot'),
+      side: 'both',
+    };
   }
   if (!aim.isOnSpot) {
     return {
       text: 'Aim at the same spot',
-      detail: now,
+      detail: soFar,
       shutter: { kind: 'aside', label: 'Shoot' },
     };
   }
-  if (aim.isGoodPlace) {
+  if (quality.reason === 'large-error') {
     return {
-      text: 'Good place. Shoot the same spot',
-      detail: now,
+      text: 'Go closer and shoot again',
+      detail: soFar,
       shutter: shoot(),
     };
   }
-  if (aim.locked >= NEARLY_FULL && quality.reason !== 'large-error') {
+  if (!quality.point) {
     return {
-      text: 'Now from another place',
-      detail: 'Between the shots or further on.',
-      shutter: MOVE_FIRST,
-      side: 'both',
+      text: 'Step to the side and shoot again',
+      detail:
+        rays.length === 1
+          ? 'Keep aiming at the same spot.'
+          : 'All shots come from one place so far.',
+      shutter: shoot(),
+      side: aim.side,
     };
   }
+  const isWide = aim.locked >= NEARLY_FULL;
   return {
-    text: walkText(quality.reason, rays.length),
-    detail: now || 'Keep aiming at the same spot.',
-    shutter: MOVE_FIRST,
-    side: quality.reason === 'large-error' ? null : aim.side,
+    text: isWide
+      ? 'Shoot again from another place'
+      : 'Shoot again, further to the side',
+    detail: soFar,
+    shutter: shoot(),
+    side: isWide ? 'both' : aim.side,
   };
-}
-
-function walkText(
-  reason: OpenPointView['quality']['reason'],
-  rayCount: number
-): string {
-  if (reason === 'large-error') return 'Go closer, then shoot';
-  if (reason === 'same-view') return 'Take a bigger step';
-  return rayCount === 1 ? 'Now step to the side' : 'Further to the side';
 }

@@ -11,8 +11,22 @@
 import type { Vector3 } from 'gps-plus-slam-js';
 import { raysPoint } from './rays-point.js';
 import { distance } from './spacing.js';
-import { eigenRange, outerSum, type Symmetric3 } from './symmetric3.js';
-import { angleBetweenDeg, dot, sub, toDeg, toRad, unitOf } from './vector3.js';
+import {
+  eigenRange,
+  inverseOf,
+  outerSum,
+  squareAlong,
+  type Symmetric3,
+} from './symmetric3.js';
+import {
+  angleBetweenDeg,
+  dot,
+  lengthOf,
+  sub,
+  toDeg,
+  toRad,
+  unitOf,
+} from './vector3.js';
 
 export interface AimRay {
   readonly origin: Vector3;
@@ -24,8 +38,8 @@ export interface AimRay {
 export interface MeasuredPointLimits {
   /** Below this largest angle between two rays there is no point at all. */
   readonly refuseAngleDeg: number;
-  /** A good point's expected error is within the larger of these two: a
-   *  length, and a part of the distance. */
+  /** A point is good when the error of the assumed hand from its places is
+   *  within the larger of these two: a length, and a part of the distance. */
   readonly goodErrorM: number;
   readonly goodErrorPart: number;
   /** Below this angle a weak point is helped most by a step to the side. */
@@ -83,8 +97,15 @@ export interface MeasuredPoint {
   readonly point: Vector3;
   /** The largest angle between two rays. */
   readonly angleDeg: number;
-  /** The expected error: about 95 % of points are closer. */
+  /** The expected error the worst way: about 95 % of points are closer.
+   *  Larger when the rays miss the point by more than the assumed hand. */
   readonly errorM: number;
+  /** The same for rays of the assumed hand from these places, however far
+   *  these rays really miss: `good` and `weak` are judged by it. */
+  readonly placesErrorM: number;
+  /** The variance of the point in the frame of its rays, in square metres.
+   *  Read it with {@link errorAlongM}. */
+  readonly covariance: Symmetric3;
   /** How far away the point is from its rays' origins, on average. */
   readonly distanceM: number;
   /** By how much the worst used ray misses the point. */
@@ -111,7 +132,9 @@ interface Fit {
   readonly residualDeg: number;
   readonly agrees: boolean;
   readonly misfit: number;
+  readonly placesErrorM: number;
   readonly errorM: number;
+  readonly covariance: Symmetric3;
   readonly distanceM: number;
 }
 interface FailedFit {
@@ -145,6 +168,21 @@ export function measurePoint(
     : judge(all, lines.length, null, limits);
 }
 
+/**
+ * The expected error of the point in one direction, about 95 % again: large
+ * along the view, small across it. Never larger than its `errorM`, and just
+ * that for a direction without a length.
+ *
+ * @param direction in the frame of the rays, of any length
+ */
+export function errorAlongM(
+  { covariance, errorM }: MeasuredPoint,
+  direction: Vector3
+): number {
+  if (lengthOf(direction) === 0) return errorM;
+  return 2 * Math.sqrt(squareAlong(covariance, unitOf(direction)));
+}
+
 const noPoint = (
   reason: NoPointReason,
   used: number,
@@ -167,12 +205,15 @@ function judge(
   if (found.problem !== null) {
     return noPoint(found.problem, used, found.angleDeg);
   }
-  const { point, angleDeg, errorM, distanceM, residualDeg } = found;
+  const { point, angleDeg, errorM, placesErrorM } = found;
+  const { covariance, distanceM, residualDeg } = found;
   return {
     ...verdict(found, used, limits),
     point,
     angleDeg,
     errorM,
+    placesErrorM,
+    covariance,
     distanceM,
     residualDeg,
     badRay,
@@ -187,7 +228,10 @@ function verdict(
 ): Pick<MeasuredPoint, 'state' | 'reason'> {
   if (used < 3) return { state: 'weak', reason: 'few-rays' };
   if (!found.agrees) return { state: 'conflict', reason: 'views-disagree' };
-  if (found.errorM <= goodErrorLimitM(found.distanceM, limits)) {
+  // Whether the places are good, not whether these rays happened to scatter:
+  // the assumed hand alone would otherwise ask for a fourth ray in one of
+  // five points.
+  if (found.placesErrorM <= goodErrorLimitM(found.distanceM, limits)) {
     return { state: 'good', reason: 'ok' };
   }
   return found.angleDeg < limits.wideAngleDeg
@@ -195,18 +239,19 @@ function verdict(
     : { state: 'weak', reason: 'large-error' };
 }
 
-/** The largest expected error of a good point this far away. */
+/** The largest error of the assumed hand for a good point this far away. */
 const goodErrorLimitM = (
   distanceM: number,
   limits: MeasuredPointLimits = MEASURED_POINT_LIMITS
 ): number => Math.max(limits.goodErrorM, limits.goodErrorPart * distanceM);
 
-/** How far one ray passes the point: in degrees, and against its limit. */
+/** How far one ray passes the point: in degrees, against its limit, and
+ *  against the error every ray is assumed to have. */
 function miss(
   line: AimRay,
   point: Vector3,
   limits: MeasuredPointLimits
-): { deg: number; part: number } {
+): { deg: number; part: number; sigmas: number } {
   const to = sub(point, line.origin);
   const deg = angleBetweenDeg(line.direction, to);
   // From close by, a small error of the phone's position is a large angle.
@@ -214,7 +259,22 @@ function miss(
     limits.sigmaAngDeg,
     toDeg(limits.sigmaPosM / distance(point, line.origin))
   );
-  return { deg, part: deg / Math.max(limits.residualWarnDeg, 3 * normal) };
+  return {
+    deg,
+    part: deg / Math.max(limits.residualWarnDeg, 3 * normal),
+    sigmas: deg / normal,
+  };
+}
+
+/** By how much more the rays scatter than assumed, never less than 1: rays
+ *  that agree well may do so by chance, so they promise nothing extra. Two
+ *  rays are too few to show it. */
+function scatter(sigmas: readonly number[]): number {
+  if (sigmas.length < 3) return 1;
+  // Each ray misses in two directions, and the point itself takes up three.
+  const free = 2 * sigmas.length - 3;
+  const squares = sigmas.reduce((sum, s) => sum + s ** 2, 0);
+  return Math.max(1, Math.sqrt(squares / free));
 }
 
 function fit(
@@ -233,6 +293,7 @@ function fit(
   }
   const { point } = met;
   const misses = lines.map((line) => miss(line, point, limits));
+  const wider = scatter(misses.map((m) => m.sigmas));
   const farAll = lines.reduce((sum, l) => sum + distance(point, l.origin), 0);
   return {
     problem: null,
@@ -241,36 +302,47 @@ function fit(
     residualDeg: Math.max(...misses.map((m) => m.deg)),
     agrees: misses.every((m) => m.part <= 1),
     misfit: misses.reduce((sum, m) => sum + m.part ** 2, 0),
-    errorM: met.errorM,
+    placesErrorM: met.errorM,
+    errorM: wider * met.errorM,
+    covariance: scaled(met.covariance, wider ** 2),
     distanceM: farAll / lines.length,
   };
 }
+
+const scaled = (
+  [xx, xy, xz, yy, yz, zz]: Symmetric3,
+  by: number
+): Symmetric3 => [by * xx, by * xy, by * xz, by * yy, by * yz, by * zz];
 
 /** Weighted least squares: a ray's error across its line grows with the
  *  distance, so each ray is weighted by where the last round met. */
 function meet(
   lines: readonly AimRay[],
   limits: MeasuredPointLimits
-): { point: Vector3; errorM: number } | null {
+): Pick<Fit, 'point' | 'errorM' | 'covariance'> | null {
   const origins = lines.map((l) => l.origin);
   const directions = lines.map((l) => l.direction);
   let weights = lines.map(() => 1);
   let point: Vector3 | null = null;
-  let smallest = 0;
+  let said: Symmetric3 | null = null;
   for (let round = 0; round < ROUNDS; round++) {
-    const { min, max } = eigenRange(across(directions, weights));
+    said = across(directions, weights);
+    const { min, max } = eigenRange(said);
     if (!(min > 1e-6 * max)) return null;
     point = raysPoint(origins, directions, weights);
     if (point === null) return null;
     const met = point;
-    smallest = min;
     weights = origins.map((origin) => {
       const aim = toRad(limits.sigmaAngDeg) * distance(met, origin);
       return 1 / (limits.sigmaPosM ** 2 + aim ** 2);
     });
   }
-  // The inverse of the matrix is the covariance of the point.
-  return point && { point, errorM: 2 / Math.sqrt(smallest) };
+  if (!point || !said) return null;
+  return {
+    point,
+    errorM: 2 / Math.sqrt(eigenRange(said).min),
+    covariance: inverseOf(said),
+  };
 }
 
 /** What the rays say about the point: each only across its own line. */

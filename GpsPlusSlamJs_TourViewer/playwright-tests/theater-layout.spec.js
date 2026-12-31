@@ -25,6 +25,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { onEveryScreen } from "./every-screen.js";
 import { areApart, handOn, replaceTheDevice } from "./theater-phone.js";
 
 const SIZES = [
@@ -294,32 +295,34 @@ for (const size of SIZES) {
       });
     }
   });
+}
 
-  test(`the word that recordings may be cleared has its room at ${name}`, async ({
-    page,
-  }, testInfo) => {
-    // Why this test matters: it is the longest text of the dock and brings a
-    // second button. On a narrow phone they must not push each other out.
-    test.setTimeout(90_000);
-    await page.setViewportSize(size);
-    await replaceTheDevice(page);
-    await page.addInitScript(() => {
-      navigator.storage.persist = () => Promise.resolve(false);
-    });
-    await page.goto("/theater.html");
-    await page.getByRole("button", { name: "Start AR" }).click();
-    const { button, isIn, tap, act, hold } = handOn(page);
-    await isIn("placing");
-    await tap("Put the stage here", "choosing");
-    await tap("Add the King", "ready");
-    await act("King");
-    await hold();
-    await tap("Keep", "kept");
-    await expect(button("Export the scene")).toBeVisible();
+test("the word that recordings may be cleared has its room on every screen", async ({
+  page,
+}, testInfo) => {
+  // Why this test matters: it is the longest text of the dock and brings a
+  // second button. On a narrow phone they must not push each other out.
+  test.setTimeout(90_000);
+  await page.setViewportSize(SIZES[0]);
+  await replaceTheDevice(page);
+  await page.addInitScript(() => {
+    navigator.storage.persist = () => Promise.resolve(false);
+  });
+  await page.goto("/theater.html");
+  await page.getByRole("button", { name: "Start AR" }).click();
+  const { button, isIn, tap, act, hold } = handOn(page);
+  await isIn("placing");
+  await tap("Put the stage here", "choosing");
+  await tap("Add the King", "ready");
+  await act("King");
+  await hold();
+  await tap("Keep", "kept");
+  await expect(button("Export the scene")).toBeVisible();
+  await onEveryScreen(page, SIZES, async (size) => {
     const look = await lookOf(page);
-    const path = `${name}-kept-not-persisted-page.png`;
+    const path = `${size.width}x${size.height}-kept-not-persisted-page.png`;
     await page.screenshot({ path: testInfo.outputPath(path) });
     expect(look.others).toHaveLength(1);
     expectInPlace("kept-not-persisted", look, size);
   });
-}
+});

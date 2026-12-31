@@ -125,36 +125,25 @@ describe('a point', () => {
     expect(phone.text('text')).toBe('Aim at the next point');
   });
 
-  // Why: the first press from the same place is nearly always a mistake,
-  // but the person has the last word.
-  it('warns once that a shot from here adds nothing', () => {
-    phone.shoot(A);
-    const pose = phone.aim(A);
-    phone.press('.ms-shutter');
-    phone.frame(pose);
-    expect(phone.text('text')).toBe('Step to the side first');
-    expect(phone.text('detail')).toMatch(/press again/);
-    // The second half of a double tap insists on nothing.
-    phone.press('.ms-shutter');
-    phone.frame(pose);
-    expect(view().open!.rays).toHaveLength(1);
-    phone.aim(A);
-    phone.press('.ms-shutter');
-    phone.frame(pose);
-    expect(view().open!.rays).toHaveLength(2);
+  // Why: a press that does nothing but warn holds the person up, and the
+  // calculated error already says what a shot was worth.
+  it('shoots at the first press, also from the same place', () => {
+    for (let count = 1; count <= 4; count++) {
+      phone.shoot(A);
+      expect(view().open!.rays).toHaveLength(count);
+      expect(shutter()).toBe('ready');
+    }
+    expect(phone.text('detail')).toBe('All shots come from one place so far.');
   });
 
-  // Why: after one big step the second shot could confirm itself, and a wrong
-  // aim would become a good point.
-  it('sets no point with a shot that repeats the one before', () => {
-    phone.shoot(A, -30);
-    phone.shoot(A, 30);
-    phone.shoot(A, 30);
-    phone.shoot(A, 30);
-    expect(view().open!.rays).toHaveLength(3);
-    expect(phone.text('detail')).toMatch(/another place/);
-    phone.shoot(A, 0);
+  // Why: with little room this is the usual way, and it has to end.
+  it('sets a weak point with the 5th shot of small steps', () => {
+    [0, 5, 10, 15].forEach((turn) => phone.shoot(A, turn));
+    expect(phone.text('detail')).toMatch(/^About ± \d+ cm so far\.$/);
+    phone.shoot(A, 20);
     expect(phone.text('text')).toBe('Point set');
+    expect(phone.text('detail')).toMatch(/^About ± \d+ cm, a weak point\.$/);
+    expect(view().active!.points[0]!.isWeak).toBe(true);
   });
 
   // Why: the second half of the tap would fire the shot again, and Undo
@@ -168,9 +157,6 @@ describe('a point', () => {
     [0, 1, 0, 1, 0, 1].forEach((up, i) => {
       const [mark, turn] = [at(up), -60 + 24 * i];
       phone.shoot(mark, turn);
-      if (view().open!.rays.length > i) return;
-      phone.aim(mark, turn);
-      phone.shoot(mark, turn);
     });
     phone.aim(at(1), 60);
     expect(phone.text('shutter-label')).toBe('Undo shot');
@@ -180,13 +166,16 @@ describe('a point', () => {
     expect(view().open!.rays).toHaveLength(5);
   });
 
-  // Why: "good place" has to come by itself while the person walks.
-  it('says when a shot from here helps', () => {
-    phone.shoot(A);
-    phone.aim(A, 5);
-    expect(phone.text('text')).toBe('Now step to the side');
-    phone.aim(A, 26);
-    expect(phone.text('text')).toMatch(/^Good place/);
+  // Why: without its error the person cannot judge whether a shot helped.
+  it('names a shot that is left out, with the error so far', () => {
+    phone.shoot(A, 0);
+    phone.shoot(A, 9);
+    phone.shoot(A, 18);
+    phone.shoot([A[0], A[1] + 0.6, A[2]], 9);
+    expect(phone.text('text')).toBe('One shot missed the spot');
+    expect(phone.text('detail')).toMatch(
+      /^It does not count\. About ± \d+ cm so far\.$/
+    );
   });
 
   // Why: a double tap must neither confirm a shot with itself nor begin the
