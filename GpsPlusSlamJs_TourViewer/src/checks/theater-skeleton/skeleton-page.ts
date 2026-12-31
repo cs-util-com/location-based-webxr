@@ -684,19 +684,24 @@ export function startSkeletonPage(root: Document): void {
     },
   });
 
+  /** Waits for `shelf.room()`: a character that was deleted to make room is
+   *  there as long as Undo. */
   async function saveAgain(): Promise<void> {
-    if (getState().unsaved?.isCut) {
+    const { unsaved } = getState();
+    if (unsaved?.isSaving !== false) return;
+    if (unsaved.isCut) {
+      dispatch(pageActions.savedAgain());
+      await shelf.room();
       desk.finish();
       return;
     }
-    if (toSave === null || getState().unsaved?.isSaving !== false) return;
+    if (toSave === null) return;
     const { key, request } = toSave;
     const { figure } = getState();
     dispatch(pageActions.savedAgain());
     try {
       const { name } = await pictures.saveAgain(
         ...([key, request, ownSkeleton()] as const),
-        // A character that was deleted to make room is there as long as Undo.
         shelf.room(),
       );
       say(`Saved on this device: ${name}`);

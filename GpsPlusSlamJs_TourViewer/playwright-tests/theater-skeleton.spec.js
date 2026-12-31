@@ -1008,6 +1008,34 @@ const holdUndo = (page) =>
 const undoOf = (/** @type {Page} */ page) =>
   page.locator("#offers").getByRole("button", { name: "Undo" });
 
+/** The storage is full as long as there are so many characters.
+ *  @param {Page} page @param {number} many */
+const fullWith = (page, many) =>
+  page.evaluate((most) => {
+    const { prototype } = FileSystemFileHandle;
+    const write = prototype.createWritable;
+    prototype.createWritable = async function (...args) {
+      const root = await navigator.storage.getDirectory();
+      const all = /** @type {any} */ (
+        await root.getDirectoryHandle("characters")
+      );
+      let whole = 0;
+      for await (const one of all.values()) {
+        // The file is there, and empty, before its record is written.
+        const isWhole = await one
+          .getFileHandle("character.json")
+          .then((/** @type {FileSystemFileHandle} */ file) => file.getFile())
+          .then(
+            (/** @type {File} */ { size }) => size > 0,
+            () => false,
+          );
+        if (isWhole) whole++;
+      }
+      if (whole >= most) throw new DOMException("disk full");
+      return write.apply(this, args);
+    };
+  }, many);
+
 /** Why this test matters: whoever deletes a character to make room for a sheet
  *  taps "Save it again" at once. Until Undo is gone there is no room, so it was
  *  refused, and the next character deleted in vain. */
@@ -1021,29 +1049,7 @@ test("saving again waits for the room of a deleted character", async ({
   await expect(page.locator("#figure")).toHaveText("Guide 1", {
     timeout: 20_000,
   });
-  // Full as long as there is a character.
-  await page.evaluate(() => {
-    const { prototype } = FileSystemFileHandle;
-    const write = prototype.createWritable;
-    prototype.createWritable = async function (...args) {
-      const root = await navigator.storage.getDirectory();
-      const all = /** @type {any} */ (
-        await root.getDirectoryHandle("characters")
-      );
-      for await (const one of all.values()) {
-        // The file is there, and empty, before its record is written.
-        const isWhole = await one
-          .getFileHandle("character.json")
-          .then((/** @type {FileSystemFileHandle} */ file) => file.getFile())
-          .then(
-            (/** @type {File} */ { size }) => size > 0,
-            () => false,
-          );
-        if (isWhole) throw new DOMException("disk full");
-      }
-      return write.apply(this, args);
-    };
-  });
+  await fullWith(page, 1);
   await holdUndo(page);
   await openSheet(page, {});
   const again = page.locator("#unsaved button");
@@ -1323,13 +1329,14 @@ test("a new cut keeps the name, a corrected point and Undo", async ({
 });
 
 /** Opens a sheet and moves a slider of its cut, which is not saved yet: the
- *  sheet with the slider is still open. @param {Page} page */
-async function movedCut(page) {
+ *  sheet with the slider is still open. `name`: what the character is called
+ *  then. @param {Page} page */
+async function movedCut(page, name = "Guide 1") {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/theater-skeleton.html");
   await isReady(page);
   await openSheet(page, {});
-  await expect(page.getByText("Saved on this device: Guide 1")).toBeVisible({
+  await expect(page.getByText(`Saved on this device: ${name}`)).toBeVisible({
     timeout: 20_000,
   });
   await isReady(page);
@@ -1341,6 +1348,41 @@ async function movedCut(page) {
   });
   return panel.getByRole("button", { name: "Close" });
 }
+
+/** Why this test matters: who deletes a character to make room for a new cut
+ *  has done what helps, and must not be told once more that there is none. */
+test("saving a cut again waits for the room of a deleted character", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/theater-skeleton.html");
+  await isReady(page);
+  await drop(page, [{ name: "a.png", b64: await smallSheet(page) }]);
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
+  const close = await movedCut(page, "Guide 2");
+  await fullWith(page, 2);
+  await holdUndo(page);
+  await close.click();
+  const again = page.locator("#unsaved button");
+  await expect(again).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#unsaved p")).toHaveText(
+    "The new cut of Guide 2 is not saved: disk full",
+  );
+  await listed(page);
+  await removeListed(page, "Guide 1");
+  await page.locator("#who .close").click();
+  await again.click();
+  await expect(again).toHaveText("Saving…");
+  await expect(again).toBeDisabled();
+  await page.evaluate(() => /** @type {any} */ (window).lapse());
+  await expect(page.getByText("Saved with the new cut: Guide 2")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator("#unsaved")).toBeHidden();
+  await expect(await listed(page)).toHaveText(["Guide 2"]);
+});
 
 /** Why this test matters: a new cut is another character on the device, and the
  *  one before it is removed. Whoever looks at that one and corrects a point,
