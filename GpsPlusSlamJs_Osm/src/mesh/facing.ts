@@ -23,13 +23,13 @@ import { isRoad } from "./roads.js";
 /** What is further than this from an item says nothing, metres. */
 export const FACING_REACH_M = 10;
 /** But a fountain this close still draws the look of a bench, metres. */
-export const FOUNTAIN_REACH_M = 12;
+const FOUNTAIN_REACH_M = 12;
 /** A machine or board this close to a house stands against it, metres. */
 export const FACING_WALL_M = 1;
 /** A bench this close to a wall, hedge, fence or house has it at its back. */
-export const BENCH_WALL_M = 1.5;
+const BENCH_WALL_M = 1.5;
 /** A bench does not turn its back on a statue this close, metres. */
-export const STATUE_REACH_M = 5;
+const STATUE_REACH_M = 5;
 /** A bin this close to a bench stands at its side, metres. */
 export const BESIDE_REACH_M = 3;
 /** Closer to a line than this, the side it lies on is mapping noise, metres. */

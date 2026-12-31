@@ -16,8 +16,7 @@ Inside `mesh/` only.
   near enough. A model's front is its local north at yaw 0. The bins among the
   items tell where the sides of the benches are, so they belong in one call.
 - `normalYaw(yaw) -> number` - the same yaw in `[0, 2 pi)`.
-- `FACING_REACH_M` (10), `FOUNTAIN_REACH_M` (12), `FACING_WALL_M` (1), `BENCH_WALL_M` (1.5),
-  `STATUE_REACH_M` (5), `BESIDE_REACH_M` (3).
+- `FACING_REACH_M` (10), `FACING_WALL_M` (1), `BESIDE_REACH_M` (3), in metres.
 - For the layout: `nearSegments(items, reachM?)(lines)` (the segments within reach of each
   item), `linesOf`, `isHidden`, `isPath`, `isWaterOrFountain`, `vectorToSegment`.
 
