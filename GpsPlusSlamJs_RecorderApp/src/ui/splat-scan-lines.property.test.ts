@@ -33,7 +33,7 @@ const event: fc.Arbitrary<ScanEvent> = fc.oneof(
     weight: 2,
     arbitrary: fc.record({
       kind: fc.constant('phase' as const),
-      // Twice, so that scans get long enough to end.
+      // Twice, so that most of a scan is tracked.
       phase: fc.constantFrom<Phase>(
         'tracking',
         'tracking',
@@ -54,6 +54,14 @@ const event: fc.Arbitrary<ScanEvent> = fc.oneof(
   }
 );
 const events = fc.array(event, { minLength: 20, maxLength: 120 });
+
+const ticks = (count: number): ScanEvent[] =>
+  Array.from({ length: count }, () => ({ kind: 'tick', ms: 1000 }));
+const TRACKING: ScanEvent = { kind: 'phase', phase: 'tracking' };
+/** Whatever came before, a scan without depth ends in here. */
+const TO_THE_END: ScanEvent[] = [TRACKING, { kind: 'noDepth' }, ...ticks(15)];
+/** Whatever came before, the speed is blamed in here. */
+const TO_THE_BLAME: ScanEvent[] = [TRACKING, { kind: 'photo' }, ...ticks(3)];
 
 /** Runs one scan and hands every tick to `check`. */
 function play(
@@ -105,34 +113,31 @@ describe('createSplatScanLines, in any order of events', () => {
   });
 
   it('ends a scan without depth once at most, and not before 15 s of tracking', () => {
-    let ended = 0;
     fc.assert(
       fc.property(events, (list) => {
         let last = 0;
-        play(list, 0, ({ ends, trackedMs }) => {
+        play([...list, ...TO_THE_END], 0, ({ ends, trackedMs }) => {
           expect(ends).toBeLessThanOrEqual(1);
           expect(ends === 0 || trackedMs >= 15_000).toBe(true);
           last = ends;
         });
-        ended += last;
+        expect(last).toBe(1);
       })
     );
-    // The runs reach the end they are about.
-    expect(ended).toBeGreaterThan(0);
   });
 
   it('blames the speed only after a photo, and never while tracking is lost', () => {
-    let blamed = 0;
     fc.assert(
       fc.property(events, (list) => {
-        play(list, 1, ({ line, phase, photos }) => {
+        let blamed = false;
+        play([...list, ...TO_THE_BLAME], 1, ({ line, phase, photos }) => {
           const blames = line === SLOWER_LINE;
           expect(phase !== 'lost' || line === HOLD_STILL_LINE).toBe(true);
           expect(!blames || photos > 0).toBe(true);
-          if (blames) blamed += 1;
+          blamed = blames;
         });
+        expect(blamed).toBe(true);
       })
     );
-    expect(blamed).toBeGreaterThan(0);
   });
 });
