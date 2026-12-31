@@ -21,7 +21,7 @@ export type StartPage =
   'about' | 'older' | 'scenario' | 'settings' | 'unfinished';
 
 /** The file the next recording is saved into. */
-export type SaveFileState =
+type SaveFileState =
   | { readonly status: 'open' | 'cancelled' }
   | { readonly status: 'chosen'; readonly name: string }
   | { readonly status: 'failed'; readonly reason: string };
@@ -46,7 +46,7 @@ export type PointsImport =
   | { readonly kind: 'failed'; readonly reason: string };
 
 /** Writing map data into the older zips. */
-export type MapDataWrite =
+type MapDataWrite =
   | { readonly kind: 'idle' | 'running' | 'refused' }
   | {
       readonly kind: 'done';

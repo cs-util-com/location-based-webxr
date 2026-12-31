@@ -7,7 +7,7 @@
 import type { RecordingOptions } from '../state/recording-options';
 
 /** An interval as people say it: "250 ms", "1 s", "1.25 s". */
-export function intervalText(ms: number): string {
+function intervalText(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${Number((ms / 1000).toFixed(2))} s`;
 }
 

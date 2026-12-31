@@ -23,10 +23,7 @@ import {
   updateRefPointHint,
   type UICallbacks,
 } from './hud.js';
-import {
-  extractElementById,
-  loadFullIndexHtml,
-} from '../test-utils/html-fixtures.js';
+import { loadFullIndexHtml } from '../test-utils/html-fixtures.js';
 
 /**
  * Creates a minimal DOM structure for testing.

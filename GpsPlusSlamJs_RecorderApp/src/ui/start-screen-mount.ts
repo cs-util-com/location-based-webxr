@@ -21,7 +21,7 @@ import {
 } from './start-screen';
 
 /** Set once this browser has shown the start screen. */
-export const VISITED_KEY = 'gps-recorder-help-seen';
+const VISITED_KEY = 'gps-recorder-help-seen';
 
 export interface StartScreenMountDeps
   extends

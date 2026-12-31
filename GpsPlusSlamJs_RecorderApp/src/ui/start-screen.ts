@@ -32,9 +32,9 @@ import {
 } from './start-screen-model';
 
 /** How long a row says that it is settled before it folds away. */
-export const SETTLED_MS = 750;
+const SETTLED_MS = 750;
 /** Something left out deserves a second look. */
-export const LEFT_OUT_MS = 1300;
+const LEFT_OUT_MS = 1300;
 
 /** What the main button and the rows start; none of them rejects. */
 export interface StartScreenActions {

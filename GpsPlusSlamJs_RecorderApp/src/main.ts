@@ -118,7 +118,6 @@ import {
   getCurrentScenarioHandle,
 } from './storage/scenario-storage';
 import {
-  getReadFolderHandle,
   resetForNewRecording as resetExternalForNewRecording,
   hasReadFolderPermission,
 } from './storage/external-file-storage';

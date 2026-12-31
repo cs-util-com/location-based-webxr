@@ -53,7 +53,9 @@ describe('wireViewCoverage, for any order of events', () => {
         const store = createRecorderStore({
           storageBackend: new NullStorageBackend(),
         });
-        const used: (number | null)[] = [];
+        const used: number[] = [];
+        const taken: number[][] = [];
+        const wanted: number[][] = [];
         const moved = vi.fn();
         const onError = vi.fn();
         const lines = wireViewCoverage({
@@ -114,10 +116,11 @@ describe('wireViewCoverage, for any order of events', () => {
             const away = depths.map((t) => Math.abs(t - at));
             const nearest = Math.min(Infinity, ...away);
             const counts = at >= frameSince && nearest <= WITHIN_MS;
-            expect(used.length - before).toBe(counts ? 1 : 0);
-            if (counts) expect(Math.abs(used.at(-1)! - at)).toBe(nearest);
+            taken.push(used.slice(before).map((frame) => Math.abs(frame - at)));
+            wanted.push(counts ? [nearest] : []);
           }
         }
+        expect(taken).toEqual(wanted);
         expect(moved).toHaveBeenCalledTimes(jumps);
         expect(onError).not.toHaveBeenCalled();
         lines.dispose();

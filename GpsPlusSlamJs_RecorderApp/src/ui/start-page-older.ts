@@ -34,7 +34,7 @@ const plural = (count: number, one: string): string =>
   `${count} ${one}${count === 1 ? '' : 's'}`;
 
 /** When a recording was made, in the reader's own way of writing it. */
-export function recordedText(recording: RecordingSummary): string {
+function recordedText(recording: RecordingSummary): string {
   if (recording.recordedAt === null) return recording.filename;
   return new Date(recording.recordedAt).toLocaleString(undefined, {
     day: 'numeric',
@@ -46,7 +46,7 @@ export function recordedText(recording: RecordingSummary): string {
 }
 
 /** How the import of reference points stands, in one line. */
-export function pointsText(points: PointsImport): string {
+function pointsText(points: PointsImport): string {
   switch (points.kind) {
     case 'running':
       return `Reading reference points, ${points.done} of ${plural(points.total, 'recording')}`;

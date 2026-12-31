@@ -1,0 +1,581 @@
+/**
+ * The start screen on the page's own markup and the recorder's own store:
+ * what a tap does, what the rows and pages show, and where the focus goes.
+ *
+ * @vitest-environment jsdom
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import type { PermissionCheckResult } from 'gps-plus-slam-app-framework/sensors/permission-checker';
+import { DEFAULT_RECORDING_OPTIONS } from '../state/recording-options';
+import {
+  createRecorderStore,
+  type RecorderStore,
+} from '../state/recorder-store';
+import { setImportedRefPointEntries } from '../state/ref-points-slice';
+import {
+  folderFailed,
+  folderRead,
+  folderReading,
+  mapDataMoved,
+  permissionsRead,
+  pointsImportMoved,
+  recordingRead,
+  recordingsCounted,
+  saveFileSettled,
+  scenariosFound,
+  selectStartScreen,
+  startPageClosed,
+  startPageOpened,
+  storageOpened,
+  type RecordingSummary,
+  type StartMode,
+} from '../state/start-screen-slice';
+import { unfinishedLoaded } from '../state/unfinished-sheet-slice';
+import { loadFullIndexHtml } from '../test-utils/html-fixtures';
+import type { OlderRecordings } from './older-recordings';
+import type { RecordingsMap } from './recordings-map';
+import { mountStart } from './start-screen-mount';
+
+const { map, makeMap, showSettings, hideSettings } = vi.hoisted(() => {
+  const map = {
+    show: vi.fn(),
+    showWay: vi.fn(),
+    resized: vi.fn(),
+    destroy: vi.fn(),
+  };
+  return {
+    map,
+    makeMap: vi.fn<
+      (
+        box: HTMLElement,
+        onPlace: (ids: readonly number[] | null) => void
+      ) => RecordingsMap | null
+    >(() => map),
+    showSettings: vi.fn(),
+    hideSettings: vi.fn(),
+  };
+});
+vi.mock('./recordings-map', () => ({ createRecordingsMap: makeMap }));
+vi.mock('./settings-modal', () => ({
+  showSettingsModal: showSettings,
+  hideSettingsModal: hideSettings,
+}));
+
+const YES = { supported: true, granted: true };
+const NO_AR = { supported: false, granted: null };
+const allowed = (webxr: PermissionCheckResult['webxr'] = YES) =>
+  permissionsRead({
+    webxr,
+    camera: YES,
+    geolocation: YES,
+    orientation: YES,
+    fileSystem: YES,
+    allMandatoryReady: true,
+  });
+const tour = (
+  id: number,
+  more: Partial<RecordingSummary> = {}
+): RecordingSummary => ({
+  id,
+  filename: `rec-${id}.zip`,
+  recordedAt: Date.UTC(2026, 0, id + 1),
+  scenario: id === 0 ? 'mill' : 'park',
+  cells: ['8b1fb46622dafff'],
+  lacksMapData: false,
+  ...more,
+});
+
+let store: RecorderStore;
+let destroy: (() => void) | undefined;
+
+function mount(mode: StartMode = 'record') {
+  const page = new DOMParser().parseFromString(
+    loadFullIndexHtml(),
+    'text/html'
+  );
+  document.body.replaceChildren(page.getElementById('setup-modal')!);
+  store = createRecorderStore({ storageBackend: new NullStorageBackend() });
+  store.dispatch(storageOpened());
+  store.dispatch(unfinishedLoaded({ entries: [], unlisted: [] }));
+  const done = () => Promise.resolve();
+  const actions = {
+    openFolder: vi.fn(done),
+    chooseFile: vi.fn(done),
+    askPermissions: vi.fn(done),
+    enterAr: vi.fn(done),
+    checkAgain: vi.fn(),
+    reload: vi.fn(),
+  };
+  const recordings = {
+    read: vi.fn(done),
+    entryOf: vi.fn(() => null),
+    wayOf: vi.fn((id: number) => Promise.resolve([{ lat: id, lng: 8 }])),
+    writeMapData: vi.fn(done),
+    stop: vi.fn(),
+  } satisfies OlderRecordings;
+  const deps = {
+    useScenario: vi.fn(done),
+    nameScenario: vi.fn(),
+    replay: vi.fn(done),
+  };
+  const screen = mountStart({
+    store,
+    mode,
+    readOptions: () => DEFAULT_RECORDING_OPTIONS,
+    actions,
+    recordings,
+    ...deps,
+  });
+  destroy = () => screen?.destroy();
+  return { actions, recordings, ...deps };
+}
+
+const get = <T extends HTMLElement = HTMLElement>(selector: string): T => {
+  const found = document.querySelector<T>(selector);
+  if (!found) throw new Error(`no ${selector}`);
+  return found;
+};
+const go = () => get<HTMLButtonElement>('#start-go');
+const start = () => selectStartScreen(store.getState());
+const rowIsGone = (key: string) =>
+  get(`[data-row="${key}"]`).classList.contains('is-gone');
+const openPages = () =>
+  [...document.querySelectorAll('#start-page > section')]
+    .filter((page) => !page.classList.contains('hidden'))
+    .map((page) => page.id);
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  makeMap.mockReturnValue(map);
+});
+afterEach(() => {
+  destroy?.();
+  destroy = undefined;
+  vi.useRealTimers();
+});
+
+describe('the main button', () => {
+  // Why this test matters: one button does each step in turn, so what a tap
+  // starts must follow what the button says.
+  it('starts what it says', () => {
+    const { actions } = mount();
+    expect(go().disabled).toBe(true);
+    store.dispatch(allowed());
+    expect(go().textContent).toBe('Choose where to save');
+    go().click();
+    expect(actions.chooseFile).toHaveBeenCalledTimes(1);
+
+    store.dispatch(saveFileSettled({ status: 'chosen', name: 'a.zip' }));
+    expect(go().textContent).toBe('Open AR');
+    go().click();
+    expect(actions.enterAr).toHaveBeenCalledTimes(1);
+    expect(actions.chooseFile).toHaveBeenCalledTimes(1);
+
+    // The chosen file can still be changed at its row.
+    get('[data-row="file"] button').click();
+    expect(actions.chooseFile).toHaveBeenCalledTimes(2);
+  });
+
+  // Why this test matters: the browser opens its folder dialog only within
+  // the tap, so the call must not wait for anything.
+  it('opens the folder within the tap where nothing can be recorded', () => {
+    const { actions } = mount();
+    store.dispatch(allowed(NO_AR));
+    go().click();
+    expect(actions.openFolder).toHaveBeenCalledTimes(1);
+    expect(openPages()).toEqual(['start-older']);
+  });
+
+  it('shows the incomplete recordings when they hold the next one', () => {
+    mount();
+    store.dispatch(allowed());
+    store.dispatch(
+      unfinishedLoaded({
+        entries: [],
+        unlisted: [
+          { scenarioName: 'park', sessionName: 'rec-a', recordedAt: null },
+        ],
+      })
+    );
+    expect(rowIsGone('unfinished')).toBe(false);
+    go().click();
+    expect(openPages()).toEqual(['unfinished-sheet']);
+  });
+});
+
+describe('the list', () => {
+  // Why this test matters: a row that vanished the moment it was settled
+  // would leave a person wondering what happened.
+  it('keeps a need that was just settled for a moment, then folds it', () => {
+    vi.useFakeTimers();
+    mount('splat');
+    store.dispatch({ type: 'startScreen/scanBegun' });
+    store.dispatch(allowed());
+    expect(rowIsGone('camera')).toBe(false);
+    vi.advanceTimersByTime(2000);
+    expect(rowIsGone('camera')).toBe(true);
+    expect(get('#start-signs').querySelectorAll('[role="img"]')).toHaveLength(
+      3
+    );
+
+    get('#start-head-button').click();
+    expect(rowIsGone('camera')).toBe(false);
+    expect(get('#start-head-button').getAttribute('aria-expanded')).toBe(
+      'true'
+    );
+  });
+
+  // Why this test matters: a keyboard or a screen reader is on a row while
+  // the store changes; a new element must not drop it to the page's start.
+  it('keeps the focus on a row that is drawn again', () => {
+    mount();
+    store.dispatch(allowed());
+    get('[data-row="scenario"] button').focus();
+    store.dispatch(
+      setImportedRefPointEntries([
+        {
+          id: 'a',
+          timestamp: 0,
+          rawGpsPoint: { id: 'a', latitude: 1, longitude: 2, timestamp: 0 },
+        },
+      ])
+    );
+    const row = get('[data-row="scenario"] button');
+    expect(row.textContent).toContain('1 reference point');
+    expect(document.activeElement).toBe(row);
+  });
+
+  // Why this test matters: a splat scan is started from another app, for one
+  // purpose; settings and older recordings are not part of it.
+  it('has no quiet rows and no way to the settings in a scan', () => {
+    mount('splat');
+    expect(document.querySelector('[data-row="settings"]')).toBeNull();
+    expect(document.querySelector('[data-row="older"]')).toBeNull();
+    expect(get('#start-about-link').hidden).toBe(true);
+    expect(go().disabled).toBe(true);
+    store.dispatch(allowed());
+    expect(go().textContent).toBe('Start scanning');
+  });
+
+  // Why this test matters: the explaining lines are for someone new; in a
+  // browser that forbids storage every visit is a first one, never an error.
+  it('explains itself on the first visit only', () => {
+    mount();
+    expect(get('#start-sub').hidden).toBe(false);
+    destroy?.();
+    mount();
+    expect(get('#start-sub').hidden).toBe(true);
+    destroy?.();
+    const read = vi
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(() => {
+        throw new Error('storage is off');
+      });
+    mount();
+    expect(get('#start-sub').hidden).toBe(false);
+    read.mockRestore();
+  });
+});
+
+describe('the pages', () => {
+  // Why this test matters: a page is a dialog over the list: one at a time,
+  // the list behind it is out of reach, and Back lands where it was opened.
+  it('open one at a time and give the focus back', () => {
+    mount();
+    store.dispatch(allowed());
+    for (const [row, page] of [
+      ['older', 'start-older'],
+      ['scenario', 'start-scenario'],
+      ['settings', 'settings-modal'],
+    ]) {
+      get(`[data-row="${row}"] button`).click();
+      expect(openPages()).toEqual([page]);
+      expect(get('#start-main').inert).toBe(true);
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+      );
+      expect(openPages()).toEqual([]);
+      expect(get('#start-main').inert).toBe(false);
+      expect(document.activeElement).toBe(get(`[data-row="${row}"] button`));
+    }
+    expect(showSettings).toHaveBeenCalledTimes(1);
+    expect(hideSettings).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: Escape answers the question on top, and a page
+  // that closed with it would drop what is being decided.
+  it('stay open while a question over them takes the key', () => {
+    mount();
+    store.dispatch(startPageOpened('settings'));
+    const question = document.createElement('div');
+    question.setAttribute('role', 'alertdialog');
+    document.body.append(question);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(openPages()).toEqual(['settings-modal']);
+  });
+
+  // Why this test matters: the site must link its legal notice, which also
+  // describes the error reports.
+  it('hold the legal notice and the way to the settings under About', () => {
+    mount();
+    get('#start-about-link').click();
+    expect(openPages()).toEqual(['start-about']);
+    expect(
+      get<HTMLAnchorElement>('[data-testid="legal-link"]').getAttribute('href')
+    ).toBe('/legal/');
+    get('#start-about [data-act="page:settings"]').click();
+    expect(openPages()).toEqual(['settings-modal']);
+  });
+});
+
+describe('the page "Scenario and notes"', () => {
+  const pick = (name: string) => {
+    const row = [
+      ...document.querySelectorAll<HTMLElement>(
+        '#start-scenario [role="radio"]'
+      ),
+    ].find((one) => one.querySelector('b')?.textContent === name);
+    if (!row) throw new Error(`no scenario ${name}`);
+    row.click();
+  };
+  const use = () => get<HTMLButtonElement>('#start-scenario > .start-go');
+  const open = () => {
+    const deps = mount();
+    store.dispatch(scenariosFound(['mill', 'park']));
+    store.dispatch(startPageOpened('scenario'));
+    return deps;
+  };
+
+  // Why this test matters: an existing scenario brings its reference points,
+  // so it must be loaded, not only named.
+  it('loads a chosen scenario, and only with "Use this"', () => {
+    const { useScenario, nameScenario } = open();
+    pick('mill');
+    store.dispatch(startPageClosed());
+    expect(useScenario).not.toHaveBeenCalled();
+
+    store.dispatch(startPageOpened('scenario'));
+    pick('mill');
+    use().click();
+    expect(useScenario).toHaveBeenCalledExactlyOnceWith('mill');
+    expect(nameScenario).not.toHaveBeenCalled();
+    expect(openPages()).toEqual([]);
+  });
+
+  // Why this test matters: a new name must reach the store, or the recording
+  // is filed under another scenario. An empty one cannot be filed at all.
+  it('names a new scenario, never an empty one', () => {
+    const { useScenario, nameScenario } = open();
+    pick('New scenario');
+    expect(use().disabled).toBe(true);
+    const name = get<HTMLInputElement>('#start-scenario-name');
+    name.value = ' Pier ';
+    name.dispatchEvent(new Event('input'));
+    expect(use().disabled).toBe(false);
+    use().click();
+    expect(nameScenario).toHaveBeenCalledExactlyOnceWith('Pier');
+    expect(useScenario).not.toHaveBeenCalled();
+    expect(start().scenarios).toEqual(['Pier', 'mill', 'park']);
+  });
+
+  // Why this test matters: a name typed as new that exists already must open
+  // that scenario with its points, not a second one of the same name.
+  it('takes a new name that exists as that scenario', () => {
+    const { useScenario, nameScenario } = open();
+    pick('New scenario');
+    const name = get<HTMLInputElement>('#start-scenario-name');
+    name.value = 'park';
+    name.dispatchEvent(new Event('input'));
+    use().click();
+    expect(useScenario).toHaveBeenCalledExactlyOnceWith('park');
+    expect(nameScenario).not.toHaveBeenCalled();
+  });
+
+  it('keeps the notes for the recording', () => {
+    open();
+    const notes = get<HTMLTextAreaElement>('#session-notes');
+    notes.value = 'windy';
+    use().click();
+    expect(start().notes).toBe('windy');
+    store.dispatch(startPageOpened('scenario'));
+    expect(notes.value).toBe('windy');
+  });
+
+  // Why this test matters: after the browser data was cleared, the zips are
+  // the only place that still has the reference points.
+  it('offers to get reference points back while there are none', () => {
+    const { actions } = open();
+    get('#start-scenario [data-act="open-folder"]').click();
+    expect(actions.openFolder).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the page "Older recordings"', () => {
+  const page = '#start-older';
+  const names = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-filename]')].map(
+      (row) => row.dataset.filename
+    );
+  const button = () => get<HTMLButtonElement>('[data-testid="older-go"]');
+  const read = (...tours: RecordingSummary[]) => {
+    store.dispatch(folderReading('Walks'));
+    store.dispatch(recordingsCounted(tours.length));
+    for (const one of tours) store.dispatch(recordingRead(one));
+    store.dispatch(folderRead());
+  };
+  const open = () => {
+    const deps = mount();
+    store.dispatch(allowed());
+    store.dispatch(startPageOpened('older'));
+    return deps;
+  };
+
+  // Why this test matters: this is the only place that opens a folder on a
+  // phone with AR, and what it found must be replayable there.
+  it('opens a folder, lists the newest first and replays the chosen one', () => {
+    const { actions, replay } = open();
+    expect(button().textContent).toBe('Open recordings folder');
+    button().click();
+    expect(actions.openFolder).toHaveBeenCalledTimes(1);
+
+    read(tour(0), tour(2), tour(1));
+    expect(names()).toEqual(['rec-2.zip', 'rec-1.zip', 'rec-0.zip']);
+    button().click();
+    expect(replay).toHaveBeenLastCalledWith(2);
+    get('[data-filename="rec-0.zip"]').click();
+    button().click();
+    expect(replay).toHaveBeenLastCalledWith(0);
+  });
+
+  it('narrows by scenario and name, on the map too, and shows all again', () => {
+    open();
+    read(tour(0), tour(1), tour(2));
+    const scenario = get<HTMLSelectElement>('[data-testid="older-scenario"]');
+    scenario.value = 'park';
+    scenario.dispatchEvent(new Event('change'));
+    expect(names()).toEqual(['rec-2.zip', 'rec-1.zip']);
+    expect(map.show.mock.lastCall?.[0]).toHaveLength(2);
+
+    const find = get<HTMLInputElement>('[data-testid="older-find"]');
+    find.value = 'nothing';
+    find.dispatchEvent(new Event('input'));
+    expect(names()).toEqual([]);
+    expect(button().textContent).toBe('Show all');
+    button().click();
+    expect(names()).toHaveLength(3);
+    expect(find.value).toBe('');
+  });
+
+  // Why this test matters: a tapped place narrows the list, but the map must
+  // keep the other places, or there is no way to another one.
+  it('narrows the list by a tapped place, not the map', async () => {
+    const { recordings } = open();
+    read(tour(0), tour(1));
+    const onPlace = makeMap.mock.lastCall![1];
+    onPlace([0]);
+    expect(names()).toEqual(['rec-0.zip']);
+    expect(map.show.mock.lastCall?.[0]).toHaveLength(2);
+    expect(map.show.mock.lastCall?.[1]).toEqual([0]);
+    await vi.waitFor(() =>
+      expect(map.showWay).toHaveBeenLastCalledWith([{ lat: 0, lng: 8 }])
+    );
+    expect(recordings.wayOf).toHaveBeenLastCalledWith(0);
+  });
+
+  // Why this test matters: a slow zip must not draw its way over the one that
+  // was chosen after it.
+  it('drops a way that comes after another recording was chosen', async () => {
+    const { recordings } = open();
+    let late!: (way: { lat: number; lng: number }[]) => void;
+    recordings.wayOf.mockImplementationOnce(
+      () => new Promise((resolve) => (late = resolve))
+    );
+    read(tour(0), tour(1));
+    get('[data-filename="rec-0.zip"]').click();
+    await vi.waitFor(() =>
+      expect(map.showWay).toHaveBeenLastCalledWith([{ lat: 0, lng: 8 }])
+    );
+    late([{ lat: 1, lng: 8 }]);
+    await Promise.resolve();
+    expect(map.showWay).toHaveBeenLastCalledWith([{ lat: 0, lng: 8 }]);
+  });
+
+  it('has no map while no recording has a position', () => {
+    open();
+    read(tour(0, { cells: [] }));
+    expect(makeMap).not.toHaveBeenCalled();
+    expect(get('[data-testid="recordings-map"]').hidden).toBe(true);
+  });
+
+  it('forwards the choice to leave out the drift corrections', () => {
+    open();
+    read(tour(0));
+    get('#replay-ignore-loop-closures').click();
+    expect(start().older.ignoreLoopClosures).toBe(true);
+  });
+
+  // Why this test matters: older zips without map data are read whole each
+  // time. Writing into a person's zips happens only on a tap, and a refused
+  // right must be said, with another try.
+  it('writes map data on a tap alone, and says how it went', () => {
+    const { recordings } = open();
+    read(tour(0, { lacksMapData: true }), tour(1));
+    const box = get('[data-testid="older-map-data"]');
+    expect(box.textContent).toContain('into 1 older zip');
+    expect(recordings.writeMapData).not.toHaveBeenCalled();
+    box.querySelector('button')!.click();
+    expect(recordings.writeMapData).toHaveBeenCalledTimes(1);
+
+    store.dispatch(mapDataMoved({ kind: 'running' }));
+    expect(box.textContent).toContain('Writing map data');
+    expect(box.querySelector('button')).toBeNull();
+    store.dispatch(mapDataMoved({ kind: 'refused' }));
+    expect(box.textContent).toContain('Write access denied');
+    expect(box.querySelector('button')).not.toBeNull();
+    store.dispatch(mapDataMoved({ kind: 'done', written: 0, failed: 1 }));
+    expect(box.textContent).toContain('1 recording could not be written');
+    store.dispatch(mapDataMoved({ kind: 'done', written: 1, failed: 0 }));
+    expect(box.textContent).toContain('Map data written');
+  });
+
+  it('says how reading the folder stands, and what it ended with', () => {
+    open();
+    const words = () => get(page).textContent;
+    store.dispatch(folderReading('Walks'));
+    expect(button().disabled).toBe(true);
+    store.dispatch(recordingsCounted(2));
+    store.dispatch(recordingRead(tour(0)));
+    expect(words()).toContain('Read 1 of 2 recordings');
+    store.dispatch(folderRead());
+    expect(words()).toContain('1 recording, 1 scenario');
+    store.dispatch(pointsImportMoved({ kind: 'running', done: 1, total: 2 }));
+    expect(words()).toContain('Reading reference points, 1 of 2 recordings');
+    store.dispatch(pointsImportMoved({ kind: 'done', points: 3, zips: 2 }));
+    expect(words()).toContain('3 reference points read from 2 recordings');
+    store.dispatch(pointsImportMoved({ kind: 'failed', reason: 'broken' }));
+    expect(words()).toContain('Reference points could not be read: broken');
+  });
+
+  it('says that a folder is empty, or why it could not be read', () => {
+    open();
+    read();
+    expect(get(page).textContent).toContain('No recording in this folder');
+    expect(button().textContent).toBe('Open another folder');
+    store.dispatch(folderFailed('It is gone.'));
+    expect(get(page).textContent).toContain('The folder could not be read');
+    expect(get(page).textContent).toContain('It is gone.');
+    expect(button().disabled).toBe(false);
+  });
+
+  // Why this test matters: names of files and folders come from outside; as
+  // markup they could run in the page.
+  it('shows names from the folder as text only', () => {
+    open();
+    const evil = '<img src=x onerror=alert(1)>';
+    read(tour(0, { filename: evil, scenario: evil, recordedAt: null }));
+    expect(get(page).querySelector('img')).toBeNull();
+    expect(names()).toEqual([evil]);
+  });
+});

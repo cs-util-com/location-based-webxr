@@ -34,7 +34,13 @@ import { getBuildInfo } from 'gps-plus-slam-app-framework/utils/build-info';
 import { showConfirmDialog } from './confirm-dialog';
 import { openSettingsGroup, renderSettingsGroups } from './settings-groups';
 import { GROUP_SUMMARIES, type SettingsGroupKey } from './settings-summaries';
-import { el, fadeEnd, pageFrame, say, type PageFrame } from './start-elements';
+import {
+  el as element,
+  fadeEnd,
+  pageFrame,
+  say,
+  type PageFrame,
+} from './start-elements';
 
 const log = createLogger('SettingsModal');
 
@@ -629,8 +635,8 @@ function refreshControlStates(): void {
 }
 
 const positionOf = (input: HTMLInputElement | HTMLSelectElement): string =>
-  input.type === 'checkbox'
-    ? String((input as HTMLInputElement).checked)
+  input instanceof HTMLInputElement && input.type === 'checkbox'
+    ? String(input.checked)
     : input.value;
 
 /** Everything on the page that follows from the controls: the reasons, the
@@ -692,7 +698,7 @@ function renderPage(root: HTMLElement): PageFrame {
   const parts = pageFrame(root, 'Settings');
   parts.root.querySelector('.start-back')!.id = 'btn-settings-close';
   parts.go.id = 'btn-settings-save';
-  const reset = el('button', 'start-quiet', 'Reset to defaults');
+  const reset = element('button', 'start-quiet', 'Reset to defaults');
   reset.type = 'button';
   reset.id = 'btn-settings-reset';
   root.append(reset);

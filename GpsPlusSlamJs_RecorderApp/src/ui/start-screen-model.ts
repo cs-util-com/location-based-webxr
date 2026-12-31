@@ -63,7 +63,7 @@ export interface StartRow {
 }
 
 /** A settled need, folded into a small sign in the panel's head. */
-export interface StartSign {
+interface StartSign {
   readonly need: StartNeed;
   readonly left: boolean;
   readonly label: string;
