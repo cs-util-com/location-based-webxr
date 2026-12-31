@@ -638,6 +638,40 @@ describe("the height of an item at the ring", () => {
     },
   );
 
+  // Why: a model that reaches under its pose is over the floor by its pose, not
+  // by its lower edge. Pushed into the ground its record says where that is,
+  // and the floor seen before was forgotten: after the Undo the model counted
+  // as raised by all it reaches down, and stood that much too high at the ring.
+  it.each(
+    [0.2, 0.35, 0.5, 1].flatMap((reachM) =>
+      [0, 60].flatMap((frames) =>
+        [0, 0.5].map((raisedM) => ({ reachM, frames, raisedM })),
+      ),
+    ),
+  )(
+    "is the same after a push into the ground and an Undo out of sight (reaches $reachM m under its pose, raised $raisedM m, looked for $frames frames)",
+    ({ reachM, frames, raisedM }) => {
+      const page = setUp();
+      page.page.surfaceAt = floorOf(page, () => 0);
+      const stand = page.stands.get("free-model")!;
+      stand.at[1] = raisedM;
+      page.roots.get("free-model")!.position.y = raisedM;
+      body(page, "free-model", 2, -reachM);
+      page.take("free-model");
+      const before = [...stand.at] as Nue;
+      const first = at(page, "free-model");
+      expect(first).toBeCloseTo(RING + raisedM, 6);
+      page.drag(pair(160), pair(160, 0, 400));
+      expect(stand.groundM).toBeGreaterThan(0);
+      for (let n = 0; n <= frames; n++) page.frame();
+
+      page.page.surfaceAt = () => null;
+      Object.assign(stand, { at: before, groundM: null });
+      page.frame();
+      expect(at(page, "free-model")).toBeCloseTo(first!, 6);
+    },
+  );
+
   // Why: a tap that seems to do nothing is made again at once. The next look
   // at the ground was up to half a second away, and till then the item counted
   // as one that stands.

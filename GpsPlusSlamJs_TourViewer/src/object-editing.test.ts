@@ -206,7 +206,7 @@ describe("wireObjectEditing report", () => {
 
   /** A long text and a pin on the page, the list's renders, the holds
    *  armed, and (with `slow`) draft writes that wait for `land`. */
-  function reportHarness(slow = false) {
+  function reportHarness(slow = false, draw: () => void = () => undefined) {
     const ctx = createTourViewerSession();
     const text: TourObject = {
       id: "door",
@@ -260,7 +260,7 @@ describe("wireObjectEditing report", () => {
           hold.over = true;
         };
       },
-      syncPreviews: () => undefined,
+      syncPreviews: draw,
       renderAuthorReadout: () => undefined,
     });
     return {
@@ -290,6 +290,31 @@ describe("wireObjectEditing report", () => {
       },
     };
   }
+
+  // Why this test matters: the undo is in the tour before the scene is drawn.
+  // An error of the drawing that ended it there would leave the creator
+  // without a word, also about a backup that failed.
+  it.each([
+    [true, /^Restored the long text\.$/],
+    [false, /^Restored the long text, but this device could not/],
+  ])(
+    "says how a delete's undo ended though drawing the scene threw (backed up: %s)",
+    async (ok, said) => {
+      let broken = false;
+      const h = reportHarness(true, () => {
+        if (broken) throw new Error("no scene");
+      });
+      h.handlers().remove("door");
+      await h.landOne(0, true);
+      broken = true;
+      expect(h.models.at(-1)!.undo).toBe(true);
+      h.handlers().undo();
+      expect(h.note()).toBe("Restoring the long text…");
+      await h.landOne(1, ok);
+      await h.landOne(2, ok);
+      expect(h.note()).toMatch(said);
+    },
+  );
 
   it("keeps a held Undo, and says the report once the hold ends", async () => {
     const h = reportHarness();

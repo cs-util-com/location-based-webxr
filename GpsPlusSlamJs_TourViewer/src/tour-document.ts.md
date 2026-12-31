@@ -492,6 +492,9 @@ geo?, after?, what })` - a copy inserted after the original (after
     it), as one step: its items move rigidly with it and keep their
     poses in it (written ones follow the frame's folder by themselves;
     those with an entry are moved through the old and the new folders).
+    Raised where they stand, they come out of the ground
+    (`posedInGround`): each whose `groundM` changes gets an entry, and
+    the draft its record, before the settings record with the folder.
     Refused (the same state): an unknown station or
     folder, a pose the format would refuse (`parseTourLocalPose`), an
     unchanged pose, or one that takes any of its items past the

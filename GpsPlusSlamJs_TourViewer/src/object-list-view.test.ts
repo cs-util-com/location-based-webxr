@@ -68,6 +68,18 @@ describe("the object list's question", () => {
   });
 });
 
+describe("the note's Undo", () => {
+  // Why this test matters: an older action's failed backup can stand beside
+  // it, naming another change. Only the button itself says what it takes back.
+  it("names what it takes back: the delete", () => {
+    const { container, view } = viewed();
+    view.render({ ...MODEL, note: 'Changed to "Mill", but …', undo: true });
+    const undo = inside(container, "object-undo");
+    expect(undo.hidden).toBe(false);
+    expect(undo.textContent).toBe("Undo delete");
+  });
+});
+
 describe("the selected item's card in AR", () => {
   const geo = { lat: 47.5, lon: 8.7, alt: 400, headingDeg: 0 };
   const item = (kind: string, view: string) =>

@@ -52,11 +52,14 @@ function setUp({
   ring = { north: 3, east: 1 },
   creator = { north: 0, east: 0 },
   yawDeg = 0,
+  draw = () => undefined,
 }: {
   readonly ring?: At;
   readonly creator?: At | null;
   /** The world group's turn about up against odometry. */
   readonly yawDeg?: number;
+  /** Draws the scene. */
+  readonly draw?: () => void;
 } = {}) {
   const ctx = createTourViewerSession();
   ctx.session = {} as never;
@@ -109,7 +112,7 @@ function setUp({
     dom: dom as unknown as CreatorPlacementDom,
     alignmentPicks: { notePlaced: vi.fn(), noteStation: vi.fn() },
     draft: { warnNoBackup: vi.fn() },
-    previews: { sync: vi.fn() },
+    previews: { sync: draw },
     alignmentInfo: () => ({
       hasMatrix: true,
       sampleCount: page.fixes,
@@ -241,6 +244,21 @@ describe("an item placed at the ring", () => {
     const { placement, entries } = setUp({ creator });
     placement.placeNew(item);
     expect(entries()[0]?.placement?.facing).toBe("geo");
+  });
+
+  // Why this test matters: the item is in the tour before it is drawn. Without
+  // the words and the Undo the creator would place it a second time.
+  it("is said, offered for Undo and selected though drawing the scene threw", async () => {
+    const { ctx, placement, offers, selected, entries } = setUp({
+      draw: () => {
+        throw new Error("no scene");
+      },
+    });
+    expect(placement.placeNew(video)).toBeNull();
+    expect(ctx.placementNote).toMatch(/^Video placed.* 1 item placed\.$/);
+    expect(selected).toHaveBeenCalledWith("clip");
+    await expect(offers[0]?.run(false)).resolves.toBe(true);
+    expect(entries()).toEqual([]);
   });
 
   it("is selected at once and named in the note", () => {
