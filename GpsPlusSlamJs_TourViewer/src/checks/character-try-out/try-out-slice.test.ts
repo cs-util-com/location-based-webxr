@@ -89,6 +89,7 @@ describe("what is compared", () => {
     expect(besideShown(state())).toBe("old");
   });
 
+  // Why: a broken picture must not leave the other one alone on the stage.
   it("has a built-in one when no other saved one can be read", () => {
     read(null);
     show("new");
@@ -97,6 +98,7 @@ describe("what is compared", () => {
     expect(besideShown(state())).toBe(KING_ID);
   });
 
+  // Why: until then the old drawing is seen, and would be judged as the new one.
   it("asks to wait until the skeletons are made", () => {
     compare();
     const waiting = hintOf(state());
