@@ -456,6 +456,30 @@ describe("mountGlobeViewAir", () => {
     expect(fakes.patched).toEqual([own]);
   });
 
+  // Why this test matters: a city's water has no tile that loads. Unhazed it
+  // mirrors one flat light instead of the sky and is dark to the horizon.
+  it("hazes an object that is there already, and none after its end", () => {
+    const fakes = fakeDrawers();
+    const air = mountGlobeViewAir(fakeView(100), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    const water = new THREE.Group();
+    air.hazeObject(water);
+    const heard: THREE.Object3D[] = [];
+    const [set] = fakes.patched as unknown as {
+      addEventListener(
+        type: "load-model",
+        hear: (event: { scene: THREE.Object3D }) => void,
+      ): void;
+    }[];
+    set!.addEventListener("load-model", ({ scene }) => heard.push(scene));
+    expect(heard).toEqual([water]);
+    air.dispose();
+    air.hazeObject(water);
+    expect(fakes.patched).toHaveLength(1);
+  });
+
   // Why this test matters: a globe's first tiles lie tens of km under the
   // ground they stand for. Hazed by their own distance they are a bright blue
   // ring around a hazed scene, so each frame says where the ground is, in the

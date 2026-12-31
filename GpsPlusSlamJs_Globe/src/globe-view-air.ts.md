@@ -54,6 +54,8 @@
       until the relief's whole view is in, and stay it where a tile of it
       fails; without it the hazed scene stands in them as a dark square.
       Call it after the stencil fill's listener (`mountGlobeRelief`).
+    - `hazeObject(object)`: the haze on one object that is there already, such as
+      a city's water, which mirrors the haze's sky.
     - `setClouds(on)`: the heavy clouds' switch (nothing without them).
     - `cloudShell()`: the clouds' `shell()`, or null without the clouds.
     - `state()`: `{ weight, observerKm, groundSky, clouds }` (`clouds`:

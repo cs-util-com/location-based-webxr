@@ -1,6 +1,8 @@
-import { cityGround, enuFrameAt, type OsmFeature } from "osm-h3";
 import { describe, expect, it } from "vitest";
 
+import { cityGround } from "../mesh/city.js";
+import { enuFrameAt } from "../mesh/enu.js";
+import type { OsmFeature } from "../model/osm-feature.js";
 import { buildCityWater } from "./city-water.js";
 
 const frame = enuFrameAt({ lat: 50, lng: 7 });

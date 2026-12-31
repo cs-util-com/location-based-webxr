@@ -332,6 +332,11 @@ export interface CityData {
   readonly features: readonly OsmFeature[];
   /** The frame at the target and the heights under it (`buildCity`'s input). */
   readonly ground: CityGround;
+  /**
+   * The grid `ground` samples, level under the water: what the exact water is
+   * laid on (`buildCityWater`).
+   */
+  readonly grid: HeightfieldData;
   /** The height at the target, metres (the tiles' datum plus the option's). */
   readonly groundM: number;
   /**
@@ -667,11 +672,11 @@ export function loadCityData(
   const groundOf = (
     grid: HeightfieldData,
     features: readonly OsmFeature[],
-  ): CityGround => {
+  ): Pick<CityData, "ground" | "grid"> => {
     const { frame } = plan.window;
     const water = levelledByAmong(features);
     const level = levelWater(grid, frame, water, tiles.results.keys());
-    return cityGround(frame, heightfieldFrom(level));
+    return { ground: cityGround(frame, heightfieldFrom(level)), grid: level };
   };
 
   let delivered = -1;
@@ -689,7 +694,7 @@ export function loadCityData(
     options.onData({
       stage,
       features,
-      ground: groundOf(grid, features),
+      ...groundOf(grid, features),
       groundM,
       window: windowOf([...tiles.results.keys()]),
       tiles: { loaded: size, missing: [...tiles.missing] },

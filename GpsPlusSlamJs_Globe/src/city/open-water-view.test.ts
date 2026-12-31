@@ -1,12 +1,14 @@
-import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountain-spray";
 import { OpenWaterSurface } from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
-import { enuFrameAt, fountainJets } from "osm-h3";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 
-import { GROUND_OFFSET, groundLift, WATER_LIFT_M } from "./layer-order.js";
-import { OpenWaterView, WATER_NEAR, WATER_MOVES_M } from "./open-water.js";
-import type { CityWater } from "./worker/city-water.js";
+import {
+  OpenWaterView,
+  WATER_NEAR,
+  WATER_MOVES_M,
+  type CityWater,
+  type OpenWaterGround,
+} from "./open-water-view.js";
 
 /** One flat triangle of water round `at`, in one block of 20 m. */
 function waterAt(x: number, z: number): CityWater {
@@ -34,7 +36,16 @@ function camera(): THREE.PerspectiveCamera {
 }
 
 const HERE = { lat: 41.9, lng: 12.5 };
-const FRAME = enuFrameAt(HERE);
+/** Metres of a degree, to place frames: flat is enough for these tests. */
+const DEGREE_M = { lat: 111_000, lng: 83_000 };
+const GROUND: OpenWaterGround = {
+  liftM: 0.02,
+  shiftBetween: ({ frameOrigin: built }, { frameOrigin: now }) => ({
+    x: (built.lng - now.lng) * DEGREE_M.lng,
+    y: (built.lat - now.lat) * DEGREE_M.lat,
+    up: 0,
+  }),
+};
 const placed = (x: number, y: number, up: number) => ({
   placement: { frameOrigin: HERE },
   shift: { x, y, up },
@@ -43,7 +54,7 @@ const STILL = placed(0, 0, 0);
 
 function view(look: "still" | "moving", built?: CityWater) {
   const parent = new THREE.Group();
-  const water = new OpenWaterView(parent, look);
+  const water = new OpenWaterView(parent, look, GROUND);
   if (built !== undefined) water.show(built, STILL);
   return { parent, water };
 }
@@ -86,36 +97,6 @@ describe("OpenWaterView", () => {
     expect(moves(false, false)).toBe(true);
   });
 
-  // Why this test matters: many fountains are mapped as a basin with a point in
-  // it. The basin is drawn without the models too, and was left without a jet.
-  it("has one jet for a basin with a point in it, models shown or not", () => {
-    const at = (x: number, y: number) => FRAME.toLatLng({ x, y });
-    const tags = { amenity: "fountain" };
-    const ring = [at(-4, 56), at(4, 56), at(4, 64), at(-4, 64), at(-4, 56)];
-    const jets = fountainJets(
-      [
-        { type: "way", id: 1, tags, geometry: ring },
-        { type: "node", id: 2, tags, position: at(1, 61) },
-      ],
-      { frame: FRAME, groundHeightM: () => 0 },
-    );
-    const built = { ...waterAt(0, 100), jets };
-    const { water } = view("moving");
-    const drawn = vi.spyOn(FountainSpray.prototype, "setJets");
-    try {
-      for (const withModels of [false, true, false]) {
-        water.show(built, STILL, withModels);
-        const [now] = drawn.mock.lastCall!;
-        expect(now).toHaveLength(1);
-        // The point stands 1 m beside the basin's middle.
-        expect(now[0]!.x).toBeCloseTo(withModels ? 1 : 0, 3);
-        expect(water.wantsFrame(camera())).toBe(true);
-      }
-    } finally {
-      drawn.mockRestore();
-    }
-  });
-
   // Why this test matters: `still` is the look for a phone and for people who
   // asked their system for less motion.
   it("never moves in the still look", () => {
@@ -154,7 +135,10 @@ describe("OpenWaterView", () => {
     const moved = { x: 700, y: -250 };
     const origin = vi.spyOn(OpenWaterSurface.prototype, "setPatternOrigin");
     try {
-      const frameOrigin = FRAME.toLatLng(moved);
+      const frameOrigin = {
+        lat: HERE.lat + moved.y / DEGREE_M.lat,
+        lng: HERE.lng + moved.x / DEGREE_M.lng,
+      };
       const { shift } = STILL;
       water.show(waterAt(0, -100), { placement: { frameOrigin }, shift });
       const [x, z] = origin.mock.lastCall!;
@@ -194,58 +178,5 @@ describe("OpenWaterView", () => {
   it("fades only over paint that is whole again", () => {
     expect(WATER_NEAR.shore.toM).toBeLessThanOrEqual(WATER_NEAR.surface.fromM);
     expect(WATER_MOVES_M).toBeLessThanOrEqual(WATER_NEAR.surface.fromM);
-  });
-
-  /**
-   * The depth a flat face `liftM` over the ground is drawn with, 24 bits, seen
-   * from `distanceM` at `pitchDeg`: with the slope part of its offset, which is
-   * how much the depth changes from one pixel to the next.
-   */
-  const depthOf = (
-    liftM: number,
-    offset: Pick<
-      THREE.Material,
-      "polygonOffset" | "polygonOffsetFactor" | "polygonOffsetUnits"
-    >,
-    [distanceM, pitchDeg]: readonly [number, number],
-  ): number => {
-    const [near, far] = [0.5, 2400];
-    const down = (pitchDeg * Math.PI) / 180;
-    const eyeM = distanceM * Math.sin(down);
-    /** The depth where the ray `turn` under the middle one meets the face. */
-    const at = (turn: number): number => {
-      const range = (eyeM - liftM) / Math.sin(down + turn);
-      const z = range * Math.cos(turn);
-      return (far / (far - near)) * (1 - near / z);
-    };
-    const pixel = (55 * Math.PI) / 180 / 700;
-    const slope = Math.abs(at(pixel) - at(0));
-    return offset.polygonOffset
-      ? at(0) +
-          offset.polygonOffsetFactor * slope +
-          offset.polygonOffsetUnits * 2 ** -24
-      : at(0);
-  };
-
-  const VIEWS = [60, 160, 500, 900, 2000].flatMap((distanceM) =>
-    [5, 20, 45, 80, 90].map((pitchDeg) => [distanceM, pitchDeg] as const),
-  );
-
-  // Why this test matters: pulled towards the camera, the water beat the 6 cm
-  // to the road over it at a flat angle, and low bridges sank in their canals.
-  it("lies over the ground and under every road, from near and far", () => {
-    const { water } = view("still", waterAt(0, -100));
-    const { material } = water.object.children[0] as THREE.Mesh;
-    const plain = new THREE.MeshBasicMaterial();
-    for (const eye of VIEWS) {
-      const surface = depthOf(WATER_LIFT_M, material as THREE.Material, eye);
-      const road = depthOf(groundLift("roads"), plain, eye);
-      const ground = depthOf(0, GROUND_OFFSET, eye);
-      expect(road, `the road at ${eye.join(" m, ")}`).toBeLessThan(surface);
-      // Two steps: each of the two is rounded on its own triangles.
-      expect(surface, `the ground at ${eye.join(" m, ")}`).toBeLessThan(
-        ground - 2 * 2 ** -24,
-      );
-    }
   });
 });

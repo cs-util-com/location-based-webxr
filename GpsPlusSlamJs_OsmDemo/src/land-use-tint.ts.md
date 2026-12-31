@@ -62,7 +62,8 @@ control.setAppearance("ramp"); // hidden
 ## The shore: `setShore()`
 
 `setShore({ fromM, toM } | undefined)` - where the water's shore is drawn as
-land, because the exact water lies over it (`open-water.ts`). Kept and handed to
+land, because the exact water lies over it (`OpenWaterView` of
+`gps-plus-slam-globe/city`). Kept and handed to
 every later tint; a tint without a shore ignores it. Tested by "is kept for every
 later paint, and given back".
 

@@ -190,7 +190,7 @@ describe("the clouds' shadows (`?cloudshadow`)", () => {
 });
 
 describe("the exact water near the camera", () => {
-  // WHY: `open-water.ts` is tested without a GPU; these lines sit in a class
+  // WHY: `OpenWaterView` is tested without a GPU; these lines sit in a class
   // that needs one. Without the question the water stands still at rest, and a
   // frame asked for without it is the endless loop this view must not have.
   it("asks for the next frame of a resting view only while water moves in it", () => {
@@ -278,7 +278,11 @@ describe("the world around the city", () => {
     const globe = /^import (?!type )[^;]*?from "\.\/world-globe\.js";/m;
     for (const source of [SOURCE, main, read("world-trial.ts")]) {
       expect(source).not.toMatch(globe);
-      expect(source).not.toMatch(/^import [^;]*?from "gps-plus-slam-globe/m);
+      // `/city` is the drawn city alone: its own test holds it free of the
+      // globe's code.
+      expect(source).not.toMatch(
+        /^import [^;]*?from "gps-plus-slam-globe(?!\/city")/m,
+      );
     }
   });
 });

@@ -23,6 +23,7 @@ import {
   WriteHold,
   browserPngDecoder,
   buildCity,
+  buildCityWater,
   cityDataPlan,
   createCachingTileFetch,
   createCityTileSource,
@@ -56,6 +57,7 @@ const core = createCityWorkerCore({
     browserPngDecoder,
     loadCityData,
     buildCity,
+    buildCityWater,
   },
   userAgent: CITY_WORKER_USER_AGENT,
   // The project's tile host first (the library's `StaticTileSource`), as
