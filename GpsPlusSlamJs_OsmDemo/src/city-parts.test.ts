@@ -269,6 +269,39 @@ describe("CityParts", () => {
     expect(new Set(places)).toEqual(new Set([40]));
   });
 
+  // WHY: a cell that left or failed is still drawn, last of all, until its gap
+  // is filled. What it says about others' markers is of an older build, on
+  // the ground of that time, and must not win over the current cells.
+  it("does not let a part that is no longer held settle a marker", () => {
+    const [cafe] = fullPart("a").poi;
+    const better = (groundHeightM: number) => [{ ...cafe!, groundHeightM }];
+    const parts = [
+      cityPart({ cell: "a", poi: [cafe!] }),
+      cityPart({ cell: "b", settledPoi: better(30) }),
+      cityPart({ cell: "c", settledPoi: better(40) }),
+    ];
+    const root = new THREE.Group();
+    const city = new CityParts(root);
+    const heightsWith = (cells: string[]) => {
+      const held: HeldCity = { ...EMPTY_CITY, parts, cells };
+      city.draw(placedCity(held, HERE), OPTIONS);
+      const matrix = new THREE.Matrix4();
+      return root.children
+        .filter((o) => o.userData["cityLayer"] === "poi")
+        .map((o) => {
+          (o as THREE.InstancedMesh).getMatrixAt(0, matrix);
+          return Math.round(
+            new THREE.Vector3().setFromMatrixPosition(matrix).y,
+          );
+        });
+    };
+    const all = heightsWith(["a", "b", "c"]);
+    // THE SAME PARTS, only no longer held: that alone has to redraw them.
+    const left = heightsWith(["a", "b"]);
+    expect(all.length).toBeGreaterThan(0);
+    expect(left).toEqual(all.map((y) => y - 10));
+  });
+
   // WHY: the AR sight limit and the picking walk the root's children, one
   // level deep; a group per part would hide every building from both.
   it("puts every object directly under the root", () => {

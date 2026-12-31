@@ -18,7 +18,7 @@ that has the object draws it, and which one is first hangs on where the user sta
   around the object lacks nothing, so no other one knows it better.
 - **One answer for every order.** Each cell in the order sends the marker again only when
   it knows better than all before it (`settledPoi`, `protocol.ts`), and the page takes the
-  last one (`city-parts.ts`). That is the cell with the widest margin of all that hold the
+  last one of the cells it still holds (`city-parts.ts`). That is the cell with the widest margin of all that hold the
   object, or one with the full margin, which gives the same.
 - No earlier cell is built again for it. Until the better cell has arrived the marker
   stands as the first one knows it, and turns once.
