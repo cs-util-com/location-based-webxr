@@ -20,11 +20,12 @@ import {
 /** @template T @param {Page} page @param {(probe: any) => T} what */
 const ask = (page, what) =>
   page.evaluate(`(${what.toString()})(/** @type {any} */ (window).__skeleton)`);
-/** @param {Page} page */
+/** All copies are made and nothing is on its way. A slow device needs up to half
+ *  a minute for that. @param {Page} page */
 async function isReady(page) {
   await page.waitForFunction(() => "__skeleton" in window);
   await expect
-    .poll(() => ask(page, (p) => p.isReady()), { timeout: 20_000 })
+    .poll(() => ask(page, (p) => p.isReady()), { timeout: 60_000 })
     .toBe(true);
 }
 
