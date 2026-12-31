@@ -4926,6 +4926,42 @@ describe(
         expect(a.dom.undoLabel.textContent).toBe("Undo");
       });
 
+      // Why: the document has the undo before the scene is drawn. An error
+      // of the drawing must not take the outcome away, least of all that the
+      // undo has no backup copy.
+      it.each([
+        [false, /^"Gate 2" is back where it stood\.$/],
+        [true, /^"Gate 2" is back where it stood, but this device could not/],
+      ])(
+        "is said though the scene cannot be drawn (backup refused: %s)",
+        async (refuse, said) => {
+          const slow = slowDraftStore();
+          const a = await withHostedTour([hostedPin("h1", "Gate")], slow.store);
+          await slow.release();
+          // An edited one: its undone Move writes its record again.
+          a.dom.objectList.listHandlers!.editText("h1", "Gate 2");
+          await slow.release();
+          a.setReticle([9, 0, 4]);
+          a.dom.objectList.listHandlers!.move("h1");
+          await flush();
+          await slow.release();
+          slow.mode.refuse = refuse;
+          a.drawing.fails = () => {
+            throw new Error("the scene is gone");
+          };
+          const spy = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => undefined);
+          a.dom.undoButton.click();
+          a.drawing.fails = () => undefined;
+          expect(spy, "the error is logged").toHaveBeenCalled();
+          spy.mockRestore();
+          await slow.release();
+          expect(a.dom.objectList.lastModel?.note).toMatch(said);
+          expect(a.dom.undoLabel.textContent).toBe("Undo");
+        },
+      );
+
       // Why: the async-UI rule. The chip runs until the draft's writes
       // landed, a refused write is said, and the move's own outcome,
       // arriving after the undo, must not claim that the item moved.
@@ -6821,6 +6857,86 @@ describe(
       expect(failed.logged).toEqual([failed.hosted]);
     });
 
+    // Why: a Finish that improves a code and then fails leaves the creator in
+    // AR beside the items of the file that went along with the code. Drawn
+    // through the code's old pose they stand turned by its correction, and a
+    // "Move to the ring" then turns the item away from what the creator saw.
+    // Swept, as the error is the code's turn.
+    it.each(
+      [0, 5, 10, 20, 30].flatMap((yawDeg) =>
+        ["photo", "pin"].map((what) => ({ yawDeg, what })),
+      ),
+    )(
+      "a failed Finish and a Move after it leave a hosted $what facing as before: code turned $yawDeg degrees",
+      async ({ yawDeg, what }) => {
+        const { a, stored } = await secondVisit({
+          yawDeg,
+          northM: 3,
+          walkM: 30,
+        });
+        const near = a.ctx.tourDocument
+          .entries()
+          .find(
+            (p) => p.object.kind === "shortText" && p.object.caption === "near",
+          )!.object;
+        const photo = {
+          id: near.id,
+          kind: "picture",
+          view: "plane",
+          image: "x",
+          widthM: 1,
+          imageAsset: {
+            id: "x",
+            path: "content/x.jpg",
+            kind: "image",
+            width: 4,
+            height: 3,
+          },
+          geo: near.geo,
+        } as unknown as TourObject;
+        hostInstead(a, tourOf([what === "photo" ? photo : near]));
+        await openFinishableTour(a);
+        a.setup.renderAuthorReadout();
+        // As the headset sees it: in the visit's odometry.
+        const facing = () => {
+          a.scene.updateMatrixWorld(true);
+          const turn = a.ctx.placedPreviews
+            .get(near.id)!
+            .root.getWorldQuaternion(new Quaternion())
+            .premultiply(a.world.getWorldQuaternion(new Quaternion()).invert());
+          const v = new Vector3(0, 0, 1).applyQuaternion(turn);
+          return (Math.atan2(v.z, v.x) * 180) / Math.PI;
+        };
+        const before = facing();
+        const read = vi
+          .spyOn(a.ctx.session!, "readWholeArchive")
+          .mockRejectedValue(new Error("offline"));
+        tourManifestIs(a.ctx, "settled");
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        read.mockRestore();
+        expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        expect(
+          Math.abs(angleDiffDeg(facing(), before)),
+          "after the failed Finish",
+        ).toBeLessThan(1e-2);
+
+        a.setReticle([4, 0, 1]);
+        a.dom.objectList.listHandlers!.move(near.id);
+        await flush();
+        if (a.dom.objectList.lastModel?.question != null) {
+          a.dom.objectList.listHandlers!.answer(true);
+          await flush();
+        }
+        expect(itemOf(a, near.id).geo, "the Move landed").not.toEqual(near.geo);
+        expect(
+          Math.abs(angleDiffDeg(facing(), before)),
+          "after the Move",
+        ).toBeLessThan(1e-2);
+      },
+    );
+
     // Why: the result screen speaks of what was done. A settle that failed
     // improved nothing, and a creator who reads that it did checks nothing.
     it.each([false, true])(
@@ -7288,6 +7404,164 @@ describe(
         );
       },
     );
+
+    // Why: the creator can take the code's improvement back only through the
+    // strip's Undo. A settle that waited for the question about older work
+    // must offer it once it lands, and one that was dropped must not: there
+    // is nothing to take back, or another step would go. Swept, as the offer
+    // rests on the code's change.
+    it.each(
+      [0.5, 3, 10].flatMap((northM) =>
+        [true, false].map((lands) => ({ northM, lands })),
+      ),
+    )(
+      "offers the Undo of a settle that waited only once it landed (code moved $northM m, lands: $lands)",
+      async ({ northM, lands }) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM,
+          walkM: 30,
+        });
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        a.endVisit();
+        await flush();
+        const label = () => a.dom.undoLabel.textContent;
+        expect(draftGate.waiting()).toBe(true);
+        expect(label(), "while it waits").toBe("Undo");
+        draftGate[lands ? "release" : "drop"]();
+        await flush();
+        a.beginVisit();
+        a.setup.renderAuthorReadout();
+        expect(label()).toBe(lands ? "Undo: the code's improvement" : "Undo");
+        expect(a.dom.undoButton.disabled).toBe(!lands);
+        if (!lands) return;
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+
+        a.dom.undoButton.click();
+        await flush();
+        expect(a.codes.savedText(stored.id)).toBe(stored.json);
+        expect(a.dom.objectList.lastModel?.note).toBe(
+          "Undone: the code's improvement - the code and everything that moved with it are back where they were.",
+        );
+      },
+    );
+
+    // Why: a recording is read to find out what a visit did. A settle that
+    // waits and is then dropped changed no code, so the recording must not
+    // say that it was applied, and must say it once it lands.
+    it.each([true, false])(
+      "records a settle that waited as applied only once it landed (%s)",
+      async (lands) => {
+        const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        const count = () =>
+          a.dispatched.filter((x) => x.type === "tourAuthoring/settled").length;
+        const before = count();
+        a.endVisit();
+        await flush();
+        const last = () =>
+          a.dispatched.filter((x) => x.type === "tourAuthoring/settled").at(-1)
+            ?.payload;
+        expect(last()).toMatchObject({
+          waits: true,
+          codePosition: { decision: { kind: "replace" }, applied: false },
+          codePositions: [{ applied: false }],
+        });
+        draftGate[lands ? "release" : "drop"]();
+        await flush();
+        expect(count()).toBe(before + (lands ? 2 : 1));
+        expect(codePosition(a)?.applied).toBe(lands);
+        expect(Object.hasOwn(last() as object, "waits")).toBe(!lands);
+      },
+    );
+
+    // Why: a failed Finish's settle and the visit's end are two steps. An
+    // undo of the second leaves the code where the first put it, so an offer
+    // of "the code's improvement" would promise what it does not do. With
+    // the question about older work open it is as without it.
+    it.each([true, false])(
+      "offers no Undo of the settle after a failed Finish (it waited: %s)",
+      async (waits) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM: 3,
+          walkM: 30,
+        });
+        await openFinishableTour(a);
+        const { draftGate } = a.ctx.store;
+        if (waits) draftGate.hold(() => undefined);
+        const read = vi
+          .spyOn(a.ctx.session!, "readWholeArchive")
+          .mockRejectedValue(new Error("offline"));
+        tourManifestIs(a.ctx, "settled");
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        read.mockRestore();
+        a.endVisit();
+        await flush();
+        expect(draftGate.waiting()).toBe(waits);
+        draftGate.release();
+        await flush();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        a.beginVisit();
+        a.setup.renderAuthorReadout();
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      },
+    );
+
+    // Why: a failed Finish leaves its settle to be made again, so an Undo of
+    // it would be reversed without a word when the visit ends. That holds too
+    // when the settle waited and lands after the failure, still in the visit.
+    it.each([0.5, 3, 10])(
+      "offers no Undo of a waiting settle that lands after its Finish failed (code moved %s m)",
+      async (northM) => {
+        const { a, stored } = await secondVisit({
+          yawDeg: 20,
+          northM,
+          walkM: 30,
+        });
+        await openFinishableTour(a);
+        const { draftGate } = a.ctx.store;
+        draftGate.hold(() => undefined);
+        const read = vi
+          .spyOn(a.ctx.session!, "readWholeArchive")
+          .mockRejectedValue(new Error("offline"));
+        tourManifestIs(a.ctx, "settled");
+        a.dom.finishButton.click();
+        await finished(a.ctx);
+        read.mockRestore();
+        draftGate.release();
+        await flush();
+        a.setup.renderAuthorReadout();
+        expect(a.codes.savedText(stored.id)).not.toBe(stored.json);
+        expect(a.dom.undoLabel.textContent).toBe("Undo");
+      },
+    );
+
+    // Why: the Undo takes back the tour's last step. A change that waited
+    // behind the settle lands after it, so an offer named after the code
+    // would take that change back instead.
+    it("offers no Undo of a settle that waited when a later change landed with it", async () => {
+      const { a } = await secondVisit({ yawDeg: 20, northM: 3, walkM: 30 });
+      const { draftGate } = a.ctx.store;
+      draftGate.hold(() => undefined);
+      a.endVisit();
+      await flush();
+      const far = a.ctx.tourDocument
+        .objects()
+        .find((o) => o.object.kind === "shortText")!.object;
+      a.ctx.tourDocument.edit(
+        { ...far, caption: "Gate" } as TourObject,
+        'the text of "Gate"',
+      );
+      draftGate.release();
+      await flush();
+      a.beginVisit();
+      a.setup.renderAuthorReadout();
+      expect(a.dom.undoLabel.textContent).toBe("Undo");
+    });
 
     // Why: a settle that waits for the question about older work turns the
     // stations an improved code takes along when it lands, with a pin of the
@@ -9041,6 +9315,45 @@ describe(
       expect(a.dom.status.textContent).toContain("offline");
     });
 
+    // Why: a Finish waits for a measurement in flight, so a tap on the retry
+    // did nothing then. An enabled button that does nothing reads as broken.
+    it("keeps the retry of a failed Finish off while a code is measured, and on after it", async () => {
+      const a = authoring();
+      await openFinishableTour(a);
+      await a.mint();
+      vi.spyOn(a.ctx.session!, "readWholeArchive").mockRejectedValueOnce(
+        new Error("offline"),
+      );
+      a.dom.finishButton.click();
+      await finished(a.ctx);
+      expect(a.dom.finishButton.disabled).toBe(false);
+      let release: () => void = () => undefined;
+      // The first id call sees the code, the second one measures it.
+      idHold.pass = 1;
+      idHold.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        a.seeTheCode(undefined, `${TEXT}&n=2`);
+        await vi.waitFor(() => {
+          expect(idHold.held).toBeGreaterThan(0);
+        });
+        a.setup.renderAuthorReadout();
+        expect(a.dom.finishButton.disabled).toBe(true);
+        idHold.gate = null;
+        release();
+        await vi.waitFor(() => {
+          expect(a.dom.finishButton.disabled).toBe(false);
+        });
+        expect(a.dom.status.textContent).toContain("offline");
+      } finally {
+        idHold.gate = null;
+        idHold.held = 0;
+        idHold.pass = 0;
+        release();
+      }
+    });
+
     it("keeps a visit with no fix and no code out of the visit log", async () => {
       const store = memoryDraftStore();
       const { files } = store;
@@ -10644,6 +10957,27 @@ describe(
       expect(lastPhoto(a).station).not.toBe(nearby);
       expect(a.ctx.placementNote).toMatch(/^Photo placed/);
       expect(a.ctx.tourDocument.newStationArmed()).toBe(false);
+    });
+
+    // Why: the photo is in the tour before it is drawn. With "Capturing…"
+    // left standing the creator would take it a second time.
+    it("a photo is said to be placed though the scene cannot be drawn", async () => {
+      const a = authoring();
+      await a.mint();
+      a.encodes.hold = true;
+      a.tapPhoto(CAMERA);
+      a.drawing.fails = () => {
+        throw new Error("the scene is gone");
+      };
+      const spy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      for (const land of a.encodes.waiting.splice(0)) land();
+      await flush();
+      expect(spy, "the error is logged").toHaveBeenCalled();
+      spy.mockRestore();
+      expect(lastPhoto(a)).toBeDefined();
+      expect(a.ctx.placementNote).toMatch(/^Photo placed/);
     });
 
     it("armed at the tap, the photo starts its station even when the AR visit ends during its encode", async () => {

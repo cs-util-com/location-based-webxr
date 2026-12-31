@@ -19,6 +19,7 @@
 import type { CreatorDocument } from "./creator-document.js";
 import { FINISH_RUNS_WAIT } from "./finish-status.js";
 import {
+  follow,
   NOT_BACKED_UP,
   SAVED_AT_NEXT_FINISH,
   type WrittenOutcome,
@@ -193,14 +194,18 @@ export function undoSettle(deps: {
     return null;
   }
   const back = wentBack(before, tour.state());
-  deps.log({
-    arVisitIndex: deps.visit,
-    settledVisitIndex: deps.settledVisit,
-    atMs: Date.now(),
-    what: target,
-    ...back,
+  follow(() => {
+    deps.log({
+      arVisitIndex: deps.visit,
+      settledVisitIndex: deps.settledVisit,
+      atMs: Date.now(),
+      what: target,
+      ...back,
+    });
   });
-  deps.changed();
+  follow(() => {
+    deps.changed();
+  });
   return deps.sayWritten(undone.backedUp, (ok) => ({
     text: [
       ok

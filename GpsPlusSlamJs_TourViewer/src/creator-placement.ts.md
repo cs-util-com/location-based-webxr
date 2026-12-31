@@ -90,6 +90,10 @@ each placement.
     (a picture, a video). The recording's record keeps the ring's own place.
   - **One Undo**, while nothing came after it: the item goes, and with it a
     station it started. It is that visit's: the visit's end lets it go.
+  - **It is said, offered and selected though the scene cannot be drawn**, and
+    a photo and the Undo likewise: an error of the recording's log or of the
+    drawing is logged and not thrown on (`object-editing.ts` `follow`), for the
+    tour has the item.
 - A placement that waits for the draft question (`held`,
   `draft-edit-gate.ts`) gets no refusal note from `placeInTour`, which
   returns null for it, as for one that landed (else the reason it did not):
@@ -270,7 +274,7 @@ each placement.
 
 `creator-placement.test.ts`: an item of any kind at the ring (where it
 stands, its facing from any side and in any frame, its selection, its Undo,
-the refusals) and the form in each view of a short text.
+its words though the scene cannot be drawn, the refusals) and the form in each view of a short text.
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (pins and
 photos placed rigid, the late-arriving photo and its one step in the
 history, the gate),

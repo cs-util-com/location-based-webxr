@@ -6,9 +6,11 @@ import {
   UNDO_IDLE,
   settleUndoTarget,
   undoChipText,
+  undoSettle,
   wireCreatorUndo,
   type UndoOffer,
 } from "./creator-undo.js";
+import { createTourViewerSession } from "./tour-viewer-session.js";
 
 /**
  * Why these tests matter: the phone's one-step
@@ -137,6 +139,49 @@ describe("the Undo chip's words", () => {
     expect(settleUndoTarget([null, null])).toBeNull();
     expect(settleUndoTarget([])).toBeNull();
   });
+});
+
+describe("the undo of a settle", () => {
+  // Why this test matters: the codes and stations are back before the scene is
+  // drawn. An error of the drawing, or of the log, must not end the undo
+  // without its outcome, least of all one whose backup failed.
+  it.each([
+    [true, /^Undone: the code's improvement - /],
+    [false, /^Undone: the code's improvement, but this device could not/],
+  ])(
+    "says how it ended though the log and the drawing threw (backed up: %s)",
+    async (ok, said) => {
+      const calls: string[] = [];
+      const broken = (what: string) => () => {
+        calls.push(what);
+        throw new Error(what);
+      };
+      const { tourDocument } = createTourViewerSession();
+      const texts: string[] = [];
+      const run = undoSettle({
+        tour: {
+          state: () => tourDocument.state(),
+          undo: () =>
+            ({ kind: "undone", backedUp: Promise.resolve(ok) }) as never,
+        },
+        target: "the code's improvement",
+        visit: 2,
+        settledVisit: 1,
+        written: false,
+        log: broken("log"),
+        changed: broken("draw"),
+        say: (text) => texts.push(text),
+        sayWritten: async (writes, outcome) => {
+          const landed = await writes;
+          texts.push(outcome(landed).text);
+          return landed;
+        },
+      });
+      await expect(run).resolves.toBe(ok);
+      expect(calls).toEqual(["log", "draw"]);
+      expect(texts).toEqual([expect.stringMatching(said)]);
+    },
+  );
 });
 
 describe("the strip's Undo", () => {

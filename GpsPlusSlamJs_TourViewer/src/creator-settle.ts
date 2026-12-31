@@ -1306,6 +1306,41 @@ export function wireCreatorSettle(deps: {
       if (moved.length > 0) movedWithCodes = true;
       logged[i]?.movedWithCode.push(...moved);
     });
+    /** Record the settle; one that `waits` has applied nothing yet. */
+    const logThis = (waits: boolean): void => {
+      logSettle(
+        visit,
+        trigger,
+        record,
+        plan.objects,
+        levelOf(plan.level),
+        plan.levelAlignment,
+        levels,
+        waits ? logged.map((l) => ({ ...l, applied: false })) : logged,
+        waits,
+      );
+    };
+    /** Offer the Undo of this settle's step, when it is the one an undo
+     *  takes back now and changed a stored code automatically. */
+    const offerSettle = (): void => {
+      // The step's codes, each named by the automatic decision that
+      // changed it: offered only when one is among them. A decision
+      // re-applied after a failed Finish is no new change (its first
+      // settle's offer went with the unsettle).
+      const changes = (
+        nextStep(ctx.tourDocument.state(), "undo")?.codes ?? []
+      ).map((c): SettleCodeChange => {
+        const d = decisions.find((x) => x.applied && x.code.id === c.id);
+        if (d === undefined || d.reapplied) return null;
+        // Changed since the decision, by a settle that waited too: the undo
+        // would lead there, not to the code it was decided against.
+        if ((c.to ?? d.code.json) !== d.code.json) return null;
+        if (d.plan.decision.kind === "replace") return "improvement";
+        return d.plan.decision.kind === "move" ? "move" : null;
+      });
+      const target = settleUndoTarget(changes);
+      if (target !== null) deps.offerUndo?.(target, visit);
+    };
     // The state this step's undo leads to keeps every stored code, but for
     // a change an earlier settle of the visit made, made again after a
     // failed Finish: that is not this step's to take back.
@@ -1340,6 +1375,10 @@ export function wireCreatorSettle(deps: {
         if (!landed) return;
         decided(decisions.filter((d) => d.applied));
         writeLog();
+        logThis(false);
+        // Not after a failed Finish: the visit settles again, and that
+        // would reverse the Undo.
+        if (visitSettles.get(visit) === record) offerSettle();
       });
     } else {
       decided();
@@ -1348,35 +1387,12 @@ export function wireCreatorSettle(deps: {
       if (placement !== undefined) record.settled.add(placement);
     }
     noteUnlanded(taken);
-    if (taken !== null) {
-      // The step's codes, each named by the automatic decision that
-      // changed it: offered only when one is among them. A decision
-      // re-applied after a failed Finish is no new change (its first
-      // settle's offer went with the unsettle).
-      const changes = (
-        nextStep(ctx.tourDocument.state(), "undo")?.codes ?? []
-      ).map((c): SettleCodeChange => {
-        const d = decisions.find((x) => x.applied && x.code.id === c.id);
-        if (d === undefined || d.reapplied) return null;
-        if (d.plan.decision.kind === "replace") return "improvement";
-        return d.plan.decision.kind === "move" ? "move" : null;
-      });
-      const target = settleUndoTarget(changes);
-      if (target !== null) {
-        deps.offerUndo?.(target, visit);
-      }
+    if (taken !== null && taken.held !== true) offerSettle();
+    if (movedWithCodes) {
+      deps.previews.sync();
+      placeEarlierObjects();
     }
-    if (movedWithCodes) deps.previews.sync();
-    logSettle(
-      visit,
-      trigger,
-      record,
-      plan.objects,
-      levelOf(plan.level),
-      plan.levelAlignment,
-      levels,
-      logged,
-    );
+    logThis(taken?.held === true);
   }
 
   /** What the settle of `input` makes, its stored codes kept where they
@@ -2189,12 +2205,14 @@ export function wireCreatorSettle(deps: {
     codePositions: readonly NonNullable<
       Parameters<typeof visitSettled>[0]["codePosition"]
     >[] = [],
+    waits = false,
   ): void {
     // Every automatic code-spot decision since the last log.
     const codeSpots = spotsToLog;
     spotsToLog = [];
     arStore.dispatch(
       visitSettled({
+        ...(waits ? { waits: true as const } : {}),
         ...(codeSpots.length === 0 ? {} : { codeSpots }),
         ...(codePositions.length === 0
           ? {}
