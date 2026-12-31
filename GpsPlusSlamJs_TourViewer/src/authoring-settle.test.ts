@@ -10737,6 +10737,29 @@ describe(
       expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
     });
 
+    // Why: a Finish that failed in AR brings its button back beside the Done.
+    // Tapped over a new pin's words, it wrote the file without the pin and
+    // said nothing of it.
+    it("keeps the creator once on the Finish button of a failed Finish too, in AR", async () => {
+      const { a } = await withOpenSheet(() => undefined);
+      vi.spyOn(a.ctx.session!, "readWholeArchive").mockRejectedValueOnce(
+        new Error("offline"),
+      );
+      expect(a.setup.finishNow()).toBe(true);
+      await finished(a.ctx);
+      expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+      expect(a.dom.finishButton.hidden).toBe(false);
+      a.setup.selectInView(null);
+      a.ctx.store.dispatch(creatorSelectionActions.selected({ id: null }));
+      a.setup.adds.startText("pin");
+      a.dom.pinLabel.value = "Mill";
+      a.dom.finishButton.click();
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(false);
+      expect(note(a)).toBe(TYPED);
+      a.dom.finishButton.click();
+      expect(finishRunning(a.ctx.tourDocument.state())).toBe(true);
+    });
+
     it("holds a save that waited for a code's measurement over a refused text", async () => {
       // Why this test matters: this save starts by itself, seconds after the
       // Done, when the creator may be back in the sheet.

@@ -1418,6 +1418,7 @@ export function wireCreatorSetup(deps: {
     draft,
     debugSave,
     sessionLive,
+    typedTextWaits,
     render: () => {
       renderAuthorReadout();
     },
