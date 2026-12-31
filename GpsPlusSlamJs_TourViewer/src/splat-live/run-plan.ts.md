@@ -8,6 +8,9 @@ How long a live run trains, in one place.
 
 - `RUN_STEPS` - steps of the whole run; `FINISH_STEPS` - after "Good enough";
   `SETTLE_STEPS` - how long the picture is worse after splats were added.
+- `longerPlan(planned)` - the plan of a finished run that is made sharper, twice as long;
+  `REUSE` - how often, how many and until when splats are moved in it; `REUSE_COST` - what a
+  step costs then against one of the first run.
 - `plannedSteps(search, phoneSteps) -> number` - `RUN_STEPS`, or the number in the
   address where `trainer=phone` takes it. Never throws.
 
@@ -24,6 +27,9 @@ Example: `plannedSteps("?trainer=phone&steps=1000", 1000) === 1000`.
   that is calculated, not measured.
 - After splats were added the picture lost 1.8 dB at once and had it back after
   about 300 steps. A finish of 600 steps gave at most 0.16 dB more than one of 300.
+- **Why 30,000 when it is made sharper:** from the finished splat to step 30,000 gave
+  1.5 dB more on photos it never saw, in one room and with one seed, so provisional. A
+  step cost 1.9 times as much there, because more splats are drawn.
 
 ## Tests
 
