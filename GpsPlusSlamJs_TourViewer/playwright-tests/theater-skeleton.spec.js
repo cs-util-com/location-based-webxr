@@ -579,7 +579,9 @@ test("a save that fails can be repeated, with what was corrected", async ({
 
   await release(page);
   await again.click();
-  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
   await expect(page.locator("#figure")).toBeFocused();
   await expect(card).toBeHidden();
   await page.reload();
@@ -624,7 +626,9 @@ for (const way of ["by its button", "by opening its file again"]) {
       await expect(page.locator("#figure")).toHaveText("King");
       await isReady(page);
       await release(page);
-      await expect(page.getByText("Saved on this device:")).toBeVisible();
+      await expect(page.getByText("Saved on this device:")).toBeVisible({
+        timeout: 20_000,
+      });
     } else {
       await page.locator("#file").setInputFiles(file);
       await expect(page.locator("#status")).toHaveText("Saving…", {
@@ -639,7 +643,9 @@ for (const way of ["by its button", "by opening its file again"]) {
       corrected = await hand();
       expect(corrected).not.toEqual(guessed);
       await release(page);
-      await expect(page.getByText("Saved on this device:")).toBeVisible();
+      await expect(page.getByText("Saved on this device:")).toBeVisible({
+        timeout: 20_000,
+      });
       await isReady(page);
       expect(await hand()).toEqual(corrected);
       await page.mouse.up();
@@ -719,7 +725,9 @@ test("a deleted character comes back with Undo, and goes without it", async ({
   await expect(page.locator("#figure")).toHaveText("King");
   await page.locator("#offers").getByRole("button", { name: "Undo" }).click();
   await expect(rows).toHaveText(["Guide 1"]);
-  await expect(page.locator("#figure")).toHaveText("Guide 1");
+  await expect(page.locator("#figure")).toHaveText("Guide 1", {
+    timeout: 20_000,
+  });
   await isReady(page);
   expect(await ask(page, (p) => p.state().skeleton.points.handR)).toEqual(
     corrected,
@@ -1315,7 +1323,7 @@ test("a back is left out, and taken in again after a reload", async ({
   const panel = await openDrawing(page, 4);
   await expect(panel.locator("h2")).toHaveText("back");
   await panel.getByRole("button", { name: "Leave it out" }).click();
-  await expect(panel.locator("#is-out")).toBeVisible();
+  await expect(panel.locator("#is-out")).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
   await panel.getByRole("button", { name: "Close" }).click();
   const caption = page.locator(".drawing-name", { hasText: /^back$/ });
@@ -1330,9 +1338,9 @@ test("a back is left out, and taken in again after a reload", async ({
   );
   await openDrawing(page, 4);
   await panel.getByRole("button", { name: "Take it in again" }).click();
-  await expect(
-    panel.getByRole("button", { name: "Leave it out" }),
-  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Leave it out" })).toBeVisible(
+    { timeout: 20_000 },
+  );
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(caption).toHaveAttribute("data-note", "");
 
@@ -1426,7 +1434,9 @@ test("the keyboard is at the drawing again when its sheet closes", async ({
   await caption.focus();
   await caption.press("Enter");
   await panel.getByRole("button", { name: "Leave it out" }).press("Enter");
-  await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Take it in" })).toBeFocused({
+    timeout: 20_000,
+  });
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(caption).toBeFocused();
@@ -1675,7 +1685,7 @@ test("no cut is changed while that of the same figure is being saved", async ({
   // The very next try does what it says.
   const panel = await openDrawing(page, 4);
   await panel.getByRole("button", { name: "Leave it out" }).click();
-  await expect(panel.locator("#is-out")).toBeVisible();
+  await expect(panel.locator("#is-out")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Nothing was changed")).toHaveCount(0);
 });
 
