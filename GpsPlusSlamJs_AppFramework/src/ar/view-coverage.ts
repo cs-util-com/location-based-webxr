@@ -170,14 +170,8 @@ export class ViewCoverage {
         seen = { n: 0, x: 0, y: 0, z: 0, level: 0 };
         this.seen.set(key, seen);
       }
-      const toCamera = directionFrom(point, photo.position);
-      if (this.isMoreOfTheSame(seen, toCamera)) continue;
-      seen.n++;
-      seen.x += toCamera[0];
-      seen.y += toCamera[1];
-      seen.z += toCamera[2];
       const before = seen.level;
-      seen.level = this.levelOf(seen);
+      this.countFrom(seen, directionFrom(point, photo.position));
       changed ||= seen.level !== before;
     }
     if (this.seen.size > this.maxCells) this.forget(photo.position, grid);
@@ -226,6 +220,16 @@ export class ViewCoverage {
   /** Forget everything (a new recording). */
   clear(): void {
     this.seen.clear();
+  }
+
+  /** One more photo of a cell, from the unit direction `to`. */
+  private countFrom(seen: Seen, to: Vector3): void {
+    if (this.isMoreOfTheSame(seen, to)) return;
+    seen.n++;
+    seen.x += to[0];
+    seen.y += to[1];
+    seen.z += to[2];
+    seen.level = this.levelOf(seen);
   }
 
   /** Whether a cell with enough photos was mostly seen from there already:
