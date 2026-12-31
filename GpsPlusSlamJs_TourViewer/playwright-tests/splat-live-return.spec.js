@@ -164,13 +164,13 @@ test("a finished splat is made sharper, over a reload, and both are saved", asyn
     timeout: 30_000,
   });
   await expect(main).toHaveAccessibleName("Save, the sharper one");
-  await ref(page, "switch").click();
+  await ref(page, "first").click();
   await expect(words).toHaveText("This is your first splat");
   await tap(page, "Save, the first one");
   await expect(words).toHaveText("Saved the first splat", { timeout: 30_000 });
   // The other one is in no file yet.
   expect(await stored(page)).toEqual(["ply", "ply", "record", "start"]);
-  await ref(page, "switch").click();
+  await ref(page, "sharper").click();
   await tap(page, "Save, the sharper one");
   await expect(words).toHaveText("Saved the sharper splat", {
     timeout: 30_000,

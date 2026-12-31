@@ -109,7 +109,7 @@ ${COVER_HTML}
 <section id="live" data-ref="panel" hidden>
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
-    <button class="live-other live-switch" data-ref="switch" type="button" hidden><span data-ref="sharper">Sharper</span><span data-ref="first">First</span></button>
+    <div class="live-switch" data-ref="switch" role="group" aria-label="Which splat" hidden><button class="live-other" data-ref="first" type="button">First</button><button class="live-other" data-ref="sharper" type="button">Sharper</button></div>
     <button class="live-other" data-ref="sharpen" type="button" hidden></button>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
     <button class="live-other" data-ref="instead" type="button" hidden></button>
@@ -223,8 +223,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     other: ref<HTMLButtonElement>("other"),
     now: ref<HTMLButtonElement>("now"),
     sharpen: ref<HTMLButtonElement>("sharpen"),
-    switch: ref<HTMLButtonElement>("switch"),
-    ...{ sharper: ref("sharper"), first: ref("first") },
+    ...{ switch: ref("switch"), sharper: ref("sharper"), first: ref("first") },
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
@@ -341,7 +340,10 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
   els.sharpen.addEventListener("click", () => {
     if (performance.now() - sharpenAt >= OPENING_MS) deps.onSharpen();
   });
-  els.switch.addEventListener("click", deps.onSwitch);
+  for (const which of ["first", "sharper"] as const)
+    els[which].addEventListener("click", () => {
+      if (store.getState().sharper?.shows !== which) deps.onSwitch();
+    });
   function renderSharper(s: LiveState): void {
     const offers = canSharpen(s);
     if (offers && els.sharpen.hidden) sharpenAt = performance.now();
@@ -353,13 +355,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       );
     els.switch.hidden = !canSwitch(s);
     const shows = s.sharper?.shows ?? "first";
-    const other = shows === "first" ? "sharper" : "first";
-    els.first.classList.toggle("on", shows === "first");
-    els.sharper.classList.toggle("on", shows === "sharper");
-    els.switch.setAttribute(
-      "aria-label",
-      `The ${shows} splat is shown. Show the ${other} one`,
-    );
+    for (const which of ["first", "sharper"] as const)
+      els[which].setAttribute("aria-pressed", String(shows === which));
   }
   els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));

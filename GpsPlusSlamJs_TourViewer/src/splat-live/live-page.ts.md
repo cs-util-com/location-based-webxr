@@ -40,8 +40,8 @@ progress and a card of words above it.
 - "Open another zip file" stands quietly in the card while `canReplace`.
 - **"Make it sharper, about N minutes"** stands quietly in the card while `canSharpen`
   (`onSharpen`). It takes no tap in the first 600 ms after it came.
-- **The switch "Sharper / First"** stands there while `canSwitch` (`onSwitch`): one button, the word
-  of the shown splat marked, its label says what is shown and what a tap shows.
+- **The switch "First / Sharper"** stands there while `canSwitch` (`onSwitch`): a group of two
+  buttons, that of the shown splat pressed (`aria-pressed`). A tap on the pressed one does nothing.
 - The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on",
   "Good enough" or "Make all", or stopped being one: a file would leave, or a save start, by the second half of a tap.
   So it is with "Save" where "Pause" was: a run ends by itself, also under a thumb on its way.

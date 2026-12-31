@@ -300,14 +300,7 @@ describe("a finished splat that can be made sharper", () => {
       ...{ main: "Save, the sharper one", wait: null },
       second: "Export splatthe sharper one",
     });
-    expect(p.el("switch").textContent).toBe("SharperFirst");
-    expect(p.el("sharper").className).toBe("on");
-    p.el("switch").click();
-    expect(p.el("first").className).toBe("on");
-    expect(p.el("sharper").className).toBe("");
-    expect(p.el("switch").getAttribute("aria-label")).toBe(
-      "The first splat is shown. Show the sharper one",
-    );
+    p.el("first").click();
     expect(p.control().main).toBe("Save, the first one");
     await p.settle();
     p.el("main").click();
@@ -315,10 +308,30 @@ describe("a finished splat that can be made sharper", () => {
     await p.saveEnds(true);
     expect(p.words()).toMatch(/^Saved the first splat/);
     // The other one is in no file yet.
-    p.el("switch").click();
+    p.el("sharper").click();
     expect(p.control().main).toBe("Save, the sharper one");
-    p.el("switch").click();
+    p.el("first").click();
     expect(p.control().main).toBe("Save again, the first one");
+  });
+
+  // Why this test matters: a tap on the word that is marked asks for what is
+  // there already. Showing the other splat would be the opposite, and whoever
+  // hears the page must be told which one is shown.
+  it("has a button for each, and a tap on the shown one does nothing", () => {
+    const p = both();
+    const pressed = () =>
+      ["first", "sharper"].map((n) => p.el(n).getAttribute("aria-pressed"));
+    expect(p.el("switch").getAttribute("role")).toBe("group");
+    expect(p.el("switch").getAttribute("aria-label")).toBe("Which splat");
+    expect(p.el("switch").textContent).toBe("FirstSharper");
+    expect(pressed()).toEqual(["false", "true"]);
+    p.el("sharper").click();
+    expect(p.onSwitch).not.toHaveBeenCalled();
+    p.el("first").click();
+    expect(p.onSwitch).toHaveBeenCalledOnce();
+    expect(pressed()).toEqual(["true", "false"]);
+    p.el("first").click();
+    expect(p.onSwitch).toHaveBeenCalledOnce();
   });
 
   // Why this test matters: a longer run that failed is told once, in one
