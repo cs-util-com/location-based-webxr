@@ -1451,8 +1451,16 @@ test("saving a cut again waits for the room of a deleted character", async ({
   await removeListed(page, "Guide 1");
   await page.locator("#who .close").click();
   await again.click();
-  await expect(again).toHaveText("Saving…");
-  await expect(again).toBeDisabled();
+  await expect(page.locator("#status")).toHaveText("Saving the new cut…");
+  await expect(page.locator("#unsaved")).toBeHidden();
+  // Whoever looks at another figure meanwhile has asked for the cut all the
+  // same.
+  await page.locator("#figure").click();
+  await page.locator("#built-in button").first().click();
+  await expect(page.locator("#status")).toHaveText(
+    "Saving the new cut of Guide 2…",
+    { timeout: 20_000 },
+  );
   await page.evaluate(() => /** @type {any} */ (window).lapse());
   await expect(page.getByText("Saved with the new cut: Guide 2")).toBeVisible({
     timeout: 20_000,

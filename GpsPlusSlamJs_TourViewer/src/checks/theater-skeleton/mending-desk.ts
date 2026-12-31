@@ -32,8 +32,9 @@ export interface MendingDesk {
   /** The last good cut of the picture on the canvas; `null` without one. */
   readonly good: () => GoodCut | null;
   readonly cuts: () => NewCuts | null;
-  /** Saves the cut when it is another one than that of the character. */
-  finish(): void;
+  /** Saves the cut when it is another one than that of the character. `room`:
+   *  what the save waits for, which must not reject. */
+  finish(room?: Promise<void>): void;
   /** Whether a new cut of that character is on its way. */
   isSaving(libraryId: string): boolean;
   /** Leaves a drawing out or takes it in. Says what went wrong. */
@@ -89,7 +90,7 @@ export function createMendingDesk({
   /** A cut that could not be saved is not wanted any more. */
   const nothingToSave = (): void => void dispatch(pageActions.cutTaken());
 
-  function finish(): void {
+  function finish(room?: Promise<void>): void {
     const { figure } = state();
     const { picture } = mending();
     const libraryId = figure?.libraryId;
@@ -115,6 +116,7 @@ export function createMendingDesk({
           return null;
         }
         tell("Saving the new cut…");
+        await room;
         const skeleton = lastOf(libraryId);
         const found = await pictures.recut({
           ...{ libraryId, skeleton, cut, talk, before: saved.first },

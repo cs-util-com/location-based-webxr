@@ -689,9 +689,7 @@ export function startSkeletonPage(root: Document): void {
     const { unsaved } = getState();
     if (unsaved?.isSaving !== false) return;
     if (unsaved.isCut) {
-      dispatch(pageActions.savedAgain());
-      await shelf.room();
-      desk.finish();
+      desk.finish(shelf.room());
       return;
     }
     if (toSave === null) return;
