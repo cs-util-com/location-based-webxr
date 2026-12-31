@@ -22,8 +22,8 @@ import type { ElevationProvider, LatLng } from "osm-h3";
 import { planRoute } from "../agent-route.js";
 import { buildHeightfieldData, heightfieldFrom, outerPoints } from "osm-h3";
 import { withOuterPart } from "./outer-heights.js";
-import { transferablesOf } from "./mesh-transfer.js";
-import type { UpdateResult } from "./protocol.js";
+import { transferablesOf, transferablesOfStep } from "./mesh-transfer.js";
+import type { UpdateResult, UpdateStep } from "./protocol.js";
 
 const FRAME = enuFrameAt({ lat: 50.9413, lng: 6.9583 });
 
@@ -292,11 +292,16 @@ describe("a single city part across the worker boundary", () => {
       city: { cells: [], owed: 0 },
       slabs: { regions: [{ medianScore: 1, id: "r", tiles }] },
     } as unknown as UpdateResult;
-    expect(transferablesOf("update", reply)).toEqual([
+    const buffers = [
       tiles.positions.buffer,
       tiles.edges.buffer,
       tiles.indices.buffer,
-    ]);
+    ];
+    expect(transferablesOf("update", reply)).toEqual(buffers);
+    // The same areas ahead of the reply, while the houses are built.
+    const step = { scene: reply } as unknown as UpdateStep;
+    expect(transferablesOfStep(step)).toEqual(buffers);
+    expect(transferablesOfStep({})).toEqual([]);
   });
 
   // WHY: a city of canals has four megabytes of water. Copied, the page stops

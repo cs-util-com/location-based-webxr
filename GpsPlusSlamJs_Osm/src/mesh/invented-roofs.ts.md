@@ -10,6 +10,7 @@ a plan and a mesh.
 
 ## Public API
 
+- `planInventedRoofsSteps` is the same in steps ([`steps.ts`](steps.ts.md)), one per building.
 - `planInventedRoofs(footprints, { frame?, params? } = {}): Map<OsmFeatureKey, InventedPlan>`
   - `frame`: the `EnuFrame` the footprints are in; east-west lengths are then
     measured at each building's own latitude. `params` defaults to

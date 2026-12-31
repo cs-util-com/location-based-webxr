@@ -11,7 +11,7 @@
  * three's uploads — needs the DOM and the GL context and cannot.
  *
  * WHY IT NEEDS COALESCING, and why that is not optional. The grid is rebuilt by
- * FIVE different triggers: a new snapshot, a category change, the
+ * SIX different triggers: a new snapshot, other heights, a category change, the
  * below-threshold switch, a layer toggle, and the scale moving underneath it.
  * Three of those are a checkbox — a user can produce two in a hundred
  * milliseconds — and an RPC has no ordering guarantee, so without `latestOnly`

@@ -9,8 +9,9 @@ last ground paint, the last exact water, the last details near the camera.
 ## Public API
 
 - `new WorkerTimesLog(now)`, `now` a monotonic clock in ms.
-  - `time(step, run)` runs `run`, returns what it returns and keeps its time:
-    under `"cell"` in a list, under `"paint"` and `"water"` as the last one.
+  - `start(step)` starts a step's clock and returns the function that stops it
+    and keeps the time: under `"cell"` in a list, under the others as the last
+    one.
   - `terrainLoaded(load)` keeps a `TerrainLoadTimes` as the last one.
   - `latest(cellWrites?)` is the `WorkerStepTimes` of `protocol.ts`, a copy,
     with the cell writes given (`{ stored, failed, ms }`, zeros by default).
@@ -21,8 +22,10 @@ last ground paint, the last exact water, the last details near the camera.
 - **Always kept, sent only when asked.** A terrain request does not say whether
   the log is on, and a few clock readings cost nothing. The worker puts
   `latest()` on a reply only with `reportMemory`.
-- **A step that throws leaves no time** and its error goes on.
-- A cell build and a paint are synchronous, so their times are the worker's own.
+- **A step that fails leaves no time:** its clock is never stopped.
+- A paint, the water and the details are synchronous, so their times are the
+  worker's own. A cell build rests ([`in-pieces.ts`](in-pieces.ts.md)), so its
+  time also holds what the worker answered meanwhile.
   The terrain load's `waitMs` is not: it holds the download and whatever else
   the worker did until the heights were there. `sampleMs` after it is.
 - **The cell writes are not timed here.** The tile source counts them
@@ -38,7 +41,9 @@ last ground paint, the last exact water, the last details near the camera.
 
 ```ts
 const times = new WorkerTimesLog(nowMs);
-const part = times.time("cell", () => buildTheCell());
+const stop = times.start("cell");
+const part = buildTheCell();
+stop();
 times.latest({ stored: 1, failed: 0, ms: 240 });
 // { cells: { built: 1, ms: [812.3] }, cellWrites: { stored: 1, failed: 0, ms: 240 } }
 ```
