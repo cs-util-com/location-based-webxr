@@ -27,6 +27,7 @@ import {
   type Box,
   type Performer,
 } from "../../theater/library-sheet";
+import { seenStep, type SeenStep } from "../../theater/step-guess";
 import type { SavedCharacters } from "../../theater/saved-characters";
 import { withSpots, type Skeleton } from "../../theater/skeleton";
 import {
@@ -41,6 +42,7 @@ import { feetOf, placeOver, type Frame } from "./drawing-place";
 /** The first drawing of the lower row, and of the eight below it. */
 const [LOWER, SQUARES] = [4, 8] as const;
 const BACK = LOWER;
+const STEP = 5;
 
 /** One drawing of the sheet in its cell. */
 interface SheetDrawing {
@@ -78,8 +80,17 @@ interface OwnDrawing {
 export interface FigureDrawings {
   readonly shown: readonly ShownDrawing[];
   readonly own: readonly OwnDrawing[];
+  /** Missing where a sheet has none, or none that can walk. */
+  readonly step?: StepDrawing;
   /** What the figure holds is probably in the wrong hand in its back. */
   readonly isBackTheWrongWay?: boolean;
+}
+
+/** The drawing of a step, which a walk shows from the side. */
+export interface StepDrawing {
+  readonly seen: SeenStep;
+  readonly picture: HTMLCanvasElement;
+  readonly frame: Frame;
 }
 export const NO_DRAWINGS: FigureDrawings = Object.freeze({
   shown: [],
@@ -107,6 +118,13 @@ function placedOver(
   const { x, y, width, height } = placed.at;
   pen.drawImage(picture, x, y, width, height);
   return { picture: canvas, frame: placed.frame };
+}
+
+function stepOf(
+  placed: Pick<StepDrawing, "picture" | "frame">,
+): StepDrawing | null {
+  const seen = seenStep(pixelsOf(placed.picture));
+  return seen && { ...placed, seen };
 }
 
 function shownOf(
@@ -152,7 +170,10 @@ function drawingsOf(
     return [{ id, share, isBent, ...placed }];
   });
   const back = drawings.find(({ index }) => index === BACK);
+  const stepping = drawings.find((one) => one.index === STEP && !one.isOut);
+  const step = stepping && stepOf(placedOver(cell, box, stepping, AS_IT_IS));
   return {
+    ...(step && { step }),
     ...{ shown: drawings.map((one) => shownOf(one, box)), own },
     isBackTheWrongWay:
       back !== undefined && isBackTheWrongWay(cell, pixelsOf(back.picture)),
