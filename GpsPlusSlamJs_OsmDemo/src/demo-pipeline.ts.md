@@ -55,6 +55,10 @@ path, with no DOM in it.
     going to the smaller cell id. `demo-pipeline.test.ts` rebuilds the owner's
     report from the seed: the closest cross-tile candidate pair at Cologne, a
     hot patch at their midpoint, both climbs on its plateau, one pick.
+  - **One batch of ten candidates per tile.** Only its ground is scored for every
+    search. A second batch would climb over whatever this device has seen
+    besides, and two players in one tile would get two quests. So a tile whose
+    first batch finds nothing outside of houses has no quest, for everyone.
   - **Never in a house.** The search asks `searchHousesOf`
     (`geo-event-houses.ts`). The best place of the centre tile can wait for the
     next map tile, whose houses reach over the rim. So the centre is searched
@@ -208,7 +212,8 @@ const lean = await pipeline.update(at, "walkable", undefined, undefined, {
 
 `geo-event-houses.test.ts` covers the houses: an event moves out of a house that
 is built on its place, and the map tiles that such a house reaches into are
-fetched before the search answers.
+fetched before the search answers. Two players at two ends of a tile get the
+same quest or none.
 
 `demo-pipeline.test.ts` covers `chunkFor` — four positions where the two
 plausible computations diverge, plus a 1600-point sweep. The rest is covered

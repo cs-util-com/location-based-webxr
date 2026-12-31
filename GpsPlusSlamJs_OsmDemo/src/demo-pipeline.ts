@@ -83,6 +83,14 @@ const GEO_EVENT_SEED = 20260804;
 const GEO_EVENT_BATCH = CANDIDATES_PER_BATCH;
 
 /**
+ * Only the first batch is searched, because only its ground is scored for every
+ * search. A second one would climb over whatever this device has seen besides,
+ * and two players in one tile would get two quests, or one that moves. A tile
+ * whose first batch finds nothing outside has no quest, for everyone.
+ */
+const GEO_EVENT_BATCHES = 1;
+
+/**
  * Climb steps, matching the C#s five unrolled moves.
  *
  * At res 13 a step is sqrt(3) x 4.09 = 7.09 m, so five moves reach ~35 m --
@@ -998,10 +1006,9 @@ export class DemoPipeline {
 
     // W7's counters. Wrapped around the two callbacks the algorithm actually
     // spends its time in, rather than inferred: `toCell` runs once per candidate
-    // (so it counts climbs STARTED, including the batches a failing tile
-    // retries), and `heatAt` runs once per cell read (so it counts the WORK,
-    // which is two orders of magnitude larger for a climb that has somewhere to
-    // go than for one that starts on unscored ground).
+    // (so it counts climbs STARTED), and `heatAt` runs once per cell read (so it
+    // counts the WORK, which is two orders of magnitude larger for a climb that
+    // has somewhere to go than for one that starts on unscored ground).
     let climbsStarted = 0;
     let heatLookups = 0;
 
@@ -1161,6 +1168,7 @@ export class DemoPipeline {
         toLatLng,
         neighbours: (cell) => gridDisk(cell, 1),
         steps: CLIMB_STEPS,
+        batches: GEO_EVENT_BATCHES,
         // ONE PICK PER SPOT: two tiles that climbed onto one plateau from two
         // sides report it once. The rule (higher heat, then the smaller cell
         // id) is inside `newGeoEventFor`; what "the same spot" means, within

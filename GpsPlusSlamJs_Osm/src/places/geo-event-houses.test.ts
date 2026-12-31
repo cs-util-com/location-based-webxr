@@ -17,12 +17,13 @@ interface Street {
   readonly warm: Readonly<Record<number, number>>;
   readonly ground?: (cell: number) => GroundAnswer | undefined;
   readonly scan?: boolean;
+  readonly batches?: number;
   /** Told when a place has its answer. */
   readonly answered?: () => void;
 }
 
 function eventIn(
-  { warm, ground, scan = false, answered }: Street,
+  { warm, ground, scan = false, batches, answered }: Street,
   eventTime = 0,
 ) {
   return newGeoEventFor({
@@ -42,6 +43,7 @@ function eventIn(
       String(numberOf(cell) + 1),
     ],
     steps: LENGTH,
+    ...(batches === undefined ? {} : { batches }),
     ...(scan
       ? {
           cellsOfTile: () =>
@@ -167,4 +169,30 @@ describe.each([
       );
     }
   });
+});
+
+// Why this test matters: a later batch climbs over ground the caller did not
+// prepare. An app that prepares one batch has to be able to stop after it, or
+// two players in one tile get two quests.
+it("searches no more batches than it is told to", () => {
+  // A small hill every 5 cells, so that ten climbs do not reach all of them.
+  const warm = Object.fromEntries(
+    Array.from({ length: LENGTH / 5 }, (_, i) => [i * 5 + 2, 9]),
+  );
+  let later = 0;
+  for (const time of QUARTERS) {
+    const reached = new Set<number>();
+    const isReached = (cell: number): GroundAnswer => {
+      reached.add(cell);
+      return "house";
+    };
+    eventIn({ warm, batches: 1, ground: isReached }, time);
+    expect(reached.size).toBeGreaterThan(0);
+    // Houses stand on all that the first batch reaches, and nowhere else.
+    const ground = (cell: number): GroundAnswer =>
+      reached.has(cell) ? "house" : "outside";
+    expect(eventIn({ warm, batches: 1, ground }, time).picks).toEqual([]);
+    later += eventIn({ warm, ground }, time).picks.length;
+  }
+  expect(later).toBeGreaterThan(0);
 });

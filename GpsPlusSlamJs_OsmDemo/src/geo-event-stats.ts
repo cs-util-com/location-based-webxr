@@ -33,7 +33,7 @@ export interface GeoEventStats {
   readonly reachCells: number;
   /** Tiles that had to be downloaded before the climbs could start. */
   readonly tilesFetched: number;
-  /** Climbs started — one per candidate evaluated, across every batch. */
+  /** Climbs started — one per candidate, ten for each tile searched. */
   readonly climbsStarted: number;
   /**
    * Heat lookups, the honest measure of climb work.

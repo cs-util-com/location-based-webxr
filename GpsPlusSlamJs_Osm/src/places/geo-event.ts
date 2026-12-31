@@ -646,6 +646,7 @@ export function newGeoEventFor({
   neighbours,
   steps,
   threshold,
+  batches,
   cellsOfTile,
   sameSpot,
   houses,
@@ -661,6 +662,14 @@ export function newGeoEventFor({
   steps: number;
   /** The category threshold the MAP uses. See `bestPickForTile`. */
   threshold?: number;
+  /**
+   * Batches to climb before giving up on a tile, as for `bestPickForTile`.
+   *
+   * Pass the number whose ground was scored for this search. A later batch
+   * climbs over whatever else this device has seen, so two devices would find
+   * two events in one tile.
+   */
+  batches?: number;
   /**
    * Supply this to SCAN each tile instead of climbing within it.
    *
@@ -715,6 +724,7 @@ export function newGeoEventFor({
             neighbours,
             steps,
             ...(threshold === undefined ? {} : { threshold }),
+            ...(batches === undefined ? {} : { batches }),
             ...(houses === undefined ? {} : { houses, onUndecided }),
           })
         : bestPickOverField({

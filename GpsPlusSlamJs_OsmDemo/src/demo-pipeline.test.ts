@@ -588,8 +588,8 @@ describe("DemoPipeline.geoEvent", () => {
     //   on unscored ground returns after ONE lookup; a climb with somewhere to
     //   go does five steps of seven neighbours. If these two numbers were ever
     //   equal, the instrumentation would be counting the same thing twice.
-    // - climbs vs the batch size, which is what says the retry batches ran at
-    //   all: one tile evaluating one batch is exactly CANDIDATES_PER_BATCH.
+    // - climbs vs the batch size: only the first batch of a tile is climbed, so
+    //   they are CANDIDATES_PER_BATCH for each tile searched.
     // - the reach, which must be larger than a batch by the disk around each
     //   candidate — the ensure set is the thing the plan predicts is oversized.
     const pipeline = new DemoPipeline({ source: wideSource(), table: TABLE });
@@ -604,7 +604,9 @@ describe("DemoPipeline.geoEvent", () => {
     );
 
     expect(event.picks.length).toBeGreaterThan(0);
-    expect(stats.climbsStarted).toBeGreaterThanOrEqual(CANDIDATES_PER_BATCH);
+    expect(stats.climbsStarted).toBe(
+      CANDIDATES_PER_BATCH * event.tilesSearched,
+    );
     expect(stats.heatLookups).toBeGreaterThan(stats.climbsStarted);
     expect(stats.reachCells).toBeGreaterThan(CANDIDATES_PER_BATCH);
     // The pinned peak is the number the live counter cannot give: it is back to

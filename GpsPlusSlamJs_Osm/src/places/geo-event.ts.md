@@ -30,6 +30,10 @@ neighbours, steps, threshold?, batches?, houses?, onUndecided? })`: the best
     `picks.length`: a tile that is all water is searched and yields nothing.
     Two devices can search different numbers, so the UI needs this to say "you
     have less loaded" rather than looking broken.
+  - `batches?` is handed on to `bestPickForTile`. **Pass the number of batches
+    whose ground was scored.** A later one climbs over whatever this device has
+    seen besides, and two devices find two events in one tile. Left out it is 10,
+    for a caller that has scored all of the tile.
 - `EventHouses`: what a search asks about houses: `groundAt(cell)` for the kind
   of ground that is searched, and `hexagonOf(cell)`, the cells of its search
   hexagon. `createHouseMap` of `osm-h3/houses` answers the first. The optional
@@ -203,7 +207,8 @@ because two callers deriving it separately is exactly how they drifted apart.
 ## Tests
 
 - `geo-event-houses.test.ts`: the rules for houses, no pick while one is not
-  known, and nothing changed where there is none.
+  known, nothing changed where there is none, when a place has its answer, and no
+  more batches than asked for.
 
 `geo-event.test.ts` — the four quarter-hour branches, determinism across seed,
 time and minute-quantisation, candidate spread and containment, and the climb's

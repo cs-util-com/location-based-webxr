@@ -100,6 +100,9 @@
 
 ### Added
 
+- **`newGeoEventFor` takes `batches`** (`places`), as `bestPickForTile` does. A
+  caller that scores the ground of the first batch only passes 1, so that every
+  device finds the same event in a tile, or none.
 - **Nothing in houses** (`houses`, new entry point `osm-h3/houses`):
   `createHouseMap` says for a small cell whether it lies outside, in a house, or
   in a house whose area may be used, and names the map tiles it waits for. An
