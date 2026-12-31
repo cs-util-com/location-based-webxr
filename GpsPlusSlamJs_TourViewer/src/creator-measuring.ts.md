@@ -81,8 +81,9 @@ book.
   would be a code event at the wrong moment (the votes test "takes no
   automatic measurement while the code is out of view"). The next detection
   measures it. Nor is a code measured while its visit ends: the session
-  still counts as live then, and each change of the teardown renders. What
-  becomes of the code in view:
+  still counts as live then, and each change of the teardown renders. While the
+  error of a failed Finish holds the line, a live visit goes on measuring.
+  What becomes of the code in view:
   - the code in hand, or one measured earlier in this visit (M4c-2):
     `measured`;
   - a measurement in flight, or a code still being read: `measuring`;

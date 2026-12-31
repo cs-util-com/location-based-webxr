@@ -6,6 +6,7 @@
  * @see creator-placement.ts.md
  */
 
+import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import { FINISH_RUNS_WAIT, refusedByFinish } from "./finish-status.js";
 import type { CapturedCameraFrame } from "gps-plus-slam-app-framework/ar/captured-camera-frame";
 import {
@@ -212,7 +213,7 @@ export function wireCreatorPlacement(deps: {
   lateArrival: (visit: number, photo: TourPicture) => void;
   /** An item that waited for the draft question landed: settle it when its
    *  visit settled meanwhile (`CreatorSettle.settleLate`). */
-  settleLate: (visit: number, id: string) => void;
+  settleLate: (visit: number, id: string, placed: QrGeoPose) => void;
   /** Where object `id` went among the stations, for its note ("it starts
    *  Station 3", "in Station 2"; `creator-stations.ts`), or null. Absent:
    *  the note names no station. */
@@ -418,7 +419,7 @@ export function wireCreatorPlacement(deps: {
       }
       // Whatever threw: unsettled, the item keeps the tap's place. Nothing in
       // a visit that runs; a photo can land after its visit.
-      deps.settleLate(visit, object.id);
+      deps.settleLate(visit, object.id, object.geo);
     };
     // Waiting for the draft question (`draft-edit-gate.ts`): not placed
     // yet, and the question on screen says why - no refusal note.

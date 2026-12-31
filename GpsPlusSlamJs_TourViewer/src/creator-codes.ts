@@ -33,6 +33,7 @@ import {
   selectTourDocument,
   tourDocumentActions,
   type LevelText,
+  type SettleKept,
 } from "./tour-document.js";
 import {
   creatorCodesActions,
@@ -99,13 +100,15 @@ export interface CreatorCodes {
   saveLevel(level: LevelText): void;
   /** A settle's changes (`batch`) and the codes it re-minted (`levels`,
    *  saved in order, each taking the hand only if it already had it) as
-   *  ONE step of the document (plan M3b, Q-D): its undo takes the codes'
+   *  ONE step of the document: its undo takes the codes'
    *  texts back with the moves, and the hand lets go of a code it took
-   *  back. What the document took, or null for no step. */
+   *  back. With `kept` the undo leads to that state (`SettleBatch`). What
+   *  the document took, or null for no step. */
   applySettle(
     batch: Pick<SettleBatch, "commit">,
     levels: readonly LevelText[],
     what: string,
+    kept?: SettleKept,
   ): DocumentChange | null;
   /** This page took `levelId` (measured, restored or kept it). */
   inBook(levelId: string): boolean;
@@ -307,10 +310,12 @@ export function wireCreatorCodes(deps: {
         }),
       );
     },
-    applySettle: (batch, levels, what) => {
+    applySettle: (batch, levels, what, kept) => {
       let held = hand();
       for (const level of levels) if (held?.id === level.id) held = level;
-      return noticingIds(() => batch.commit({ levels, hand: held }, what));
+      return noticingIds(() =>
+        batch.commit({ levels, hand: held, kept }, what),
+      );
     },
     numbering: () => {
       const ids = [...(hostedLevels(doc())?.keys() ?? [])];

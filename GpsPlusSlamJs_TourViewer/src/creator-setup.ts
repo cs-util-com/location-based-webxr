@@ -22,6 +22,7 @@
  * their `endVisit` / `reset`.
  */
 
+import type { QrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import {
   finishErrorLine,
   finishFailed,
@@ -550,8 +551,8 @@ export function wireCreatorSetup(deps: {
     sessionLive,
     placementAllowed: () => placement.allowed(),
     noteMoved: (id) => alignmentPicks.noteMoved(id),
-    settleLate: (visit, id) => {
-      settleLate(visit, id);
+    settleLate: (visit, id, placed) => {
+      settleLate(visit, id, placed);
     },
     settleInputs,
     drawnThrough: (geo) => previews.drawnThrough(geo),
@@ -688,8 +689,8 @@ export function wireCreatorSetup(deps: {
           },
         });
 
-  /** Whether a Done has told of the refused text in this visit, and the
-   *  sheet was not opened since. */
+  /** Whether a Done has told of the typed text in this visit, and neither
+   *  the sheet nor a new item's form was opened since. */
   let typedTextSaid = false;
   /** Whether the sheet, open or closed, keeps a typed text that was refused,
    *  or a new item's form one that was not saved. */
@@ -920,6 +921,38 @@ export function wireCreatorSetup(deps: {
     dom.panel.dataset["held"] = held ? "true" : "false";
   }
 
+  /** The code in view: what the measuring says of it, and the live line. */
+  function codeReadout() {
+    // evaluate, not last: a cache hit unless the detections changed - and
+    // after a tracking restart the old frame's result must not stand.
+    const fused =
+      ctx.lastDetectedText === null
+        ? null
+        : (ctx.fusedPose?.evaluate(ctx.lastDetectedText) ?? null);
+    const view =
+      ctx.lastDetectedText === null
+        ? null
+        : measuring.outcome(ctx.lastDetectedText);
+    const readout = authorStatusLine(
+      ctx.lastDetectedText,
+      fused,
+      authorAlignmentInfo(),
+      ctx.lastDetectedText !== null &&
+        (ctx.printSizeCheck?.pending(ctx.lastDetectedText) ?? false),
+      view?.ready ?? "measured",
+      codeVoted(),
+    );
+    return { view, readout };
+  }
+
+  /** The code in view is measured on its own once the gate opens. */
+  function measureInView({
+    view,
+    readout,
+  }: ReturnType<typeof codeReadout>): void {
+    measuring.maybeMeasure(readout.canMint, view?.measure === true);
+  }
+
   function renderAuthorReadout(): void {
     measuring.renderSizeOffer();
     if (!creator) return;
@@ -988,6 +1021,8 @@ export function wireCreatorSetup(deps: {
         .filter((part) => part !== null && part !== "")
         .join(" · ");
       dom.finishButton.disabled = false;
+      // The error holds the line, not the measuring.
+      if (sessionLive()) measureInView(codeReadout());
       return;
     }
     const readiness = finish.readiness();
@@ -1053,26 +1088,7 @@ export function wireCreatorSetup(deps: {
       // up: this sentence stands for the rest of the session and would push
       // it past the two-line clamp.
       (ctx.contentNotDrawn ? `${CONTENT_NOT_DRAWN} · ` : "");
-    // evaluate, not last: a cache hit unless the detections changed - and
-    // after a tracking restart the old frame's result must not stand
-    // (milestone review of b4b #1).
-    const fused =
-      ctx.lastDetectedText === null
-        ? null
-        : (ctx.fusedPose?.evaluate(ctx.lastDetectedText) ?? null);
-    const view =
-      ctx.lastDetectedText === null
-        ? null
-        : measuring.outcome(ctx.lastDetectedText);
-    const readout = authorStatusLine(
-      ctx.lastDetectedText,
-      fused,
-      authorAlignmentInfo(),
-      ctx.lastDetectedText !== null &&
-        (ctx.printSizeCheck?.pending(ctx.lastDetectedText) ?? false),
-      view?.ready ?? "measured",
-      codeVoted(),
-    );
+    const { view, readout } = codeReadout();
     // Once measured, the setup hint (what to do next) joins the live
     // measuring readout - the readout's gate wording (the fix count) stays
     // visible on a re-entry.
@@ -1102,8 +1118,7 @@ export function wireCreatorSetup(deps: {
       count +
       (codeLine === "" ? "" : ` · ${codeLine}`) +
       tour;
-    // Measured on its own once the gate opens (UI round 1, U3).
-    measuring.maybeMeasure(readout.canMint, view?.measure === true);
+    measureInView({ view, readout });
     if (blocked !== "") dom.status.textContent += ` · ${blocked}`;
     if (readiness === "ready" && ctx.session !== null) {
       dom.status.textContent += ` · ${archiveSizeNote(ctx.session.archive.size)}`;
@@ -1182,7 +1197,11 @@ export function wireCreatorSetup(deps: {
     objectSelected: () =>
       selectedInAr() !== null &&
       selectCreatorStationSheet(ctx.store.getState())?.sheet !== "opening",
-    pinFormOpened: giveUpOpeningSheet,
+    pinFormOpened: () => {
+      // Back at the text, the next Done tells of it again.
+      typedTextSaid = false;
+      giveUpOpeningSheet();
+    },
     ctx,
     arStore,
     arController,
@@ -1293,7 +1312,7 @@ export function wireCreatorSetup(deps: {
     ...(deps.summary === undefined ? {} : { summary: deps.summary }),
     alignmentInfo: () => authorAlignmentInfo(),
     sizeOf: (text) => measuring.sizeOf(text),
-    offerUndo: (target, settledVisit, settledItems) => {
+    offerUndo: (target, settledVisit) => {
       const offer: UndoOffer = {
         target,
         run: (written) =>
@@ -1302,7 +1321,6 @@ export function wireCreatorSetup(deps: {
             target,
             visit: ctx.arSessionGeneration,
             settledVisit,
-            settledItems,
             written,
             log: (payload) => arStore.dispatch(settleUndone(payload)),
             changed: () => {
@@ -1333,8 +1351,8 @@ export function wireCreatorSetup(deps: {
   });
 
   /** An item landed: settled when its visit is over, a failure shown. */
-  function settleLate(visit: number, id: string): void {
-    settle.settleLate(visit, id);
+  function settleLate(visit: number, id: string, placed: QrGeoPose): void {
+    settle.settleLate(visit, id, placed);
     renderAuthorReadout();
   }
 
@@ -1415,6 +1433,7 @@ export function wireCreatorSetup(deps: {
     draft,
     debugSave,
     sessionLive,
+    typedTextWaits,
     render: () => {
       renderAuthorReadout();
     },

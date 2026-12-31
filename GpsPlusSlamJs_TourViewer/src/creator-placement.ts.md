@@ -36,7 +36,7 @@ each placement.
     in), `encodeFrameJpeg` (the photo's bytes).
   - `settledVisit(visit)` - the settle record of a visit that already
     settled; `lateArrival(visit, photo)` logs a photo minted through it as
-    that settle's late arrival; `settleLate(visit, id)` settles an item
+    that settle's late arrival; `settleLate(visit, id, placed)` settles an item
     that waited for the draft question and landed after its visit's settle;
     told of every item placed, it does nothing while the visit runs
     (`creator-settle.ts` owns the settle).

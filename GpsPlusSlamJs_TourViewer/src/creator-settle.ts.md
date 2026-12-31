@@ -21,10 +21,11 @@ the book, not only the one in hand.
     THE STORE, so it runs before the session's teardown.
   - `record(visit)` - what a settled visit settled through (a late photo
     is minted through it); `lateArrival(visit, object)` logs such a photo
-    as that settle's; `settleLate(visit, id)` settles an item whose
+    as that settle's; `settleLate(visit, id, placed)` settles an item whose
     placement or Move reached the document after its visit's settle (it
     waited for the draft question, which in AR is answered after the
-    visit), with the station it started, through that record, as one step
+    visit), with the station it started, through that record (`placed`:
+    the pose it was placed or moved to), as one step
     of its own, which is not a change of the creator's
     (`creator-document.ts` `settleLate`); `unsettle(visit)` forgets the running visit's settle
     (a Finish that wrote nothing, so the session end settles it again)
@@ -51,18 +52,22 @@ the book, not only the one in hand.
     disagree (F3, D-F3).
   - `showSummary()` - the summary after Finish.
   - `endVisit()` / `reset()` - a visit ended (its refusal goes); a tour
-    closed (its move boundaries and decisions go).
+    closed (its decisions go).
   - `settleUndone(visit)` - the AR strip's Undo took `visit`'s settle
     back (`creator-undo.ts`): that settle's per-code
-    outcomes (the result line), move boundaries and applied decisions go,
-    so the Finish's result does not report a change the creator took back.
+    outcomes (the result line) go, so the Finish's result does not report a
+    change the creator took back;
+    the visit's log entry, in the draft too, no longer names those codes
+    as moved or saved. A code whose change an earlier settle of the visit
+    made, before a failed Finish, keeps its place, its marks and its
+    result line, and so does a code the spot rule put back by itself: that
+    is outside the step the Undo takes.
   - `finishesWritten()` - how many Finishes wrote the tour since it
     opened (`afterFinish` counts them, `reset` clears): the strip's Undo
     compares it with the count at the offer to say that the next Finish
     saves the undo.
-- `offerUndo(target, visit, items)` (optional dep) - told right after a
-  settle's step when it changed a stored code automatically, with the
-  visit's own items the step corrected (its undo names them): each code of the step
+- `offerUndo(target, visit)` (optional dep) - told right after a
+  settle's step when it changed a stored code automatically: each code of the step
   (`nextStep(...).codes`) is named by the decision that changed it (an
   applied `replace` an improvement, `move` a move, else null - also a
   decision re-applied after a failed Finish) and `settleUndoTarget` names
@@ -153,6 +158,12 @@ the book, not only the one in hand.
     that waited: both are settled as they land. The waiting Move of an item that was an entry already is not: its
     new placement stands from the tap, so the visit's settle took it, and
     that settle lands after the Move.
+  - **An item that waited keeps its heading.** A settle that waits too may
+    turn the station of an improved code with the item in it, and after a
+    failed Finish two of them wait. An item with the document's own heading
+    (a new pin, a Move) therefore gets the heading it was placed with
+    (`placed`); one that faces something in the room gets its heading from
+    the placement anyway.
   - The mint records its measurement (its raw inputs and visit) with the
     level in the code module (`codes.setInHand`), which clears it whenever
     the level is cleared (a new tap, an adopted print size, a tour close
@@ -287,19 +298,31 @@ the book, not only the one in hand.
       moves, as everything in it does. The placement says which it is
       (`pointsStay`, `visit-settle.ts.md`). The recording's settle log
       carries each item's `geo` only.
-    - **One settle is one step** (plan M3b, Q-D): every station and
+    - **One settle is one change of the document**: every station and
       object move of the settle, the code move's included, is collected in
       the document's `settleBatch()` (each reading the document as the
       moves before it left it), and reaches the document with the codes
       the settle re-minted as ONE `settleApplied` at the end
       (`codes.applySettle`): one undo takes the whole settle back, the
-      codes' improved texts included, and the draft follows it in one
+      codes' improved texts included (an automatic change of a stored code
+      is the exception, next point), and the draft follows it in one
       write round. That round is still several writes (each moved
       object's record, the settings record, the codes record), so a
       crash inside it can leave part of the settle on disk; what the step
       removed is the write round per station and object. The
       automatic code spots' undo and confirmation stay saved before the
       settle reads the codes (`saveLevel`), outside that step.
+    - **An automatic change of a code can be taken back alone.** When the
+      settle improves or moves a stored code, it also plans itself with every
+      stored code kept (`keptSettle`: the same input without the automatic
+      re-mints) and hands that over as the state its undo leads to. The
+      history then has two steps, first the visit's items corrected with the
+      codes kept and the codes measured in the visit refined, then the
+      automatic change with what goes with it. A change made again after a
+      failed Finish is in the first step, at the pose it now has: the undo
+      puts back, names and logs only what this settle changed anew. The
+      draft gets the end alone, in the same one round. No automatic change, or nothing of the visit to
+      settle: one step.
     - **The draft keeps the station's move** (tour editor plan §19 #1):
       the document's listener writes the moved poses into the draft's
       settings record (`creator-draft.ts`), and a restore moves the frame
@@ -310,7 +333,10 @@ the book, not only the one in hand.
       visit log keeps the saved pose. A decision counts only once the
       document took the settle's step: a settle that threw before it moved
       nothing, so the next one decides anew and takes along what goes with
-      the code.
+      the code. A step that waits for the draft question counts, and marks
+      the visit log, once it lands: dropped by Restore, neither the result
+      line nor the log has the code changed. A code the settle keeps waits
+      for nothing, so the result line says it at once.
     - **Per code (M5c).** Each decision folds into its own code's entry
       of the code list (`visitCodeList`'s `otherRemints`), is re-applied
       by a settle redone after a failed Finish (`appliedCodes`, by
@@ -349,10 +375,16 @@ the book, not only the one in hand.
   in `creator-codes.ts`, tagged with its visit and cleared at the
   visit's end. Only the visit log reads it: such a sighting never makes a
   code the one in hand and never corrects anything.
-- **The saved pose is marked** (M3a/M3b review #2): `settleVisit` plans the
-  settle (pure) before logging, and hands every level it re-mints (one
-  per code measured in the visit, M4e) to the log as `saved`, so the
-  summary can grade each stored pose by the visit it came from.
+- **What the settle did to a code is marked**, `saved` with the pose the
+  document has for a code this visit measured or changed, so the summary
+  can grade each stored pose by the visit it came from, and `moved` for one
+  that went to a new spot or back to an earlier one. The visit is read
+  before the settle's step, and its entry written after it
+  (`visitLogger`), so a settle that threw marks no change it did not make;
+  the walk is logged then too. The draft gets the code before the log: a
+  page that dies between the two restores a moved code whose log does not
+  say so. Only a code write that fails while the log's lands leaves a
+  marked move that the draft does not have.
 - The id is `newVisitId(pageId, arSessionGeneration)` with a random page
   id, so it stays unique across reloads; a visit settled again (a failed
   Finish) replaces its entry.
@@ -397,8 +429,9 @@ It hands these to `judgeCodeSpots` (`code-spot-settle.ts`). The decision
 is applied as follows:
 
 - **undo:** the level is restored with `writeCodeSpots` before anything
-  reads it. It is the visit log's boundary (`movedInVisit`), U3 does not
-  run, and the result screen says so (the `undo` outcome).
+  reads it. It is the visit log's boundary, U3 does not
+  run, and the result screen says so (the `undo` outcome). It is said from
+  the save on: the save stands even when the settle throws after it.
 - **confirm:** the memory is written (the spot the move left becomes a
   copy), and U3 runs as usual.
 - **move:** handed to the keep-or-replace path as the creator's "Yes, it
@@ -410,8 +443,10 @@ is applied as follows:
     settle's picks and of the visit log (`spots.excluded`);
   - U3 does not run for the code.
 
-Each decision is logged on `tourAuthoring/settled` as `codeSpots`. A
-visit whose only change is an undo is logged too.
+Each decision is logged on `tourAuthoring/settled` as `codeSpots`, once
+(`spotsToLog`): what a Finish's settle that threw had decided goes into the log
+of the visit's next one, and what the one at the visit's end had decided
+is lost with the visit. A visit whose only change is an undo is logged too.
 
 **A settle redone after a failed Finish** re-applies the decision it made
 (`spotDecisions`), never judging again against the level it already
