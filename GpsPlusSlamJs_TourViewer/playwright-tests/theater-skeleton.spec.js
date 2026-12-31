@@ -1612,6 +1612,8 @@ async function opensNoDrawing(page) {
   const words = page.getByText(BEING_SAVED);
   await tapDrawing(page, 0);
   await expect(words).toBeVisible();
+  // Before the key: Enter would close a sheet that the tap did open.
+  await expect(page.locator("#drawing")).toBeHidden();
   await page.locator(".drawing-name").first().press("Enter");
   await expect(page.locator("#drawing")).toBeHidden();
 }
