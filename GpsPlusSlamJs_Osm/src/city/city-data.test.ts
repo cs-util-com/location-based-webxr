@@ -466,8 +466,17 @@ describe("loadCityData", () => {
     // surface would climb the ridges the ground beside it no longer has.
     const { grid } = delivered.at(-1)!;
     const levelled = heightfieldFrom(grid);
-    const middle = plan.window.frame.toEnu(LUCERNE);
-    expect(levelled.heightAt(middle) + grid.datum).toBeCloseTo(435, 1);
+    // The highest point across the lake: a single one can lie between two ridges,
+    // where the raw and the levelled ground are equally high.
+    const acrossGrid = Array.from({ length: 60 }, (_, i) =>
+      levelled.heightAt(
+        plan.window.frame.toEnu({
+          lat: LUCERNE.lat,
+          lng: west + 0.0005 + (i / 60) * 0.011,
+        }),
+      ),
+    );
+    expect(Math.max(...acrossGrid) + grid.datum).toBeCloseTo(435, 1);
   });
 
   // WHY: the sea has no area, only a coast, and counts as known only in the map
