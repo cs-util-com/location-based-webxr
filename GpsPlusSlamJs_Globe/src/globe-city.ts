@@ -409,6 +409,8 @@ export function createGlobeCity({
   let worker: GlobeCityWorker | null = null;
   let requestId = 0;
   let objects: THREE.Object3D[] = [];
+  /** Nothing that still waits for the three.js entry draws after `dispose`. */
+  let disposed = false;
   /** Whether the water shown has anything to draw. */
   let hasWater = false;
   let fade = 1;
@@ -467,12 +469,18 @@ export function createGlobeCity({
     state = { ...state, phase: "failed", message };
     if (objects.length > 0 || hasWater) {
       void three().then((lib) => {
+        // `dispose` frees the objects itself, and the water is gone.
+        if (disposed) return;
         clear(lib);
         showWater(undefined);
         applyFade();
       });
     }
   };
+
+  /** Whether a reply of `load` came too late: a newer load, an abort, the end. */
+  const isLate = (reply: CityReply, load: CityLoad): boolean =>
+    disposed || reply.id !== requestId || load.cut;
 
   /** A delivery turned into three.js objects on the root. */
   const drawCity = async (reply: CityReply, load: CityLoad) => {
@@ -483,9 +491,8 @@ export function createGlobeCity({
       fail(String(error));
       return;
     }
-    // A newer load may have started, or this one been aborted, while the
-    // module loaded.
-    if (reply.id !== requestId || load.cut) return;
+    // All of it can happen while the module loads.
+    if (isLate(reply, load)) return;
     const firstOfPlace = drawnKey !== load.key;
     drawnKey = load.key;
     clear(lib);
@@ -524,7 +531,7 @@ export function createGlobeCity({
   /** A delivery's water, once its city is drawn. */
   const drawWater = async (reply: CityReply, load: CityLoad) => {
     await drawing;
-    if (reply.id !== requestId || load.cut) return;
+    if (isLate(reply, load)) return;
     const { water: built, buildMs = 0 } = reply;
     if (!reply.ok || built === undefined) {
       state = { ...state, water: { failed: String(reply.message) } };
@@ -696,6 +703,7 @@ export function createGlobeCity({
       },
     }),
     dispose() {
+      disposed = true;
       if (objects.length > 0) {
         void three().then((lib) => clear(lib));
       }

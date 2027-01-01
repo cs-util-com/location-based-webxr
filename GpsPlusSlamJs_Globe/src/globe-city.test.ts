@@ -672,9 +672,10 @@ describe("createGlobeCity: dispose", () => {
 
 describe("createGlobeCity: the water", () => {
   /** A water that writes down what it is told. */
-  const withWater = () => {
+  const withWater = (three?: () => Promise<GlobeCityThree>) => {
     const log: string[] = [];
     const s = setup({
+      ...(three && { three }),
       createWater: () => ({
         show: (built) => log.push(built === undefined ? "none" : "water"),
         setShare: (share) => log.push(`share ${share}`),
@@ -774,6 +775,40 @@ describe("createGlobeCity: the water", () => {
     await flush();
     expect(log).toContain("none");
     expect(city.root.visible).toBe(false);
+  });
+
+  // Why: the page can close its view while three.js still loads. What waits
+  // for it would draw into a layer whose buffers are freed, and nobody frees
+  // them a second time.
+  it("draws nothing that was waiting when it is disposed", async () => {
+    const { lib, asked } = fakeThree();
+    let arrive: (lib: GlobeCityThree) => void = () => undefined;
+    const pending = new Promise<GlobeCityThree>((r) => (arrive = r));
+    const { city, workers, log } = withWater(() => pending);
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1));
+    workers[0]!.reply(water(1));
+    await flush();
+    city.dispose();
+    arrive(lib);
+    await flush();
+    expect(log.at(-1)).toBe("dispose");
+    expect(asked).toEqual([]);
+    expect(city.root.children).toEqual([]);
+  });
+
+  // Why: the same for a failure, which takes the drawn water away a moment
+  // later.
+  it("leaves the water alone when it is disposed right after a failure", async () => {
+    const { city, workers, log } = withWater();
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1));
+    workers[0]!.reply(water(1));
+    await flush();
+    workers[0]!.reply({ kind: "city", id: 1, ok: false, message: "x" });
+    city.dispose();
+    await flush();
+    expect(log.at(-1)).toBe("dispose");
   });
 
   // Why: hidden buildings with their river still there, over ground that is

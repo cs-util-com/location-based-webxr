@@ -101,7 +101,8 @@
     `ended`);
   - `dispose()`: frees the city's own geometry and materials (never the
     trees' shared ones, `disposeCityObjects`), takes the root off its
-    parent and ends the worker.
+    parent and ends the worker. A delivery, its water or a failure that still
+    waits for the three.js entry then draws nothing.
 
 - `keyOf({ lat, lng })`: the target's key `"lat,lng"`, one city load per
   key; `globe-city-step.ts` keys its warm-up on the same string.
@@ -147,7 +148,7 @@
   placed at the frame with the roads lifted and offset, the building
   light on the buildings alone and its refusals, the dithered
   arrival fade, failures and a crashed worker, the water asked for, shown, kept
-  and faded, dispose). The buildings
+  and faded, alone in a place, dispose, also with a delivery waiting). The buildings
   themselves are the design system's `labs/globe/globe-city.smoke.spec.mjs`
   (the roads and walls drawn at Lucerne from routed fixtures; the city at
   Bern from a link: built from 26 fixture buildings, every corner within
