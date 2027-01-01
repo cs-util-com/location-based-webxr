@@ -7,8 +7,17 @@ drawn near the camera over a painted ground.
 
 ## Public API
 
-- `new OpenWaterSurface({ near: { fromM, toM } })` - whole up to `fromM` from the
+- `new OpenWaterSurface({ near: { fromM, toM }, rim? })` - whole up to `fromM` from the
   camera, gone from `toM` on. RangeError unless `0 <= fromM < toM`.
+  - `rim: { leanM, fadeM, map: { paint, fromM, toM } }` - the soft end of a mesh that is
+    cut off at a box: `leanM` inside its nearest side the water begins to take `paint`, the
+    colour of the map it ends on, has all of it at `fadeM` and fades from there. Where that
+    map itself has faded out (`fromM` to `toM` from the camera) the water keeps its own
+    colour. RangeError unless `0 < fadeM < leanM` and `0 <= fromM < toM`.
+  - `setRimReach({ leanM, fadeM })` - another width of the rim while it is drawn, such as
+    one that grows with the camera's height. RangeError unless `0 < fadeM < leanM`.
+  - `setRimBox({ minX, minZ, maxX, maxZ })` - that box, in the geometry's metres. A surface
+    with a rim is not drawn before it has one.
   - `material` - transparent, writes no depth.
   - `setTime(seconds)` - the clock of the waves. RangeError for a time that is not
     finite.
@@ -63,6 +72,9 @@ drawn near the camera over a painted ground.
   keeps its mirror as it leans, so the paint below has to mirror the sky as well: its
   material names its water to the haze (`ATM_HAZE_WATER`), or at sunset bright waves end
   at dark paint.
+- **The colour before the fade at a rim as well,** or the map's names shine through dark
+  water. All of the rim's code stands behind the define `WATER_RIM`, so a surface without
+  a rim compiles to the program it had.
 - The surface is horizontal (world +y up) and seen from above. The wind has one
   fixed direction and strength.
 - Vertices at most about 35 m apart: wind and clocks are straight between them.
@@ -82,6 +94,6 @@ water.setTime(seconds);
 ## Tests
 
 `open-water-surface.test.ts` - the attributes and uniforms, three's light sums gone,
-far pixels end first, the lean to the paint, the foam of wakes, no range, cloud shadows and haze, the drawn sky in the
+far pixels end first, the rim and a program without one, the lean to the paint, the foam of wakes, no range, cloud shadows and haze, the drawn sky in the
 mirror, every chunk it needs, the
 clocks after a day and at the end of their count. How it looks is not tested.

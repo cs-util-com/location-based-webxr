@@ -15,8 +15,8 @@ data parse and the city's build run here, off the page's main thread.
 - `CITY_WORKER_USER_AGENT` - how the editor identifies itself to the
   Overpass operators.
 - The worker's messages are the core's: `{ kind: "load", id, target,
-zoom, heightsUrl?, firstRings? }` and `{ kind: "abort", id }`; replies
-  `progress`, `city`, `settled`, `finished` (see the core's sidecar in the
+zoom, heightsUrl?, firstRings?, water? }` and `{ kind: "abort", id }`; replies
+  `progress`, `city`, `water` (after each `city`, the editor asks for it), `settled`, `finished` (see the core's sidecar in the
   Globe package).
 
 ## Invariants & assumptions

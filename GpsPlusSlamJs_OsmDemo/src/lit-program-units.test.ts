@@ -12,6 +12,7 @@ import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosp
 import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmosphere/cloud-shadow";
 import { createGroundFog } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog";
 import { createGroundPaintUniforms } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import { OpenWaterView } from "gps-plus-slam-globe/city";
 import { fragmentSamplers } from "gps-plus-slam-globe/test-utils/fragment-samplers";
 import type { GroundTint } from "osm-h3";
 import { applyGroundTint } from "osm-h3/three";
@@ -21,7 +22,6 @@ import { describe, expect, it } from "vitest";
 import { installLitGroundPatches } from "./building-view.js";
 import { createGroundBase } from "./ground-base.js";
 import { createNightBase } from "./night-base.js";
-import { OpenWaterView } from "./open-water.js";
 
 /** The texture units WebGL 2 promises a fragment program. */
 const UNITS = 16;
@@ -77,7 +77,9 @@ function ground(): THREE.MeshStandardMaterial {
 }
 
 function water(): THREE.MeshStandardMaterial {
-  const { object } = new OpenWaterView(new THREE.Group(), "moving");
+  const { object } = new OpenWaterView(new THREE.Group(), "moving", {
+    liftM: 0.02,
+  });
   const mesh = object.getObjectByName("open-water") as THREE.Mesh;
   return mesh.material as THREE.MeshStandardMaterial;
 }

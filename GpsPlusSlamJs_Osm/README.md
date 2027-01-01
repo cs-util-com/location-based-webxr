@@ -403,6 +403,9 @@ const painted = { ...DEFAULT_CITY_COLOUR_SCHEME, ...PAINTED_CITY_PALETTE };
 const city = buildCity(features, ground, { window, colours: painted });
 ```
 
+`buildCityWater({ features, ground, grid, window, pillars })` builds the city's exact
+water and its fountains' jets; `OpenWaterView` of `gps-plus-slam-globe/city` draws them.
+
 ## Development
 
 ```bash

@@ -1908,6 +1908,9 @@ async function start() {
           // heights the ground is drawn from (the worker's AWS default with
           // synthetic heights, which the smokes route to synthetic tiles).
           heightsUrl: terrarium ? reliefSource.url : undefined,
+          // The zoom the relief draws where the source has it, so the city
+          // is not built on coarser heights than the ground under it.
+          deepHeightsZoom: terrarium ? reliefSource.maxZoom : undefined,
         })
       : null;
   // The city's loads, retries and fade, frame by frame.

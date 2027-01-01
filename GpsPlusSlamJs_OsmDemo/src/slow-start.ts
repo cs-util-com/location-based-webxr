@@ -13,14 +13,24 @@ export const SLOW_START_MS = 10_000;
 export const SLOW_START_MESSAGE =
   "The start is taking longer than usual. The connection may be weak; still trying…";
 
+/** Where the start's words go. */
+export interface StartWords {
+  /** The start takes long. */
+  readonly say: (message: string) => void;
+  /** It is done after all: the words can go. */
+  readonly unsay: () => void;
+  /** It failed, and nothing else will fill the page. */
+  readonly fail: (message: string) => void;
+}
+
 /**
  * What `start` settles to. `say` runs once if that takes longer than
- * {@link SLOW_START_MS}, and then `unsay` when it has settled, well or not.
+ * {@link SLOW_START_MS}, and then `unsay` when it is done. A start that fails,
+ * slowly or at once, says why through `fail` and rejects.
  */
 export async function sayWhenSlow<T>(
   start: Promise<T>,
-  say: (message: string) => void,
-  unsay: () => void,
+  { say, unsay, fail }: StartWords,
 ): Promise<T> {
   let hasSaid = false;
   const timer = setTimeout(() => {
@@ -28,9 +38,13 @@ export async function sayWhenSlow<T>(
     say(SLOW_START_MESSAGE);
   }, SLOW_START_MS);
   try {
-    return await start;
+    const answer = await start;
+    if (hasSaid) unsay();
+    return answer;
+  } catch (error) {
+    fail(`Failed: ${error instanceof Error ? error.message : String(error)}`);
+    throw error;
   } finally {
     clearTimeout(timer);
-    if (hasSaid) unsay();
   }
 }

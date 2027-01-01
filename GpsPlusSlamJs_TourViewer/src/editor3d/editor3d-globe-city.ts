@@ -61,7 +61,7 @@ interface EditorCitySelection {
 export interface EditorCityOptions {
   readonly city: Pick<
     GlobeCity,
-    "root" | "load" | "abort" | "setFade" | "state" | "dispose"
+    "root" | "load" | "abort" | "setFade" | "follow" | "state" | "dispose"
   >;
   /** The tour's centre (degrees). */
   readonly place: { readonly lat: number; readonly lng: number };
@@ -94,6 +94,8 @@ export interface EditorCityStats {
   readonly fade: number;
   readonly drawn: number;
   readonly visible: boolean;
+  /** The city's water, or why it has none (null before it came). */
+  readonly water: GlobeCityState["water"] | null;
   /** The city's ground at the tour's centre, the relief's there, and the
    *  difference (m; null until both are known). */
   readonly groundM: number | null;
@@ -113,10 +115,12 @@ export interface EditorCityStats {
 }
 
 export interface EditorCity {
-  /** Each frame: the load, retry and fade at the camera's altitude (m),
-   *  and the see-through around the selection (null: none). */
+  /** Each frame, before the ground is drawn: the load, retry and fade at the
+   *  camera's altitude (m), the water, and the see-through around the selection (null: none). */
   step(frame: {
     readonly altitudeM: number;
+    /** What the city's water is drawn for. */
+    readonly camera: THREE.Camera;
     readonly selection: EditorCitySelection | null;
   }): void;
   /** At the approach's start: the city's data loads during the flight. */
@@ -364,7 +368,7 @@ export function mountEditorCity(options: EditorCityOptions): EditorCity {
   };
 
   return {
-    step({ altitudeM, selection }) {
+    step({ altitudeM, camera, selection }) {
       if (!shown || broken !== null) {
         seeOn = false;
         patchObjects();
@@ -382,6 +386,7 @@ export function mountEditorCity(options: EditorCityOptions): EditorCity {
           zoom,
           law: EDITOR_CITY.law,
         });
+        city.follow(camera);
       });
       aim(selection);
       patchObjects();
@@ -422,6 +427,7 @@ export function mountEditorCity(options: EditorCityOptions): EditorCity {
         fade: s.fade,
         drawn: s.shown,
         visible: city.root.visible,
+        water: s.water ?? null,
         groundM,
         reliefGroundM,
         parityM:

@@ -187,6 +187,11 @@ export interface GlobeViewAir {
    * the last hook that gives them their material.
    */
   hazeFill(tiles: HazedTiles): void;
+  /**
+   * The haze on one object of the app's own that is there already (a city's
+   * water, which mirrors the haze's sky). After its materials' other hooks.
+   */
+  hazeObject(object: THREE.Object3D): void;
   /** The heavy clouds on or off (nothing without the clouds). */
   setClouds(on: boolean): void;
   /** The heavy clouds' shell (`GlobeViewClouds.shell`); null without the
@@ -389,6 +394,10 @@ export function mountGlobeViewAir(
     },
     hazeFill(tiles) {
       if (!disposed) haze.patch(tiles);
+    },
+    hazeObject(object) {
+      if (disposed) return;
+      haze.patch({ addEventListener: (_, hear) => hear({ scene: object }) });
     },
     setClouds(on) {
       clouds?.setOn(on);

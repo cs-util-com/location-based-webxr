@@ -44,6 +44,7 @@ function fakeCity() {
       state = { ...state, fade: value };
     }),
     state: () => state,
+    follow: vi.fn<(camera: THREE.Camera) => void>(),
     abort: vi.fn(),
     dispose: vi.fn(),
   };
@@ -58,6 +59,8 @@ function fakeCity() {
     },
   };
 }
+
+const CAMERA = new THREE.PerspectiveCamera();
 
 /** A mesh of the city's kind: its layer and its own material. */
 function cityMesh(layer: string, material = new THREE.MeshStandardMaterial()) {
@@ -110,14 +113,33 @@ describe("mountEditorCity", () => {
   it("loads at the tour's centre on the relief's zoom only below its top, faded by altitude", () => {
     const fake = fakeCity();
     const city = mountEditorCity({ city: fake.city, place: BERN, zoom: 12 });
-    city.step({ altitudeM: 400_000, selection: null });
+    city.step({ altitudeM: 400_000, camera: CAMERA, selection: null });
     expect(fake.loads).toEqual([]);
     expect(fake.city.setFade).toHaveBeenLastCalledWith(0);
-    city.step({ altitudeM: 25_000, selection: null });
+    city.step({ altitudeM: 25_000, camera: CAMERA, selection: null });
     expect(fake.loads).toEqual([{ target: BERN, zoom: 12, fresh: false }]);
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(fake.loads).toHaveLength(1);
     expect(fake.city.setFade).toHaveBeenLastCalledWith(1);
+  });
+
+  // Why: the water is drawn near the camera only and opens the ground under
+  // itself. It follows no camera while the buildings are hidden.
+  it("lets the city's water follow the camera while it is shown", () => {
+    const fake = fakeCity();
+    const city = mountEditorCity({ city: fake.city, place: BERN, zoom: 12 });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
+    expect(fake.city.follow).toHaveBeenCalledExactlyOnceWith(CAMERA);
+    expect(city.stats(null).water).toBeNull();
+    fake.set({ water: { triangles: 2, jets: 1, buildMs: 3 } });
+    expect(city.stats(null).water).toEqual({
+      triangles: 2,
+      jets: 1,
+      buildMs: 3,
+    });
+    city.setShown(false);
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
+    expect(fake.city.follow).toHaveBeenCalledOnce();
   });
 
   // Why: the approach warms the city's data during the fall (a fresh
@@ -128,7 +150,7 @@ describe("mountEditorCity", () => {
     const city = mountEditorCity({ city: fake.city, place: BERN, zoom: 12 });
     city.warmUp();
     expect(fake.loads).toEqual([{ target: BERN, zoom: 12, fresh: true }]);
-    city.step({ altitudeM: 1_000, selection: null });
+    city.step({ altitudeM: 1_000, camera: CAMERA, selection: null });
     expect(fake.loads.at(-1)?.fresh).toBe(false);
   });
 
@@ -194,7 +216,7 @@ describe("mountEditorCity", () => {
     expect(silent.city.wantsLine()).toBe(false);
 
     const noFlight = setup();
-    noFlight.city.step({ altitudeM: 500, selection: null });
+    noFlight.city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(noFlight.city.wantsLine()).toBe(false);
   });
 
@@ -211,11 +233,11 @@ describe("mountEditorCity", () => {
     expect(fake.city.setFade).toHaveBeenLastCalledWith(0);
     expect(city.extra()).toEqual([]);
     city.warmUp();
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(fake.loads).toEqual([]);
     expect(city.stats(null).shown).toBe(false);
     city.setShown(true);
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(fake.loads).toHaveLength(1);
     // Hidden again while it loads: the load is stopped, not only undrawn.
     city.setShown(false);
@@ -251,7 +273,7 @@ describe("mountEditorCity", () => {
         }),
     });
     const city = mountEditorCity({ city: globeCity, place: BERN, zoom: 12 });
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(posted.map((m) => m.kind)).toEqual(["load"]);
     city.setShown(false);
     expect(posted.at(-1)).toEqual({ kind: "abort", id: 1 });
@@ -265,10 +287,10 @@ describe("mountEditorCity", () => {
     });
     await new Promise((r) => setTimeout(r, 0));
     expect(built).toEqual([]);
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(posted).toHaveLength(2); // hidden: nothing asked
     city.setShown(true);
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(posted.at(-1)).toMatchObject({ kind: "load", id: 2 });
   });
 
@@ -281,7 +303,7 @@ describe("mountEditorCity", () => {
     const city = mountEditorCity({ city: fake.city, place: BERN, zoom: 12 });
     expect(() => {
       city.warmUp();
-      city.step({ altitudeM: 500, selection: null });
+      city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     }).not.toThrow();
     expect(fake.city.load).toHaveBeenCalledTimes(1);
     const stats = city.stats(null);
@@ -294,8 +316,8 @@ describe("mountEditorCity", () => {
   it("skips a frame without an altitude", () => {
     const fake = fakeCity();
     const city = mountEditorCity({ city: fake.city, place: BERN, zoom: 12 });
-    city.step({ altitudeM: Number.NaN, selection: null });
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: Number.NaN, camera: CAMERA, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(fake.loads).toHaveLength(1);
     expect(city.stats(null).worker).toBe("loading");
   });
@@ -358,6 +380,7 @@ describe("mountEditorCity", () => {
     const at = new THREE.Vector3(10, 2, -5);
     city.step({
       altitudeM: 500,
+      camera: CAMERA,
       selection: { at, up: new THREE.Vector3(0, 2, 0), radiusM: 5 },
     });
     expect(city.stats(null).seeThrough).toEqual({
@@ -375,7 +398,7 @@ describe("mountEditorCity", () => {
     });
     expect(compile(road.material).fragmentShader).not.toContain("uSeeCentre");
     expect(road.material.defines ?? {}).not.toHaveProperty(SEE);
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(city.stats(null).seeThrough.on).toBe(false);
     expect(building.material.defines ?? {}).not.toHaveProperty(SEE);
   });
@@ -394,25 +417,25 @@ describe("mountEditorCity", () => {
       up: new THREE.Vector3(0, 1, 0),
       radiusM: 5,
     };
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     const patchedAt = building.material.version;
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(building.material.version).toBe(patchedAt);
-    city.step({ altitudeM: 500, selection });
-    city.step({ altitudeM: 500, selection });
+    city.step({ altitudeM: 500, camera: CAMERA, selection });
+    city.step({ altitudeM: 500, camera: CAMERA, selection });
     expect(building.material.version).toBe(patchedAt + 1);
-    city.step({ altitudeM: 500, selection: null });
-    city.step({ altitudeM: 500, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
+    city.step({ altitudeM: 500, camera: CAMERA, selection: null });
     expect(building.material.version).toBe(patchedAt + 2);
     // A material patched while the see-through is on starts with it.
-    city.step({ altitudeM: 500, selection });
+    city.step({ altitudeM: 500, camera: CAMERA, selection });
     const late = cityMesh("buildings");
     fake.city.root.add(late);
-    city.step({ altitudeM: 500, selection });
+    city.step({ altitudeM: 500, camera: CAMERA, selection });
     expect(late.material.defines).toHaveProperty(SEE);
     // Hidden, the define goes.
     city.setShown(false);
-    city.step({ altitudeM: 500, selection });
+    city.step({ altitudeM: 500, camera: CAMERA, selection });
     expect(late.material.defines ?? {}).not.toHaveProperty(SEE);
   });
 
@@ -426,6 +449,7 @@ describe("mountEditorCity", () => {
     first.city.root.add(cityMesh("trees", shared));
     mountEditorCity({ city: first.city, place: BERN, zoom: 12 }).step({
       altitudeM: 500,
+      camera: CAMERA,
       selection: null,
     });
     const second = fakeCity();
@@ -434,6 +458,7 @@ describe("mountEditorCity", () => {
     const at = new THREE.Vector3(1, 2, 3);
     view.step({
       altitudeM: 500,
+      camera: CAMERA,
       selection: { at, up: new THREE.Vector3(0, 1, 0), radiusM: 1 },
     });
     const shader = compile(shared);
@@ -461,7 +486,7 @@ describe("mountEditorCity", () => {
           place: BERN,
           zoom: 12,
         });
-        city.step({ altitudeM, selection: null });
+        city.step({ altitudeM, camera: CAMERA, selection: null });
         const fade = fake.city.setFade.mock.calls.at(-1)?.[0] ?? Number.NaN;
         expect(fade).toBeGreaterThanOrEqual(0);
         expect(fade).toBeLessThanOrEqual(1);

@@ -23,6 +23,7 @@ import {
   EDITOR_OSM_FADE_START_SHARE,
   EDITOR_OSM_LIMITS,
   createEditorTerrain,
+  editorMapWater,
 } from "./editor3d-terrain.js";
 
 // The relief itself, watched: what it was made with is the caller's
@@ -53,6 +54,37 @@ describe("the editor's map gate", () => {
     expect(EDITOR_OSM_FADE_M).toBe(2400);
     expect(EDITOR_OSM_FADE_START_SHARE).toBe(0.2);
     expect(EDITOR_MESH_LEVEL).toBe(17);
+  });
+});
+
+describe("editorMapWater", () => {
+  // Why this test matters: a city's water ends on the street map's. A tone that
+  // does not follow the map's gain, or a fade of another reach, draws the
+  // city's edge as a pale or a dark bar across the river.
+  it("is the map's water under the map's own gain and fade", () => {
+    const { paint, fromM, toM } = editorMapWater(0.5, "flat");
+    const asMade = new THREE.Color(0xaad3df);
+    expect(paint.r).toBeCloseTo(asMade.r / 2, 9);
+    expect(paint.b).toBeCloseTo(asMade.b / 2, 9);
+    expect(toM).toBe(EDITOR_OSM_FADE_M);
+    expect(fromM).toBe(EDITOR_OSM_FADE_M * EDITOR_OSM_FADE_START_SHARE);
+  });
+
+  // Why: the compressing gain leaves the map's water brighter than the flat one
+  // (white ends at the gain, all else above it), and the rim has to meet it.
+  it("is brighter where the gain compresses, in the same hue", () => {
+    const asMade = new THREE.Color(0xaad3df);
+    const luma = 0.2126 * asMade.r + 0.7152 * asMade.g + 0.0722 * asMade.b;
+    for (const gain of [0.3, 0.55, 0.8]) {
+      const { paint } = editorMapWater(gain, "compress");
+      const share = gain / (gain + (1 - gain) * luma);
+      expect(share).toBeGreaterThan(gain);
+      expect(paint.r).toBeCloseTo(asMade.r * share, 9);
+      expect(paint.g).toBeCloseTo(asMade.g * share, 9);
+      expect(paint.b).toBeCloseTo(asMade.b * share, 9);
+    }
+    const { paint } = editorMapWater(1, "compress");
+    expect(paint.r).toBeCloseTo(asMade.r, 9);
   });
 });
 

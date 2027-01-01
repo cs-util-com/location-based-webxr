@@ -1,23 +1,22 @@
 /**
  * The exact water of the city, as one mesh over all of its map cells, and the
- * jets of its fountains.
+ * jets of its fountains: the building half of the water that every app with a
+ * city draws.
  *
  * @see city-water.ts.md
  */
 
+import type { HeightfieldData } from "../elevation/heightfield.js";
+import type { CityGround } from "../mesh/city.js";
+import { fountainJets, type FountainJet } from "../mesh/fountain-jets.js";
+import { groundTintBox, type EnuBox } from "../mesh/ground-tint.js";
 import {
   buildWaterSurface,
-  fountainJets,
-  groundTintBox,
-  type CityGround,
-  type FountainJet,
-  type HeightfieldData,
-  type OsmFeature,
-  type WaterPillar,
   type WaterSurfaceMesh,
-} from "osm-h3";
-
-import type { Bounds } from "../fetch-extent.js";
+} from "../mesh/water-surface.js";
+import type { WaterPillar } from "../mesh/water-wakes.js";
+import type { OsmFeature } from "../model/osm-feature.js";
+import type { Bbox } from "../spatial/clip.js";
 
 /** What one build reads. */
 export interface CityWaterJob {
@@ -27,16 +26,22 @@ export interface CityWaterJob {
   readonly ground: CityGround;
   /** The levelled heights the ground is drawn from. */
   readonly grid: HeightfieldData | undefined;
-  /** The painted ground: beyond it no map is held. */
-  readonly window: Bounds;
+  /** The ground the map data covers: beyond it no map is held. */
+  readonly window: Bbox;
   /** Those that are drawn in the water, for the wakes behind them. */
   readonly pillars?: readonly WaterPillar[];
 }
 
-/** What `OpenWater.built` carries. */
+/** Plain buffers and numbers: it crosses a worker boundary. */
 export interface CityWater {
   readonly surface: WaterSurfaceMesh;
   readonly jets: readonly FountainJet[];
+  /**
+   * What the water was built for, east and north metres in the frame: the
+   * surface is cut off there. Often less than the reach, on the side where the
+   * map data ends sooner.
+   */
+  readonly box: EnuBox;
 }
 
 /**
@@ -73,5 +78,5 @@ export function buildCityWater({
       jet.y <= box.maxY,
   );
   const surface = buildWaterSurface(features, { frame, grid, box, pillars });
-  return { surface, jets };
+  return { surface, jets, box };
 }

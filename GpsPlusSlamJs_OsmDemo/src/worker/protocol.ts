@@ -37,9 +37,8 @@ import type {
   PoiMarker,
   TreePlacement,
   FurniturePlacement,
-  FountainJet,
   CityDetails,
-  WaterSurfaceMesh,
+  CityWater,
 } from "osm-h3";
 
 import type { RoutePoint } from "../agent-route.js";
@@ -255,10 +254,7 @@ export interface NearThings extends CityPlacement {
 export interface OpenWater extends CityPlacement {
   readonly key: string;
   /** Absent when the page asked for none, and it then drops what it has. */
-  readonly built?: {
-    readonly surface: WaterSurfaceMesh;
-    readonly jets: readonly FountainJet[];
-  };
+  readonly built?: CityWater;
 }
 
 /** What a reply changes about the city's parts and its ground paint. */
@@ -285,7 +281,7 @@ export interface CityUpdate {
   readonly squares?: CityPart;
   /** Why they could not be built; the page keeps the ones it has. */
   readonly squaresFailed?: string;
-  /** The exact water (`city-water.ts`), only when the page draws another. */
+  /** The exact water (`buildCityWater`), only when the page draws another. */
   readonly openWater?: OpenWater;
   /** Why it could not be built; the page keeps what it has. */
   readonly waterFailed?: string;

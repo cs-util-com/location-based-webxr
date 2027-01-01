@@ -18,6 +18,8 @@ export {
   createCityTileSource,
   loadCityData,
 } from "./city-data.js";
+export type { CityWater, CityWaterJob } from "./city-water.js";
+export { buildCityWater } from "./city-water.js";
 export type { CityJobCounts, CityLoadCounts } from "./city-progress.js";
 export {
   CITY_JOB_WEIGHTS,

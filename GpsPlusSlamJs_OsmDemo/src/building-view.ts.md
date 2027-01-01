@@ -402,7 +402,7 @@ map scored.
   the sky's clouds (`atmosphere-rig.ts`). They drift, so a view at rest draws
   a frame every 100 ms; `suspend()` (AR) switches them off, `resume()` on.
 - `BuildingViewOptions.waterLook` (`?water`): `still` or `moving` draws the exact
-  water near the camera and the fountains' jets (`open-water.ts`), `paint` and
+  water near the camera and the fountains' jets (`OpenWaterView` of `gps-plus-slam-globe/city`), `paint` and
   absent none; `data-water` names it. `renderWater(built, placed, withModels)` hands them
   over. Drawn only where the painted ground is, never in AR. A view at rest draws
   a frame every 33 ms while moving water or a jet is near and in the picture, and

@@ -82,7 +82,13 @@ ground.
   size on screen, then crowded stations; the selected station never hides.
   The result goes to `layer.setHidden`, which also keeps hidden objects
   from being picked.
-- The near plane's keep-clear spheres: the shown stations' found radii.
+- The near plane's keep-clear spheres: the shown stations' found radii. Its
+  other bound is the height over the drawn ground (`createReliefPlanes` on the
+  relief's sampled heights) as soon as the relief has a share of the picture;
+  over the ellipsoid alone a camera 30 m up in a town 200 m above it has the
+  near plane about 70 m away, and the foreground is a hole. Before the relief, and
+  where no height is loaded, the height over the ellipsoid stays. The far plane
+  adds the horizon of the highest peak.
 - The staged uploads (`upload-queue.ts`): a station of the tour not yet
   admitted is queued and held back from drawing (added to what
   `setHidden` gets, never to the rule's own result, whose hysteresis reads
@@ -159,6 +165,13 @@ surfaceShadow }`, or null where the ground sky cannot draw).
   stations are picked by the layer and the ground on the sampled relief
   (`groundPointOfRay`, `controls.pickFrom` the relief's tiles), and
   nothing raycasts the city.
+- **The city's water** (`createReliefWater` and `createReliefWaterCut` of
+  `gps-plus-slam-globe/city`, the water OsmDemo draws): rivers, lakes and the
+  fountains' jets, with the air's haze on them, whose sky they mirror. The relief
+  is cut open under them, only in what is DRAWN: `groundAt` keeps reading the raw
+  heights, so what is placed keeps its place. The cut is patched into the relief's
+  tiles before the haze. The view's quality tier and the system's wish for less
+  motion decide how it is drawn (`cityWaterQuality`).
 - **The interface over the clouds' shadow** (`globe-interface-pass.ts`):
   the shell's ground shadow is a full-screen quad composited after the
   scene, its rays ending at the relief's depth (the scene depth holds the
@@ -455,7 +468,7 @@ billboard, a ring and a model), the
 shell's frames drawn, share and weights (`shell`) and
 how many objects the interface pass lifted (`interfaceLifted`).
 `city` (top level, beside `globe`) is the buildings' (`EditorCityStats`:
-the worker's phase, tiles, buildings, objects, geometry bytes, fade, the
+the worker's phase, tiles, buildings, objects, geometry bytes, fade, water, the
 height parity against the relief at the tour's centre, the load and the
 see-through), null without buildings.
 
@@ -472,7 +485,8 @@ see-through), null without buildings.
 - `editor3d-globe.test.ts` (jsdom, the wiring): the view core, the
   controls, the relief, the stations layer and the input are fakes; the
   fake view places its camera through the globe's own `viewPoseEcef`, and
-  the editing is the real one. It covers `gestureBusy` during a gesture, a
+  the editing is the real one. It covers the clip planes' relief part (30 m to
+  10 km over the ground, no ground loaded, before the relief), `gestureBusy` during a gesture, a
   frame move releasing the controls and refreshing the editing's matrices
   (the place under the camera right after the first view and after a
   recentre), `centre` and `groundAt` with N added, the zoom and the

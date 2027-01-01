@@ -38,7 +38,7 @@ worker can answer something else in between.
 ## Invariants & assumptions
 
 - **The exact water is one mesh over all cells**
-  ([`city-water.ts`](city-water.ts.md)), so it is built twice in a load: with the
+  (the library's [`city-water.ts`](../../../GpsPlusSlamJs_Osm/src/city/city-water.ts.md)), so it is built twice in a load: with the
   first reply, and when nothing is owed any more. Its key holds the painted
   window, the files, the height grid's stamp and what water changed in each cell
   (`GroundWater.stampOf`), and the pillars that the parts draw in it: the wakes lie

@@ -16,6 +16,10 @@ import { CloudShadow } from "gps-plus-slam-app-framework/visualization/atmospher
 import { createGroundFog } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog";
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  createReliefWater,
+  createReliefWaterCut,
+} from "./city/relief-water.js";
 import { CLOUD_VOLUME_COVERAGE_GLSL } from "./globe-cloud-volume.js";
 import { createGlobeDetailUniforms } from "./globe-detail.js";
 import { GLOBE_QUALITIES } from "./globe-quality.js";
@@ -76,7 +80,7 @@ function globeTile(page: Page): THREE.MeshStandardMaterial {
  * the clouds' volume and, last, the haze.
  */
 async function reliefTile(
-  page: Page & { readonly streetMap: boolean },
+  page: Page & { readonly streetMap: boolean; readonly cut?: boolean },
 ): Promise<THREE.MeshStandardMaterial> {
   const own = await libraryTileMaterial(vi);
   own.map = page.imagery ? new THREE.Texture() : null;
@@ -102,9 +106,39 @@ async function reliefTile(
     disc: true,
   });
   shadow.apply(material);
+  if (page.cut === true) cutOpen(material);
   haze(material, page);
   return material;
 }
+
+/** The opening over a city's water, as the editor's page patches it in. */
+function cutOpen(material: THREE.Material): void {
+  const scene = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  createReliefWaterCut({
+    renderer: {} as THREE.WebGLRenderer,
+    maskPx: 1,
+  }).patch({ addEventListener: (_, hear) => hear({ scene }) });
+}
+
+/** The city's own water as the editor's page draws it, before its haze. */
+function cityWater(): THREE.MeshStandardMaterial {
+  const root = new THREE.Group();
+  createReliefWater({
+    root,
+    cut: {
+      open: () => undefined,
+      setHole: () => undefined,
+      close: () => undefined,
+    },
+    look: "moving",
+    map: { paint: new THREE.Color(), fromM: 480, toM: 2400 },
+  });
+  const mesh = root.getObjectByName("open-water") as THREE.Mesh;
+  return mesh.material as THREE.MeshStandardMaterial;
+}
+
+/** What the scene adds: its environment, and the shadow map of the sun. */
+const OF_THE_SCENE = 2;
 
 const BOTH = [true, false] as const;
 
@@ -161,6 +195,47 @@ describe("the texture units of the programs with the sea", () => {
           expect(relief.includes("fogMaps")).toBe(fog);
           expect(relief.length, relief.join(" ")).toBeLessThanOrEqual(UNITS);
         }
+      }
+    }
+  });
+
+  // Why this test matters: the Tour Editor draws the street map and cuts the
+  // relief open over a city's water in one view. The cut's mask is one more
+  // texture than any other page has there, and one too many on a tile that
+  // still waits for its picture: that one has to go uncut.
+  it("fit the 16 units with the street map and a city's water", async () => {
+    for (const imagery of BOTH) {
+      for (const alongView of BOTH) {
+        const relief = fragmentSamplers(
+          await reliefTile({ imagery, alongView, streetMap: true, cut: true }),
+        );
+        expect(relief.includes("uWaterCutMask")).toBe(imagery);
+        expect(relief.length, relief.join(" ")).toBeLessThanOrEqual(UNITS);
+      }
+    }
+  });
+
+  // Why this test matters: the water is a material of its own beside the relief,
+  // with two textures of waves, and it takes the globe's air like the ground does.
+  // On a phone with one texture too many a city's rivers are holes in the ground.
+  it("fit the 16 units on a city's own water, with the scene's textures", () => {
+    for (const alongView of BOTH) {
+      for (const fog of BOTH) {
+        const material = cityWater();
+        const shadow = new CloudShadow();
+        shadow.configureMap({
+          coverage: { glsl: CLOUD_VOLUME_COVERAGE_GLSL, uniforms: {} },
+          disc: true,
+        });
+        shadow.apply(material);
+        haze(material, { imagery: false, alongView, fog });
+        const water = fragmentSamplers(material);
+        const all = water.join(" ");
+        for (const name of ["uWaterSlopes", "uWaterPlaces", "uVolumeClouds"]) {
+          expect(water, all).toContain(name);
+        }
+        expect(water.includes("fogMaps"), all).toBe(fog);
+        expect(water.length + OF_THE_SCENE, all).toBeLessThanOrEqual(UNITS);
       }
     }
   });

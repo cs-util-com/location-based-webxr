@@ -7,6 +7,7 @@ import {
   TERRAIN_EXTENT_M,
   type buildCityGroundTint,
   type GroundTint,
+  type buildCityWater,
   type MeshChunk,
   type OsmFeature,
   type WaterSurfaceMesh,
@@ -22,7 +23,6 @@ import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import type { buildCityNear } from "./city-near.js";
 import type { DrawnHeights } from "./protocol.js";
-import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
   cityWorld,
@@ -1221,6 +1221,7 @@ describe("the exact water", () => {
     const fillWater = vi.fn((job: Parameters<typeof buildCityWater>[0]) => ({
       surface,
       jets: [],
+      box: { minX: -9, minY: -9, maxX: 9, maxY: 9 },
       features: job.features.length,
     }));
     const world = cityWorld({ fillWater });
@@ -1276,6 +1277,7 @@ describe("the exact water", () => {
     const fillWater = vi.fn((_job: Parameters<typeof buildCityWater>[0]) => ({
       surface,
       jets: [],
+      box: { minX: -9, minY: -9, maxX: 9, maxY: 9 },
     }));
     let waterPillars = [pillar];
     const world = cityWorld({
@@ -1535,7 +1537,11 @@ describe("what lies on the ground of all cells", () => {
     let stamp = 0;
     const surface = { indices: new Uint32Array(3) } as WaterSurfaceMesh;
     const world = cityWorld({
-      fillWater: () => ({ surface, jets: [] }),
+      fillWater: () => ({
+        surface,
+        jets: [],
+        box: { minX: -9, minY: -9, maxX: 9, maxY: 9 },
+      }),
       buildNear: () => ({ mesh: {} }) as CityDetails,
       water: {
         relevel: () => undefined,

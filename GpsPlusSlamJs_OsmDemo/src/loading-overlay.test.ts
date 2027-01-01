@@ -115,6 +115,24 @@ describe("createLoadingOverlay", () => {
     expect(host.querySelector("#loading-overlay")).toBe(null);
   });
 
+  // Why: a bar under "Failed" says that it still loads, and one that starts to
+  // sweep after 15 s says so again.
+  it("says a failure without a bar, and stays", () => {
+    const host = scene();
+    const overlay = createLoadingOverlay(host, { barMs: 1_000 });
+    overlay.show("Loading");
+    overlay.fail("Failed: no worker");
+    const element = host.querySelector<HTMLElement>(".loading-overlay")!;
+    expect(element.textContent).toBe("Failed: no worker");
+    expect(element.querySelector(".loading-overlay-bar")).toBeNull();
+    vi.advanceTimersByTime(2_000);
+    expect(element.dataset["overrun"]).toBeUndefined();
+    expect(host.contains(element)).toBe(true);
+    // A load after it has its bar again.
+    overlay.show("Loading");
+    expect(host.querySelector(".loading-overlay-bar")).not.toBeNull();
+  });
+
   it("does not eat clicks on the view it covers", () => {
     // Clicking the map is how a user retries a slow load; an overlay that
     // swallowed that would make the app feel stuck AND be unrecoverable.

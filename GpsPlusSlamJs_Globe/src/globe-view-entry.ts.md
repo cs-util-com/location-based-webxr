@@ -6,7 +6,9 @@
   - The view core: `createGlobeView` and the types `GlobeView`,
     `GlobeViewPose`, `GlobeViewSettings` (`globe-view.ts`).
   - The camera: `createGlobeCameraControls`, `GlobeCameraControls`
-    (`globe-camera-controls.ts`; eye mode with `eyeItems`).
+    (`globe-camera-controls.ts`; eye mode with `eyeItems`), and
+    `createReliefPlanes` (`globe-relief-planes.ts`), the `reliefPlanes` it
+    takes where a relief is drawn.
   - The defaults a page sets the view up with: `GLOBE_CLOUD_DRIFT_LAW`
     (`globe-cloud-drift.ts`), `GLOBE_CLOUD_DRIFT_DEG_PER_S`
     (`globe-surface-material.ts`).

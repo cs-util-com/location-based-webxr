@@ -18,6 +18,8 @@ export {
   createGlobeCameraControls,
   type GlobeCameraControls,
 } from "./globe-camera-controls.js";
+// The near and far planes over a drawn relief, for those controls.
+export { createReliefPlanes } from "./globe-relief-planes.js";
 export { GLOBE_CLOUD_DRIFT_LAW } from "./globe-cloud-drift.js";
 export { GLOBE_CLOUD_DRIFT_DEG_PER_S } from "./globe-surface-material.js";
 // Scattered clouds over a page's place, whatever the minute.

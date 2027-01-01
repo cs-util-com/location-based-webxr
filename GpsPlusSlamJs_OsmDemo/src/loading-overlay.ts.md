@@ -11,7 +11,8 @@ until something tells it the content has arrived.
   - `host` must be a **positioned** element; the demo passes `#scene`, which is
     already `position: relative`.
   - `options.barMs` overrides `BAR_DURATION_MS` (the tests use it to stay fast).
-- `LoadingOverlay` — `show(message)`, `clear()`, `dispose()`.
+- `LoadingOverlay`: `show(message)`, `fail(message)`, `clear()`, `dispose()`.
+  `fail` says that the load failed, without the bar, until the next `show`.
 - `BAR_DURATION_MS` (15 s) — how long the bar takes to drain.
 
 ## Invariants & assumptions
@@ -60,4 +61,5 @@ const announcer = createLoadingAnnouncer({ toast: overlay });
 `loading-overlay.test.ts` (jsdom, fake timers): it mounts inside the host, never
 dismisses itself across an hour, marks itself overrunning once the bar has
 drained, resets both bar and overrun on a re-show, stays gone after `clear()`
-including when a pending overrun timer fires, and does not eat clicks.
+including when a pending overrun timer fires, says a failure without a bar, and does
+not eat clicks.

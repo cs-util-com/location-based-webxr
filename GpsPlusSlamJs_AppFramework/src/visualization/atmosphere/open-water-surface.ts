@@ -90,6 +90,36 @@ export interface OpenWaterOptions {
    * RangeError unless 0 <= fromM < toM.
    */
   readonly near: { readonly fromM: number; readonly toM: number };
+  /** Where the map's water ends; left out, the surface ends with the mesh. */
+  readonly rim?: OpenWaterRim;
+}
+
+/** A rectangle on the water, in the geometry's own metres. */
+export interface OpenWaterBox {
+  readonly minX: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxZ: number;
+}
+
+/** The soft end of a mesh that is cut off at a box (`setRimBox`). */
+export interface OpenWaterRim {
+  /** Over so many metres from the box's nearest side it fades to nothing. */
+  readonly fadeM: number;
+  /**
+   * From so far inside it takes the colour of the map it ends on, all of it
+   * where the fade begins; over `fadeM`.
+   */
+  readonly leanM: number;
+  /**
+   * That map's water, and from where to where the map itself fades out,
+   * metres from the camera: past it the water keeps its own colour.
+   */
+  readonly map: {
+    readonly paint: THREE.Color;
+    readonly fromM: number;
+    readonly toM: number;
+  };
 }
 
 const f = glslFloat;
@@ -109,10 +139,16 @@ varying highp vec2 vWaterAt;
 varying highp vec2 vWaterLives;
 varying vec2 vWaterFlow;
 varying vec4 vWaterPlace;
-varying vec3 vWaterBank;`;
+varying vec3 vWaterBank;
+#ifdef WATER_RIM
+varying vec2 vWaterRimAt;
+#endif`;
 
 const VERTEX = /* glsl */ `
 {
+  #ifdef WATER_RIM
+  vWaterRimAt = transformed.xz;
+  #endif
   vWaterAt = transformed.xz + uWaterFrom;
   // Two sizes that never meet, turned against each other: no repeat within 10 km.
   vec2 broad = textureLod(uWaterPlaces, vWaterAt / 1730.0, 0.0).rg;
@@ -138,6 +174,15 @@ uniform highp vec2 uWaterRipple;
 uniform highp vec2 uWaterFar;
 uniform vec2 uWaterNear;
 uniform vec3 uWaterPaint;
+#ifdef WATER_RIM
+// The box: its low corner, then its high one.
+uniform highp vec4 uWaterRimBox;
+// How far inside its sides the lean and the fade begin, metres.
+uniform vec2 uWaterRim;
+uniform vec3 uWaterRimPaint;
+uniform vec2 uWaterRimMap;
+varying vec2 vWaterRimAt;
+#endif
 varying highp vec2 vWaterAt;
 varying highp vec2 vWaterLives;
 varying vec2 vWaterFlow;
@@ -188,6 +233,11 @@ float waterBankLine(float pixel, vec2 wave) {
 const NEAR_DISCARD = /* glsl */ `
 float waterAway = length(vViewPosition);
 float waterFade = 1.0 - smoothstep(uWaterNear.x, uWaterNear.y, waterAway);
+#ifdef WATER_RIM
+vec2 waterRimIn = min(vWaterRimAt - uWaterRimBox.xy, uWaterRimBox.zw - vWaterRimAt);
+float waterInsideM = min(waterRimIn.x, waterRimIn.y);
+waterFade *= smoothstep(0.0, uWaterRim.y, waterInsideM);
+#endif
 if (waterFade <= 0.0) discard;`;
 
 /** The scene's lights as radiances: `sun` of a white surface facing it. */
@@ -304,6 +354,10 @@ vec3 waterColour;
   if (atmHazeMode > 0.5) paint = mix(paint, sky, mirror);
   #endif
   waterColour = mix(waterColour, paint, lean);
+  #ifdef WATER_RIM
+  // The map's own colour BEFORE the fade, or its names shine through dark water.
+  waterColour = mix(waterColour, uWaterRimPaint * lit, (1.0 - smoothstep(uWaterRim.y, uWaterRim.x, waterInsideM)) * (1.0 - smoothstep(uWaterRimMap.x, uWaterRimMap.y, waterAway)));
+  #endif
 }`;
 
 const RESULT = /* glsl */ `
@@ -361,13 +415,18 @@ export class OpenWaterSurface {
     uWaterFrom: { value: new THREE.Vector2() },
     uWaterNear: { value: new THREE.Vector2() },
     uWaterPaint: { value: new THREE.Color(0.1, 0.3, 0.35) },
+    uWaterRimBox: { value: new THREE.Vector4() },
+    uWaterRim: { value: new THREE.Vector2() },
+    uWaterRimPaint: { value: new THREE.Color() },
+    uWaterRimMap: { value: new THREE.Vector2() },
   };
 
-  constructor({ near: { fromM, toM } }: OpenWaterOptions) {
+  constructor({ near: { fromM, toM }, rim }: OpenWaterOptions) {
     if (!(fromM >= 0 && toM > fromM && Number.isFinite(toM))) {
       throw new RangeError('open water needs 0 <= fromM < toM');
     }
     this.uniforms.uWaterNear.value.set(fromM, toM);
+    if (rim !== undefined) this.endAt(rim);
     this.material.name = 'open-water';
     // Asks the haze for the sky it fades towards, to mirror it.
     this.material.userData['atmosphereHazeSky'] = true;
@@ -402,6 +461,19 @@ export class OpenWaterSurface {
     this.material.customProgramCacheKey = () => 'open-water';
   }
 
+  /** Compiled in by a define: without a rim the program is what it was. */
+  private endAt({ leanM, fadeM, map }: OpenWaterRim): void {
+    const isRange = (from: number, to: number) =>
+      from >= 0 && to > from && Number.isFinite(to);
+    if (!isRange(map.fromM, map.toM)) {
+      throw new RangeError("open water's rim needs a range of its map");
+    }
+    this.setRimReach({ leanM, fadeM });
+    this.material.defines = { ...this.material.defines, WATER_RIM: '' };
+    this.uniforms.uWaterRimPaint.value.copy(map.paint);
+    this.uniforms.uWaterRimMap.value.set(map.fromM, map.toM);
+  }
+
   /**
    * The waves' clock, seconds. Wrapped here in double precision, each part at
    * its own period, so that a day of it stays exact on the graphics card.
@@ -427,6 +499,25 @@ export class OpenWaterSurface {
    */
   setPatternOrigin(x: number, z: number): void {
     this.uniforms.uWaterFrom.value.set(x, z);
+  }
+
+  /**
+   * Where the geometry is cut off: the rim lies inside. Before the first box
+   * nothing is drawn of a surface with a rim; without a rim it says nothing.
+   */
+  setRimBox({ minX, minZ, maxX, maxZ }: OpenWaterBox): void {
+    this.uniforms.uWaterRimBox.value.set(minX, minZ, maxX, maxZ);
+  }
+
+  /**
+   * How far inside its box a rim begins, metres. RangeError unless
+   * `0 < fadeM < leanM`; without a rim it says nothing.
+   */
+  setRimReach({ leanM, fadeM }: Pick<OpenWaterRim, 'leanM' | 'fadeM'>): void {
+    if (!(fadeM > 0 && leanM > fadeM && Number.isFinite(leanM))) {
+      throw new RangeError("open water's rim needs 0 < fadeM < leanM");
+    }
+    this.uniforms.uWaterRim.value.set(leanM, fadeM);
   }
 
   /** The colour of the painted water below, sRGB `0xrrggbb`. */

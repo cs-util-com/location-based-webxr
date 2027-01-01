@@ -102,6 +102,77 @@ describe('OpenWaterSurface', () => {
     }
   });
 
+  // WHY: a city's water ends with its mesh in a straight cut. It has to take the
+  // colour of the map it ends on BEFORE it fades, or the map's names shine
+  // through dark water.
+  it('ends softly at a rim: the map colour first, then the fade', () => {
+    const paint = new THREE.Color(0.2, 0.3, 0.4);
+    const map = { paint, fromM: 480, toM: 2400 };
+    const rim = { leanM: 500, fadeM: 200, map };
+    const water = new OpenWaterSurface({ near: NEAR, rim });
+    expect(water.material.defines).toHaveProperty('WATER_RIM');
+    const u = water.uniforms;
+    expect(u.uWaterRim.value.toArray()).toEqual([500, 200]);
+    water.setRimBox({ minX: -900, minZ: -2400, maxX: 2400, maxZ: 1300 });
+    expect(u.uWaterRimBox.value.toArray()).toEqual([-900, -2400, 2400, 1300]);
+    expect(u.uWaterRimPaint.value.equals(paint)).toBe(true);
+    expect(u.uWaterRimMap.value.toArray()).toEqual([480, 2400]);
+    const { fragmentShader, vertexShader } = compile(water);
+    expect(vertexShader).toContain('vWaterRimAt = transformed.xz;');
+    expect(fragmentShader).toContain(
+      'waterFade *= smoothstep(0.0, uWaterRim.y, waterInsideM);'
+    );
+    // The lean is whole where the fade begins.
+    expect(fragmentShader).toContain(
+      '(1.0 - smoothstep(uWaterRim.y, uWaterRim.x, waterInsideM))'
+    );
+  });
+
+  // WHY: a rim that is soft from 2,500 m up greys the river under a camera near
+  // the ground, so the caller widens it with the height; a wrong one is a bug.
+  it('takes another reach of its rim while it is drawn', () => {
+    const rim = {
+      leanM: 500,
+      fadeM: 200,
+      map: { paint: new THREE.Color(), fromM: 1, toM: 2 },
+    };
+    const water = new OpenWaterSurface({ near: NEAR, rim });
+    water.setRimReach({ leanM: 200, fadeM: 60 });
+    expect(water.uniforms.uWaterRim.value.toArray()).toEqual([200, 60]);
+    expect(() => water.setRimReach({ leanM: 60, fadeM: 60 })).toThrow(
+      RangeError
+    );
+    expect(water.uniforms.uWaterRim.value.toArray()).toEqual([200, 60]);
+  });
+
+  // WHY: another app draws the same surface without a rim, and its picture must
+  // not change by a pixel: all of the rim stands behind its define.
+  it('has nothing of the rim in a program without one', () => {
+    const water = new OpenWaterSurface({ near: NEAR });
+    expect(water.material.defines).not.toHaveProperty('WATER_RIM');
+    const { fragmentShader, vertexShader } = compile(water);
+    for (const text of [fragmentShader, vertexShader]) {
+      const without = text.replace(/#ifdef WATER_RIM[^]*?#endif/g, '');
+      expect(without).not.toMatch(/rim/i);
+    }
+  });
+
+  // WHY: ranges out of order divide by zero or fade before the lean.
+  it('refuses a rim whose ranges are none', () => {
+    const paint = new THREE.Color();
+    const map = { paint, fromM: 480, toM: 2400 };
+    for (const rim of [
+      { leanM: 200, fadeM: 200, map },
+      { leanM: 500, fadeM: 0, map },
+      { leanM: Number.NaN, fadeM: 200, map },
+      { leanM: 500, fadeM: 200, map: { ...map, toM: 480 } },
+    ]) {
+      expect(() => new OpenWaterSurface({ near: NEAR, rim })).toThrow(
+        RangeError
+      );
+    }
+  });
+
   // WHY: at the hand-over to the painted ground both have to stand in the same
   // haze and under the same clouds, or an edge shows.
   it('takes cloud shadows and haze like the ground beside it', () => {

@@ -83,6 +83,7 @@ import {
   createGlobeCity,
   createGlobeImagery,
   createGlobeView,
+  createReliefPlanes,
   createSpeedDustPass,
   creditsFor,
   GIBS_ACKNOWLEDGEMENT,
@@ -99,6 +100,11 @@ import {
   type GlobeView,
   type GlobeViewAir,
 } from "gps-plus-slam-globe/view";
+import {
+  cityWaterQuality,
+  createReliefWater,
+  createReliefWaterCut,
+} from "gps-plus-slam-globe/city";
 import {
   ellipsoidPointOfRay,
   groundPointOfRay,
@@ -139,7 +145,7 @@ import {
 } from "./editor3d-stations.js";
 import { editorDrawings } from "./editor3d-drawings.js";
 import { createLensHold } from "./editor3d-lens.js";
-import { createEditorTerrain } from "./editor3d-terrain.js";
+import { createEditorTerrain, editorMapWater } from "./editor3d-terrain.js";
 import { mountEditorCity, type EditorCity } from "./editor3d-globe-city.js";
 import { mountCredits } from "./editor3d-credits.js";
 import {
@@ -651,6 +657,14 @@ export async function openGlobeEditor(
     /** Where the buildings stand (the tour's centre they were mounted at). */
     let cityPlace: { readonly lat: number; readonly lng: number } | null = null;
     let buildingsShown = true;
+    const water = cityWaterQuality(
+      quality,
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true,
+    );
+    const waterCut = createReliefWaterCut({ renderer, maskPx: water.maskPx });
+    undo.push(() => {
+      waterCut.dispose();
+    });
     const mountCity = (at: { readonly lat: number; readonly lng: number }) => {
       if (editorCity !== null) return;
       const place = { lat: at.lat, lng: at.lng };
@@ -664,6 +678,17 @@ export async function openGlobeEditor(
             // The library's own parameter types are narrower than the city's
             // seam (it hands the worker's reply through as it came).
             loadCityThree: () => import("osm-h3/three") as never,
+            createWater: (root) =>
+              createReliefWater({
+                root,
+                cut: waterCut,
+                look: water.look,
+                map: editorMapWater(knobs.osmGain, knobs.osmGainMode),
+                // The air's sky, for the water to mirror.
+                haze: (object) => {
+                  mountedAir.hazeObject(object);
+                },
+              }),
             createWorker: () =>
               new Worker(new URL("./globe-city-worker.ts", import.meta.url), {
                 type: "module",
@@ -678,10 +703,6 @@ export async function openGlobeEditor(
       cityPlace = place;
       if (!buildingsShown) editorCity.setShown(false);
     };
-    if (tourAt !== null) mountCity(tourAt);
-    undo.push(() => {
-      editorCity?.dispose();
-    });
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
       clouds: globeViewClouds(view, {
@@ -696,8 +717,14 @@ export async function openGlobeEditor(
       air = null;
       mountedAir.dispose();
     });
-    // Before the relief loads: every tile it loads is hazed.
+    // Before the relief loads: every tile it loads can be cut open for the
+    // city's water, and is hazed (the haze's patch has to be the last).
+    if (knobs.buildings === 1) waterCut.patch(ground.terrain.tiles);
     mountedAir.haze(ground.terrain.tiles);
+    if (tourAt !== null) mountCity(tourAt);
+    undo.push(() => {
+      editorCity?.dispose();
+    });
 
     // The tour's frame in ECEF, under the Earth-centred group.
     const earth = createGlobeLayer(globe.group);
@@ -1017,6 +1044,20 @@ export async function openGlobeEditor(
       // library's own double-tap zoom would add a second, animated one.
       doubleTapZoom: false,
       eyeItems: () => eyeSpheres,
+      // The near plane by the height over the DRAWN ground: by the height
+      // over the ellipsoid alone it cuts the foreground away in a low view
+      // of any place well above the sea. While the globe's surface is all
+      // that is drawn, the ellipsoid is the ground.
+      reliefPlanes: createReliefPlanes({
+        ellipsoid,
+        group: globe.group,
+        camera,
+        radiusM: view.radius,
+        sampleGround: (lat, lon) => ground.groundAt(lat, lon),
+        // `createEditorTerrain` draws the relief at true heights.
+        heightScale: () => 1,
+        active: () => reliefMount.share() > 0,
+      }),
       // A pinch, a drag and the wheel step toward the SAMPLED ground under
       // the fingers: the relief's drawn mesh can lie kilometres off it.
       groundRay: groundPoint,
@@ -1413,6 +1454,7 @@ export async function openGlobeEditor(
       const place = selected === null ? null : placeOf(selected);
       editorCity.step({
         altitudeM,
+        camera,
         selection:
           place === null
             ? null

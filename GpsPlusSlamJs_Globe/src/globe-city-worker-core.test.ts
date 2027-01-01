@@ -38,6 +38,22 @@ function chunk() {
   };
 }
 
+/** A city's water with buffers of its own. */
+const waterMesh = () => ({
+  surface: {
+    positions: new Float32Array(9),
+    waves: new Float32Array(3),
+    shoreM: new Float32Array(3),
+    surf: new Float32Array(3),
+    flow: new Float32Array(6),
+    wake: new Float32Array(3),
+    indices: new Uint32Array(3),
+    blocks: new Float32Array(4),
+  },
+  jets: [],
+  box: { minX: -2400, minY: -2400, maxX: 2400, maxY: 2400 },
+});
+
 /**
  * The Osm library's city API as recording fakes: each `loadCityData` is
  * kept with its options, so a test delivers data, settles the first pass
@@ -55,6 +71,9 @@ function fakes() {
   }[] = [];
   const plans: { target: unknown; heights: unknown }[] = [];
   const built: unknown[] = [];
+  /** Each water built, with what it was built from. */
+  const waters: Record<string, unknown>[] = [];
+  const pillars = [{ x: 1, y: 2 }];
   const sourceOptions: unknown[] = [];
   /** Each city tile asked of the source, answered by hand. */
   const tiles: {
@@ -141,7 +160,12 @@ function fakes() {
           volumes: [1, 2, 3],
           barriers: [],
           roadCount: 1,
+          waterPillars: pillars,
         };
+      },
+      buildCityWater: (job) => {
+        waters.push(job);
+        return waterMesh();
       },
       loadCityData: (plan, options) => {
         const load = {
@@ -168,6 +192,8 @@ function fakes() {
     loads,
     plans,
     built,
+    waters,
+    pillars,
     sourceOptions,
     tiles,
     trims,
@@ -748,5 +774,77 @@ describe("the static tile host opt-in", () => {
         writeTurn: expect.any(Function) as unknown,
       },
     ]);
+  });
+});
+
+describe("createCityWorkerCore: the water", () => {
+  const DATA = {
+    stage: "first",
+    features: [{}],
+    ground: { ground: true },
+    grid: { grid: true },
+    window: { south: 48.1, west: 11.5, north: 48.2, east: 11.6 },
+    tiles: { loaded: 1, missing: [] },
+    groundM: 515,
+  };
+  const delivered = async (
+    water: boolean | undefined,
+    change: (f: ReturnType<typeof fakes>) => void = () => undefined,
+  ) => {
+    const f = fakes();
+    change(f);
+    const core = createCityWorkerCore(f.deps);
+    core.handle({ kind: "load", id: 1, target: MUNICH, zoom: 12, water });
+    f.store.resolve({});
+    await settle();
+    (f.loads[0]!.options["onData"] as (d: unknown) => void)(DATA);
+    return f;
+  };
+
+  // Why: the first picture must not wait for the water, and water laid on
+  // other heights than the city's climbs out of its river bed.
+  it("comes after the city, on its levelled heights, its buffers handed over", async () => {
+    const f = await delivered(true);
+    expect(f.kinds()).toEqual(["city 1", "water 1"]);
+    expect(f.waters).toEqual([
+      {
+        features: DATA.features,
+        ground: DATA.ground,
+        grid: DATA.grid,
+        window: DATA.window,
+        pillars: f.pillars,
+      },
+    ]);
+    const { message, transfer } = f.posted[1]!;
+    const { surface } = message["water"] as ReturnType<typeof waterMesh>;
+    expect(message["ok"]).toBe(true);
+    expect(new Set(transfer)).toEqual(
+      new Set(Object.values(surface).map((a) => a.buffer)),
+    );
+  });
+
+  // Why: the globe lab draws no water, and would pay for it at every city.
+  it("is not built for a page that does not ask", async () => {
+    const f = await delivered(undefined);
+    expect(f.kinds()).toEqual(["city 1"]);
+    expect(f.waters).toEqual([]);
+  });
+
+  // Why: thrown out of the delivery, one bad lake would end the whole load.
+  it("leaves the city standing when it fails", async () => {
+    const f = await delivered(true, ({ deps }) => {
+      deps.osm.buildCityWater = () => {
+        throw new RangeError("outside the heights");
+      };
+    });
+    expect(f.posted[1]!.message).toEqual({
+      id: 1,
+      kind: "water",
+      ok: false,
+      message: "outside the heights",
+    });
+    f.loads[0]!.finished.resolve({ outcome: "settled", missingTiles: [] });
+    await settle();
+    expect(f.kinds()).toEqual(["city 1", "water 1", "finished 1"]);
   });
 });

@@ -1,26 +1,78 @@
 /**
- * The exact water near the camera and the fountains' jets, as the 3D view
- * holds them: two draws over the painted ground, and the answer to whether
- * any of it moves in this picture.
+ * The exact water near the camera and the fountains' jets, as a 3D view holds
+ * them: two draws over the ground, and the answer to whether any of it moves in
+ * this picture. The drawing half of the water that every app with a city uses;
+ * `buildCityWater` of the Osm library is the building half.
  *
- * A FILE OF ITS OWN because `BuildingView` builds a `WebGLRenderer` and
- * cannot be constructed in a unit test; this part needs no GPU.
- *
- * @see open-water.ts.md
+ * @see open-water-view.ts.md
  */
 
 import { FountainSpray } from "gps-plus-slam-app-framework/visualization/fountain-spray";
 import {
   OPEN_WATER_ATTRIBUTES,
   OpenWaterSurface,
+  type OpenWaterBox,
+  type OpenWaterOptions,
+  type OpenWaterRim,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
 import * as THREE from "three";
 
-import { partShift, type PartShift } from "./held-city.js";
-import { WATER_LIFT_M } from "./layer-order.js";
-import type { WaterLook } from "./url-state.js";
-import type { CityWater } from "./worker/city-water.js";
-import type { CityPlacement } from "./worker/protocol.js";
+/** A city's water as its worker built it (the Osm library's `CityWater`). */
+export interface CityWater {
+  readonly surface: {
+    readonly positions: Float32Array;
+    readonly waves: Float32Array;
+    readonly shoreM: Float32Array;
+    readonly surf: Float32Array;
+    readonly flow: Float32Array;
+    readonly wake: Float32Array;
+    readonly indices: Uint32Array;
+    readonly blocks: Float32Array;
+  };
+  readonly jets: readonly {
+    readonly x: number;
+    readonly y: number;
+    readonly baseM: number;
+    readonly heightM: number;
+    readonly shown: "always" | "with-models" | "without-models";
+  }[];
+  /** Where the surface is cut off, east and north metres in its frame. */
+  readonly box: {
+    readonly minX: number;
+    readonly minY: number;
+    readonly maxX: number;
+    readonly maxY: number;
+  };
+}
+
+/** How the exact water is drawn: standing still or moving. */
+export type OpenWaterLook = "still" | "moving";
+
+/** What coordinates mean: where their frame lies, and their height's zero. */
+interface WaterPlacement {
+  readonly frameOrigin: { readonly lat: number; readonly lng: number };
+  readonly referenceHeightM?: number;
+}
+
+/** Metres to add to something built in one frame to stand right in another. */
+interface WaterShift {
+  readonly x: number;
+  readonly y: number;
+  readonly up: number;
+}
+
+/** What the app says about its ground. */
+export interface OpenWaterGround {
+  /** How far over the levelled ground the surface is drawn, metres. */
+  readonly liftM: number;
+  /** From the frame `built` into the frame `now`; one frame for ever: none. */
+  readonly shiftBetween?: (
+    built: WaterPlacement,
+    now: WaterPlacement,
+  ) => WaterShift;
+  /** Where the surface ends; left out: `WATER_NEAR.surface`, over a paint. */
+  readonly surface?: OpenWaterOptions;
+}
 
 /**
  * From where to where the exact water gives way to the paint, metres from the
@@ -51,8 +103,16 @@ const PATTERN_REACH_M = 20_000;
 
 /** The frame the water was built in, and its shift into the frame of now. */
 export interface PlacedWater {
-  readonly placement: CityPlacement;
-  readonly shift: PartShift;
+  readonly placement: WaterPlacement;
+  readonly shift: WaterShift;
+}
+
+const NO_SHIFT: WaterShift = Object.freeze({ x: 0, y: 0, up: 0 });
+
+/** The box of `built` in the axes of its surface: north is -z. */
+export function boxOf({ box }: CityWater): OpenWaterBox {
+  const { minX, minY, maxX, maxY } = box;
+  return { minX, minZ: -maxY, maxX, maxZ: -minY };
 }
 
 /** A sphere of something that moves, in the frame of what was built. */
@@ -60,15 +120,14 @@ type Moving = THREE.Sphere;
 
 export class OpenWaterView {
   readonly object = new THREE.Group();
-  private readonly water = new OpenWaterSurface({ near: WATER_NEAR.surface });
-  private readonly mesh = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    this.water.material,
-  );
+  private readonly water: OpenWaterSurface;
+  private readonly mesh: THREE.Mesh;
+  /** Farther than this from the camera there is nothing of the surface, metres. */
+  private readonly goneM: number;
   private readonly spray = new FountainSpray(WATER_NEAR.jets);
   private built: CityWater | undefined;
   /** The frame the pattern of the waves began in. */
-  private patternFrame: CityPlacement | undefined;
+  private patternFrame: WaterPlacement | undefined;
   private waters: readonly Moving[] = [];
   private jets: readonly Moving[] = [];
   private withModels = true;
@@ -79,10 +138,20 @@ export class OpenWaterView {
   private readonly eye = new THREE.Vector3();
   private readonly sphere = new THREE.Sphere();
 
+  private readonly look: OpenWaterLook;
+  private readonly ground: OpenWaterGround;
+
   constructor(
     parent: THREE.Object3D,
-    private readonly look: Exclude<WaterLook, "paint">,
+    look: OpenWaterLook,
+    ground: OpenWaterGround,
   ) {
+    this.look = look;
+    this.ground = ground;
+    const { surface = { near: WATER_NEAR.surface } } = ground;
+    this.water = new OpenWaterSurface(surface);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.water.material);
+    this.goneM = surface.near.toM;
     this.mesh.visible = false;
     this.mesh.name = "open-water";
     // BEFORE every other blended thing: all of them lie over the water.
@@ -94,6 +163,11 @@ export class OpenWaterView {
   /** Whether the surface is drawn now, over the paint's shore. */
   get isShown(): boolean {
     return this.object.visible && this.mesh.visible;
+  }
+
+  /** The surface's triangles: another object after another water was shown. */
+  get geometry(): THREE.BufferGeometry {
+    return this.mesh.geometry;
   }
 
   /** The waves' clock. */
@@ -119,17 +193,18 @@ export class OpenWaterView {
     if (placed === undefined) return;
     const { placement, shift } = placed;
     this.keepPattern(placement);
-    this.mesh.position.set(shift.x, shift.up + WATER_LIFT_M, -shift.y);
+    this.mesh.position.set(shift.x, shift.up + this.ground.liftM, -shift.y);
     this.spray.object.position.set(shift.x, shift.up, -shift.y);
   }
 
   /** The waves stay where they are when the water comes in another frame. */
-  private keepPattern(placement: CityPlacement): void {
+  private keepPattern(placement: WaterPlacement): void {
+    const { shiftBetween = () => NO_SHIFT } = this.ground;
     this.patternFrame ??= placement;
-    let from = partShift(placement, this.patternFrame);
+    let from = shiftBetween(placement, this.patternFrame);
     if (Math.hypot(from.x, from.y) > PATTERN_REACH_M) {
       this.patternFrame = placement;
-      from = partShift(placement, placement);
+      from = NO_SHIFT;
     }
     this.water.setPatternOrigin(from.x, -from.y);
   }
@@ -153,6 +228,7 @@ export class OpenWaterView {
     this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
     this.mesh.visible = geometry.index !== null;
+    if (built !== undefined) this.water.setRimBox(boxOf(built));
     const { blocks } = surface ?? { blocks: new Float32Array(0) };
     this.waters = Array.from({ length: blocks.length / 4 }, (_, i) => {
       const [x, y, z, radius] = blocks.subarray(i * 4, i * 4 + 4);
@@ -172,14 +248,19 @@ export class OpenWaterView {
     );
   }
 
+  /** How far inside its box the surface's rim begins (`surface.rim`). */
+  setRimReach(reach: Pick<OpenWaterRim, "leanM" | "fadeM">): void {
+    this.water.setRimReach(reach);
+  }
+
   /** The scheme's painted water, sRGB: far off the surface leans towards it. */
   setPaint(rgb: number): void {
     this.water.setPaint(rgb);
   }
 
   /**
-   * Once per frame, before it is drawn: `isWanted` is whether the painted
-   * ground is there to lie on. From too far away nothing is drawn at all.
+   * Once per frame, before it is drawn: `isWanted` is whether the ground it
+   * lies on is there. From too far away nothing is drawn at all.
    */
   follow(camera: THREE.Camera, isWanted: boolean): void {
     this.object.visible = isWanted && this.built !== undefined;
@@ -191,7 +272,7 @@ export class OpenWaterView {
         this.sphere
           .copy(block)
           .applyMatrix4(this.mesh.matrixWorld)
-          .distanceToPoint(this.eye) < WATER_NEAR.surface.toM,
+          .distanceToPoint(this.eye) < this.goneM,
     );
   }
 

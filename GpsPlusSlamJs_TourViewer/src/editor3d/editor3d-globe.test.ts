@@ -68,6 +68,8 @@ interface Fakes {
     release: { mock: { calls: unknown[] }; mockClear(): void };
     followIntro: { mock: { calls: unknown[] }; mockClear(): void };
   };
+  /** The relief's part of the clip planes the editor gave the controls. */
+  reliefPlanes: null | (() => { clearanceM?: number; peakM?: number });
   /** The zoom-out limit the editor gave the controls (`limit`). */
   zoomOutLimit: null | (() => number);
   /** What the renderer drew after the scene, in order: the streaks (with
@@ -178,6 +180,7 @@ const fakes = vi.hoisted((): Fakes => ({
   seams: null,
   view: null,
   controls: null,
+  reliefPlanes: null,
   zoomOutLimit: null,
   draws: [],
   dustMesh: null,
@@ -258,6 +261,7 @@ vi.mock("gps-plus-slam-globe/view", async (importOriginal) => {
         setFade: (value: number) => {
           fade = value;
         },
+        follow() {},
         state: () => ({ phase: "loading", fade, shown: 0, load }),
         abort() {
           load = null;
@@ -316,13 +320,21 @@ vi.mock("gps-plus-slam-globe/view", async (importOriginal) => {
           fakes.draws.push("air");
         },
         haze() {},
+        hazeObject() {},
         setClouds: (on: boolean) => fakes.cloudsOn.push(on),
         cloudShell: () => null,
         state: () => null,
         dispose: () => fakes.log.push("air-dispose"),
       };
     },
-    createGlobeCameraControls: () => {
+    createGlobeCameraControls: (
+      _scene: unknown,
+      _camera: unknown,
+      _canvas: unknown,
+      _globe: unknown,
+      options: { reliefPlanes?: Fakes["reliefPlanes"] },
+    ) => {
+      fakes.reliefPlanes = options.reliefPlanes ?? null;
       const controls = {
         pickFrom: vi.fn(),
         update: vi.fn(),
@@ -468,6 +480,7 @@ vi.mock("./editor3d-terrain.js", async () => {
         terrain: {
           tiles: {
             group: new THREE.Group(),
+            addEventListener() {},
             ellipsoid: WGS84_ELLIPSOID,
             loadProgress: 0.75,
             stats: {
@@ -711,6 +724,7 @@ beforeEach(() => {
   fakes.inputScene = null;
   fakes.coverageCalls = 0;
   fakes.viewOptions = null;
+  fakes.reliefPlanes = null;
   fakes.zoomOutLimit = null;
   fakes.draws = [];
   fakes.dustMesh = null;
@@ -739,6 +753,26 @@ afterEach(() => {
 });
 
 describe("openGlobeEditor's wiring", () => {
+  // Why this test matters: the near plane is a share of the camera's height.
+  // Over the ellipsoid alone that height is hundreds of metres in a town well
+  // above the sea, and a camera 30 m up cuts the ground in front of it away.
+  // Before the relief is drawn the globe's own surface is the ground, so its
+  // planes must stay the ellipsoid's.
+  it("fits the clip planes to the drawn ground once the relief is drawn", async () => {
+    await openAt(DRAWN_M);
+    for (const aboveM of [30, 300, 10_000]) {
+      placeCamera(aboveM, -20, DRAWN_M);
+      const { clearanceM, peakM } = fakes.reliefPlanes?.() ?? {};
+      expect(clearanceM).toBeCloseTo(aboveM, 1);
+      expect(peakM).toBe(8_850);
+    }
+    fakes.groundM = null;
+    expect(fakes.reliefPlanes?.()).toEqual({ peakM: 8_850 });
+    fakes.groundM = DRAWN_M;
+    fakes.reliefShare = 0;
+    expect(fakes.reliefPlanes?.()).toEqual({});
+  });
+
   // Why this test matters: the link's name is judged by the globe's own
   // table, so a known one reaches the view as it is and a mistyped one
   // opens the default look with a warning, never a dead view.
@@ -1742,6 +1776,8 @@ describe("openGlobeEditor's wiring", () => {
         // read their heights there too (a building on zoom 12 heights
         // stood metres off the drawn ground).
         deepHeightsZoom: 14,
+        // Without it the worker is not asked for the city's water.
+        createWater: expect.any(Function),
       }),
     ]);
     for (const options of fakes.cityOptions) options.createWorker();

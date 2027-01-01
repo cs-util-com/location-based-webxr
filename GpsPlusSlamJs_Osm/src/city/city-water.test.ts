@@ -1,6 +1,8 @@
-import { cityGround, enuFrameAt, type OsmFeature } from "osm-h3";
 import { describe, expect, it } from "vitest";
 
+import { cityGround } from "../mesh/city.js";
+import { enuFrameAt } from "../mesh/enu.js";
+import type { OsmFeature } from "../model/osm-feature.js";
 import { buildCityWater } from "./city-water.js";
 
 const frame = enuFrameAt({ lat: 50, lng: 7 });
@@ -55,6 +57,22 @@ describe("buildCityWater", () => {
     const sea = squareAt(0, 9000, { natural: "water" });
     const { surface } = build([sea], 5000);
     expect(eastmost(surface.positions)).toBeLessThan(2425);
+  });
+
+  // Why this test matters: who draws the surface softens it where it is cut off.
+  // The map data ends sooner on some sides than on others, so the size of the
+  // city does not say where that is.
+  it("says where it was cut off", () => {
+    const river = squareAt(0, 5000, { natural: "water" });
+    const near = build([river], 600).box;
+    expect(near.maxX).toBeCloseTo(600, 0);
+    expect(near.minY).toBeCloseTo(-600, 0);
+    expect(build([river], 5000).box).toEqual({
+      minX: -2400,
+      minY: -2400,
+      maxX: 2400,
+      maxY: 2400,
+    });
   });
 
   // Why this test matters: a jet beyond the water it belongs to stands on

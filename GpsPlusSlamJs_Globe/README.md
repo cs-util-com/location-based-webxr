@@ -15,6 +15,10 @@ The package exports TypeScript SOURCE; there is no build.
 - `gps-plus-slam-globe/view` (`src/globe-view-entry.ts`) - the whole globe view:
   its camera controls, air, relief, approach flight and speed dust. It carries the
   whole-Earth imagery and the sky, so an app reaches it only through a lazy import.
+- `gps-plus-slam-globe/city` (`src/city/index.ts`) - the drawn city that OsmDemo and
+  the Tour Editor share, today its water: `OpenWaterView`, and `createReliefWater` with
+  the relief cut open under it. It takes no code from the rest of the package, so a page
+  can load it at once.
 - `gps-plus-slam-globe/city-worker` (`src/globe-city-worker-core.ts`) - the core of
   the worker that loads a city onto the globe; the app's worker shell hands it the
   Osm library.

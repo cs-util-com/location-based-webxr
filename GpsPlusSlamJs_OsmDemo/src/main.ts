@@ -370,8 +370,9 @@ const el = <T extends HTMLElement>(id: string): T => {
 /**
  * The worker, and everything expensive with it.
  *
- * `new URL(..., import.meta.url)` is the form Vite understands natively, so this
- * adds no bundler configuration. The data source, the OPFS tile store, the rule
+ * Its address comes from the `?worker&url` import: `startWorker` may ask for the
+ * file a second time under another address, which the inline form
+ * `new Worker(new URL(...))` cannot. The data source, the OPFS tile store, the rule
  * table, the affordance index, the mesh build and the DEM sampling all live on
  * the other side of it now — see `worker/demo-worker.ts` for why each one had to
  * move, and note that OPFS is available in workers (with better APIs than on the
@@ -540,16 +541,20 @@ async function main(): Promise<void> {
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
   });
-  const loaded = await sayWhenSlow(
-    firstAnswer,
-    (message) => {
+  const loaded = await sayWhenSlow(firstAnswer, {
+    say: (message) => {
       status.textContent = message;
       loadingOverlay.show(message);
     },
-    () => {
+    unsay: () => {
       loadingOverlay.clear();
     },
-  );
+    // The status line has the reason too (`main().catch`), but it stands in a
+    // panel that is closed at the start.
+    fail: (message) => {
+      loadingOverlay.fail(message);
+    },
+  });
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
   // and they are different claims about what is being judged.
