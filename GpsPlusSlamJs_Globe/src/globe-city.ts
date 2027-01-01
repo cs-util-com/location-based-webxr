@@ -531,7 +531,8 @@ export function createGlobeCity({
   /** A delivery's water, once its city is drawn. */
   const drawWater = async (reply: CityReply, load: CityLoad) => {
     await drawing;
-    if (isLate(reply, load)) return;
+    // A city that could not be drawn has no water either.
+    if (isLate(reply, load) || state.phase === "failed") return;
     const { water: built, buildMs = 0 } = reply;
     if (!reply.ok || built === undefined) {
       state = { ...state, water: { failed: String(reply.message) } };

@@ -811,6 +811,36 @@ describe("createGlobeCity: the water", () => {
     expect(log.at(-1)).toBe("dispose");
   });
 
+  // Why: without three.js there is no city. Its water, counted as there all the
+  // same, shows alone, and the next failure waits for three.js again, whose
+  // refusal then nobody hears.
+  it("shows no water after three.js failed to load", async () => {
+    const unheard: unknown[] = [];
+    const hear = (reason: unknown) => unheard.push(reason);
+    process.on("unhandledRejection", hear);
+    try {
+      const { city, workers, log, at } = withWater(() =>
+        Promise.reject(new Error("no three")),
+      );
+      city.load(BERN, { zoom: 12 });
+      workers[0]!.reply(delivery(1));
+      workers[0]!.reply(water(1));
+      await flush();
+      expect(city.state().phase).toBe("failed");
+      at(CITY_ARRIVAL_FADE_MS);
+      city.setFade(1);
+      expect(log).not.toContain("water");
+      expect(city.root.visible).toBe(false);
+      expect(city.state().water).toBeUndefined();
+      workers[0]!.reply({ kind: "city", id: 1, ok: false, message: "x" });
+      // Node reports an unheard refusal after the microtasks.
+      await new Promise((done) => setTimeout(done, 0));
+      expect(unheard).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
+  });
+
   // Why: hidden buildings with their river still there, over ground that is
   // cut open, look broken.
   it("fades and hides with the city, and says why there is none", async () => {

@@ -120,6 +120,7 @@
   - A delivery's water is shown after its city is drawn, whichever came first,
     and shares its fade. The same place keeps its water until the next has come;
     another place's city takes it away. Water that failed leaves the city.
+    A city that failed, as when three.js did not load, shows no water.
     Water alone is a city too: a place with no building, road or tree is drawn
     for it.
   - The tree material is shared by every city, so its dither follows the
