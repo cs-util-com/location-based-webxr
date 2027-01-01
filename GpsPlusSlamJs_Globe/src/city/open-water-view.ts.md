@@ -28,6 +28,7 @@ water of OsmDemo and of the Tour Editor (there through `relief-water.ts`);
   - `advance(atMs)`, `seconds` - the clock of waves and jets.
   - `wantsFrame(camera)` - whether moving water or a jet is near and in the
     picture. Asked after the draw; false in the `still` look.
+  - `setRimReach({ leanM, fadeM })` - how far inside its box the rim of `surface.rim` begins.
   - `setPaint(rgb)` - the scheme's painted water, sRGB: far off the surface leans
     towards it, so that no edge shows at the hand-over.
   - `dispose()`.

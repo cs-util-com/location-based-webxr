@@ -16,7 +16,7 @@
  *
  * WHERE IT ENDS. The water is the river as far as the city is drawn, from any
  * height: farther than the street map reaches the relief is dark and shows no
- * river at all. It ends at the city's own edge ({@link CITY_WATER_RIM}).
+ * river at all. It ends at the city's own edge ({@link cityWaterRim}).
  *
  * @see relief-water.ts.md
  */
@@ -41,11 +41,21 @@ import {
 
 /**
  * How a city's water ends, metres inside the nearest side of the box it was
- * built for. Up to `leanM` it is water; at `fadeM` it has the street map's
- * colour, and there the relief is whole again: what stands out of the water is
- * hardly seen on its own colour, and a hole would show under water that fades.
+ * built for, by the camera's height over the city's origin. Up to `leanM` it is
+ * water; at `fadeM` it has the street map's colour, and there the relief is
+ * whole again: what stands out of the water is hardly seen on its own colour,
+ * and a hole would show under water that fades.
+ *
+ * NARROW NEAR THE GROUND, for the map data may end 300 m from the camera and a
+ * wide rim greys the river there; WIDE FROM HIGH UP, where a narrow one is a
+ * straight line across a lake.
  */
-export const CITY_WATER_RIM = Object.freeze({ leanM: 600, fadeM: 300 });
+export function cityWaterRim(heightM: number): CityWaterRim {
+  const high = THREE.MathUtils.clamp((heightM - 1000) / 1500, 0, 1);
+  return { leanM: 200 + 400 * high, fadeM: 60 + 240 * high };
+}
+
+type CityWaterRim = Pick<OpenWaterRim, "leanM" | "fadeM">;
 
 /**
  * How far behind itself the relief lies in depth where the water fades, metres
@@ -129,6 +139,7 @@ export interface ReliefWaterCut {
     water: {
       readonly geometry: THREE.BufferGeometry;
       readonly box: OpenWaterBox;
+      readonly rim: CityWaterRim;
     },
     root: THREE.Object3D,
     camera: THREE.Camera,
@@ -142,6 +153,8 @@ export interface ReliefWaterCut {
 const VERTEX_PARS = /* glsl */ `
 uniform mat4 uWaterCutFrom;
 uniform vec3 uWaterCutBox;
+// Where the water's lean and its fade begin, metres inside the city's box.
+uniform highp vec2 uWaterCutRim;
 uniform highp vec4 uWaterCutCity;
 varying vec2 vWaterCutAt;`;
 
@@ -151,8 +164,8 @@ if (uWaterCutBox.z > 0.0) {
   vec2 cutIn = min(vWaterCutAt - uWaterCutCity.xy, uWaterCutCity.zw - vWaterCutAt);
   float cutInsideM = min(cutIn.x, cutIn.y);
   // All along the fade, and easing out on both sides of it.
-  float cutBehind = ${glslFloat(BEHIND_M)} * smoothstep(${glslFloat(-CITY_WATER_RIM.fadeM)}, 0.0, cutInsideM)
-    * (1.0 - smoothstep(${glslFloat(CITY_WATER_RIM.fadeM + 100)}, ${glslFloat(CITY_WATER_RIM.leanM)}, cutInsideM));
+  float cutBehind = ${glslFloat(BEHIND_M)} * smoothstep(-uWaterCutRim.y, 0.0, cutInsideM)
+    * (1.0 - smoothstep(0.5 * (uWaterCutRim.x + uWaterCutRim.y), uWaterCutRim.x, cutInsideM));
   if (cutBehind > 0.0) {
     // Only the depth: on the screen the ground stays where it is.
     vec4 cutFar = projectionMatrix * vec4(mvPosition.xyz * (1.0 + cutBehind / length(mvPosition.xyz)), 1.0);
@@ -171,6 +184,7 @@ uniform sampler2D uWaterCutMask;
 uniform vec3 uWaterCutBox;
 // The city's box: its low corner, then its high one.
 uniform highp vec4 uWaterCutCity;
+uniform highp vec2 uWaterCutRim;
 varying vec2 vWaterCutAt;
 #endif`;
 
@@ -178,7 +192,7 @@ const FRAGMENT = /* glsl */ `
 #ifdef USE_MAP
 if (uWaterCutBox.z > 0.0) {
   vec2 cutIn = min(vWaterCutAt - uWaterCutCity.xy, uWaterCutCity.zw - vWaterCutAt);
-  if (min(cutIn.x, cutIn.y) > ${glslFloat(CITY_WATER_RIM.fadeM)}) {
+  if (min(cutIn.x, cutIn.y) > uWaterCutRim.y) {
     // Red is the water round the camera, green all of the city's.
     vec2 cutAt = (vWaterCutAt - uWaterCutBox.xy) / uWaterCutBox.z;
     bool cutNear = max(abs(cutAt.x), abs(cutAt.y)) < 1.0;
@@ -208,6 +222,7 @@ export function createReliefWaterCut({
     uWaterCutFrom: { value: new THREE.Matrix4() },
     uWaterCutBox: { value: new THREE.Vector3() },
     uWaterCutCity: { value: new THREE.Vector4() },
+    uWaterCutRim: { value: new THREE.Vector2() },
   };
   /** Looks straight down on the box the next picture is of. */
   const eye = new THREE.OrthographicCamera();
@@ -302,7 +317,7 @@ export function createReliefWaterCut({
         });
       });
     },
-    open({ geometry, box: city }, root, camera) {
+    open({ geometry, box: city, rim }, root, camera) {
       // Forced: a parent that moved and was updated before does not say so.
       root.updateWorldMatrix(true, false, true);
       uniforms.uWaterCutFrom.value.copy(root.matrixWorld).invert();
@@ -315,6 +330,7 @@ export function createReliefWaterCut({
         box.x = at.x;
         box.y = at.z;
       }
+      uniforms.uWaterCutRim.value.set(rim.leanM, rim.fadeM);
       box.z = MASK_HALF_M;
     },
     close() {
@@ -371,7 +387,7 @@ export function createReliefWater({
 }: ReliefWaterOptions): CityWaterLayer {
   const view = new OpenWaterView(root, look, {
     liftM: LIFT_M,
-    surface: { near: SURFACE_NEAR, rim: { ...CITY_WATER_RIM, map } },
+    surface: { near: SURFACE_NEAR, rim: { ...cityWaterRim(0), map } },
   });
   view.object.name = "city-water";
   haze?.(view.object);
@@ -384,6 +400,7 @@ export function createReliefWater({
   });
   let share = 0;
   let box: OpenWaterBox | undefined;
+  const eye = new THREE.Vector3();
   return {
     show(built) {
       box = built && boxOf(built);
@@ -401,9 +418,12 @@ export function createReliefWater({
     step(camera, atMs) {
       view.follow(camera, share > 0);
       view.advance(atMs);
+      const { y } = root.worldToLocal(camera.getWorldPosition(eye));
+      const rim = cityWaterRim(y);
+      view.setRimReach(rim);
       // Under water that is still fading in the hole would show.
       if (share === 1 && view.isShown && box !== undefined) {
-        cut.open({ geometry: view.geometry, box }, root, camera);
+        cut.open({ geometry: view.geometry, box, rim }, root, camera);
       } else cut.close();
     },
     dispose() {

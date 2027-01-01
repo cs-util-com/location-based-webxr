@@ -465,17 +465,11 @@ export class OpenWaterSurface {
   private endAt({ leanM, fadeM, map }: OpenWaterRim): void {
     const isRange = (from: number, to: number) =>
       from >= 0 && to > from && Number.isFinite(to);
-    if (
-      !(fadeM > 0) ||
-      !isRange(fadeM, leanM) ||
-      !isRange(map.fromM, map.toM)
-    ) {
-      throw new RangeError(
-        "open water's rim needs 0 < fadeM < leanM, and a range of its map"
-      );
+    if (!isRange(map.fromM, map.toM)) {
+      throw new RangeError("open water's rim needs a range of its map");
     }
+    this.setRimReach({ leanM, fadeM });
     this.material.defines = { ...this.material.defines, WATER_RIM: '' };
-    this.uniforms.uWaterRim.value.set(leanM, fadeM);
     this.uniforms.uWaterRimPaint.value.copy(map.paint);
     this.uniforms.uWaterRimMap.value.set(map.fromM, map.toM);
   }
@@ -513,6 +507,17 @@ export class OpenWaterSurface {
    */
   setRimBox({ minX, minZ, maxX, maxZ }: OpenWaterBox): void {
     this.uniforms.uWaterRimBox.value.set(minX, minZ, maxX, maxZ);
+  }
+
+  /**
+   * How far inside its box a rim begins, metres. RangeError unless
+   * `0 < fadeM < leanM`; without a rim it says nothing.
+   */
+  setRimReach({ leanM, fadeM }: Pick<OpenWaterRim, 'leanM' | 'fadeM'>): void {
+    if (!(fadeM > 0 && leanM > fadeM && Number.isFinite(leanM))) {
+      throw new RangeError("open water's rim needs 0 < fadeM < leanM");
+    }
+    this.uniforms.uWaterRim.value.set(leanM, fadeM);
   }
 
   /** The colour of the painted water below, sRGB `0xrrggbb`. */

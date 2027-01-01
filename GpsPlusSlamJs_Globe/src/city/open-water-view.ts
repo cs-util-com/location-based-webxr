@@ -13,6 +13,7 @@ import {
   OpenWaterSurface,
   type OpenWaterBox,
   type OpenWaterOptions,
+  type OpenWaterRim,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/open-water-surface";
 import * as THREE from "three";
 
@@ -245,6 +246,11 @@ export class OpenWaterView {
       ({ x, y, z, heightM }) =>
         new THREE.Sphere(new THREE.Vector3(x, y + heightM / 2, z), heightM),
     );
+  }
+
+  /** How far inside its box the surface's rim begins (`surface.rim`). */
+  setRimReach(reach: Pick<OpenWaterRim, "leanM" | "fadeM">): void {
+    this.water.setRimReach(reach);
   }
 
   /** The scheme's painted water, sRGB: far off the surface leans towards it. */

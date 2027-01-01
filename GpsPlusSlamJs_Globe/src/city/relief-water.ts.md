@@ -13,7 +13,7 @@ them (the Tour Editor stands what a creator places on it).
 - `createReliefWaterCut({ renderer, maskPx })` - one per view; it may outlive a city.
   - `patch(tiles)` - every model the tile set loads from now on can be cut. Before the
     haze's patch, which has to be the last.
-  - `open({ geometry, box }, root, camera)` - once per frame: cuts where that water, in the
+  - `open({ geometry, box, rim }, root, camera)` - once per frame: cuts where that water, in the
     frame of `root`, lies inside its box, finest near the camera. `close()`, `isOpen`,
     `dispose()`.
 - `createReliefWater({ root, cut, look, map, haze? })` - the `CityWaterLayer` that
@@ -29,8 +29,9 @@ them (the Tour Editor stands what a creator places on it).
 - `cityWaterQuality(tier, reducedMotion)` - `{ look, maskPx }`: low is still water,
   medium and high move; the mask has 1024 points a side, 2048 on high. Less motion
   asked of the system is still water on every tier.
-- `CITY_WATER_RIM` - how the water ends inside its box: from 600 m before the end it
-  takes the map's colour, over the last 300 m it fades.
+- `cityWaterRim(heightM)` - how the water ends inside its box, `{ leanM, fadeM }`: from
+  `leanM` before the end it takes the map's colour, over the last `fadeM` it fades. 200 and
+  60 m up to 1,000 m over the city's origin, growing evenly to 600 and 300 m at 2,500 m.
 
 A shader of the relief without one of three.js's anchors throws when it is compiled,
 naming the anchor.
@@ -45,6 +46,9 @@ naming the anchor.
   The city itself is gone at 30 km, the surface at 35.
 - **The water ends at the box it was built for, not at a fixed distance:** on some sides
   the map data ends after 1.3 km instead of 2.4.
+- **The rim is narrow near the ground and wide from high up.** The data may end 300 m from
+  the camera, and a wide rim greys the river there; a narrow one seen from 2,500 m is a
+  straight line across a lake. The water and the cut get the same rim in the same frame.
 - **The cut ends where the water begins to fade,** and there the water has the map's
   colour already: what stands out of it does not show, and no name shines through dark
   water. Where the map has faded out the water stays dark, like the ground there.

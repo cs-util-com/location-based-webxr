@@ -14,6 +14,8 @@ drawn near the camera over a painted ground.
     colour of the map it ends on, has all of it at `fadeM` and fades from there. Where that
     map itself has faded out (`fromM` to `toM` from the camera) the water keeps its own
     colour. RangeError unless `0 < fadeM < leanM` and `0 <= fromM < toM`.
+  - `setRimReach({ leanM, fadeM })` - another width of the rim while it is drawn, such as
+    one that grows with the camera's height. RangeError unless `0 < fadeM < leanM`.
   - `setRimBox({ minX, minZ, maxX, maxZ })` - that box, in the geometry's metres. A surface
     with a rim is not drawn before it has one.
   - `material` - transparent, writes no depth.

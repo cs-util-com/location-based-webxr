@@ -128,6 +128,23 @@ describe('OpenWaterSurface', () => {
     );
   });
 
+  // WHY: a rim that is soft from 2,500 m up greys the river under a camera near
+  // the ground, so the caller widens it with the height; a wrong one is a bug.
+  it('takes another reach of its rim while it is drawn', () => {
+    const rim = {
+      leanM: 500,
+      fadeM: 200,
+      map: { paint: new THREE.Color(), fromM: 1, toM: 2 },
+    };
+    const water = new OpenWaterSurface({ near: NEAR, rim });
+    water.setRimReach({ leanM: 200, fadeM: 60 });
+    expect(water.uniforms.uWaterRim.value.toArray()).toEqual([200, 60]);
+    expect(() => water.setRimReach({ leanM: 60, fadeM: 60 })).toThrow(
+      RangeError
+    );
+    expect(water.uniforms.uWaterRim.value.toArray()).toEqual([200, 60]);
+  });
+
   // WHY: another app draws the same surface without a rim, and its picture must
   // not change by a pixel: all of the rim stands behind its define.
   it('has nothing of the rim in a program without one', () => {

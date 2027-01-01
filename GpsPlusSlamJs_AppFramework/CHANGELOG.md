@@ -112,7 +112,7 @@
   the sky that is drawn: `AtmosphereHaze` gives that to a material with
   `userData.atmosphereHazeSky`, and lays it over the painted water that such a
   material names with the macro `ATM_HAZE_WATER`. The geometry says how long the waves are, where the
-  bank is and how the water flows. With `rim` and `setRimBox` it ends softly where its
+  bank is and how the water flows. With `rim`, `setRimBox` and `setRimReach` it ends softly where its
   mesh is cut off, in the colour of the map there.
 - **`visualization/fountain-spray`** (deep import): the jets of all fountains in
   one draw.

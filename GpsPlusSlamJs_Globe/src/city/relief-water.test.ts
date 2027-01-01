@@ -8,7 +8,7 @@ import {
   cityWaterQuality,
   createReliefWater,
   createReliefWaterCut,
-  CITY_WATER_RIM,
+  cityWaterRim,
 } from "./relief-water.js";
 
 /** One picture of the mask: its middle, half its sides and its channel. */
@@ -66,6 +66,7 @@ function patchedTile(cut: ReturnType<typeof createReliefWaterCut>) {
     uWaterCutBox: { value: THREE.Vector3 };
     uWaterCutFrom: { value: THREE.Matrix4 };
     uWaterCutCity: { value: THREE.Vector4 };
+    uWaterCutRim: { value: THREE.Vector2 };
   };
   return { ...shader, uniforms, material };
 }
@@ -89,6 +90,8 @@ const water = (): CityWater => ({
 /** The box of that water in the axes of the drawing: north is -z. */
 const BOX = { minX: -2400, minZ: -2400, maxX: 1600, maxZ: 1300 };
 
+const RIM = { leanM: 200, fadeM: 60 };
+
 const cameraAt = (x: number, y: number, z: number) => {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(x, y, z);
@@ -102,7 +105,13 @@ describe("createReliefWaterCut", () => {
     const cut = createReliefWaterCut({ renderer: page.renderer, maskPx: 4 });
     const root = new THREE.Group();
     const geometry = new THREE.BufferGeometry();
-    return { ...page, cut, root, geometry, drawn: { geometry, box: BOX } };
+    return {
+      ...page,
+      cut,
+      root,
+      geometry,
+      drawn: { geometry, box: BOX, rim: RIM },
+    };
   };
 
   // Why: the mask costs a draw of all the water. Drawn at every frame it
@@ -117,7 +126,11 @@ describe("createReliefWaterCut", () => {
     cut.open(drawn, root, cameraAt(10, 50, 140));
     expect(draws[2]).toMatchObject({ x: 10, z: 140, geometry });
     const next = new THREE.BufferGeometry();
-    cut.open({ geometry: next, box: BOX }, root, cameraAt(10, 50, 140));
+    cut.open(
+      { geometry: next, box: BOX, rim: RIM },
+      root,
+      cameraAt(10, 50, 140),
+    );
     expect(draws).toHaveLength(6);
     expect(draws.at(-1)!.geometry).toBe(next);
     // The page's own picture goes on where it was.
@@ -178,9 +191,11 @@ describe("createReliefWaterCut", () => {
   // Why: under water that fades a hole in the ground shows, and a cut that ends
   // by the camera's distance draws a grainy band across the river from high up.
   it("ends at the city's edge, where the water begins to fade", () => {
-    const { fragmentShader } = patchedTile(setup().cut);
-    const end = /min\(cutIn\.x, cutIn\.y\) > ([\d.]+)\)/.exec(fragmentShader);
-    expect(Number(end?.[1])).toBe(CITY_WATER_RIM.fadeM);
+    const { cut, root, drawn } = setup();
+    const { fragmentShader, uniforms } = patchedTile(cut);
+    cut.open(drawn, root, cameraAt(0, 50, 0));
+    expect(uniforms.uWaterCutRim.value.toArray()).toEqual([200, 60]);
+    expect(fragmentShader).toContain("min(cutIn.x, cutIn.y) > uWaterCutRim.y");
     expect(fragmentShader).not.toContain("cutGrain");
   });
 
@@ -210,6 +225,18 @@ describe("createReliefWaterCut", () => {
   });
 });
 
+describe("cityWaterRim", () => {
+  // Why: the map data may end 300 m from the camera, and a wide rim greys the
+  // river there; from high up a narrow one is a straight line across a lake.
+  it("widens with the camera's height, without a jump", () => {
+    for (const h of [-20, 200, 1000]) expect(cityWaterRim(h)).toEqual(RIM);
+    expect(cityWaterRim(1750)).toEqual({ leanM: 400, fadeM: 180 });
+    for (const h of [2500, 20_000]) {
+      expect(cityWaterRim(h)).toEqual({ leanM: 600, fadeM: 300 });
+    }
+  });
+});
+
 /** The street map the water ends on. */
 const MAP = { paint: new THREE.Color(0.2, 0.3, 0.4), fromM: 480, toM: 2400 };
 
@@ -218,7 +245,9 @@ describe("createReliefWater", () => {
     const root = new THREE.Group();
     const cut = {
       isOpen: false,
-      open() {
+      rim: RIM,
+      open({ rim }: { rim: typeof RIM }) {
+        cut.rim = rim;
         cut.isOpen = true;
       },
       close() {
@@ -281,8 +310,12 @@ describe("createReliefWater", () => {
       "uWaterRim" | "uWaterRimBox" | "uWaterRimPaint",
       { value: THREE.Vector2 | THREE.Vector4 | THREE.Color }
     >;
-    const { leanM, fadeM } = CITY_WATER_RIM;
-    expect(u.uWaterRim.value.toArray()).toEqual([leanM, fadeM]);
+    expect(u.uWaterRim.value.toArray()).toEqual([600, 300]);
+    // One rim for both: a cut that goes on under the fade is a hole.
+    expect(cut.rim).toEqual({ leanM: 600, fadeM: 300 });
+    layer.step(cameraAt(0, 400, 0), 16);
+    expect(u.uWaterRim.value.toArray()).toEqual([200, 60]);
+    expect(cut.rim).toEqual(RIM);
     const { minX, minZ, maxX, maxZ } = BOX;
     expect(u.uWaterRimBox.value.toArray()).toEqual([minX, minZ, maxX, maxZ]);
     expect(u.uWaterRimPaint.value.toArray()).toEqual([0.2, 0.3, 0.4]);
