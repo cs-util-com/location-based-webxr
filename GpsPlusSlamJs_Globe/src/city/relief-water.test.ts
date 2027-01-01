@@ -137,6 +137,20 @@ describe("createReliefWaterCut", () => {
     expect(isRestored()).toBe(true);
   });
 
+  // Why: in a flight from high up the camera passes 100 m at nearly every frame,
+  // and nobody sees from there how fine the mask round it is.
+  it("draws its mask again less often the higher the camera is", () => {
+    const { cut, root, drawn, draws } = setup();
+    cut.open(drawn, root, cameraAt(0, 3000, 0));
+    cut.open(drawn, root, cameraAt(280, 3000, 0));
+    expect(draws).toHaveLength(2);
+    cut.open(drawn, root, cameraAt(320, 3000, 0));
+    expect(draws).toHaveLength(4);
+    // Back near the ground the mask lies round the camera again.
+    cut.open(drawn, root, cameraAt(150, 200, 0));
+    expect(draws).toHaveLength(6);
+  });
+
   // Why: with the mask round the camera alone the ridges of the raw ground stand
   // out of the river as dark blotches where it ends. The city's own picture of
   // the water shares its texture, for the relief has no unit left for another.
@@ -207,6 +221,8 @@ describe("createReliefWaterCut", () => {
     const patch = vertexShader.slice(vertexShader.indexOf("vWaterCutAt = "));
     expect(patch).toMatch(/float cutBehind = [\d.]+ \* smoothstep\(/);
     expect(patch.match(/gl_Position\S* =/g)).toEqual(["gl_Position.z ="]);
+    // Less close to the camera, or a river shows through the bank before it.
+    expect(patch).toMatch(/min\(cutBehind, 0\.10* \* cutAwayM\)/);
     // Only while the cut is open.
     expect(patch).toContain("if (uWaterCutBox.z > 0.0) {");
   });

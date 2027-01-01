@@ -61,8 +61,11 @@ type CityWaterRim = Pick<OpenWaterRim, "leanM" | "fadeM">;
  * How far behind itself the relief lies in depth where the water fades, metres
  * along the view: there it is whole again, and its ridges would hide the fading
  * water at once, in a straight line. 30 m are a ridge of 10 m seen at 20 degrees.
+ * Close to the camera it is at most `BEHIND_SHARE` of the way to the ground, or a
+ * river shows through the bank in front of it.
  */
 const BEHIND_M = 30;
+const BEHIND_SHARE = 0.1;
 
 /**
  * How far from the camera the surface is drawn, metres. Beyond the height at
@@ -70,8 +73,13 @@ const BEHIND_M = 30;
  */
 const SURFACE_NEAR = Object.freeze({ fromM: 20_000, toM: 35_000 });
 
-/** How far the camera goes before the mask is drawn round it again, metres. */
+/**
+ * How far the camera goes before the mask is drawn round it again, metres; from
+ * high up a share of its height, for there it passes 100 m at nearly every frame
+ * and the finer picture is not seen.
+ */
 const MASK_STEP_M = 100;
+const MASK_STEP_OF_HEIGHT = 0.1;
 
 /**
  * Half the side of the mask round the camera, metres. With the step it is fine
@@ -167,8 +175,10 @@ if (uWaterCutBox.z > 0.0) {
   float cutBehind = ${glslFloat(BEHIND_M)} * smoothstep(-uWaterCutRim.y, 0.0, cutInsideM)
     * (1.0 - smoothstep(0.5 * (uWaterCutRim.x + uWaterCutRim.y), uWaterCutRim.x, cutInsideM));
   if (cutBehind > 0.0) {
+    float cutAwayM = length(mvPosition.xyz);
+    cutBehind = min(cutBehind, ${glslFloat(BEHIND_SHARE)} * cutAwayM);
     // Only the depth: on the screen the ground stays where it is.
-    vec4 cutFar = projectionMatrix * vec4(mvPosition.xyz * (1.0 + cutBehind / length(mvPosition.xyz)), 1.0);
+    vec4 cutFar = projectionMatrix * vec4(mvPosition.xyz * (1.0 + cutBehind / cutAwayM), 1.0);
     gl_Position.z = cutFar.z / cutFar.w * gl_Position.w;
   }
 }`;
@@ -323,7 +333,8 @@ export function createReliefWaterCut({
       uniforms.uWaterCutFrom.value.copy(root.matrixWorld).invert();
       camera.getWorldPosition(at).applyMatrix4(uniforms.uWaterCutFrom.value);
       const gone = Math.max(Math.abs(at.x - box.x), Math.abs(at.z - box.y));
-      if (geometry !== drawn || gone > MASK_STEP_M) {
+      const step = Math.max(MASK_STEP_M, MASK_STEP_OF_HEIGHT * at.y);
+      if (geometry !== drawn || gone > step) {
         drawMask(geometry, city);
         const { minX, minZ, maxX, maxZ } = city;
         uniforms.uWaterCutCity.value.set(minX, minZ, maxX, maxZ);

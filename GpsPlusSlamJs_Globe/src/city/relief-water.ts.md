@@ -55,7 +55,8 @@ naming the anchor.
 - **The relief lies 30 m farther back in depth where the water fades** (`BEHIND_M`, along
   the view): it is whole there, and its ridges would hide the fading water at once, in a
   straight line. Only the depth moves, so the ground looks the same. Water behind a bank
-  may show through it by as much, in that strip only.
+  may show through it by as much, in that strip only; close to the camera by at most a
+  tenth of the way to the ground.
 - **A tile without its picture yet is not cut.** The stand-in for the picture takes two
   textures, and with the street map and the mask that would be 17 on a phone that reads
   16 (`globe-sea.samplers.test.ts` counts them). It is cut once its picture is there.
@@ -65,7 +66,8 @@ naming the anchor.
   city: red is 1800 m a side round the camera (0.9 m a point at 2048, 1.8 m at 1024), for
   a bank seen from close by; green is all of the city's box, at most 4.8 km (2.3 m and
   4.7 m a point), for what is farther. One texture because the relief has no unit left for
-  another; two bytes a point. Both are drawn again after 100 m or for other water.
+  another; two bytes a point. Both are drawn again for other water and after
+  100 m, or after a tenth of the camera's height where that is more.
 
 ## Example
 
@@ -85,3 +87,6 @@ createGlobeCity({
 `relief-water.test.ts` - when the mask is drawn again, the city's frame, open and
 closed in every state, the fade, the two pictures of the mask, the end at the city's edge and the depth there, any height, the tiers, the shader's key, and that the folder takes
 no value from the rest of the package.
+
+`relief-water.property.test.ts` - the rim is one the water takes at any height, and only
+ever widens with it.
