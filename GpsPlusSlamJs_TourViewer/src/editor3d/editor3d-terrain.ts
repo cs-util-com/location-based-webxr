@@ -76,17 +76,23 @@ export const EDITOR_OSM_FADE_START_SHARE = 0.2;
 const OSM_WATER = 0xaad3df;
 
 /**
- * The street map's water as the relief shows it, darkened by `gain`, and where
- * the map fades out: what a city's water ends on. For the flat gain; the
- * compressed one is a little brighter there.
+ * The street map's water as the relief shows it, darkened by `gain` as the map
+ * itself is (`patchOsmFade` in the Globe package), and where the map fades out:
+ * what a city's water ends on.
  */
-export function editorMapWater(gain: number): {
+export function editorMapWater(
+  gain: number,
+  mode: OsmGainMode,
+): {
   readonly paint: THREE.Color;
   readonly fromM: number;
   readonly toM: number;
 } {
+  const paint = new THREE.Color(OSM_WATER);
+  const luma = 0.2126 * paint.r + 0.7152 * paint.g + 0.0722 * paint.b;
+  const share = mode === "flat" ? gain : gain / (gain + (1 - gain) * luma);
   return {
-    paint: new THREE.Color(OSM_WATER).multiplyScalar(gain),
+    paint: paint.multiplyScalar(share),
     fromM: EDITOR_OSM_FADE_M * EDITOR_OSM_FADE_START_SHARE,
     toM: EDITOR_OSM_FADE_M,
   };

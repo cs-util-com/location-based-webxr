@@ -683,7 +683,7 @@ export async function openGlobeEditor(
                 root,
                 cut: waterCut,
                 look: water.look,
-                map: editorMapWater(knobs.osmGain),
+                map: editorMapWater(knobs.osmGain, knobs.osmGainMode),
                 // The air's sky, for the water to mirror.
                 haze: (object) => {
                   mountedAir.hazeObject(object);
