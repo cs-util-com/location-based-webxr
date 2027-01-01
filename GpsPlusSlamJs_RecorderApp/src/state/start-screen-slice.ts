@@ -86,6 +86,8 @@ export interface StartScreenState {
   readonly storage: 'opening' | 'ready' | 'failed';
   readonly permissions: PermissionCheckResult | null;
   readonly asking: boolean;
+  /** The check found no AR and the page gave up recording, until a reload. */
+  readonly recordingGivenUp: boolean;
   /** The questions were answered once, whatever the answers were. */
   readonly asked: boolean;
   /** The last question ended with something still refused. */
@@ -126,6 +128,7 @@ export const initialStartScreenState: StartScreenState = {
   unfolded: false,
   storage: 'opening',
   permissions: null,
+  recordingGivenUp: false,
   asking: false,
   asked: false,
   stillRefused: false,
@@ -148,8 +151,13 @@ const startScreenSlice = createSlice({
       state,
       action: PayloadAction<{ mode: StartMode; firstVisit: boolean }>
     ) => ({ ...state, ...action.payload }),
-    /** This device cannot scan, so the page is the normal recorder's. */
-    scanGivenUp: (state) => ({ ...state, mode: 'record' as const }),
+    /** This device cannot record, so the page is the normal recorder's and
+     *  offers the older recordings. */
+    scanGivenUp: (state) => ({
+      ...state,
+      mode: 'record' as const,
+      recordingGivenUp: true,
+    }),
     scanBegun: (state) => ({ ...state, begun: true }),
     startPageOpened: (state, action: PayloadAction<StartPage>) => ({
       ...state,
@@ -171,7 +179,13 @@ const startScreenSlice = createSlice({
     /** The answers of the check or of the browser's own settings. */
     permissionsRead: (state, action: PayloadAction<PermissionCheckResult>) => ({
       ...state,
-      permissions: action.payload,
+      // The check also says "no AR" when AR was only slow to answer. By then
+      // the page has dropped what a recording needs, so a later "yes" must
+      // not offer one: only a reload sets it up again.
+      permissions:
+        state.recordingGivenUp && state.permissions
+          ? { ...action.payload, webxr: state.permissions.webxr }
+          : action.payload,
     }),
     /** The answers to the questions just asked. */
     permissionsAnswered: (

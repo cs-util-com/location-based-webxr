@@ -118,6 +118,24 @@ function candidate(
 }
 
 describe('backfillCoverageIntoZips', () => {
+  // Why this test matters: the caller holds the run while AR is open. A file
+  // opened in spite of that would be unzipped beside the recording.
+  it('opens no file before `ready` says so', async () => {
+    const fake = new FakeFileHandle('a.zip', await legacyZipBlob('A'));
+    const opened = vi.spyOn(fake, 'getFile');
+    let letGo!: () => void;
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    const run = backfillCoverageIntoZips(
+      fakeRoot('granted').handle,
+      [candidate(fake)],
+      { ready: () => held }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(opened).not.toHaveBeenCalled();
+    letGo();
+    expect(await run).toMatchObject({ embedded: 1 });
+  });
+
   it('embeds coverage into each legacy recording and reports progress', async () => {
     const h1 = new FakeFileHandle('a.zip', await legacyZipBlob('A'));
     const h2 = new FakeFileHandle('b.zip', await legacyZipBlob('B'));

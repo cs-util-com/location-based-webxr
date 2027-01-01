@@ -126,6 +126,22 @@ it("says why when the browser keeps no characters, and shows the King", async ()
   expect(last[0]!.id).toBe("builtin:king");
 });
 
+// Why: the first frame puts a figure where it stands. Drawn from where the play
+// was while the skeletons were made, it turned round at the start.
+it("begins the play anew with the skeletons, from its first moment", async () => {
+  let isMade = false;
+  const device = fakeDevice();
+  await start("?play=skeleton", {
+    stage: (...given) => ({ ...device.stage(...given), work: () => isMade }),
+  });
+  expect(yaw()).toBeCloseTo(0, 3);
+  run(3);
+  expect(yaw()).toBeCloseTo(-60, 3);
+  isMade = true;
+  run(0.05);
+  expect(yaw()).toBeCloseTo(0, 3);
+});
+
 it("turns the head with a finger, and lets it go back to rest", async () => {
   await start("?v=a");
   expect($("#hint").hidden).toBe(false);

@@ -105,9 +105,13 @@
 
 /* The small play is all of the page, and what is compared lies over it. */
 .is-compared #try-out {
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
 }
-.is-compared #try-out > :is(header, footer) {
+.is-compared #try-out > header,
+.is-compared footer > :not(#note) {
+  display: none;
+}
+.is-compared footer:not(:has(> #note:not([hidden]))) {
   display: none;
 }
 .is-compared #try-out > :is(#stage, #drawn-as) {

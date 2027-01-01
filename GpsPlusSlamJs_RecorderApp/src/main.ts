@@ -704,6 +704,7 @@ export function resetMainState(): void {
   folderManager.reset();
   replayHandlers.reset();
   olderRecordings.stop();
+  olderRecordings.resume();
   refusedStartReload = null;
   summaryLeave = null;
 }
@@ -914,6 +915,7 @@ export async function resetForNewRecording(): Promise<void> {
     olderRecordings.stop();
     store.dispatch(folderForgotten());
   }
+  olderRecordings.resume();
 
   // The scenario's own points lie in the browser's storage, with those the
   // recording that just ended added to them. Not waited for: a big folder is
@@ -1165,7 +1167,7 @@ async function main(): Promise<void> {
         }
       },
       onBackToSetup: () => {
-        showSetupModal();
+        showStartScreenAgain();
         log.info('Back from AR — returned to setup');
       },
       onBackFromSummary: () => {
@@ -1308,7 +1310,10 @@ async function main(): Promise<void> {
   // without requiring a page reload.
   subscribePermissionChanges((result) => {
     store.dispatch(permissionsRead(result));
-    if (result.allMandatoryReady) {
+    if (
+      result.allMandatoryReady &&
+      !selectStartScreen(store.getState()).recordingGivenUp
+    ) {
       updateStatus('Ready - Configure scenario');
     }
   }, neededPermissions);
@@ -1535,8 +1540,16 @@ async function handleStartTap(): Promise<void> {
   await recordingSessionHandlers.handleStartRecording();
 }
 
+/** AR was left without a recording: the start screen is back. */
+function showStartScreenAgain(): void {
+  showSetupModal();
+  olderRecordings.resume();
+}
+
 async function enterAr(): Promise<void> {
   store.dispatch(arOpening());
+  // Unzipping beside the AR frame loop would cost frames and photos.
+  olderRecordings.pause();
   try {
     updateStatus('Starting AR session...');
 
@@ -1593,7 +1606,7 @@ async function enterAr(): Promise<void> {
       getCurrentScreen,
       stopRecording: () => recordingSessionHandlers.handleStopRecording(),
       replaceScreen: replaceScreenState,
-      showSetupUi: showSetupModal,
+      showSetupUi: showStartScreenAgain,
       showToast: (message) => showToast(message),
       showError,
     });
@@ -1834,6 +1847,7 @@ async function enterAr(): Promise<void> {
         cleanupErr
       );
     }
+    olderRecordings.resume();
   }
 }
 

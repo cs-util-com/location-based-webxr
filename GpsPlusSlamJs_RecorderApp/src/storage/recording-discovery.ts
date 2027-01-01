@@ -219,10 +219,13 @@ function parseH3Cells(value: unknown): readonly string[] | undefined {
  * filenames like `2026-03-01_09-08-48utc.zip` that carry no scenario information.
  *
  * @param rootHandle - FileSystemDirectoryHandle from showDirectoryPicker()
+ * @param ready - Awaited before each zip is opened, so a caller can hold the
+ *   pass. A rejection ends it.
  * @returns Discovery result with scenario→sessions map and sorted scenario names
  */
 export async function discoverScenariosFromZipMetadata(
-  rootHandle: FileSystemDirectoryHandle
+  rootHandle: FileSystemDirectoryHandle,
+  ready?: () => Promise<void>
 ): Promise<ZipMetadataDiscoveryResult> {
   const scenarioSessions: ScenarioSessionMap = new Map();
 
@@ -241,6 +244,7 @@ export async function discoverScenariosFromZipMetadata(
     zipHandles,
     METADATA_SCAN_CONCURRENCY,
     async ({ name, handle }) => {
+      await ready?.();
       try {
         const file = await handle.getFile();
         const metadata = await loadSessionMetadataFromBlob(file);

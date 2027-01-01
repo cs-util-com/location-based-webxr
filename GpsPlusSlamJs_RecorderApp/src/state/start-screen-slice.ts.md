@@ -19,6 +19,7 @@ What the start screen knows, in the recorder's store: which of its two lists it 
 
 - Plain values only. File handles and a running read stay in `ui/older-recordings.ts`, keyed by a recording's `id`.
 - Whether the device has AR is decided by the check (`permissionsRead`) alone. An AR session that fails for the question (`permissionsAnswered`) sets `arProbeFailed` and can be tried again.
+- `scanGivenUp` sets `recordingGivenUp`, and from then on `permissionsRead` keeps the first answer about AR until a reload. The check also says "no AR" when AR was only slow to answer, and by then the page has dropped the scan's surface and settings.
 - `asked` stays true after the first answers, so a scan does not ask for its optional location twice.
 - The slice outlives a recording (`RECORDER_KEEP_ON_RESET` in `recorder-store.ts`): the folder, the notes and the permissions stay. `nextRecordingPrepared` clears what belongs to one recording: its file and how AR opened.
 - `problem` is one sentence about the last failed tap. The next attempt, another page or another choice clears it.

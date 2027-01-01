@@ -60,6 +60,7 @@ const {
       currentScenarioName?: string;
     };
     routing?: { currentScreen: string };
+    recordingCounter?: { value: number };
     unfinishedSheet?: Record<string, unknown>;
     refPoints?: {
       entries: ReadonlyArray<{
@@ -393,6 +394,18 @@ vi.mock('./storage/recording-discovery', () => ({
   listSessionZipsInScenario: vi.fn().mockResolvedValue([]),
 }));
 
+const { olderRecordings } = vi.hoisted(() => ({
+  olderRecordings: {
+    read: vi.fn(() => Promise.resolve()),
+    stop: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
+  },
+}));
+vi.mock('./ui/older-recordings', () => ({
+  createOlderRecordings: () => olderRecordings,
+}));
+
 // Mock confirm-dialog for back-during-recording tests (Issue 5 — 2026-02-27)
 vi.mock('./ui/confirm-dialog', () => ({
   showConfirmDialog: vi.fn().mockResolvedValue(false),
@@ -401,8 +414,15 @@ vi.mock('./ui/confirm-dialog', () => ({
 }));
 
 // Mock navigation for back-during-recording tests (Issue 5 — 2026-02-27)
+const { navigation } = vi.hoisted(() => {
+  // Handed over once, when the page starts.
+  const navigation: { onBackToSetup?: () => void } = {};
+  return { navigation };
+});
 vi.mock('./ui/navigation', () => ({
-  initNavigation: vi.fn(),
+  initNavigation: (handlers: { onBackToSetup: () => void }) => {
+    navigation.onBackToSetup = handlers.onBackToSetup;
+  },
   getCurrentScreen: vi.fn(() => 'setup'),
   enableBeforeUnloadWarning: vi.fn(),
   disableBeforeUnloadWarning: vi.fn(),
@@ -622,7 +642,7 @@ import {
   extractScenarioNamesFromZips,
 } from './storage/recording-discovery';
 import { showConfirmDialog } from './ui/confirm-dialog';
-import { pushScreenState } from './ui/navigation';
+import { getCurrentScreen, pushScreenState } from './ui/navigation';
 import { pendingExportStore } from './storage/pending-exports';
 import {
   folderReading,
@@ -1019,6 +1039,77 @@ describe('Orientation Permission Handling', () => {
           call[0].toLowerCase().includes('orientation'))
     );
     expect(orientationErrors).toHaveLength(0);
+  });
+});
+
+describe('the older recordings while AR runs', () => {
+  beforeEach(() => {
+    resetMainState();
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+    // The HUD's tracking row follows it; without it Enter AR fails.
+    mockState.recordingCounter = { value: 0 };
+  });
+
+  afterEach(() => {
+    resetMainState();
+    delete mockState.recordingCounter;
+  });
+
+  // Why this test matters: unzipping old recordings beside the AR frame loop
+  // costs frames and photos. The hold has to come before AR opens and last
+  // until the start screen is back, or the folder stays "reading" for good.
+  it('are held before AR opens, and go on with the next start screen', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { handleEnterARForTesting } = await import('./main');
+    vi.mocked(initAR).mockImplementationOnce(() => {
+      expect(olderRecordings.pause).toHaveBeenCalledTimes(1);
+      return Promise.resolve();
+    });
+    await handleEnterARForTesting();
+    expect(initAR).toHaveBeenCalled();
+    expect(olderRecordings.pause).toHaveBeenCalledTimes(1);
+    expect(olderRecordings.resume).not.toHaveBeenCalled();
+
+    await resetForNewRecording();
+    expect(olderRecordings.resume).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: the start screen stays then, and a folder that is
+  // never read to its end would leave it at "reading".
+  it('go on when AR does not open', async () => {
+    const { initAR } =
+      await import('gps-plus-slam-app-framework/ar/webxr-session');
+    const { handleEnterARForTesting } = await import('./main');
+    vi.mocked(initAR).mockRejectedValueOnce(new Error('no AR'));
+    await handleEnterARForTesting();
+    expect(olderRecordings.resume).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: the browser's back button leaves AR on a path of
+  // its own, and a folder held for AR would stay half read.
+  it('go on when the back button leaves AR before a recording', async () => {
+    const { handleEnterARForTesting } = await import('./main');
+    await vi.waitFor(() => expect(navigation.onBackToSetup).toBeDefined());
+    await handleEnterARForTesting();
+    expect(olderRecordings.resume).not.toHaveBeenCalled();
+    navigation.onBackToSetup?.();
+    expect(olderRecordings.resume).toHaveBeenCalledTimes(1);
+  });
+
+  // Why this test matters: Android's back gesture ends AR without the app's
+  // own reset, so this way back needs a resume of its own.
+  it('go on when the system ends AR before a recording', async () => {
+    const { handleEnterARForTesting } = await import('./main');
+    await handleEnterARForTesting();
+    const { onSessionEnd } = await getInitArCallbacks();
+    expect(olderRecordings.resume).not.toHaveBeenCalled();
+    vi.mocked(getCurrentScreen).mockReturnValueOnce('ar');
+    onSessionEnd?.({ requestedByApp: false });
+    await vi.waitFor(() =>
+      expect(olderRecordings.resume).toHaveBeenCalledTimes(1)
+    );
   });
 });
 

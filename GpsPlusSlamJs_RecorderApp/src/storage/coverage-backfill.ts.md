@@ -11,7 +11,7 @@ The coverage cells are already derived in memory while the opened folder is read
 - `backfillCoverageIntoZips(rootHandle, candidates, handlers?): Promise<BackfillResult>`
   - **rootHandle** — the directory the candidates came from (the `readwrite` upgrade covers its file handles).
   - **candidates** — `BackfillCandidate[]` = `{ fileHandle; filename; cells }` (decoupled from the UI `RecordingCoverage`).
-  - **handlers** — `{ onProgress?({done,total}); signal? }`.
+  - **handlers** — `{ onProgress?({done,total}); signal?; ready? }`. `ready` is awaited before each file is opened, so a caller can hold the run.
   - **Returns** `BackfillResult` = `{ embedded; skipped; failed; permissionDenied }`.
 - `BackfillCandidate`, `BackfillHandlers`, `BackfillResult` interfaces (`BackfillProgress` — the `{done,total}` passed to `onProgress` — is module-internal).
 

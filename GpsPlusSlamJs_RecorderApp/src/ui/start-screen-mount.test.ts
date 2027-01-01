@@ -116,6 +116,8 @@ function mount(mode: StartMode = 'record') {
     entryOf: vi.fn(() => null),
     wayOf: vi.fn((id: number) => Promise.resolve([{ lat: id, lng: 8 }])),
     writeMapData: vi.fn(done),
+    pause: vi.fn(),
+    resume: vi.fn(),
     stop: vi.fn(),
   } satisfies OlderRecordings;
   const deps = {

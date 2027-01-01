@@ -31,6 +31,12 @@ const areaOf = (ring: readonly { x: number; y: number }[]): number =>
     return sum + (p.x * q.y - q.x * p.y) / 2;
   }, 0);
 
+/**
+ * How far a shared corner may lie from the one it stands for: the surface
+ * joins corners that are equal to the millimetre, east and north.
+ */
+const WELD_M = Math.SQRT2 * 1e-3;
+
 describe("buildWaterSurface (properties)", () => {
   // Why this test matters: a side lost at one square's corner fills or empties
   // that square, a black hole in a river that no single example shows.
@@ -56,7 +62,15 @@ describe("buildWaterSurface (properties)", () => {
             return { x: positions[at]!, y: -positions[at + 2]! };
           });
           const area = areaOf(corners);
-          expect(area).toBeGreaterThanOrEqual(-1e-3);
+          const longest = Math.max(
+            ...corners.map((p, k) => {
+              const q = corners[(k + 1) % 3]!;
+              return Math.hypot(q.x - p.x, q.y - p.y);
+            }),
+          );
+          // A sliver thinner than the weld may turn over, nothing wider: the
+          // limit is a width, since a sliver's area grows with its length.
+          expect((2 * area) / longest).toBeGreaterThanOrEqual(-WELD_M);
           sum += area;
         }
         expect(Math.abs(sum - areaOf(ring))).toBeLessThan(0.5);

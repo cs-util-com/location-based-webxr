@@ -174,7 +174,6 @@ export function startTryOut(
       return;
     }
     playS = (playS + dt) % PLAY_S;
-    const { you, partner } = playAt(playS);
     const shown = (id: string, role: Shown["role"]): Shown => ({
       ...{ id, role },
       part: partOf(id),
@@ -190,6 +189,7 @@ export function startTryOut(
         stage.jump();
       }
     }
+    const { you, partner } = playAt(playS);
     const partnerId = besideShown(getState())!;
     const all = [
       shown(shownId, { ...you, isSpeaking: you.isSpeaking || isTalking }),

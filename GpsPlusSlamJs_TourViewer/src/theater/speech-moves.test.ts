@@ -481,6 +481,29 @@ describe("a take that waits and goes on from another", () => {
     expect(waits!.startS - cut!.startS).toBeCloseTo(0.3, 9);
   });
 
+  // Why this matters: a key that is held down pulls thirty times a second. Each
+  // pull at the stop took a nanosecond more, was a step to undo, and after a
+  // thousand of them the first take counted as replaced, its word with it.
+  it("takes no more of the cut one with each pull at the stop", () => {
+    const blocks = {
+      k: [{ fromS: 0, toS: 0.15 }],
+      w: [{ fromS: 0, toS: 2.5 }],
+    };
+    let takes = [
+      take("k", "king", 2, 3.7, { shownS: 0.7 }),
+      take("w", "king", 2.7, 3, { waits: { cutsId: "k" } }),
+    ];
+    let moves = 0;
+    for (let n = 0; n < 100; n++) {
+      const speech = { takeId: "w", index: 0 };
+      const { byS, times } = moveOf(takes, blocks, { speech, byS: -0.1 });
+      if (byS !== 0) moves++;
+      takes = withTimes(takes, times);
+    }
+    expect(moves).toBeLessThan(8);
+    expect(takes[1]!.startS - takes[0]!.startS).toBeGreaterThan(0.3 - 5e-9);
+  });
+
   // One that is cut before its first word comes along when it begins after the
   // start of the scene, and stays a tenth of a millisecond behind that.
   it.each([

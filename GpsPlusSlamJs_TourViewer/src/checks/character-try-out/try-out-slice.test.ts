@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  besideShown,
   candidatesOf,
   createTryOutStore,
   hintOf,
@@ -70,6 +71,42 @@ describe("who is chosen", () => {
   it("never plays with itself", () => {
     expect(partnerOf(KING_ID)).not.toBe(KING_ID);
     expect(partnerOf("new")).toBe(KING_ID);
+  });
+});
+
+describe("what is compared", () => {
+  const compare = () => store.dispatch(did.drawingChosen("skeleton"));
+  const show = (id: string) =>
+    store.dispatch(did.characterReady({ id, hasNeck: true }));
+
+  // Why: a person judges the movement by characters of their own.
+  it("has another saved character beside the one that is shown", () => {
+    read(null);
+    show("new");
+    store.dispatch(did.variantChosen("c"));
+    expect(besideShown(state())).toBe(KING_ID);
+    compare();
+    expect(besideShown(state())).toBe("old");
+  });
+
+  // Why this test matters: a saved character whose file cannot be read must
+  // not leave the other half of the comparison empty.
+  it("has a built-in one when no other saved one can be read", () => {
+    read(null);
+    show("new");
+    compare();
+    store.dispatch(did.partnerFailed("old"));
+    expect(besideShown(state())).toBe(KING_ID);
+  });
+
+  // Why this test matters: making the skeletons takes a while. Without a word
+  // the page looks broken, and a word that stays says it never ends.
+  it("asks to wait until the skeletons are made", () => {
+    compare();
+    const waiting = hintOf(state());
+    store.dispatch(did.skeletonsMade(true));
+    expect(waiting).toContain("One moment");
+    expect(hintOf(state())).not.toContain("One moment");
   });
 });
 
