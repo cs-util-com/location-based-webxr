@@ -308,6 +308,28 @@ describe("createReliefWater", () => {
     expect(cut.isOpen, "gone").toBe(false);
   });
 
+  // Why: the surface fades by its distance from the camera, sideways too, while
+  // the city itself is drawn by height alone. Under water that is half gone the
+  // cut shows the coarse globe below.
+  it("closes the ground where the water fades with its distance", () => {
+    const { cut, layer } = setup();
+    layer.show(water());
+    layer.setShare(1);
+    const isOpenAt = (x: number, y: number, z: number) => {
+      layer.step(cameraAt(x, y, z), 0);
+      return cut.isOpen;
+    };
+    expect(isOpenAt(0, 15_000, 0), "above it").toBe(true);
+    expect(isOpenAt(20_000, 15_000, 0), "20 km east").toBe(false);
+    expect(isOpenAt(0, 15_000, -20_000), "20 km north").toBe(false);
+    // The farthest corner counts: up to 20 km from it all the water is whole.
+    const { minX, minZ, maxZ } = BOX;
+    const edgeX = minX + Math.sqrt(20_000 ** 2 - (maxZ - minZ) ** 2);
+    expect(isOpenAt(edgeX - 50, 0, maxZ), "just whole").toBe(true);
+    expect(isOpenAt(edgeX + 50, 0, maxZ), "just fading").toBe(false);
+    expect(isOpenAt(0, 15_000, 0), "back again").toBe(true);
+  });
+
   // Why: the river is water as far as the city is drawn. Ended by the camera's
   // distance it stopped in the middle of the city from 1,000 m up, and beyond
   // it lay dark ground with the names of the street map.

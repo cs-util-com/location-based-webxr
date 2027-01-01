@@ -388,6 +388,16 @@ const PLACED = Object.freeze({
   shift: { x: 0, y: 0, up: 0 },
 });
 
+/** Whether the surface is whole all over `box`, seen from `eye` in its frame. */
+function isWhole(
+  { minX, minZ, maxX, maxZ }: OpenWaterBox,
+  { x, y, z }: THREE.Vector3,
+): boolean {
+  const farX = Math.max(x - minX, maxX - x);
+  const farZ = Math.max(z - minZ, maxZ - z);
+  return Math.hypot(farX, y, farZ) <= SURFACE_NEAR.fromM;
+}
+
 /** The water of one city, on a relief that `cut` opens for it. */
 export function createReliefWater({
   root,
@@ -429,11 +439,16 @@ export function createReliefWater({
     step(camera, atMs) {
       view.follow(camera, share > 0);
       view.advance(atMs);
-      const { y } = root.worldToLocal(camera.getWorldPosition(eye));
-      const rim = cityWaterRim(y);
+      root.worldToLocal(camera.getWorldPosition(eye));
+      const rim = cityWaterRim(eye.y);
       view.setRimReach(rim);
-      // Under water that is still fading in the hole would show.
-      if (share === 1 && view.isShown && box !== undefined) {
+      // Under water that fades, in time or with its distance, the hole would show.
+      if (
+        share === 1 &&
+        view.isShown &&
+        box !== undefined &&
+        isWhole(box, eye)
+      ) {
         cut.open({ geometry: view.geometry, box, rim }, root, camera);
       } else cut.close();
     },
