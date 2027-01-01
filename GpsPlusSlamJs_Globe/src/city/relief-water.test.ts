@@ -227,6 +227,19 @@ describe("createReliefWaterCut", () => {
     expect(patch).toContain("if (uWaterCutBox.z > 0.0) {");
   });
 
+  // Why: the surface also fades by its distance, 20 to 35 km off, sideways too,
+  // while the city is drawn by height alone. A hole there shows the coarse globe
+  // through half the water; ground that is only closed hides the river at once.
+  it("closes the ground behind water that fades with its distance", () => {
+    const { vertexShader, fragmentShader } = patchedTile(setup().cut);
+    expect(fragmentShader).toMatch(
+      /> uWaterCutRim\.y && length\(vViewPosition\) < 20000\.0*\) \{/,
+    );
+    const patch = vertexShader.slice(vertexShader.indexOf("vWaterCutAt = "));
+    // All of it behind by the distance at which the hole closes.
+    expect(patch).toMatch(/smoothstep\(19000\.0*, 20000\.0*, cutAwayM\)/);
+  });
+
   // Why: every tile shares one program with the others, and none with a tile
   // of a page that has no cut: a shared key would draw one with the other's.
   it("goes into a tile's shader, under a key of its own", () => {
@@ -306,28 +319,6 @@ describe("createReliefWater", () => {
     layer.step(NEAR, 80);
     layer.dispose();
     expect(cut.isOpen, "gone").toBe(false);
-  });
-
-  // Why: the surface fades by its distance from the camera, sideways too, while
-  // the city itself is drawn by height alone. Under water that is half gone the
-  // cut shows the coarse globe below.
-  it("closes the ground where the water fades with its distance", () => {
-    const { cut, layer } = setup();
-    layer.show(water());
-    layer.setShare(1);
-    const isOpenAt = (x: number, y: number, z: number) => {
-      layer.step(cameraAt(x, y, z), 0);
-      return cut.isOpen;
-    };
-    expect(isOpenAt(0, 15_000, 0), "above it").toBe(true);
-    expect(isOpenAt(20_000, 15_000, 0), "20 km east").toBe(false);
-    expect(isOpenAt(0, 15_000, -20_000), "20 km north").toBe(false);
-    // The farthest corner counts: up to 20 km from it all the water is whole.
-    const { minX, minZ, maxZ } = BOX;
-    const edgeX = minX + Math.sqrt(20_000 ** 2 - (maxZ - minZ) ** 2);
-    expect(isOpenAt(edgeX - 50, 0, maxZ), "just whole").toBe(true);
-    expect(isOpenAt(edgeX + 50, 0, maxZ), "just fading").toBe(false);
-    expect(isOpenAt(0, 15_000, 0), "back again").toBe(true);
   });
 
   // Why: the river is water as far as the city is drawn. Ended by the camera's

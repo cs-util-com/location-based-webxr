@@ -40,9 +40,6 @@ naming the anchor.
 
 - **Cut only under whole water.** While the city fades in, is hidden, is another place's
   or has its water out of reach, the ground is closed. A hole shows the coarse globe.
-  The surface fades from 20 km from the camera, sideways too, so the ground is closed as
-  soon as any corner of the city's box is farther: the box is at most 4.8 km wide, and a
-  ridge in a river is not seen from there.
 - **The river is water as far as the city is drawn, from any height.** The street map
   fades out 2.4 km from the camera, and beyond it the relief is dark and shows no river.
   An end by the camera's distance would lie across the river in the middle of the city.
@@ -60,6 +57,9 @@ naming the anchor.
   straight line. Only the depth moves, so the ground looks the same. Water behind a bank
   may show through it by as much, in that strip only; close to the camera by at most a
   tenth of the way to the ground.
+- **The same where the water fades with its distance,** 20 to 35 km from the camera,
+  sideways too: no hole there, and the relief lies a hundredth of the way farther back.
+  Closed without that, the relief's coarse far tiles cover the river at once.
 - **A tile without its picture yet is not cut.** The stand-in for the picture takes two
   textures, and with the street map and the mask that would be 17 on a phone that reads
   16 (`globe-sea.samplers.test.ts` counts them). It is cut once its picture is there.
@@ -88,7 +88,7 @@ createGlobeCity({
 ## Tests
 
 `relief-water.test.ts` - when the mask is drawn again, the city's frame, open and
-closed in every state, closed 20 km to the side, the fade, the two pictures of the mask, the end at the city's edge and the depth there, any height, the tiers, the shader's key, and that the folder takes
+closed in every state, the fade, the two pictures of the mask, the end at the city's edge and far away and the depth there, any height, the tiers, the shader's key, and that the folder takes
 no value from the rest of the package.
 
 `relief-water.property.test.ts` - the rim is one the water takes at any height, and only

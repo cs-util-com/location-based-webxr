@@ -74,6 +74,13 @@ const BEHIND_SHARE = 0.1;
 const SURFACE_NEAR = Object.freeze({ fromM: 20_000, toM: 35_000 });
 
 /**
+ * How far behind itself the relief lies in depth where the surface fades with its
+ * distance, as a share of that distance: there it is whole again, as at the rim. A
+ * share, for the relief's tiles are the coarser the farther they are.
+ */
+const FAR_BEHIND_SHARE = 0.01;
+
+/**
  * How far the camera goes before the mask is drawn round it again, metres; from
  * high up a share of its height, for there it passes 100 m at nearly every frame
  * and the finer picture is not seen.
@@ -174,9 +181,12 @@ if (uWaterCutBox.z > 0.0) {
   // All along the fade, and easing out on both sides of it.
   float cutBehind = ${glslFloat(BEHIND_M)} * smoothstep(-uWaterCutRim.y, 0.0, cutInsideM)
     * (1.0 - smoothstep(0.5 * (uWaterCutRim.x + uWaterCutRim.y), uWaterCutRim.x, cutInsideM));
+  float cutAwayM = length(mvPosition.xyz);
+  cutBehind = min(cutBehind, ${glslFloat(BEHIND_SHARE)} * cutAwayM);
+  // And where the water fades with its distance, all of it before the hole closes.
+  cutBehind = max(cutBehind, ${glslFloat(FAR_BEHIND_SHARE)} * cutAwayM * smoothstep(0.0, uWaterCutRim.y, cutInsideM)
+    * smoothstep(${glslFloat(0.95 * SURFACE_NEAR.fromM)}, ${glslFloat(SURFACE_NEAR.fromM)}, cutAwayM));
   if (cutBehind > 0.0) {
-    float cutAwayM = length(mvPosition.xyz);
-    cutBehind = min(cutBehind, ${glslFloat(BEHIND_SHARE)} * cutAwayM);
     // Only the depth: on the screen the ground stays where it is.
     vec4 cutFar = projectionMatrix * vec4(mvPosition.xyz * (1.0 + cutBehind / cutAwayM), 1.0);
     gl_Position.z = cutFar.z / cutFar.w * gl_Position.w;
@@ -202,7 +212,8 @@ const FRAGMENT = /* glsl */ `
 #ifdef USE_MAP
 if (uWaterCutBox.z > 0.0) {
   vec2 cutIn = min(vWaterCutAt - uWaterCutCity.xy, uWaterCutCity.zw - vWaterCutAt);
-  if (min(cutIn.x, cutIn.y) > uWaterCutRim.y) {
+  // Under water that fades, at the rim or far away, the hole would show.
+  if (min(cutIn.x, cutIn.y) > uWaterCutRim.y && length(vViewPosition) < ${glslFloat(SURFACE_NEAR.fromM)}) {
     // Red is the water round the camera, green all of the city's.
     vec2 cutAt = (vWaterCutAt - uWaterCutBox.xy) / uWaterCutBox.z;
     bool cutNear = max(abs(cutAt.x), abs(cutAt.y)) < 1.0;
@@ -388,16 +399,6 @@ const PLACED = Object.freeze({
   shift: { x: 0, y: 0, up: 0 },
 });
 
-/** Whether the surface is whole all over `box`, seen from `eye` in its frame. */
-function isWhole(
-  { minX, minZ, maxX, maxZ }: OpenWaterBox,
-  { x, y, z }: THREE.Vector3,
-): boolean {
-  const farX = Math.max(x - minX, maxX - x);
-  const farZ = Math.max(z - minZ, maxZ - z);
-  return Math.hypot(farX, y, farZ) <= SURFACE_NEAR.fromM;
-}
-
 /** The water of one city, on a relief that `cut` opens for it. */
 export function createReliefWater({
   root,
@@ -439,16 +440,11 @@ export function createReliefWater({
     step(camera, atMs) {
       view.follow(camera, share > 0);
       view.advance(atMs);
-      root.worldToLocal(camera.getWorldPosition(eye));
-      const rim = cityWaterRim(eye.y);
+      const { y } = root.worldToLocal(camera.getWorldPosition(eye));
+      const rim = cityWaterRim(y);
       view.setRimReach(rim);
-      // Under water that fades, in time or with its distance, the hole would show.
-      if (
-        share === 1 &&
-        view.isShown &&
-        box !== undefined &&
-        isWhole(box, eye)
-      ) {
+      // Under water that is still fading in the hole would show.
+      if (share === 1 && view.isShown && box !== undefined) {
         cut.open({ geometry: view.geometry, box, rim }, root, camera);
       } else cut.close();
     },
