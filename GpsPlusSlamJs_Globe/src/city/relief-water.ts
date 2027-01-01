@@ -76,9 +76,14 @@ const SURFACE_NEAR = Object.freeze({ fromM: 20_000, toM: 35_000 });
 /**
  * How far behind itself the relief lies in depth where the surface fades with its
  * distance, as a share of that distance: there it is whole again, as at the rim. A
- * share, for the relief's tiles are the coarser the farther they are.
+ * share, for the relief's tiles are the coarser the farther they are. A hundredth
+ * shows a river from 1 to 5 km up at 22 to 25 km and from straight above; two to
+ * five hundredths add a few pixels at its banks and could show it through a hill.
  */
 const FAR_BEHIND_SHARE = 0.01;
+
+/** Over how many metres before the hole closes the relief goes back. */
+const CLOSING_M = 1000;
 
 /**
  * How far the camera goes before the mask is drawn round it again, metres; from
@@ -159,8 +164,15 @@ export interface ReliefWaterCut {
     root: THREE.Object3D,
     camera: THREE.Camera,
   ): void;
-  /** The relief is whole again. */
+  /**
+   * Whether `open` makes a hole (the default). Without one the relief is whole
+   * and lies behind the water in depth everywhere: for water that fades in all
+   * of its places.
+   */
+  setHole(on: boolean): void;
+  /** The relief is whole again, and where it was in depth. */
   close(): void;
+  /** Whether the relief has a hole. */
   readonly isOpen: boolean;
   dispose(): void;
 }
@@ -171,6 +183,8 @@ uniform vec3 uWaterCutBox;
 // Where the water's lean and its fade begin, metres inside the city's box.
 uniform highp vec2 uWaterCutRim;
 uniform highp vec4 uWaterCutCity;
+// From how far off the relief is whole, metres from the camera; 0 is everywhere.
+uniform highp float uWaterCutWholeM;
 varying vec2 vWaterCutAt;`;
 
 const VERTEX = /* glsl */ `
@@ -183,9 +197,9 @@ if (uWaterCutBox.z > 0.0) {
     * (1.0 - smoothstep(0.5 * (uWaterCutRim.x + uWaterCutRim.y), uWaterCutRim.x, cutInsideM));
   float cutAwayM = length(mvPosition.xyz);
   cutBehind = min(cutBehind, ${glslFloat(BEHIND_SHARE)} * cutAwayM);
-  // And where the water fades with its distance, all of it before the hole closes.
+  // And where there is no hole under fading water, all of it before the hole closes.
   cutBehind = max(cutBehind, ${glslFloat(FAR_BEHIND_SHARE)} * cutAwayM * smoothstep(0.0, uWaterCutRim.y, cutInsideM)
-    * smoothstep(${glslFloat(0.95 * SURFACE_NEAR.fromM)}, ${glslFloat(SURFACE_NEAR.fromM)}, cutAwayM));
+    * smoothstep(uWaterCutWholeM - ${glslFloat(CLOSING_M)}, uWaterCutWholeM, cutAwayM));
   if (cutBehind > 0.0) {
     // Only the depth: on the screen the ground stays where it is.
     vec4 cutFar = projectionMatrix * vec4(mvPosition.xyz * (1.0 + cutBehind / cutAwayM), 1.0);
@@ -205,6 +219,7 @@ uniform vec3 uWaterCutBox;
 // The city's box: its low corner, then its high one.
 uniform highp vec4 uWaterCutCity;
 uniform highp vec2 uWaterCutRim;
+uniform highp float uWaterCutWholeM;
 varying vec2 vWaterCutAt;
 #endif`;
 
@@ -213,7 +228,7 @@ const FRAGMENT = /* glsl */ `
 if (uWaterCutBox.z > 0.0) {
   vec2 cutIn = min(vWaterCutAt - uWaterCutCity.xy, uWaterCutCity.zw - vWaterCutAt);
   // Under water that fades, at the rim or far away, the hole would show.
-  if (min(cutIn.x, cutIn.y) > uWaterCutRim.y && length(vViewPosition) < ${glslFloat(SURFACE_NEAR.fromM)}) {
+  if (min(cutIn.x, cutIn.y) > uWaterCutRim.y && length(vViewPosition) < uWaterCutWholeM) {
     // Red is the water round the camera, green all of the city's.
     vec2 cutAt = (vWaterCutAt - uWaterCutBox.xy) / uWaterCutBox.z;
     bool cutNear = max(abs(cutAt.x), abs(cutAt.y)) < 1.0;
@@ -244,6 +259,7 @@ export function createReliefWaterCut({
     uWaterCutBox: { value: new THREE.Vector3() },
     uWaterCutCity: { value: new THREE.Vector4() },
     uWaterCutRim: { value: new THREE.Vector2() },
+    uWaterCutWholeM: { value: SURFACE_NEAR.fromM as number },
   };
   /** Looks straight down on the box the next picture is of. */
   const eye = new THREE.OrthographicCamera();
@@ -355,11 +371,14 @@ export function createReliefWaterCut({
       uniforms.uWaterCutRim.value.set(rim.leanM, rim.fadeM);
       box.z = MASK_HALF_M;
     },
+    setHole(on) {
+      uniforms.uWaterCutWholeM.value = on ? SURFACE_NEAR.fromM : 0;
+    },
     close() {
       box.z = 0;
     },
     get isOpen() {
-      return box.z > 0;
+      return box.z > 0 && uniforms.uWaterCutWholeM.value > 0;
     },
     dispose() {
       box.z = 0;
@@ -385,7 +404,7 @@ export interface ReliefWaterOptions {
   /** The city's root, in whose frame the water is built. */
   readonly root: THREE.Object3D;
   /** The view's cut; it outlives the city and is not freed here. */
-  readonly cut: Pick<ReliefWaterCut, "open" | "close">;
+  readonly cut: Pick<ReliefWaterCut, "open" | "setHole" | "close">;
   readonly look: OpenWaterLook;
   /** The street map's water on the relief, and where that map fades out. */
   readonly map: OpenWaterRim["map"];
@@ -435,7 +454,9 @@ export function createReliefWater({
       for (const { material, opacity } of materials) {
         material.opacity = opacity * share;
       }
-      if (share < 1) cut.close();
+      // Under water that is still fading in, or fades out, the hole would show.
+      cut.setHole(share === 1);
+      if (share === 0) cut.close();
     },
     step(camera, atMs) {
       view.follow(camera, share > 0);
@@ -443,8 +464,7 @@ export function createReliefWater({
       const { y } = root.worldToLocal(camera.getWorldPosition(eye));
       const rim = cityWaterRim(y);
       view.setRimReach(rim);
-      // Under water that is still fading in the hole would show.
-      if (share === 1 && view.isShown && box !== undefined) {
+      if (share > 0 && view.isShown && box !== undefined) {
         cut.open({ geometry: view.geometry, box, rim }, root, camera);
       } else cut.close();
     },

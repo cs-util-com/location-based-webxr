@@ -14,7 +14,10 @@ them (the Tour Editor stands what a creator places on it).
   - `patch(tiles)` - every model the tile set loads from now on can be cut. Before the
     haze's patch, which has to be the last.
   - `open({ geometry, box, rim }, root, camera)` - once per frame: cuts where that water, in the
-    frame of `root`, lies inside its box, finest near the camera. `close()`, `isOpen`,
+    frame of `root`, lies inside its box, finest near the camera.
+  - `setHole(on)` - whether `open` makes a hole (the default). Without one the relief is
+    whole and lies behind the water in depth everywhere.
+  - `close()` - whole, and where it was in depth; `isOpen` - whether there is a hole;
     `dispose()`.
 - `createReliefWater({ root, cut, look, map, haze? })` - the `CityWaterLayer` that
   `createGlobeCity`'s `createWater` returns:
@@ -38,8 +41,13 @@ naming the anchor.
 
 ## Invariants & assumptions
 
-- **Cut only under whole water.** While the city fades in, is hidden, is another place's
+- **Cut only under whole water.** While the city fades, is hidden, is another place's
   or has its water out of reach, the ground is closed. A hole shows the coarse globe.
+- **While the city fades, its ground stays behind the water in depth,** everywhere under
+  it. The editor's city fades out from 20 km up, where its water is still nearly opaque:
+  ground that is only closed hides the river at once. It goes by the city's share, not by
+  a height: the share follows the height over the ellipsoid, and a town high in the
+  mountains is nearer than that. At share 0 the ground is untouched.
 - **The river is water as far as the city is drawn, from any height.** The street map
   fades out 2.4 km from the camera, and beyond it the relief is dark and shows no river.
   An end by the camera's distance would lie across the river in the middle of the city.
@@ -88,7 +96,8 @@ createGlobeCity({
 ## Tests
 
 `relief-water.test.ts` - when the mask is drawn again, the city's frame, open and
-closed in every state, the fade, the two pictures of the mask, the end at the city's edge and far away and the depth there, any height, the tiers, the shader's key, and that the folder takes
+closed in every state, the fade, the two pictures of the mask, the end at the city's edge and far away and the depth there, the depth while the city
+fades (the shader's own sums are run), any height, the tiers, the shader's key, and that the folder takes
 no value from the rest of the package.
 
 `relief-water.property.test.ts` - the rim is one the water takes at any height, and only

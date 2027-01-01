@@ -125,7 +125,11 @@ function cityWater(): THREE.MeshStandardMaterial {
   const root = new THREE.Group();
   createReliefWater({
     root,
-    cut: { open: () => undefined, close: () => undefined },
+    cut: {
+      open: () => undefined,
+      setHole: () => undefined,
+      close: () => undefined,
+    },
     look: "moving",
     map: { paint: new THREE.Color(), fromM: 480, toM: 2400 },
   });

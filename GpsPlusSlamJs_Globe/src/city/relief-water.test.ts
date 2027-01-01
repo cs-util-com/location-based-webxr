@@ -67,8 +67,41 @@ function patchedTile(cut: ReturnType<typeof createReliefWaterCut>) {
     uWaterCutFrom: { value: THREE.Matrix4 };
     uWaterCutCity: { value: THREE.Vector4 };
     uWaterCutRim: { value: THREE.Vector2 };
+    uWaterCutWholeM: { value: number };
   };
   return { ...shader, uniforms, material };
+}
+
+/**
+ * What the patched shader does to ground under the middle of the water,
+ * `awayM` from the camera: how far it goes back in depth, and whether it has
+ * a hole. The shader's own lines are run, as their sums are JavaScript too.
+ */
+function groundAt(tile: ReturnType<typeof patchedTile>, awayM: number) {
+  const { vertexShader, fragmentShader, uniforms } = tile;
+  if (uniforms.uWaterCutBox.value.z === 0) return { behindM: 0, hole: false };
+  const from = vertexShader.indexOf("float cutBehind = ");
+  const to = vertexShader.indexOf("if (cutBehind > 0.0)");
+  const sums = vertexShader.slice(from, to).replaceAll("float ", "let ");
+  const [, near] = /(length\(vViewPosition\) < \w+)\)/.exec(fragmentShader)!;
+  const scope = {
+    min: Math.min,
+    max: Math.max,
+    length: () => awayM,
+    smoothstep: (a: number, b: number, x: number) =>
+      THREE.MathUtils.smoothstep(x, a, b),
+    mvPosition: {},
+    vViewPosition: {},
+    cutInsideM: 1500,
+    uWaterCutRim: uniforms.uWaterCutRim.value,
+    uWaterCutWholeM: uniforms.uWaterCutWholeM?.value,
+  };
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the package's own shader
+  const run = new Function(
+    ...Object.keys(scope),
+    `${sums}; return { behindM: cutBehind, hole: ${near} };`,
+  );
+  return run(...Object.values(scope)) as { behindM: number; hole: boolean };
 }
 
 /** A square of water round the city's origin. */
@@ -231,13 +264,21 @@ describe("createReliefWaterCut", () => {
   // while the city is drawn by height alone. A hole there shows the coarse globe
   // through half the water; ground that is only closed hides the river at once.
   it("closes the ground behind water that fades with its distance", () => {
-    const { vertexShader, fragmentShader } = patchedTile(setup().cut);
+    const { fragmentShader } = patchedTile(setup().cut);
     expect(fragmentShader).toMatch(
-      /> uWaterCutRim\.y && length\(vViewPosition\) < 20000\.0*\) \{/,
+      /> uWaterCutRim\.y && length\(vViewPosition\) < uWaterCutWholeM\) \{/,
     );
-    const patch = vertexShader.slice(vertexShader.indexOf("vWaterCutAt = "));
+    const { cut, root, drawn } = setup();
+    const tile = patchedTile(cut);
+    cut.open(drawn, root, cameraAt(0, 50, 0));
+    expect(groundAt(tile, 15_000)).toEqual({ behindM: 0, hole: true });
     // All of it behind by the distance at which the hole closes.
-    expect(patch).toMatch(/smoothstep\(19000\.0*, 20000\.0*, cutAwayM\)/);
+    const last = groundAt(tile, 19_999);
+    expect(last.hole).toBe(true);
+    const first = groundAt(tile, 20_000);
+    expect(first.hole).toBe(false);
+    expect(first.behindM).toBeGreaterThan(100);
+    expect(first.behindM - last.behindM).toBeLessThan(1);
   });
 
   // Why: every tile shares one program with the others, and none with a tile
@@ -273,14 +314,21 @@ describe("createReliefWater", () => {
   const setup = (look: "still" | "moving" = "moving") => {
     const root = new THREE.Group();
     const cut = {
-      isOpen: false,
+      isLaid: false,
+      hasHole: true,
+      get isOpen() {
+        return cut.isLaid && cut.hasHole;
+      },
       rim: RIM,
       open({ rim }: { rim: typeof RIM }) {
         cut.rim = rim;
-        cut.isOpen = true;
+        cut.isLaid = true;
+      },
+      setHole(on: boolean) {
+        cut.hasHole = on;
       },
       close() {
-        cut.isOpen = false;
+        cut.isLaid = false;
       },
     };
     const hazed: THREE.Object3D[] = [];
@@ -319,6 +367,43 @@ describe("createReliefWater", () => {
     layer.step(NEAR, 80);
     layer.dispose();
     expect(cut.isOpen, "gone").toBe(false);
+  });
+
+  // Why: the city fades out by the camera's height over the sea, from 20 km up,
+  // where its water is still nearly opaque. Ground that is only closed there
+  // hides the river at once in a plain zoom-out. A town high in the mountains
+  // is nearer than 20 km when that begins, and hidden water moves no ground.
+  it("keeps the ground behind a city's water until that is gone", () => {
+    const { renderer } = fakeRenderer();
+    const cut = createReliefWaterCut({ renderer, maskPx: 4 });
+    const tile = patchedTile(cut);
+    const layer = createReliefWater({
+      root: new THREE.Group(),
+      cut,
+      look: "still",
+      map: MAP,
+    });
+    layer.show(water());
+    for (const heightM of [17_000, 20_500, 27_000]) {
+      const camera = cameraAt(0, heightM, 0);
+      layer.setShare(1);
+      layer.step(camera, 0);
+      expect(groundAt(tile, heightM).hole).toBe(heightM < 20_000);
+      for (const share of [0.9, 0.1]) {
+        layer.setShare(share);
+        layer.step(camera, 16);
+        const { behindM, hole } = groundAt(tile, heightM);
+        expect(hole, `${heightM} m, ${share}`).toBe(false);
+        expect(behindM, `${heightM} m, ${share}`).toBeGreaterThan(100);
+      }
+      layer.setShare(0);
+      const untouched = { behindM: 0, hole: false };
+      expect(groundAt(tile, heightM), "before the next step").toEqual(
+        untouched,
+      );
+      layer.step(camera, 32);
+      expect(groundAt(tile, heightM), "hidden").toEqual(untouched);
+    }
   });
 
   // Why: the river is water as far as the city is drawn. Ended by the camera's
