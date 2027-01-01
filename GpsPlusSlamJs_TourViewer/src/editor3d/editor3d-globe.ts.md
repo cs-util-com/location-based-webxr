@@ -86,7 +86,7 @@ ground.
   other bound is the height over the drawn ground (`createReliefPlanes` on the
   relief's sampled heights) as soon as the relief has a share of the picture;
   over the ellipsoid alone a camera 30 m up in a town 200 m above it has the
-  near plane 60 m away, and the foreground is a hole. Before the relief, and
+  near plane about 70 m away, and the foreground is a hole. Before the relief, and
   where no height is loaded, the height over the ellipsoid stays. The far plane
   adds the horizon of the highest peak.
 - The staged uploads (`upload-queue.ts`): a station of the tour not yet
