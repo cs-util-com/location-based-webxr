@@ -83,6 +83,7 @@ import {
   createGlobeCity,
   createGlobeImagery,
   createGlobeView,
+  createReliefPlanes,
   createSpeedDustPass,
   creditsFor,
   GIBS_ACKNOWLEDGEMENT,
@@ -1043,6 +1044,20 @@ export async function openGlobeEditor(
       // library's own double-tap zoom would add a second, animated one.
       doubleTapZoom: false,
       eyeItems: () => eyeSpheres,
+      // The near plane by the height over the DRAWN ground: by the height
+      // over the ellipsoid alone it cuts the foreground away in a low view
+      // of any place well above the sea. While the globe's surface is all
+      // that is drawn, the ellipsoid is the ground.
+      reliefPlanes: createReliefPlanes({
+        ellipsoid,
+        group: globe.group,
+        camera,
+        radiusM: view.radius,
+        sampleGround: (lat, lon) => ground.groundAt(lat, lon),
+        // `createEditorTerrain` draws the relief at true heights.
+        heightScale: () => 1,
+        active: () => reliefMount.share() > 0,
+      }),
       // A pinch, a drag and the wheel step toward the SAMPLED ground under
       // the fingers: the relief's drawn mesh can lie kilometres off it.
       groundRay: groundPoint,

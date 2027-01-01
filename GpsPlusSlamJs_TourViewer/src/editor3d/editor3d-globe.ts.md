@@ -82,7 +82,13 @@ ground.
   size on screen, then crowded stations; the selected station never hides.
   The result goes to `layer.setHidden`, which also keeps hidden objects
   from being picked.
-- The near plane's keep-clear spheres: the shown stations' found radii.
+- The near plane's keep-clear spheres: the shown stations' found radii. Its
+  other bound is the height over the drawn ground (`createReliefPlanes` on the
+  relief's sampled heights) as soon as the relief has a share of the picture;
+  over the ellipsoid alone a camera 30 m up in a town 200 m above it has the
+  near plane 60 m away, and the foreground is a hole. Before the relief, and
+  where no height is loaded, the height over the ellipsoid stays. The far plane
+  adds the horizon of the highest peak.
 - The staged uploads (`upload-queue.ts`): a station of the tour not yet
   admitted is queued and held back from drawing (added to what
   `setHidden` gets, never to the rule's own result, whose hysteresis reads
@@ -479,7 +485,8 @@ see-through), null without buildings.
 - `editor3d-globe.test.ts` (jsdom, the wiring): the view core, the
   controls, the relief, the stations layer and the input are fakes; the
   fake view places its camera through the globe's own `viewPoseEcef`, and
-  the editing is the real one. It covers `gestureBusy` during a gesture, a
+  the editing is the real one. It covers the clip planes' relief part (30 m to
+  10 km over the ground, no ground loaded, before the relief), `gestureBusy` during a gesture, a
   frame move releasing the controls and refreshing the editing's matrices
   (the place under the camera right after the first view and after a
   recentre), `centre` and `groundAt` with N added, the zoom and the
