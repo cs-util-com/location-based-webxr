@@ -738,6 +738,44 @@ describe("createGlobeCity: the water", () => {
     expect(log.filter((l) => !l.startsWith("share"))).toEqual(["none"]);
   });
 
+  // Why: on open water the map holds a lake and nothing that stands on it. A
+  // city without buildings, roads or trees is still drawn for its water.
+  it("shows the water of a place with nothing else on it", async () => {
+    const { city, workers, log, at } = withWater();
+    const bare = { buildings: [], roads: [], trees: [] };
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1, bare));
+    await flush();
+    at(CITY_ARRIVAL_FADE_MS);
+    city.setFade(1);
+    expect(city.root.visible, "nothing to draw yet").toBe(false);
+    workers[0]!.reply(water(1));
+    await flush();
+    expect(city.root.visible).toBe(true);
+    expect(log.at(-1)).toBe("share 1");
+    // The next place's city has neither: the lake goes with its own.
+    city.load(ZURICH, { zoom: 12 });
+    workers[0]!.reply(delivery(2, bare));
+    await flush();
+    expect(log).toContain("none");
+    expect(city.root.visible).toBe(false);
+  });
+
+  // Why: a failed load leaves no city, and a lake alone is one too.
+  it("takes the water of a bare place away when the next load fails", async () => {
+    const { city, workers, log } = withWater();
+    city.load(BERN, { zoom: 12 });
+    workers[0]!.reply(delivery(1, { buildings: [], roads: [], trees: [] }));
+    workers[0]!.reply(water(1));
+    await flush();
+    log.length = 0;
+    city.load(ZURICH, { zoom: 12 });
+    workers[0]!.reply({ kind: "city", id: 2, ok: false, message: "x" });
+    await flush();
+    expect(log).toContain("none");
+    expect(city.root.visible).toBe(false);
+  });
+
   // Why: hidden buildings with their river still there, over ground that is
   // cut open, look broken.
   it("fades and hides with the city, and says why there is none", async () => {

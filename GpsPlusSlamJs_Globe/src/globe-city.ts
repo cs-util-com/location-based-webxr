@@ -409,6 +409,8 @@ export function createGlobeCity({
   let worker: GlobeCityWorker | null = null;
   let requestId = 0;
   let objects: THREE.Object3D[] = [];
+  /** Whether the water shown has anything to draw. */
+  let hasWater = false;
   let fade = 1;
   let arrivedAt = -Infinity;
   let shown = 0;
@@ -438,8 +440,17 @@ export function createGlobeCity({
       // fading with the buildings.
       for (const m of materialsOf(object)) fadeMaterial(m, shown);
     }
-    root.visible = shown > 0 && objects.length > 0;
+    // Open water may have nothing beside it: no building, road or tree.
+    root.visible = shown > 0 && (objects.length > 0 || hasWater);
     water?.setShare(root.visible ? shown : 0);
+  };
+
+  /** The layer's water, undefined for none; `applyFade` shows or hides it. */
+  const showWater = (built: CityWater | undefined) => {
+    hasWater =
+      built !== undefined &&
+      (built.surface.indices.length > 0 || built.jets.length > 0);
+    water?.show(built);
   };
 
   const clear = (lib: GlobeCityThree) => {
@@ -454,10 +465,10 @@ export function createGlobeCity({
    */
   const fail = (message: string) => {
     state = { ...state, phase: "failed", message };
-    if (objects.length > 0) {
+    if (objects.length > 0 || hasWater) {
       void three().then((lib) => {
         clear(lib);
-        water?.show(undefined);
+        showWater(undefined);
         applyFade();
       });
     }
@@ -480,7 +491,7 @@ export function createGlobeCity({
     clear(lib);
     // Another place's water goes with its city; the same place keeps the one it
     // has until the next has come.
-    if (firstOfPlace) water?.show(undefined);
+    if (firstOfPlace) showWater(undefined);
     const drawnAt = now();
     objects = lib.cityObjects({
       buildings: reply.buildings,
@@ -519,7 +530,8 @@ export function createGlobeCity({
       state = { ...state, water: { failed: String(reply.message) } };
       return;
     }
-    water?.show(built);
+    showWater(built);
+    applyFade();
     state = {
       ...state,
       water: {
