@@ -39,6 +39,11 @@ The live page's trainer as its worker runs it.
   degree, small photos and the next adding are those of a run in one go at that step. It
   makes and shows no start splats. The running averages begin at zero and count from
   there (`adamT0`). A file with another number of colour terms is refused.
+- **A run that is made sharper** (`open` with `reuse`, beside `resume` and the longer plan
+  in `job.maxIters`) is the same but for the splats that show nothing: they are moved every
+  1,000 steps instead of 2,500, at most 20 % of all splats at a time instead of 5 %, and not
+  after three quarters of the plan (`REUSE` in `run-plan.ts`). Its step sizes go back up to
+  those the longer plan has at that step.
 - Every `splat` and `ended` carries that size and that step (`carry`), so that the page
   can store them. The size is never guessed again: every step size of a place hangs on it.
 - The page answers each `splat` with `shown`; training waits for it.
@@ -57,4 +62,5 @@ The live page's trainer as its worker runs it.
 ## Tests
 
 `live-trainer.test.ts` with a trainer that only counts; `going-on.test.ts` with the real
-one on a card that does nothing: every later step's values are those of the run in one go.
+one on a card that does nothing: every later step's values are those of the run in one go,
+and of one that is made sharper those of the longer plan, with its own moving of splats.

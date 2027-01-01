@@ -65,7 +65,8 @@ folder, the station to the list - `showList`: the selection goes, the
 list's tab shows); the crumb over the details (`nav:<selection>`) goes to
 any level above at once. Both read `inspectorCrumb` (in `inspector-model.ts`), built only while a
 selection shows (nothing selected builds no tour). `#studio-list` in a
-phone's top bar shows the list as well. Turned to a width over 700 px, a
+phone's top bar shows the list as well; it stands with the 3D view, and a
+press before the panels have docked shows the list once they have. Turned to a width over 700 px, a
 phone's folded list unfolds. The on-screen keyboard
 (`phone-keyboard.ts`) is `--s-keyboard-h` on the page; at every width a
 panel stands on the keyboard, so a focused field can scroll above it.

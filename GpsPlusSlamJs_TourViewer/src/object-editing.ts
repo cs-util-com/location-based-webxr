@@ -237,6 +237,8 @@ export const OUTCOME_HOLD_MS = 8_000;
 interface Undoable {
   readonly generation: number;
   readonly revision: number;
+  /** What the deleted item is called (`nameOf`): the button says it. */
+  readonly name: string;
   readonly run: () => void;
 }
 
@@ -259,6 +261,8 @@ interface PlannedEdit {
   readonly before: TourObject;
   readonly after: TourObject;
   readonly visit: number;
+  /** The placement it has goes with the edit (`ArPoseWrite`). */
+  readonly unplaced: boolean;
   /** Where the item stands in the visit from now on, and what its geo went
    *  through; null for an edit of the geo alone (a lift of an item that
    *  stands there, a turn of one in a code's frame). */
@@ -391,9 +395,9 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         // In AR the strip's persistent Undo is the one Undo: the
         // note says what happened, the strip takes it back.
         undo:
-          undoable !== null &&
-          !finishRunning(ctx.tourDocument.state()) &&
-          !deps.sessionLive(),
+          finishRunning(ctx.tourDocument.state()) || deps.sessionLive()
+            ? null
+            : (undoable?.name ?? null),
         opening: selectCreatorSheet(ctx.store.getState()) === "opening",
         question: asking?.question ?? null,
       }),
@@ -431,12 +435,15 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
    *  for the creator has not read a newer one yet; a failed backup is always
    *  said. An `undo` that comes with an outcome not said stands beside the
    *  newer note. A report made meanwhile waits: said at once, the outcome would
-   *  replace it before anybody read it. */
+   *  replace it before anybody read it. Of a tour closed since (another
+   *  open than the action's own, `generation`) nothing is said, a failed
+   *  backup neither: the list is the next tour's. */
   async function whenWritten(
     writes: Promise<boolean>,
     outcome: (
       ok: boolean,
     ) => WrittenOutcome & { readonly undo?: Undoable | null },
+    generation = tour.state().generation,
   ): Promise<boolean> {
     const action = {};
     writing.add(action);
@@ -444,7 +451,8 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     const ok = await writes.catch(() => false);
     writing.delete(action);
     const { text, failed, undo = null } = outcome(ok);
-    if (failed || noteBy === action || noteBy === null) {
+    if (tour.state().generation !== generation) render();
+    else if (failed || noteBy === action || noteBy === null) {
       // One that stands is another action's delete; `render` lets it go once
       // that is not the last step.
       say(text, undo ?? undoable);
@@ -519,6 +527,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     outcome: (ok: boolean) => WrittenOutcome,
   ): Promise<void> {
     const endBusy = startBusy(id, label);
+    const { generation } = tour.state();
     // A new action: the previous outcome (and its Undo) give way to it.
     noteIs("");
     undoable = null;
@@ -532,10 +541,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         answered(landed);
       });
     }
-    await whenWritten(change.backedUp, (ok) => {
-      endBusy();
-      return outcome(ok);
-    });
+    await whenWritten(
+      change.backedUp,
+      (ok) => {
+        endBusy();
+        return outcome(ok);
+      },
+      generation,
+    );
   }
 
   /** The actions refuse while a Finish rebuilds the zip
@@ -800,6 +813,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       before: found.object,
       after: planned.object,
       visit,
+      unplaced: planned.unplaced === true,
       placed:
         placement === null || choice === null
           ? null
@@ -898,9 +912,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // with the rest of the visit at its end - and the preview is rigid in
     // AR meanwhile, like a newly placed item.
     const taken =
-      placed === null
+      placed === null && !planned.unplaced
         ? tour.edit(after, words.step(name))
-        : tour.move(after, words.step(name), placed.placement, joinStation);
+        : tour.move(
+            after,
+            words.step(name),
+            placed?.placement ?? null,
+            joinStation,
+          );
     if (taken === null) {
       // Beyond what its station can carry (the format's bound, kilometres).
       say(`That spot is too far from its station - ${notDone(planned)}.`);
@@ -1124,11 +1143,14 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
     // It waits for the draft question, and keeps its row, locked: another
     // change of the item would say that it saved what the delete then takes.
     const endBusy = startBusy(id, "Deleting…");
+    const { generation } = tour.state();
     say(`Deleting ${name}…`);
     void landed.then((taken) => {
       endBusy();
       if (taken) took();
-      else say(`${asSubject(name)} was not deleted.`);
+      else if (tour.state().generation === generation) {
+        say(`${asSubject(name)} was not deleted.`);
+      }
     });
   }
 
@@ -1168,6 +1190,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
         ? {
             generation,
             revision,
+            name,
             run: () => {
               // This offer stands for seconds; the strip counts Finishes.
               void undoDelete(deleted, false);

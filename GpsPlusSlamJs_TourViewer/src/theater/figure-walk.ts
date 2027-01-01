@@ -33,6 +33,12 @@ export type StepFeet = Readonly<Record<Side, PaintedFoot>>;
 export interface WalkAsk {
   readonly seed: number;
   readonly second: number;
+  /** How many times both legs have stepped; by the second unless given. */
+  readonly strides?: number;
+  /** Half a step, part of the height; what the figure bears unless given. */
+  readonly step?: number;
+  /** Whether it is seen from behind; by the heading unless given. */
+  readonly isAway?: boolean;
   /** 0 at the viewer, and on to the picture's right. */
   readonly heading: number;
   readonly strength: number;
@@ -149,7 +155,7 @@ function borneOf(strength: number, share: number): Borne {
 /** What the body is at one moment of a walk. */
 export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
   const { seed, heading, feet, swings, style = WALK_STYLE } = ask;
-  const t = stridesAt(seed, ask.second, style);
+  const t = ask.strides ?? stridesAt(seed, ask.second, style);
   const gait = gaitAt(seed, t, style);
   const { uneven } = style;
   const borne = {
@@ -161,12 +167,13 @@ export function walkPose(skin: FigureSkin, ask: WalkAsk): WalkPose {
   const low = Math.min(MOST.all, strength) * share;
   const calm = Math.min(1, borne.upper.strength) * borne.upper.share;
   const chances = uneven * calm;
-  const mirror = Math.cos(heading) < AWAY ? -1 : 1;
+  const isAway = ask.isAway ?? Math.cos(heading) < AWAY;
+  const mirror = isAway ? -1 : 1;
   const side = mirror * Math.sin(heading);
   const near = Math.cos(heading);
   const fx = feet ? side : side * FRONT_ASIDE;
   const fz = feet ? near : Math.sqrt(1 - fx * fx) * (mirror < 0 ? -1 : 1);
-  const step = halfStep(skin, strength, feet !== undefined) * share;
+  const step = ask.step ?? halfStep(skin, strength, feet !== undefined) * share;
   /** 1: over the right leg. */
   const beat = Math.cos(TAU * (t - 0.3));
   const wander = (own: number, pace: number): number =>
@@ -370,7 +377,25 @@ const TURN = {
   much: 0.75,
   ...{ slide: { body: 0.2, head: 0.12 }, squash: { body: 0.24, head: 0.08 } },
   reach: 0.02,
+  /** Of one whose head somebody moves: as it stands, or it would jump when it
+   *  begins to walk. */
+  acted: { much: 1, skew: 0.035 },
 } as const;
+
+/** What somebody's own head does to a figure that walks, as `Moment` has it;
+ *  it takes the place of what the walk does to the head. */
+export interface ActedWalk {
+  readonly turn: number;
+  readonly headTurn: number;
+  readonly nod: number;
+  readonly tilt: number;
+  readonly lean: number;
+  readonly rise: number;
+  readonly hop: number;
+  /** How much higher the head is, and how much taller. */
+  readonly up: number;
+  readonly tall: number;
+}
 
 /** Puts the place of each point of `skin` in a walk into `out`, as
  *  `bendFigure` does. */
@@ -378,15 +403,17 @@ export function bendWalk(
   skin: FigureSkin,
   pose: WalkPose,
   out: Float32Array,
+  acted?: ActedWalk | false,
 ): void {
   const { hips, neck, joints } = skin;
   const { ask, borne, mirror, sway, drop, roll, yaw, lean, nod } = pose;
   const [fx, fz] = pose.way;
   const { feet } = ask;
   const bones: Placer[] = new Array<Placer>(BONES);
+  const leant = acted ? mirror * acted.lean : 0;
 
   const chestAt = ([px, py]: Spot): Vec => {
-    const [x, y, r] = [px - hips[0], py - hips[1], -roll * 0.6 - lean];
+    const [x, y, r] = [px - hips[0], py - hips[1], -roll * 0.6 - lean + leant];
     return [
       hips[0] +
         sway * (1 - 0.5 * clamp(y / 0.35, 0, 1)) +
@@ -412,9 +439,13 @@ export function bendWalk(
     to[0] = a;
     to[1] = b;
   };
+  // Across the line of sight a nod is a tilt.
+  const headTurned = acted
+    ? leant + mirror * (acted.tilt + acted.nod * Math.sin(acted.headTurn))
+    : -roll * 0.25 - lean * 0.5 + pose.headTip;
   bones[BONE.head] = stiff(
     ...([neck, toView(chestAt(neck))] as const),
-    ...([-roll * 0.25 - lean * 0.5 + pose.headTip, 1] as const),
+    ...([headTurned, 1] as const),
   );
   for (const { name, hip, knee, ankle, tip } of pose.legs) {
     const [h, k, f] = joints[name] as readonly [Spot, Spot, Spot];
@@ -479,12 +510,19 @@ export function bendWalk(
   });
 
   const { count, x, y, bones: which, shares, head, room } = skin;
-  const side = feet ? 0 : mirror * Math.sin(ask.heading) * TURN.much;
+  const much = acted ? TURN.acted.much : TURN.much;
+  const side = feet ? 0 : mirror * Math.sin(ask.heading) * much;
+  // In the drawing of a step the body is painted from the side: there only
+  // the way from it to where the head looks slides.
+  const headSide = acted
+    ? mirror * Math.sin(acted.headTurn - (feet ? acted.turn : 0)) * much
+    : side;
+  const sideAt = (h: number): number => side + (headSide - side) * h;
   const { slide, squash } = TURN;
   const narrowAt = (h: number): number =>
-    1 - lerp(squash.body, squash.head, h) * Math.abs(side) * ask.narrow;
+    1 - lerp(squash.body, squash.head, h) * Math.abs(sideAt(h)) * ask.narrow;
   const slideAt = (h: number): number =>
-    lerp(slide.body * ask.narrow, slide.head, h) * side;
+    lerp(slide.body * ask.narrow, slide.head, h) * sideAt(h);
   const grips = skin.held.map((one) => {
     const { hand, at, turn } = hands.find(({ side: s }) => s === one.side)!;
     const to: Vec = [(at[0] + slideAt(0) * one.room) * narrowAt(0), at[1], 1];
@@ -494,7 +532,8 @@ export function bendWalk(
   for (let i = 0; i < count; i++) {
     const h = head[i]!;
     const px = x[i]! + slideAt(h) * room[i]!;
-    const py = y[i]!;
+    let py = y[i]!;
+    if (acted) py += h * (acted.up + acted.tall * Math.max(0, py - neck[1]));
     let bx = 0;
     let by = 0;
     for (let k = i * MOST_BONES; k < (i + 1) * MOST_BONES; k++) {
@@ -504,14 +543,18 @@ export function bendWalk(
       bx += share * to[0];
       by += share * to[1];
     }
-    bx = bx * narrowAt(h) + TURN.reach * side * h;
+    bx = bx * narrowAt(h) + TURN.reach * sideAt(h) * h;
     for (const { share, place } of grips) {
       const k = share[i]!;
       if (k === 0) continue;
       const [softX, softY] = [bx, by];
-      place(x[i]!, py, to);
+      place(x[i]!, y[i]!, to);
       bx += k * (to[0] - softX);
       by += k * (to[1] - softY);
+    }
+    if (acted) {
+      bx += TURN.acted.skew * side * by;
+      by = by * (1 + acted.rise) + acted.hop;
     }
     out[2 * i] = mirror * bx;
     out[2 * i + 1] = by;

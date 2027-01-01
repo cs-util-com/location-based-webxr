@@ -4,7 +4,7 @@
 
 Enumerates scenarios and session recordings from a `FileSystemDirectoryHandle`.
 Pure file-system/zip reading — no DOM, no Leaflet, no UI state. Backs three
-flows: the Replay Mode session picker, the recording-mode scenario dropdown, and
+flows: the list of older recordings, the scenarios offered, and
 the [`folder-manager`](folder-manager.ts.md) folder-pick scan.
 
 Lived at `ui/session-browser.ts` until 2026-07-30. It was never a UI module (its
@@ -32,14 +32,15 @@ scenario information and are intentionally skipped. The pattern splits on the
 last `-session-` before the timestamp, so hyphenated names like
 `Paris-Eiffeltower` survive intact.
 
-### `discoverScenariosFromZipMetadata(rootHandle): Promise<{ scenarioSessions: ScenarioSessionMap; scenarioNames: string[] }>`
+### `discoverScenariosFromZipMetadata(rootHandle, ready?): Promise<{ scenarioSessions: ScenarioSessionMap; scenarioNames: string[] }>`
 
 Opens every root-level `.zip`, reads its `session.json` via `BlobReader`
 (`loadSessionMetadataFromBlob` — central directory + one entry, never the whole
 file), and groups by scenario name. More accurate than the filename-based
 variant because it handles timestamp-only filenames. Reads are capped at
 `METADATA_SCAN_CONCURRENCY` (4, module-private) via `mapWithConcurrencyLimit`.
-Unreadable/corrupt zips are skipped, not thrown. Scenario naming — including
+Unreadable/corrupt zips are skipped, not thrown. `ready` is awaited before each
+zip is opened, so a caller can hold the pass; its rejection ends it. Scenario naming — including
 the "missing metadata and explicit `Default Scenario` collapse into one group"
 rule — is delegated to `resolveScenarioNameFromMetadata`.
 
@@ -78,7 +79,7 @@ metadata discovery only — `listSessionZipsInScenario` never sets it.
 
   Validating the ids rather than just their type is necessary because an invalid
   id fails _silently_ downstream: `cellToLatLng('garbage')` returns a garbage
-  coordinate that mis-frames `map-browser.ts` `fitToCoverage`, and
+  coordinate that mis-frames the map of the recordings, and
   `clusterCellsByZoom` drops invalid cells without complaint. This parse is the
   only place that corruption can surface.
 

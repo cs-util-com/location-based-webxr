@@ -14,9 +14,13 @@ import {
   canReplace,
   canSave,
   canTrain,
+  didNotPay,
   isOver,
   type LiveState,
   nextPiece,
+  sharpensOnceSaved,
+  otherOf,
+  unsaved,
 } from "./live-slice.js";
 
 /** What the card says: a head and one line under it. */
@@ -66,6 +70,9 @@ function lacks(s: LiveState): string {
 const joined = (...lines: readonly string[]): string =>
   lines.filter((line) => line !== "").join(" ");
 
+/** While a finished splat is made sharper: that nothing is risked by it. */
+const stays = (s: LiveState): string => (s.sharper ? FIRST_STAYS : "");
+
 /** What the card says while a piece of several is made: which one, and that
  *  the picture went on to it. */
 function onItsWay(s: LiveState): string {
@@ -80,6 +87,11 @@ function onItsWay(s: LiveState): string {
 /** What "Save now" gives, where it is offered. */
 const saveNow = (s: LiveState): string =>
   s.finished.length === 0 ? "" : `Save now gives you ${named(s.finished)}.`;
+
+const FIRST_STAYS = "Your first splat stays as it is.";
+/** `did` with the one of the two splats that is meant, where there are two. */
+const chosen = (did: string, s: LiveState): string =>
+  s.sharper === null ? did : `${did} the ${s.sharper.shows} splat`;
 
 const RISK =
   "The newest splat could not be stored in this browser, so a crash would lose it.";
@@ -181,11 +193,16 @@ export function wordsOf(s: LiveState): Words {
     case "asking":
       return asks(s);
     case "returned":
-      return turnedAway(s) ?? afterSave(s) ?? words(HERE, afterReturn(s));
+      return (
+        turnedAway(s) ??
+        // Of the two nothing can be saved before one of them is chosen.
+        (s.sharper === null ? afterSave(s) : null) ??
+        words(HERE, afterReturn(s))
+      );
     case "preparing":
       return words(
         STAGE[s.stage],
-        s.goal > 1 ? onItsWay(s) : orPart(s, STAY, LONG),
+        s.goal > 1 ? onItsWay(s) : orPart(s, joined(STAY, stays(s)), LONG),
       );
     case "training":
       if (s.ar.status === "starting") return words("Starting AR", "");
@@ -205,7 +222,7 @@ export function wordsOf(s: LiveState): Words {
         "Getting sharper by itself",
         s.goal > 1
           ? onItsWay(s)
-          : orPart(s, s.unkept ? `${STAY} ${RISK}` : STAY, LONG),
+          : orPart(s, joined(STAY, s.unkept ? RISK : stays(s)), LONG),
       );
     case "paused":
       return (
@@ -231,27 +248,36 @@ export function wordsOf(s: LiveState): Words {
       return (
         turnedAway(s) ??
         ofExport(s) ??
+        (s.failure === null
+          ? null
+          : words(
+              "Making it sharper did not work",
+              joined(
+                s.firstUnseen
+                  ? `Your first splat is as it was. ${AS_IT_WAS}`
+                  : "Here is your first splat again, as it was.",
+                ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
+              ),
+            )) ??
         afterSave(s) ??
+        (s.sharper === null ? null : ofTwo(s)) ??
         (s.goal > 1 ? allReady(s) : null) ??
         (s.back === "over"
           ? words(
               HERE,
               orPart(
                 s,
-                `It was never saved. Save it to keep it. ${REPLACES}`,
+                joined(
+                  ...["It was never saved. Save it to keep it.", unread(s)],
+                  REPLACES,
+                ),
                 PART,
               ),
             )
           : null) ??
         words(
           "Your splat is ready",
-          orPart(
-            s,
-            s.enough
-              ? "Save it to keep it."
-              : "This is as sharp as it gets. Save it to keep it.",
-            PART,
-          ),
+          orPart(s, joined("Save it to keep it.", onceSaved(s)), PART),
         )
       );
     case "failed": {
@@ -261,21 +287,128 @@ export function wordsOf(s: LiveState): Words {
         afterSave(s) ??
         words(
           "It had to stop early",
-          s.goal > 1 && s.finished.length > 0
-            ? `${why} What is finished is fine${canGoOn(s) ? ": save it, or reload the page to go on from here." : " and can still be saved."}`
-            : s.kept === null
-              ? `${why} Reload the page to try again.`
-              : orPart(
-                  s,
-                  canGoOn(s)
-                    ? `${why} Your splat is fine: save it, or reload the page to go on from here.`
-                    : `${why} Your splat is fine and can still be saved.`,
-                  PART,
-                ),
+          s.sharper !== null
+            ? joined(
+                ...[why, "Both splats are fine and can still be saved."],
+                ...[saveKeeps(s), neverSaved(s), saveFirst(s)],
+              )
+            : s.goal > 1 && s.finished.length > 0
+              ? `${why} What is finished is fine${canGoOn(s) ? ": save it, or reload the page to go on from here." : " and can still be saved."}`
+              : s.kept === null
+                ? `${why} Reload the page to try again.`
+                : orPart(
+                    s,
+                    canGoOn(s)
+                      ? `${why} Your splat is fine: save it, or reload the page to go on from here.`
+                      : `${why} Your splat is fine and can still be saved.`,
+                    PART,
+                  ),
         )
       );
     }
   }
+}
+
+/** Why "Make it sharper" is not there while nothing keeps the first splat. */
+const onceSaved = (s: LiveState): string =>
+  sharpensOnceSaved(s)
+    ? `It can be made sharper once ${s.sharper === null ? "it" : "your first splat"} is saved.`
+    : "";
+
+/** After one of two splats was saved: that the other one was not. */
+function otherLeft(s: LiveState): string {
+  const [left] = unsaved(s);
+  if (s.sharper === null) return unread(s);
+  return left === undefined
+    ? ""
+    : joined(
+        howItWent(s),
+        saveFirst(s) || `Your ${left} splat is still here and not saved.`,
+      );
+}
+
+/** Which of two splats would be gone with the page: in no file, and not stored.
+ *  The first one is stored before the longer run's. */
+function saveFirst(s: LiveState): string {
+  if (s.sharper === null || (s.stored && !s.unkept)) return "";
+  const gone = unsaved(s).filter((it) => it === "sharper" || !s.stored);
+  const [one] = gone;
+  if (one === undefined) return "";
+  if (gone.length > 1)
+    return "Neither splat is stored in this browser. Save both before you close this page.";
+  const its = one === s.sharper.shows ? "This" : `Your ${one}`;
+  return `${its} splat is not stored in this browser. Save it before you close this page.`;
+}
+
+/** That the storage has a sharper splat which it did not give, and what would
+ *  take its place. */
+const unread = (s: LiveState): string =>
+  s.sharper !== null || !s.unseen
+    ? ""
+    : joined(
+        "A sharper splat is here too, but it could not be read just now. Reload the page to try again.",
+        s.offer === null ? "" : "Making it sharper again takes its place.",
+      );
+
+const AS_IT_WAS =
+  "It could not be shown just now, so the picture stays as it was.";
+/** What there is to look at in the two: both, or which one could not be put in
+ *  the picture. */
+function toCompare(s: LiveState): string {
+  const isFirst = s.sharper?.shows === "first";
+  if (isFirst ? s.firstUnseen : s.unseen) return AS_IT_WAS;
+  if (isFirst ? s.unseen : s.firstUnseen)
+    return `The ${isFirst ? "sharper" : "first"} one could not be shown just now. It can still be saved.`;
+  return "Compare the two.";
+}
+
+/** Of a longer run that gave no better splat: that it did not, and why the
+ *  first one is shown. */
+function howItWent(s: LiveState): string {
+  if (!didNotPay(s)) return "";
+  return s.sharper?.shows === "first"
+    ? "The longer run did not score better, so your first splat is shown."
+    : "It did not score better than the first one.";
+}
+
+/** Which of the two splats "Save" takes. */
+const saveKeeps = (s: LiveState): string =>
+  `Save keeps the ${s.sharper?.shows ?? "first"} one.`;
+/** That the shown one of two splats is in no file, where that is news. */
+function neverSaved(s: LiveState): string {
+  if (s.sharper?.other.save !== "saved")
+    return canReplace(s) ? "Never saved so far." : "";
+  const other = s.sharper.shows === "first" ? "sharper" : "first";
+  return `Your ${other} splat is saved, this one is not.`;
+}
+
+/** Of the longer plan's own end: that nothing more is offered. Any other reason
+ *  for that has nothing to do with the splat. */
+const asSharp = (s: LiveState): string =>
+  s.sharper?.shows === "sharper" &&
+  s.offer === null &&
+  !s.enough &&
+  !s.unseen &&
+  (s.kept?.result ?? null) !== null &&
+  !didNotPay(s)
+    ? "This is as sharp as it gets."
+    : "";
+
+/** The end of a longer run: which splat the picture shows. */
+function ofTwo(s: LiveState): Words {
+  const isFirst = s.sharper?.shows === "first";
+  return words(
+    isFirst ? "This is your first splat" : "This is your sharper splat",
+    orPart(
+      s,
+      joined(
+        ...[asSharp(s), howItWent(s), toCompare(s)],
+        ...[saveKeeps(s), neverSaved(s), saveFirst(s)],
+        ...[canReplace(s) ? REPLACES : "", onceSaved(s)],
+      ),
+      PART,
+    ),
+  );
 }
 
 /** Whether a reload finds what is there now. */
@@ -292,6 +425,8 @@ function asks({ pieces, ask }: LiveState): Words {
   );
 }
 
+const SINGLE = "Only a single splat can be made sharper so far.";
+
 /** The end of a run of several pieces. */
 function allReady(s: LiveState): Words {
   const [n, all] = [s.finished.length, s.goal];
@@ -300,7 +435,7 @@ function allReady(s: LiveState): Words {
     n === all
       ? `Your ${String(n)} splats are ready`
       : `${String(n)} of ${String(all)} splats ${n === 1 ? "is" : "are"} ready`,
-    joined(lacks(s), "Save puts all of it into one file.", never),
+    joined(lacks(s), "Save puts all of it into one file.", never, SINGLE),
   );
 }
 
@@ -319,9 +454,27 @@ function afterReturnOfSeveral(s: LiveState): string {
 const often = (s: LiveState): string =>
   s.stopped === 2 ? "twice" : `${String(s.stopped)} times`;
 
+/** Which of the two splats of a longer run that can go on are in a file. */
+function savedAlready(s: LiveState): string {
+  const left = unsaved(s);
+  if (left.length === 0) return "Both splats are saved already.";
+  const [only] = left.length === 1 ? left : [];
+  return only === undefined
+    ? ""
+    : `Your ${otherOf(only)} splat is saved already.`;
+}
+
 /** What a run that came back can do, and that going on may not help. */
 function afterReturn(s: LiveState): string {
   if (s.goal > 1) return afterReturnOfSeveral(s);
+  if (s.sharper !== null) {
+    const how = !canTrain(s)
+      ? "This browser cannot make it sharper right now, but your first splat is here too."
+      : s.stopped < 2
+        ? "Go on making it sharper, or take your first splat."
+        : `It stopped ${often(s)} at this point. Take your first splat, or try once more.`;
+    return joined(how, savedAlready(s), REPLACES);
+  }
   if (!canTrain(s))
     return `This browser cannot go on with it right now, but you can keep it like this. ${REPLACES}`;
   if (s.stopped < 2)
@@ -338,7 +491,7 @@ function ofExport(s: LiveState): Words | null {
       return words("Getting the files ready", "One moment.");
     case "choosing":
       return words(
-        "Export splat",
+        s.sharper === null ? "Export splat" : chosen("Export", s),
         joined(
           s.export.sizes.zipped === true
             ? "One file for each splat, together in a zip: they could not be put into one."
@@ -355,7 +508,7 @@ function ofExport(s: LiveState): Words | null {
       return words("Exporting", "One moment.");
     case "done":
       return words(
-        "Exported",
+        chosen("Exported", s),
         s.save === "saved"
           ? inDownloads(s)
           : `${inDownloads(s)} Save keeps ${s.pieces > 1 ? "the walk's line and photo positions too" : "the whole walk"} for the viewer.`,
@@ -374,10 +527,10 @@ function afterSave(s: LiveState): Words | null {
       return words("Saving", "One moment.");
     case "saved":
       return words(
-        "Saved",
+        chosen("Saved", s),
         isOver(s)
           ? joined(
-              inDownloads(s),
+              ...[inDownloads(s), otherLeft(s), canReplace(s) ? REPLACES : ""],
               s.goal > 1 && nextPiece(s) !== null && canTrain(s) && canGoOn(s)
                 ? "Reload the page to go on with the rest."
                 : "",

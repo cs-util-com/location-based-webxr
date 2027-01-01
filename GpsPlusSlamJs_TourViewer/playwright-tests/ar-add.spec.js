@@ -105,23 +105,30 @@ async function openPicker(page, kind) {
   return picker;
 }
 
-/** How many items the drafts on this device hold, whole.
+/** How many items the drafts on this device hold, whole. A look that comes
+ *  before the folder is made, or while a file of it is replaced, finds
+ *  nothing there yet: a poll looks again.
  *
  * @param {import("@playwright/test").Page} page */
 function itemsOnDisk(page) {
   return page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const drafts = await root.getDirectoryHandle("drafts");
-    let count = 0;
-    for await (const draft of /** @type {any} */ (drafts).values()) {
-      for await (const [name, file] of draft.entries()) {
-        // A file still being written is there, and empty.
-        if (name.startsWith("object") && (await file.getFile()).size > 0) {
-          count += 1;
+    try {
+      const root = await navigator.storage.getDirectory();
+      const drafts = await root.getDirectoryHandle("drafts");
+      let count = 0;
+      for await (const draft of /** @type {any} */ (drafts).values()) {
+        for await (const [name, file] of draft.entries()) {
+          // A file still being written is there, and empty.
+          if (name.startsWith("object") && (await file.getFile()).size > 0) {
+            count += 1;
+          }
         }
       }
+      return count;
+    } catch (err) {
+      if (/** @type {any} */ (err).name === "NotFoundError") return 0;
+      throw err;
     }
-    return count;
   });
 }
 
@@ -266,6 +273,26 @@ test("a short text in each of its views and a long text stand at the ring, selec
   await page.getByTestId("setup-undo").click();
   await expect(page.getByTestId("setup-add")).toBeVisible();
   await expect(page.getByTestId("object-title")).toBeHidden();
+});
+
+test("a look at the drafts before anything is written counts no item", async ({
+  page,
+}) => {
+  // Why: the poll after an item is placed can look before the drafts folder
+  // exists, or while a file of it is replaced; a look that throws ends the
+  // poll, red, for an item that is on its way.
+  await page.goto("/");
+  expect(await itemsOnDisk(page)).toBe(0);
+  // A write replaces the file: listed a moment ago, it is not there now.
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const drafts = await root.getDirectoryHandle("drafts", { create: true });
+    const draft = await drafts.getDirectoryHandle("a", { create: true });
+    await draft.getFileHandle("object-1.json", { create: true });
+    FileSystemFileHandle.prototype.getFile = () =>
+      Promise.reject(new DOMException("replaced", "NotFoundError"));
+  });
+  expect(await itemsOnDisk(page)).toBe(0);
 });
 
 for (const [kind, word, ext] of KINDS) {

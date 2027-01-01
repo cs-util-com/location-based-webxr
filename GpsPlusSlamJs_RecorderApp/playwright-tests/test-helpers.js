@@ -4,11 +4,11 @@
  * This module consolidates commonly used helper functions across multiple
  * test files to reduce code duplication and improve maintainability.
  *
- * Why this file exists: Multiple spec files (enter-ar-flow, setup-modal,
- * test-hooks-verification) contained duplicated helper functions for common
- * operations like setting storage/permission states. Centralizing them ensures
- * consistent behavior and easier maintenance.
+ * Several specs bring the start screen into the same states; one way to do it
+ * keeps them alike.
  */
+
+import { expect } from '@playwright/test';
 
 /**
  * Default timeout (ms) for waitForFunction calls that wait for testHooks.
@@ -36,7 +36,7 @@ export const TEST_HOOKS_TIMEOUT_MS = 5_000;
  *
  * Why this helper exists: Playwright's Chromium does not support WebXR.
  * Without this fake, the app enters replay mode on every page load, hiding
- * recording-specific UI elements (settings button, enter-AR flow, etc.) and
+ * everything that belongs to recording and
  * causing all recording-UI e2e tests to time out.
  *
  * @param {import('@playwright/test').Page} page - Playwright page object
@@ -58,64 +58,64 @@ export async function fakeWebXRSupport(page) {
 }
 
 /**
- * Helper that calls the real populateScenarios function via window.testHooks.
- * This ensures we're testing the actual app behavior, not a simulation.
+ * Dispatches an action of the start screen's state, for what no desktop
+ * browser reaches: a phone with AR, a refused camera, a folder being read.
  *
  * @param {import('@playwright/test').Page} page - Playwright page object
- * @param {string[]} scenarios - Array of existing scenario names
+ * @param {string} name - Action name in `src/state/start-screen-slice.ts`
+ * @param {unknown} [payload] - The action's payload
  */
-export async function callRealPopulateScenarios(page, scenarios) {
-  // Wait for test hooks to be available (they're set up asynchronously)
-  await page.waitForFunction(() => window.testHooks?.populateScenarios, {
-    timeout: TEST_HOOKS_TIMEOUT_MS,
-  });
+export async function startScreen(page, name, payload) {
+  await page.evaluate(
+    ([action, value]) => window.testHooks.startScreen(action, value),
+    /** @type {const} */ ([name, payload])
+  );
+}
 
-  await page.evaluate((scenarioList) => {
-    window.testHooks.populateScenarios(scenarioList);
-  }, scenarios);
+const ALLOWED = { supported: true, granted: true };
+
+/**
+ * The permissions as the browser would report them, all allowed unless named.
+ *
+ * @param {import('@playwright/test').Page} page - Playwright page object
+ * @param {Record<string, {supported: boolean, granted: boolean|null, error?: string}>} [other]
+ */
+export async function setPermissions(page, other = {}) {
+  await startScreen(page, 'permissionsRead', {
+    webxr: ALLOWED,
+    camera: ALLOWED,
+    geolocation: ALLOWED,
+    orientation: ALLOWED,
+    fileSystem: ALLOWED,
+    allMandatoryReady: true,
+    ...other,
+  });
 }
 
 /**
- * Helper to set permissions as ready via testHooks.
- * This simulates the user granting all required device permissions.
+ * Waits until the start screen knows what this device can do; before that a
+ * real answer could still replace the one a spec sets.
  *
  * @param {import('@playwright/test').Page} page - Playwright page object
- * @param {Object} [options] - Optional settings
- * @param {boolean} [options.validate=true] - Whether to call validateEnterButton after setting
  */
-export async function setPermissionsReady(page, { validate = true } = {}) {
-  await page.waitForFunction(() => window.testHooks?.setPermissionsReady, {
-    timeout: TEST_HOOKS_TIMEOUT_MS,
-  });
-  await page.evaluate((shouldValidate) => {
-    window.testHooks.setPermissionsReady(true);
-    if (shouldValidate) {
-      window.testHooks.validateEnterButton();
-    }
-  }, validate);
+export async function waitForStartScreen(page) {
+  await waitForTestHooks(page);
+  await expect(page.locator('#start-hint')).not.toHaveText(
+    'Checking what this device can do.'
+  );
 }
 
 /**
- * Helper to set mandatory storage as selected via testHooks.
- * This simulates completing the storage setup (Task 1a-fix). Only the save
- * location is mandatory — the read folder is optional (D5) and its
- * write-only `folderSelected` flag was removed end-to-end (quality-review
- * D-3), so save-location selection alone drives Enter-AR readiness.
+ * Opens the page of the incomplete recordings. While one needs a decision, it
+ * is what the main button leads to.
  *
  * @param {import('@playwright/test').Page} page - Playwright page object
- * @param {Object} [options] - Optional settings
- * @param {boolean} [options.validate=true] - Whether to call validateEnterButton after setting
  */
-export async function setStorageReady(page, { validate = true } = {}) {
-  await page.waitForFunction(() => window.testHooks?.setSaveLocationSelected, {
-    timeout: TEST_HOOKS_TIMEOUT_MS,
-  });
-  await page.evaluate((shouldValidate) => {
-    window.testHooks.setSaveLocationSelected(true);
-    if (shouldValidate) {
-      window.testHooks.validateEnterButton();
-    }
-  }, validate);
+export async function openIncomplete(page) {
+  const go = page.locator('#start-go');
+  await expect(go).toHaveText(/^Look at/);
+  await go.click();
+  await expect(page.locator('#unfinished-sheet')).toBeVisible();
 }
 
 /**
@@ -124,16 +124,14 @@ export async function setStorageReady(page, { validate = true } = {}) {
  * `test-hooks-verification.spec.js`.
  *
  * Why one list: the previous duplicated lists (an inline `&&` chain here plus
- * an `expectedHooks` copy in the guard spec) let quality-review D-3 remove the
- * `setFolderSelected` hook from the app while both stale lists kept requiring
- * it — hanging 88 of 204 specs 30 s each in `beforeEach` (2026-07-11). Keep
+ * an `expectedHooks` copy in the guard spec) let a hook go from the app while
+ * both stale lists kept requiring it, which hung every spec's `beforeEach`. Keep
  * this list exactly in sync with the `window.testHooks` literal in
- * `src/main.ts`; the guard spec fails with a precise message when it drifts
+ * `src/test-utils/e2e-hooks.ts`; the guard spec fails with a precise message when it drifts
  * in either direction.
  */
 export const REQUIRED_TEST_HOOKS = [
-  'populateScenarios',
-  // In-recording settings wheel (2026-09-02)
+  // The in-recording settings wheel
   'getDebugWheelValues',
   'hideSetupModal',
   'showRecordingControls',
@@ -146,25 +144,9 @@ export const REQUIRED_TEST_HOOKS = [
   'finishPackagingWithoutAr',
   // A whole recording into a chosen file, without AR
   'recordWalkWithoutAr',
-  'validateEnterButton',
-  'updatePermissionStatus',
-  'setPermissionsReady',
-  // Mandatory storage selection hook (Task 1a-fix; the optional-folder
-  // twin setFolderSelected was removed end-to-end in quality-review D-3)
-  'setSaveLocationSelected',
-  // Optional folder-import collapse hook (D5)
-  'setFolderImportExpanded',
-  // Folder-import indexing progress bar (D2, 2026-07-05)
-  'setFolderImportProgress',
-  // Map-centric recording browser (Step 4B)
-  'mountMapBrowser',
-  // Progressive map-browser streaming (Slice A)
-  'mountMapBrowserEmpty',
-  'streamMapBrowserRecording',
-  // Coverage backfill CTA (Slice B / B1)
-  'mountMapBrowserBackfill',
-  // Toast (2026-08-24) - the toast had no e2e coverage at all until it was
-  // rewritten onto the framework's shared mechanism; see toast.spec.js.
+  // The start screen's store, for states no desktop browser reaches
+  'startScreen',
+  'listRecordings',
   'showToast',
 ];
 
@@ -182,18 +164,4 @@ export async function waitForTestHooks(page) {
     REQUIRED_TEST_HOOKS,
     { timeout: TEST_HOOKS_TIMEOUT_MS }
   );
-}
-
-/**
- * Wait for specific testHooks to be available.
- * Prefer this over a local waitForFunction when a spec only needs a
- * subset of hooks — it keeps the timeout centralised.
- *
- * @param {import('@playwright/test').Page} page
- * @param {(hooks: Record<string, unknown>) => boolean} predicate
- *   Function evaluated in the browser context that receives
- *   `window.testHooks` and returns `true` when the required hooks exist.
- */
-export async function waitForTestHooksSubset(page, predicate) {
-  await page.waitForFunction(predicate, { timeout: TEST_HOOKS_TIMEOUT_MS });
 }

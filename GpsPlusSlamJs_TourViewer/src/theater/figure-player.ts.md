@@ -6,7 +6,7 @@ How far each joint of a figure can go before its picture looks broken, and where
 
 ## Public API
 
-- `limitsOf(skin, limbs, strength, walk?) -> FigureLimits`, and `measureLimits(...)`, the same bit by bit for a page that must not stand still: it rests after at most about 20 looks at the mesh.
+- `limitsOf(skin, limbs, strength, walk?) -> FigureLimits`, and `measureLimits(..., poses?)`, the same bit by bit for a page that must not stand still: it rests after at most about 20 looks at the mesh. With `poses` only those movements are measured and can be played.
 - `OwnWalk`: what the walk of one figure has of its own: its `seed`, and the arms that only the guess holds still (`unsure`). Part of the limits.
 - `measureStep(skin, feet, limbs, strength, limits) -> StepLimits`, bit by bit: how much of the walk the drawing of a step bears.
 - `createFigurePlayer(skin, limbs, { strength, limits, hasMouths, step? }) -> FigurePlayer`: `(id, second, heading) -> { moment, loud, isOwn, isMirrored }`; `isOwn`: the movement's own drawing is seen now, `isMirrored`: the other way round. Takes no time, also with the limits of a moment ago.
@@ -14,6 +14,7 @@ How far each joint of a figure can go before its picture looks broken, and where
 - `movesUnasked(limits, limb)`: whether an arm swings a little although it counts as held still, as long as no person said that it is.
 - `isMovable(limits, limb)`, `limits.overlaps[limb]`: whether a setting of the limb can change anything.
 - `BEARABLE`, `STRENGTH`: the limits and the range of the one number for all movements. `HIDDEN`: how much may fold where a limb lies over it. Nothing throws.
+- For `figure-acting.ts`, which measures a recorded head by the same rules: `mostOf`, `isBorne`, `followAt`, `besides`, `sidesOf`, `swingsOf`, `STEP_SEEN`, `STEP_ASIDE`.
 
 ## Invariants & assumptions
 
@@ -49,4 +50,4 @@ bendFigure(skin, play("walking", 0.4, 0).moment, out);
 
 ## Tests
 
-`figure-player.property.test.ts`: eight figures, two strengths, every movement, one of them with a spear and with two things in its hands, points put elsewhere at random, a deep nod with the neck point near the chin, a walk with a shield beside the head, a blade that nobody marked as held in either hand, and a second drawing that takes over in strike, cast and guard: one with lines at the hand, and one that shows more at the other hand than the first. The feet of a walk, the drawing of a step, the arms and what is held still: `figure-walk.property.test.ts`. That it rests often enough: `figure-measuring.test.ts`.
+`figure-player.property.test.ts`: eight figures, two strengths, every movement, one of them with a spear and with two things in its hands, points put elsewhere at random, a deep nod with the neck point near the chin, a walk with a shield beside the head, a blade that nobody marked as held in either hand, and a second drawing that takes over in strike, cast and guard: one with lines at the hand, and one that shows more at the other hand than the first. The feet of a walk, the drawing of a step, the arms and what is held still: `figure-walk.property.test.ts`. That it rests often enough and knows what the figure holds: `figure-measuring.test.ts`.

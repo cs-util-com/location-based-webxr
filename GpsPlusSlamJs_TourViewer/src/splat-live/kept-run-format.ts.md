@@ -16,7 +16,10 @@ What the live page stores of its run, and the check of what comes back.
   view stands when it comes back.
 - `RunRecord` - the one record. For each piece that has a splat (`PartRecord`) it names the
   start's file and the newest splat's, both with their sizes, and holds the step, `carry`
-  (the scene's size, the step of the last adding) and how it ended (`over`, `result`). For
+  (the scene's size, the step of the last adding) and how it ended (`over`, `result`).
+  `saved` says of one of two splats that it is in a file; missing, it is not.
+  `sharper` says the same (`SplatRecord`) of the longer run that makes a finished splat
+  sharper, whose file lies beside the first one. For
   the run: its own name, the pieces left out and why, the recording's file while pieces
   wait, how often it went on since a splat was stored (`tries`), and the log.
 - `startFile(start) -> { file, textBytes }` - the start as one file: its text, then the
@@ -37,10 +40,13 @@ What the live page stores of its run, and the check of what comes back.
   Missing, `plan` means this piece alone.
 - **Version 1 knew one piece, the walk's first.** Its reader makes a record of today's form of
   it, named after its start's file; the next write stores that form.
+- **Version 2 knew no longer run:** its reader adds `sharper: null`. A page of that version
+  that is still open leaves a record of today alone, and says that a newer one made it.
 - `version` stays at the top of the record in every format: an older page knows a newer
   record by nothing else.
 - Everything stays in the browser. The start holds the recording's file name.
 
 ## Tests
 
-`run-keeper.test.ts` (there and back, damaged files).
+`run-keeper.test.ts` (there and back, damaged files); `sharper-kept.test.ts` (the longer
+run, records of version 2).

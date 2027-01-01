@@ -13,6 +13,7 @@ the minutes while it runs.
   the one in progress; `minutesOf(ms)` - whole minutes, 1 at least.
 - `measured(was, took) -> Pace` - the times after a piece; `was` itself where nothing was
   measured.
+- `FEWEST_STEPS` - fewer steps than this say nothing of a device's speed.
 - `paceStore(storage) -> { read, write }` - keeps them in the page's storage under
   `splat-live.pace`. Never throws; `read` is null for what is missing or no pace.
 

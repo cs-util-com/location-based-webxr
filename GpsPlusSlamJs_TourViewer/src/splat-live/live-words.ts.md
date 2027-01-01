@@ -33,7 +33,25 @@ What the live page says, from its state alone.
 - Where only the first of several is made, that is said while the photos are prepared, as
   training starts, at the end, and after a save or an export.
 - A time that rests on a guess is called one.
+- While a splat is made sharper the card says that the first one stays. With two splats it says
+  which one is in the picture, saved or exported. Where the longer run did not score better it says so,
+  and that the first one is shown for that reason. A longer run without a result gets no such word.
+- After one of two splats was saved the card says that the other one is still here and not saved,
+  also after a reload. Of a longer run that can go on it says which of the two are saved already.
+- Of a splat of the two that is in no file and not stored either the card says so, and that it must be
+  saved before the page is closed; never that it is "still here".
+- Where the first splat is neither stored nor saved the card says that it can be made sharper once it is
+  saved. Not of a run that came back, whose photos can go with that save.
+- A sharper splat that could not be read gets one sentence: that it is still here, and what would take its place.
+- Either of the two that could not be shown gets one: that the picture stays as it was, or that it can be saved all
+  the same while the other one is shown.
+- A longer run that failed is told in one sentence without its reason, which is in the log; of a run that came
+  back also that another recording takes its place. Where the picture is lost with both splats there, the card says
+  that both can still be saved, and which one Save keeps.
+- "As sharp as it gets" is said only of a sharper splat whose longer plan came to its own end; not where
+  it is only not offered (the photos are gone, AR is measured), nor where it did not score better.
+- At the end of a walk of several pieces one sentence says that only a single splat can be made sharper so far.
 
 ## Tests
 
-`live-words.test.ts`; the export's words in `live-page.test.ts`.
+`live-words.test.ts`, `sharper-states.test.ts`; the export's words in `live-page.test.ts`.

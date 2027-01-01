@@ -69,6 +69,10 @@ import {
   type UnfinishedSheetState,
 } from './unfinished-sheet-slice';
 import {
+  startScreenReducer,
+  type StartScreenState,
+} from './start-screen-slice';
+import {
   recordingCounterReducer,
   type RecordingCounterState,
 } from './recording-counter';
@@ -111,6 +115,7 @@ export interface CombinedRootState extends LibraryRootState {
   scanHandover: ScanHandoverState;
   recordingSize: RecordingSizeState;
   unfinishedSheet: UnfinishedSheetState;
+  startScreen: StartScreenState;
   recordingCounter: RecordingCounterState;
   replayNotes: ReplayNotesState;
   surveyPoints: SurveyPointsState;
@@ -210,7 +215,8 @@ export interface RecorderStoreOptions {
 /**
  * The slices that survive `resetSlamAppState`, the reset the live store
  * gets where a new store was built before: the screen, the scenario, the
- * unfinished sheet, the QR slice (which clears itself on
+ * unfinished sheet, the start screen (it clears the file of the last
+ * recording itself), the QR slice (which clears itself on
  * the reset and keeps its history cap) and the recording counter (which
  * the reset moves). Everything else starts each recording as a fresh store
  * would; `gpsData` above all, or the compass opt-ins are not recorded again.
@@ -222,6 +228,7 @@ export const RECORDER_KEEP_ON_RESET = [
   'scenario',
   'routing',
   'unfinishedSheet',
+  'startScreen',
   'qrDetected',
   'recordingCounter',
   'replayNotes',
@@ -286,6 +293,8 @@ export function createRecorderStore(
       // The setup screen's sheet of recordings whose zip is incomplete,
       // loaded from the list file and OPFS; not persisted into recordings.
       unfinishedSheet: unfinishedSheetReducer,
+      // What the start screen shows and has been told; not persisted.
+      startScreen: startScreenReducer,
       // Counts the resets of the live store; the views that keep state of
       // their own compare it to know a new recording started.
       recordingCounter: recordingCounterReducer,

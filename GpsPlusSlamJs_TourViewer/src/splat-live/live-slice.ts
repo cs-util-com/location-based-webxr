@@ -175,6 +175,33 @@ export interface LiveState {
    *  in its place came to is not known. */
   readonly save: "idle" | "saving" | "saved" | "unproven" | "failed";
   readonly export: LiveExport;
+  /** Minutes in which the finished splat can be made sharper; null where it
+   *  cannot: its photos are gone, or its longer plan is done. */
+  readonly offer: number | null;
+  /** The longer run that makes the first splat sharper, and what became of it;
+   *  null before it. */
+  readonly sharper: {
+    /** The step it began at. */
+    readonly from: number;
+    /** The splat that `kept`, `save` and `enough` tell of, and that the picture
+     *  shows once the run is over. */
+    readonly shows: "first" | "sharper";
+    /** The same of the other one. */
+    readonly other: Side;
+  } | null;
+  /** The sharper splat could not be put in the picture the last time; without
+   *  `sharper` the storage names one that could not be read. */
+  readonly unseen: boolean;
+  /** The first one could not be put in the picture the last time. */
+  readonly firstUnseen: boolean;
+}
+/** One of the two splats, as the page calls it. */
+export type Which = NonNullable<LiveState["sharper"]>["shows"];
+/** What is known of one of them. */
+interface Side {
+  readonly kept: NonNullable<LiveState["kept"]>;
+  readonly save: LiveState["save"];
+  readonly enough: boolean;
 }
 
 const initialLiveState: LiveState = {
@@ -202,6 +229,7 @@ const initialLiveState: LiveState = {
   failure: null,
   save: "idle",
   export: { status: "closed" },
+  ...{ offer: null, sharper: null, unseen: false, firstUnseen: false },
 };
 
 const share = (x: number): number =>
@@ -319,6 +347,12 @@ const liveSlice = createSlice({
         until: number;
         over: RunOver;
         result: RunResult | null;
+        /** It is in a file. */
+        saved?: boolean;
+        /** There is a sharper one that could not be read or shown. */
+        unread?: boolean;
+        /** This one could not be shown. */
+        unshown?: boolean;
         stopped: number;
         scan?: string | undefined;
         pieces?: number | undefined;
@@ -328,10 +362,20 @@ const liveSlice = createSlice({
         /** The one in the picture among them where it is over. */
         finished?: readonly number[];
         leftOut?: readonly number[];
+        /** The newest splat of a longer run beside it, with that one's end. */
+        sharper?: {
+          step: number;
+          until: number;
+          over: RunOver;
+          result: RunResult | null;
+          saved?: boolean;
+          /** Which of the two is in the picture. */
+          shows: Which;
+        };
       }>,
     ) {
       if (s.phase !== "start" || s.earlier !== "opening") return;
-      const { step, until, over, result, stopped } = a.payload;
+      const { step, until, over, result, stopped, sharper } = a.payload;
       s.scan = a.payload.scan ?? null;
       s.step = step;
       s.earlier = "none";
@@ -346,8 +390,30 @@ const liveSlice = createSlice({
       s.finished = [...(a.payload.finished ?? (over === null ? [] : [1]))];
       s.leftOut = [...(a.payload.leftOut ?? [])];
       s.enough = over === "enough";
-      const waits = over === null || nextPiece(s) !== null;
-      s.between = waits && over !== null;
+      s.unseen = a.payload.unread === true;
+      s.firstUnseen = a.payload.unshown === true;
+      const goesOn = sharper?.over === null && sharper.shows === "sharper";
+      if (sharper === undefined) {
+        if (over !== null && a.payload.saved === true) s.save = "saved";
+      } else {
+        const first: Side = {
+          ...{ kept: { step, result }, enough: s.enough },
+          save: a.payload.saved === true ? "saved" : "idle",
+        };
+        s.sharper = { from: step, shows: "sharper", other: first };
+        s.kept = { step: sharper.step, result: sharper.result };
+        s.step = sharper.step;
+        s.until = sharper.until;
+        s.enough = sharper.over === "enough";
+        if (goesOn) s.finished = [];
+        if (sharper.saved === true) s.save = "saved";
+        if (sharper.shows === "first") turnOver(s);
+      }
+      const waits =
+        goesOn ||
+        (sharper === undefined && over === null) ||
+        nextPiece(s) !== null;
+      s.between = waits && over !== null && sharper === undefined;
       s.back = waits ? "stopped" : "over";
       s.phase = waits ? "returned" : "ended";
     },
@@ -364,7 +430,8 @@ const liveSlice = createSlice({
     /** Whether the newest stored splat outlives a crash. */
     keptChanged(s, a: PayloadAction<boolean>) {
       s.unkept = !a.payload;
-      s.stored ||= a.payload;
+      // A late word of a run that is saved and let go.
+      if (!isLetGo(s)) s.stored ||= a.payload;
     },
     /** A recording was chosen, or a scan of this phone. */
     opening(s, a: PayloadAction<{ scan?: string | undefined } | undefined>) {
@@ -377,7 +444,7 @@ const liveSlice = createSlice({
         const { gpu, scans, ar } = s;
         Object.assign(s, {
           ...{ ...initialLiveState, gpu, scans, ar },
-          earlier: follows ? "none" : "left",
+          earlier: s.stored ? "left" : "none",
         });
       }
       if (s.phase !== "start") return;
@@ -426,7 +493,11 @@ const liveSlice = createSlice({
     /** The splat of `step` is in the picture; the start splats have step 0. */
     splatShown(s, a: PayloadAction<number>) {
       s.shows = "splat";
-      if (a.payload <= (s.kept?.step ?? 0)) return;
+      // A late one of the longer run is none of the first splat's.
+      if (s.sharper?.shows === "first") return;
+      // What a run ended with stays: a late one of it is none to save.
+      if (s.finished.includes(s.piece) || a.payload <= (s.kept?.step ?? 0))
+        return;
       s.kept = { step: a.payload, result: null };
       if (s.save !== "saving") s.save = "idle";
       // What it offered is the older one; one on its way still arrives.
@@ -472,9 +543,12 @@ const liveSlice = createSlice({
       if (s.phase === "returned") {
         s.finished.push(s.piece);
         s.enough = true;
+        // The longer run ends here, and the first splat is what was asked for.
+        if (s.sharper !== null) turnOver(s);
         if (nextPiece(s) !== null && canTrain(s)) return turnToNext(s);
         s.phase = "ended";
-        s.save = "idle";
+        // The first splat can be in a file already.
+        if (s.sharper === null) s.save = "idle";
       }
       if (s.phase !== "paused") return;
       s.enoughAt = ofPiece(s);
@@ -494,6 +568,9 @@ const liveSlice = createSlice({
       s.finished.push(s.piece);
       s.kept = { step: a.payload.step, result: a.payload };
       afterPiece(s);
+      // The first splat stays the shown one unless the longer run paid.
+      const first = s.sharper?.other.kept.result ?? null;
+      if (s.sharper !== null && !isBetter(a.payload, first)) turnOver(s);
     },
     /** The piece stopped; of a run of several the others go on. What it had to
      *  show stays as it is. */
@@ -510,6 +587,63 @@ const liveSlice = createSlice({
       s.phase = "failed";
       s.failure = a.payload;
     },
+    /** How long it would take to make the finished splat sharper; null where it
+     *  cannot be done. */
+    sharpenOffered(s, a: PayloadAction<number | null>) {
+      s.offer = a.payload;
+    },
+    /** "Make it sharper": the finished run goes on to `until`. The first splat
+     *  stays beside it. */
+    sharpened(s, a: PayloadAction<{ until: number }>) {
+      if (!canSharpen(s) || s.kept === null) return;
+      if (s.sharper === null) {
+        const { step } = s.kept;
+        const first: Side = { kept: s.kept, save: s.save, enough: s.enough };
+        s.sharper = { from: step, shows: "sharper", other: first };
+      } else if (s.sharper.shows === "first") turnOver(s);
+      Object.assign(s, {
+        ...{ phase: "preparing", stage: "photos", stageDone: 0, minutes: null },
+        ...{ step: s.kept.step, from: 0, until: a.payload.until },
+        ...{ finished: [], offer: null, enough: false, failure: null },
+        ...{ save: "idle", export: { status: "closed" }, refusal: null },
+        ...{ walkFailed: false, stopped: 0 },
+        ...{ unseen: false, firstUnseen: false },
+      });
+    },
+    /** Whether one of two splats could be put in the picture. */
+    splatSeen(
+      s,
+      {
+        payload: { which, seen },
+      }: PayloadAction<{
+        which: Which;
+        seen: boolean;
+      }>,
+    ) {
+      if (which === "first") s.firstUnseen = !seen;
+      else if (s.sharper !== null) s.unseen = !seen;
+    },
+    /** The longer run stopped: the first splat is there again, and what the
+     *  longer one had to show stays beside it. */
+    sharperFailed(s, a: PayloadAction<string>) {
+      if (s.sharper === null || isOver(s)) return;
+      const { other } = s.sharper;
+      const nothing = (s.kept?.step ?? 0) <= other.kept.step;
+      turnOver(s);
+      if (nothing) s.sharper = null;
+      s.finished = [s.piece];
+      s.phase = "ended";
+      s.failure = a.payload;
+      s.export = { status: "closed" };
+    },
+    /** The picture turns to the other one of the two splats. */
+    switched(s) {
+      if (!canSwitch(s)) return;
+      turnOver(s);
+      if (s.phase === "ended") s.failure = null;
+      s.walkFailed = false;
+      s.export = { status: "closed" };
+    },
     /** The run is over for good; what was kept can still be saved. */
     failed(s, a: PayloadAction<string>) {
       s.phase = "failed";
@@ -524,8 +658,10 @@ const liveSlice = createSlice({
         s.export = { status: "closed" };
         s.refusal = null;
         s.walkFailed = false;
+        if (s.phase === "ended") s.failure = null;
       }
       s.save = a.payload;
+      if (isLetGo(s)) s.stored = false;
     },
     /** "Export splat": its files are made, for their sizes. */
     exportOpened(s) {
@@ -533,6 +669,7 @@ const liveSlice = createSlice({
       if (busyExport(s)) return;
       s.refusal = null;
       s.walkFailed = false;
+      if (s.phase === "ended") s.failure = null;
       s.export = { status: "preparing" };
     },
     exportOffered(s, a: PayloadAction<FileSizes>) {
@@ -565,6 +702,18 @@ type Draft = { -readonly [K in keyof LiveState]: LiveState[K] } & {
   finished: number[];
   leftOut: number[];
 };
+
+/** The other one of the two splats is the one that is told of. */
+function turnOver(s: Draft): void {
+  if (s.sharper === null || s.kept === null) return;
+  const { from, shows, other } = s.sharper;
+  const { kept, save, enough } = s;
+  s.sharper = {
+    ...{ from, shows: shows === "first" ? "sharper" : "first" },
+    other: { kept, save, enough },
+  };
+  Object.assign(s, other);
+}
 
 /** Whether a worker may be busy with the piece in progress. */
 const works = (s: Pick<LiveState, "phase" | "between">): boolean =>
@@ -631,36 +780,143 @@ export function nextPiece(
 export const canTrain = (s: Pick<LiveState, "gpu">): boolean =>
   s.gpu !== "no-webgpu" && s.gpu !== "no-adapter";
 
+/** What is known of the first splat; without a sharper one it is the only one. */
+const firstOf = (s: LiveState): Pick<LiveState, "save" | "enough"> =>
+  s.sharper === null || s.sharper.shows === "first" ? s : s.sharper.other;
+/** Whether the first splat outlives a page that dies: it is in a file, or
+ *  stored. */
+const isFirstSafe = (s: LiveState): boolean =>
+  firstOf(s).save === "saved" || (s.stored && !s.unkept);
+/** Whether the first run was ended by hand: its later steps, the slower ones,
+ *  were never measured. */
+export const wasCutShort = (s: LiveState): boolean => firstOf(s).enough;
+const couldSharpen = (s: LiveState): boolean =>
+  s.phase === "ended" && s.offer !== null && canTrain(s);
+/** Whether the finished splat can be made sharper now: only with a first one
+ *  that is safe. */
+export const canSharpen = (s: LiveState): boolean =>
+  couldSharpen(s) && isFirstSafe(s) && isIdle(s);
+/** Whether it can be once the first splat is saved. Not promised of a run that
+ *  came back: its photos can go with the save. */
+export const sharpensOnceSaved = (s: LiveState): boolean =>
+  couldSharpen(s) && !isFirstSafe(s) && s.back === null;
+/** Whether the picture can turn from one of the two splats to the other. */
+export const canSwitch = (s: LiveState): boolean =>
+  isOver(s) && s.sharper !== null && isIdle(s);
+/** Nothing is on its way that another splat would mix up. */
+const isIdle = (s: LiveState): boolean =>
+  !s.sorting && s.save !== "saving" && !busyExport(s);
+
+/** Whether the longer run gave a better splat: a higher score on the held-out
+ *  photos. Without both scores nobody can say so. */
+function isBetter(longer: RunResult | null, first: RunResult | null): boolean {
+  const [its, was] = [longer?.heldOutDb ?? null, first?.heldOutDb ?? null];
+  return its !== null && was !== null && its > was;
+}
+/** Whether the longer run is over with a score to speak of, and did not pay. */
+export function didNotPay(s: LiveState): boolean {
+  if (s.sharper === null || !isOver(s)) return false;
+  const [shown, other] = [s.kept?.result ?? null, s.sharper.other.kept.result];
+  const [longer, first] =
+    s.sharper.shows === "sharper" ? [shown, other] : [other, shown];
+  return longer !== null && !isBetter(longer, first);
+}
+
+interface Returned {
+  readonly result: RunResult | null;
+  readonly saved?: boolean;
+}
+/** Which of two splats of an earlier visit comes into the picture: the longer
+ *  run's while it can go on, then one that is alone in no file yet, else the
+ *  better one. */
+export function showsAtReturn(
+  first: Returned,
+  sharper: Returned & { readonly over: RunOver },
+): Which {
+  if (sharper.over === null) return "sharper";
+  if ((sharper.saved === true) !== (first.saved === true))
+    return sharper.saved === true ? "first" : "sharper";
+  return isBetter(sharper.result, first.result) ? "sharper" : "first";
+}
+
+/** The one the picture does not show. */
+export const otherOf = (which: Which): Which =>
+  which === "first" ? "sharper" : "first";
+/** The splats of the run that are in no file for sure, the shown one first.
+ *  One that nothing was made sharper of counts as the first; a sharper one that
+ *  could not be read is there all the same. */
+export function unsaved(
+  s: Pick<LiveState, "save" | "sharper" | "unseen">,
+): readonly Which[] {
+  const shows = s.sharper?.shows ?? "first";
+  const isLeft =
+    s.sharper === null ? s.unseen : s.sharper.other.save !== "saved";
+  return [
+    ...(s.save === "saved" ? [] : [shows]),
+    ...(isLeft ? [otherOf(shows)] : []),
+  ];
+}
+
+/** Whether all of the run is in files and nothing of it is left to make, so
+ *  that the storage lets go of it. */
+const isLetGo = (s: LiveState): boolean =>
+  isOver(s) &&
+  unsaved(s).length === 0 &&
+  (s.goal === 1 || nextPiece(s) === null);
+
 /** Whether another recording may take the place of a run that came back: not
- *  once it went on, nor while it is saved or exported. */
+ *  once it went on, nor while it is saved or exported, nor once the storage let
+ *  go of it. */
 export const canReplace = (
-  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
+  s: Pick<
+    LiveState,
+    "phase" | "back" | "save" | "export" | "sharper" | "unseen" | "stored"
+  >,
 ): boolean =>
   (s.phase === "returned" && s.save !== "saving") ||
   (s.phase === "ended" &&
     s.back === "over" &&
     s.save !== "saving" &&
-    s.save !== "saved" &&
+    // All of it can be noted as saved, and still be stored.
+    (unsaved(s).length > 0 || s.stored) &&
     !busyExport(s));
 
 /** Whether a scan of this phone may take the place of the run at a tap that
- *  says so, though the splat may be in no file: also of one of this visit once
- *  its save came to nothing certain. */
+ *  says so, though a splat may be in no file: also of one of this visit once a
+ *  save came to nothing certain, or saved one of two splats alone. */
 export const canLetGo = (
-  s: Pick<LiveState, "phase" | "back" | "save" | "export">,
+  s: Pick<
+    LiveState,
+    "phase" | "back" | "save" | "export" | "sharper" | "unseen" | "stored"
+  >,
 ): boolean =>
-  canReplace(s) || (isOver(s) && s.save === "unproven" && !busyExport(s));
+  // Once all of it is in files the scan needs no such word (`canStartNext`).
+  (canReplace(s) && (!isOver(s) || unsaved(s).length > 0)) ||
+  (isOver(s) &&
+    s.save !== "saving" &&
+    [s.save, s.sharper?.other.save].some(
+      (save) => save === "unproven" || save === "saved",
+    ) &&
+    unsaved(s).length > 0 &&
+    !busyExport(s));
 
 /** Whether a scan of this phone may follow the run: once all of it is in a
  *  file. */
 export const canStartNext = (
   s: Pick<
     LiveState,
-    "phase" | "save" | "export" | "goal" | "finished" | "leftOut"
+    | "phase"
+    | "save"
+    | "export"
+    | "goal"
+    | "finished"
+    | "leftOut"
+    | "sharper"
+    | "unseen"
   >,
 ): boolean =>
   isOver(s) &&
-  s.save === "saved" &&
+  unsaved(s).length === 0 &&
   !busyExport(s) &&
   // The pieces that a failure kept from being made can still be.
   (s.phase === "ended" || s.goal === 1 || nextPiece(s) === null);
@@ -733,7 +989,12 @@ function ofPiece(s: LiveState): number {
     const from = s.goal > 1 ? s.enoughAt : 0;
     return from + (1 - from) * done;
   }
-  if (s.step > 0) return PREPARED + (1 - PREPARED) * share(s.step / s.until);
+  // A longer run has the ring to itself, from the step it began at.
+  const began = s.sharper?.from ?? 0;
+  if (s.step > began)
+    return (
+      PREPARED + (1 - PREPARED) * share((s.step - began) / (s.until - began))
+    );
   return PREPARED * preparedOf(s);
 }
 

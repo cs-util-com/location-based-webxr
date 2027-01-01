@@ -29,6 +29,11 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
   scan" takes the place of Save again.
 - The export opened: a moment's wait, then SPZ (main) and PLY with their real sizes, or
   the PLY alone where no SPZ could be made, then Exporting, then Save again as before. Nothing to save: no control.
+- **With two splats** Save and Export name the one in the picture, which is the one they take:
+  "sharper" or "first" under Save (one word, more does not fit into the circle), the whole of it for
+  a screen reader. A longer run that came back has "First splat" beside Go on, the other way round
+  once it stopped twice, and alone without a card. "Make it sharper" and the switch are quiet
+  buttons of the card (`live-page.ts`).
 - With `beside=ar`, until the test has run: Start AR, and Pause beside it.
 - **Several pieces:** the minutes are those of the whole walk, also while photos are lined up.
   The note of Good enough says which splat comes then. Between two there is none to end; where
@@ -37,5 +42,5 @@ Example: `controlOf(state)?.main?.does === "pause"` while it trains.
 
 ## Tests
 
-`live-page.test.ts` (each state on the page), `live-slice.property.test.ts` (any order
+`live-page.test.ts` (each state on the page), `sharper-states.test.ts` (those of a longer run), `live-slice.property.test.ts` (any order
 of events).

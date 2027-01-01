@@ -194,23 +194,40 @@ describe("writeArPose, over every kind and view that stands in the world", () =>
     );
   });
 
-  it("a turn in a code's frame turns the geo by that much, and gives no placement", () => {
+  it("a turn in a code's frame turns the heading seen there by that much, and leaves no placement", () => {
     // Why: that frame is the tour's own, corrected already; settled once
-    // more, the heading would take the visit's error a second time.
+    // more, the heading would take the visit's error a second time. One
+    // turned plainly before is seen through the frame with that heading, and
+    // a placement kept would turn it by what another code differs.
     fc.assert(
       fc.property(room, atItsGeo, signed(400), (r, b, turnDeg) => {
-        fc.pre(b.row.turns && b.placed !== "turned");
-        const { object, written } = write(r, b, { turnDeg }, r.trueOfRoom);
+        fc.pre(b.row.turns);
+        const { object, placement, written } = write(
+          r,
+          b,
+          { turnDeg },
+          r.trueOfRoom,
+        );
         const { geo } = object;
+        const turned = b.placed === "turned";
         expect(written.placement).toBeNull();
+        expect(written.unplaced === true).toBe(turned);
+        const seen = turned
+          ? {
+              ...geo,
+              rotation: [
+                ...throughAlignment(placement!.local, r.trueOfRoom)!.rotation,
+              ] as Q,
+            }
+          : geo;
         const { lat, lon, alt } = written.object.geo;
         expect([lat, lon, alt]).toEqual([geo.lat, geo.lon, geo.alt]);
         expect(
           bearingGap(
             headingOfGeo(written.object.geo),
-            headingOfGeo(geo) + turnDeg,
+            headingOfGeo(seen) + turnDeg,
           ),
-        ).toBeLessThan(1e-6);
+        ).toBeLessThan(turned ? 1e-3 : 1e-6);
       }),
       RUNS,
     );

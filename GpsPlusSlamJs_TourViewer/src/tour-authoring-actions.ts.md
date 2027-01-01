@@ -40,7 +40,8 @@ authoring recording plan
   (since M5a, optional): every level the settle re-minted, with its
   alignment; since D33 each object is corrected through
   the sighting nearest it, whose pose is not logged), `objects` (each
-  settled object's `id` and new `geo`, and since D33 its own `basis`,
+  settled object's `id` and new `geo`, its `viewpoint` or `pointsTo` in its
+  station's frame as the settle left it, when it has one, and its own `basis`,
   `usedAlignment` and `refusedCorrection`: each object goes through the
   first mature alignment after its own moment, so the top-level
   `usedAlignment` is the choice for an object placed at the visit's end -

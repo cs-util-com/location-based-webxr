@@ -36,7 +36,8 @@ buttons and the replace's confirm (the code is measured on its own:
     sees closer to its saved spot than the fit's own error
     (`code-position-settle.ts`): the same no-churn meaning, read from this
     visit rather than from the stamp;
-  - otherwise `replace`.
+  - otherwise `replace`. The settle makes it `keep` / `zip-written` when a
+    failed Finish of the visit has written its zip (`creator-settle.ts.md`).
 - `CodePositionOutcome { decision, applied, turnDeg? }` and
   `codePositionSentence(outcomes)` - the result screen's line after Finish
   (no button announces the decision any more): an applied improvement or

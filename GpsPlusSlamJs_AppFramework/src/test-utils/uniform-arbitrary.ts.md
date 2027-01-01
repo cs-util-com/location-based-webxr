@@ -54,7 +54,7 @@ fc.property(uniformIn(0, 180), latLng, (bearing, { lat, lng }) => { ... });
 `uniform-arbitrary.test.ts` measures the distribution over 20 000 draws (end
 bands, sign split), the range and off-grid bounds, the seam share and the
 validation. Used by the property tests of the framework (`geo/h3-coverage`),
-the RecorderApp (`ui/map-browser-index`), the Tour Viewer
+the RecorderApp (`ui/map-tile-index`), the Tour Viewer
 (`editor3d/globe-layer`) and the OSM demo (`quest-beacon-placement`,
 `ar-fused-gps`). The OSM package keeps its own copy, `GpsPlusSlamJs_Osm/src/test-utils/uniform-arbitrary.ts`,
 because it does not depend on the framework; `tests/repo-config/uniform-arbitrary-copies.test.js`

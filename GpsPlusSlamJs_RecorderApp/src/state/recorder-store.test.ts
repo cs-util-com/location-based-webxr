@@ -34,6 +34,7 @@ import {
   recordGpsEvent,
   type RawGpsPoint,
 } from 'gps-plus-slam-app-framework/state';
+import { startPageOpened } from './start-screen-slice';
 import { setCurrentScenarioName } from './scenario-slice';
 import { addRefPointEntry, type RefPointEntry } from './ref-points-slice';
 import { navigateTo } from './routing-slice';
@@ -1497,6 +1498,7 @@ describe('one store for every recording: the reset', () => {
     const fresh = store.getState();
     store.dispatch(navigateTo('recording'));
     store.dispatch(setCurrentScenarioName('park'));
+    store.dispatch(startPageOpened('older'));
     store.dispatch(dialogOpened({ kind: 'guide' } as never));
     store.dispatch(
       poseReceived({
@@ -1532,6 +1534,7 @@ describe('one store for every recording: the reset', () => {
     expect(after.routing).toBe(before.routing);
     expect(after.scenario).toBe(before.scenario);
     expect(after.unfinishedSheet).toBe(before.unfinishedSheet);
+    expect(after.startScreen).toBe(before.startScreen);
     expect(after.tracking).toEqual(fresh.tracking);
     expect(after.gpsData).toBeNull();
     expect(after.refPoints).toEqual(fresh.refPoints);

@@ -6,10 +6,10 @@ Where every point of a figure's mesh is at one moment, and how far that strains 
 
 ## Public API
 
-- `Moment`: turns of the body, the head and the limbs in radians, lifts in parts of the height. `AT_REST` is as drawn. With a `walk` all but `turn` and `headTurn` come from `figure-walk.ts`.
+- `Moment`: turns of the body, the head and the limbs in radians, lifts in parts of the height. `AT_REST` is as drawn. With a `walk` all but `turn` and `headTurn` come from `figure-walk.ts`, unless the moment `isActed`: then nod, tilt, lean, `rise`, `hop` and `headUp` are those of a recorded head, on top of the walk.
 - `bendFigure(skin, moment, out) -> number`: puts x and y of each point into `out`; gives how far the figure was moved to stand on the ground.
 - `strainOf(skin, places, isAway?) -> Strain`: the longest and shortest that a length in a triangle became, and whether one lies the other way round. Those beside a held thing are told apart (`beside`), and so are the `seams` of a skin: how much of the figure is folded there, and the longest.
-- `isAwayAt(moment)`: it shows its back, further round than 100 degrees. Nothing throws.
+- `isAwayAt(moment)`: it shows its back: what the moment says with `isAway`, or else a head further round than 100 degrees. Nothing throws.
 
 ## Invariants & assumptions
 
@@ -25,4 +25,4 @@ Where every point of a figure's mesh is at one moment, and how far that strains 
 
 ## Tests
 
-`figure-bend.test.ts`, `figure-stiff.test.ts`, `figure-player.property.test.ts`, `figure-walk.property.test.ts`.
+`figure-bend.test.ts`, `figure-stiff.test.ts`, `figure-player.property.test.ts`, `figure-walk.property.test.ts`, `figure-acting.test.ts`.

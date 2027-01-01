@@ -11,15 +11,18 @@
  * alignment when nothing matures before the visit ends.
  */
 import { describe, expect, it } from "vitest";
+import { isDeepStrictEqual } from "node:util";
+
 import fc from "fast-check";
 import { MATURE_GPS_EXTENT_M } from "gps-plus-slam-app-framework/state/alignment-maturity";
 
 import {
   SIGHTING_SPACING_MS,
   createVisitAlignmentTracker,
+  picksHeldAt,
 } from "./visit-alignment-picks.js";
 import { stationKey } from "./station-key.js";
-import type { CodeSighting } from "./visit-settle.js";
+import { CODE_EVENT_REACH_M, type CodeSighting } from "./visit-settle.js";
 
 const ZERO = { lat: 47.5, lon: 8.7 };
 
@@ -423,6 +426,131 @@ describe("createVisitAlignmentTracker (property)", () => {
           }
         },
       ),
+    );
+  });
+});
+
+describe("picksHeldAt", () => {
+  // Why these tests matter: a zip already holds what was settled through the
+  // earlier picks. A later alignment reaching any of them, or anything that
+  // came after, would put codes and items out of step with that zip.
+  it("keeps every earlier pick and sends later events through the given end", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment(moment(1, 5));
+    t.notePlacement("early", 1_000);
+    t.notePlacement("moved", 1_100);
+    t.noteMeasurement(1_200, "a");
+    t.noteSighting(sighting("a", 0), 2_000);
+    const then = t.picks();
+    t.noteAlignment({ ...moment(2, 90), walkedM: 7 });
+    t.noteMove("moved", 9_000);
+    t.notePlacement("late", 9_100);
+    t.noteMeasurement(9_200, "b");
+    t.noteSighting(sighting("a", 1), 9_300);
+    const held = picksHeldAt(then, t.picks(), { alignment: matrix(3) });
+
+    const tags = (map: ReadonlyMap<string, { alignment: unknown }>) =>
+      Object.fromEntries(
+        [...map].map(([id, p]) => [id, tagOf(p.alignment as number[])]),
+      );
+    expect(tags(held.objects)).toEqual({ early: 1, moved: 3, late: 3 });
+    expect(tags(held.measurements!)).toEqual({ a: 1, b: 3 });
+    expect(tagOf(held.measurement?.alignment)).toBe(3);
+    expect(held.sightings.map((s) => tagOf(s.alignment))).toEqual([1, 3]);
+    // Which code event is nearest is still read from the walk.
+    expect(held.objects.get("late")?.walkedM).toBe(7);
+  });
+
+  // Why this test matters: after a tracking reset the zip's alignment says
+  // nothing about where a later event was, and a code event from before it is
+  // no neighbour of a later item, however little was walked between them.
+  it("leaves later events their own pick without an end", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment({ ...moment(1, 5), walkedM: 3 });
+    t.notePlacement("early", 1_000);
+    t.noteMeasurement(1_200, "a");
+    const then = t.picks();
+    t.noteAlignment({ ...moment(2, 90), walkedM: 4 });
+    t.notePlacement("late", 9_000);
+    const { objects, measurement } = picksHeldAt(then, t.picks(), null);
+    expect(objects.get("late")?.walkedM).toBe(4);
+    expect(4 - measurement!.walkedM!).toBeGreaterThan(CODE_EVENT_REACH_M);
+    expect(objects.get("early")?.walkedM).toBe(measurement?.walkedM);
+    expect(tagOf(objects.get("early")?.alignment)).toBe(1);
+    expect(tagOf(objects.get("late")?.alignment)).toBe(2);
+  });
+
+  it("changes nothing when nothing came since", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment(moment(1, 5));
+    t.notePlacement("pin", 1_000);
+    t.noteMeasurement(1_200, "a");
+    t.noteSighting(sighting("a", 0), 2_000);
+    const then = t.picks();
+    expect(picksHeldAt(then, t.picks(), { alignment: matrix(3) })).toEqual(
+      then,
+    );
+  });
+
+  // Why this test matters: a second failed Finish holds picks that are held
+  // already. Whatever came in whatever order, what the zip had keeps its
+  // alignment, everything later goes through the end, and holding the result
+  // again changes nothing.
+  it("splits any visit at the zip, and holding twice is holding once (property)", () => {
+    const event = fc.record({
+      kind: fc.constantFrom("align", "place", "move", "measure", "sight"),
+      id: fc.constantFrom("a", "b", "c"),
+      extent: fc.double({ min: 0, max: 100, noNaN: true }),
+      stepMs: fc.integer({ min: 1, max: 2_000 }),
+    });
+    const events = fc.array(event, { maxLength: 25 });
+    fc.assert(
+      fc.property(events, events, (before, after) => {
+        const t = createVisitAlignmentTracker();
+        let tag = 0;
+        let atMs = 0;
+        const play = (some: typeof before) => {
+          for (const { kind, id, extent, stepMs } of some) {
+            atMs += stepMs;
+            if (kind === "align") t.noteAlignment(moment((tag += 1), extent));
+            if (kind === "place") t.notePlacement(id, atMs);
+            if (kind === "move") t.noteMove(id, atMs);
+            if (kind === "measure") t.noteMeasurement(atMs, id);
+            if (kind === "sight") t.noteSighting(sighting(id, atMs), atMs);
+          }
+        };
+        play(before);
+        const then = t.picks();
+        const zipMs = atMs;
+        play(after);
+        const now = t.picks();
+        const end = { alignment: matrix(-1), gpsExtentM: 77 };
+        const held = picksHeldAt(then, now, end);
+
+        const all = (picks: typeof now) => [
+          ...picks.objects.values(),
+          ...(picks.measurements?.values() ?? []),
+          ...picks.sightings,
+          ...(picks.measurement ? [picks.measurement] : []),
+        ];
+        const earlier = all(then);
+        expect(all(held).map((p) => p.atMs)).toEqual(
+          all(now).map((p) => p.atMs),
+        );
+        // Without an alignment its quality is read nowhere.
+        const read = (picks: ReturnType<typeof all>) =>
+          picks.map((p) =>
+            p.alignment === null ? { atMs: p.atMs, alignment: null } : p,
+          );
+        const later = all(held).filter((p) => p.atMs > zipMs);
+        expect(later).toEqual(later.map((p) => ({ ...p, ...end })));
+        const kept = all(held).filter((p) => p.atMs <= zipMs);
+        const without = kept.filter(
+          (p) => !read(earlier).some((e) => isDeepStrictEqual(e, read([p])[0])),
+        );
+        expect(without).toEqual([]);
+        expect(picksHeldAt(then, held, end)).toEqual(held);
+      }),
     );
   });
 });

@@ -41,6 +41,30 @@ describe("the small play", () => {
     expect(Math.cos(you.at(-1)!.offset.yaw)).toBeGreaterThan(0.99);
   });
 
+  // Why: legs are judged by how they walk aside, there and back, slowly and
+  // fast; a play without it would only show a figure that stands.
+  it("walks across the picture there and back, slowly, fast, and with a nod", () => {
+    const aside = times.map((t) => {
+      const [a, b] = [playAt(t).you, playAt(t + STEP_S).you];
+      const { yaw, pitch } = a.offset;
+      const speed = (b.x - a.x) / STEP_S;
+      return { speed, pitch, isAhead: speed * Math.sin(yaw) >= -1e-9 };
+    });
+    expect(aside.every(({ isAhead }) => isAhead)).toBe(true);
+    const during = (from: number, to: number) =>
+      aside.filter(({ speed }) => speed > from && speed < to);
+    for (const [from, to] of [
+      [0.9, 1.1],
+      [-1.1, -0.9],
+      [0.3, 0.6],
+      [-1.4, -1.2],
+    ] as const) {
+      expect(during(from, to).length * STEP_S).toBeGreaterThan(0.5);
+    }
+    const nods = during(0.3, 0.6).map(({ pitch }) => pitch);
+    expect(span(nods)).toBeGreaterThan(12 * RAD);
+  });
+
   it("stays on the stage and within what a neck does", () => {
     for (const t of times) {
       for (const one of Object.values(playAt(t))) {

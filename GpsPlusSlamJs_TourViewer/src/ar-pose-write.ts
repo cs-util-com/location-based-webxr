@@ -63,6 +63,8 @@ export interface ArPoseWrite {
   /** The placement to give it; null when the edit changes the geo alone, of
    *  an item that stands there: it keeps the placement it has, if any. */
   readonly placement: VisitPlacement | null;
+  /** The placement it has says no more where it faces, and goes. */
+  readonly unplaced?: true;
   /** What the geo went through; null for an edit of the geo itself. */
   readonly choice: SettleChoice | null;
 }
@@ -117,7 +119,8 @@ function drawnFacing(
  *   turn leaves it at its geo as well, but is made against the room: drawn
  *   plainly, the item gets a placement of its heading alone, which the
  *   settle turns with the room. In a code's frame it is drawn in the tour's
- *   own coordinates, and the turn changes its geo.
+ *   own coordinates, and the turn changes its geo: the heading seen there
+ *   stays, whichever code the visit is settled through.
  *
  * @returns null when nothing can be written: a view the world does not
  *   show, a turn of an item whose turn does not show, a change that is no finite
@@ -179,24 +182,34 @@ export function writeArPose(
     const { geo } = object;
     const facing =
       geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
-    const rotation = drawnFacing(facing, position, choice.alignment);
+    // Through the frame it hung in, so letting go does not turn it.
+    const through = input.drawnThrough ?? choice.alignment;
+    const rotation = drawnFacing(facing, position, through);
     return written({ position, rotation }, { facing: "geo" });
   }
   if ("turnDeg" in change) {
     const { turnDeg } = change;
     if (!Number.isFinite(turnDeg) || !turnsWithPose(object)) return null;
-    if (placement === undefined && (input.drawnThrough ?? null) !== null) {
-      const geo = turnedGeo(object.geo, turnDeg);
-      return { object: { ...object, geo }, placement: null, choice: null };
+    const atGeo = placement === undefined || placement.place === "geo";
+    const through = input.drawnThrough ?? null;
+    if (atGeo && through !== null) {
+      // A turn this visit gave it before is the room's: as seen there.
+      const seen = placement && throughAlignment(placement.local, through);
+      const geo = turnedGeo(
+        seen ? { ...object.geo, rotation: [...seen.rotation] } : object.geo,
+        turnDeg,
+      );
+      const turned = { object: { ...object, geo }, choice: null };
+      return placement === undefined
+        ? { ...turned, placement: null }
+        : { ...turned, placement: null, unplaced: true };
     }
     const drawn = drawnInVisit(input);
     if (drawn === null) return null;
     const { position, rotation } = drawn;
     return written(
       { position, rotation: turnedAboutUp(rotation, turnDeg) },
-      placement === undefined || placement.place === "geo"
-        ? { facing: "room", place: "geo" }
-        : { facing: "room" },
+      atGeo ? { facing: "room", place: "geo" } : { facing: "room" },
     );
   }
   const { liftM, groundM } = change;

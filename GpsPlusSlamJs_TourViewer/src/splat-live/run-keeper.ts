@@ -78,6 +78,10 @@ export interface RunKeeper {
    *  disk until this one's first splat is there; one that was not found here is
    *  not replaced. `recording`: for the pieces that come after. */
   begin(start: RunStart, recording?: Blob): void;
+  /** The run of one piece is over, and a longer one makes its splat sharper:
+   *  the splats that come now are stored beside `first`. A run that was saved,
+   *  so that nothing of it is stored any more, is stored anew. */
+  sharpen(start: RunStart, first: KeptSplat): void;
   /** The run goes on with this piece, a new one or one that was found. */
   next(start: RunStart): void;
   /** The run goes on without this piece; what is stored of it goes. */
@@ -90,9 +94,12 @@ export interface RunKeeper {
   /** The piece's newest splat; stored at once when it is the first or `now` is asked,
    *  else when the last one is a minute old. */
   splat(splat: KeptSplat, now?: "now"): void;
+  /** One of the first splat and the sharper one is in a file, the other is not:
+   *  both stay stored, with the photos. */
+  savedOne(which: "first" | "sharper"): void;
   /** Stores every splat that is not yet. */
   flush(): void;
-  /** The run was saved as a file: it goes from here for good, after `first`,
+  /** All of the run is in files: it goes from here for good, after `first`,
    *  whatever came of that. */
   saved(first?: () => Promise<void>): Promise<void>;
 }
@@ -107,17 +114,24 @@ const WHY: Readonly<Record<Exclude<KeepOutcome, "kept">, string>> = {
   "another-run": "another run that was not saved lies here",
 };
 
-/** One piece of the run, in memory and on the disk. */
-interface Piece {
-  readonly number: number;
-  /** Until it is on the disk. */
-  start: RunStart | null;
-  /** What takes its place once the piece is over; null when it has. */
-  small: RunStart | null;
-  stored: StoredStart | null;
+/** The newest splat of a run, in memory and on the disk. */
+interface Newest {
   newest: KeptSplat | null;
   /** The one of them that is on the disk. */
   onDisk: KeptSplat | null;
+}
+
+/** One piece of the run, in memory and on the disk. */
+interface Piece extends Newest {
+  readonly number: number;
+  /** Until it is on the disk. */
+  start: RunStart | null;
+  /** What takes its place once the piece is over; null when it has, or where
+   *  the piece may still be made sharper. */
+  small: RunStart | null;
+  stored: StoredStart | null;
+  /** Of the longer run that makes it sharper; null without one. */
+  longer: Newest | null;
 }
 
 interface Run {
@@ -132,21 +146,29 @@ interface Run {
   readonly readsDisk: boolean;
 }
 
+/** A run of one piece can be made sharper once it is over: it keeps its
+ *  photos. */
+const smallOf = (start: RunStart): RunStart | null =>
+  plannedNumbers(start).length > 1 ? withoutPhotos(start) : null;
 const pieceOf = (start: RunStart): Piece => ({
-  ...{ number: numberOf(start), start, small: withoutPhotos(start) },
-  ...{ stored: null, newest: null, onDisk: null },
+  ...{ number: numberOf(start), start, small: smallOf(start) },
+  ...{ stored: null, newest: null, onDisk: null, longer: null },
 });
+/** What of the piece trains now. */
+const trains = (piece: Piece): Newest => piece.longer ?? piece;
+const isStored = ({ newest, onDisk }: Newest): boolean => newest === onDisk;
 
 /** The run that was found, as it lies on the disk. */
 const runOf = ({ id, parts, leftOut, recording }: FoundRun): Run => ({
   id,
   plan: parts[0] === undefined ? [] : plannedNumbers(parts[0].start),
   pieces: new Map(
-    parts.map(({ number, start, stored, splat }) => [
+    parts.map(({ number, start, stored, splat, sharper }) => [
       number,
       {
         ...{ number, start: null, stored, newest: splat, onDisk: splat },
-        small: splat.over === null ? withoutPhotos(start) : null,
+        small: splat.over === null ? smallOf(start) : null,
+        longer: sharper && { newest: sharper, onDisk: sharper },
       },
     ]),
   ),
@@ -239,7 +261,9 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
   const spared = (r: Run): string[] =>
     kept(r).flatMap(({ stored }) => (stored === null ? [] : [stored.start]));
   const unstored = (r: Run) =>
-    kept(r).filter(({ newest, onDisk }) => newest !== onDisk);
+    kept(r).filter(
+      (p) => !isStored(p) || (p.longer !== null && !isStored(p.longer)),
+    );
   /** Whether a piece has no splat on the disk but for `but`, so that only the
    *  recording could bring it back. */
   const waits = (r: Run, but?: number): boolean =>
@@ -279,24 +303,37 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     return piece.stored;
   }
 
-  /** Stores the piece's newest splat; why not, or null. */
+  /** Stores the piece's newest splats, the longer run's after its first; why
+   *  not, or null. */
   async function write(
     store: CheckedDraftFileStore,
     r: Run,
     piece: Piece,
   ): Promise<string | null> {
-    const splat = piece.newest;
-    if (splat === null) return null;
+    const { longer } = piece;
+    return (
+      (await writeOne(store, r, piece, piece)) ??
+      (longer && (await writeOne(store, r, piece, longer)))
+    );
+  }
+  async function writeOne(
+    store: CheckedDraftFileStore,
+    r: Run,
+    piece: Piece,
+    its: Newest,
+  ): Promise<string | null> {
+    const splat = its.newest;
+    if (splat === null || isStored(its)) return null;
     const start = await startOf(store, piece, splat.over !== null);
     if (start === null) return WHY["storage-failed"];
     const from = now();
     const outcome = await writeSplat(store, {
       ...{ id: r.id, number: piece.number, start, splat, leftOut: r.leftOut },
       ...{ more: waits(r, piece.number), log: deps.logText() },
-      ...{ replaces: seen, spared: spared(r) },
+      ...{ replaces: seen, spared: spared(r), longer: its !== piece },
     });
     if (outcome !== "kept") return WHY[outcome];
-    piece.onDisk = splat;
+    its.onDisk = splat;
     seen = r.id;
     log(
       `stored the splat of step ${String(splat.step)}, ${megabytes(splat.ply.size)} in ${took(from)}`,
@@ -396,6 +433,10 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
       if ((await startOf(place, piece, false)) === null)
         lost(WHY["storage-failed"]);
     });
+  const newRun = (start: RunStart, recording: Blob | null): Run => ({
+    ...{ id: crypto.randomUUID(), plan: plannedNumbers(start) },
+    ...{ pieces: new Map(), leftOut: [], recording, readsDisk: false },
+  });
   function turnTo(r: Run, start: RunStart): void {
     const had = r.pieces.get(numberOf(start));
     current = had ?? pieceOf(start);
@@ -424,7 +465,7 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
           run = runOf(found.run);
           seen = run.id;
           current =
-            kept(run).find((p) => p.onDisk?.over === null) ??
+            kept(run).find((p) => trains(p).onDisk?.over === null) ??
             kept(run).at(-1) ??
             null;
         }
@@ -434,12 +475,19 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
       }
     },
     begin(start, recording) {
-      run = {
-        ...{ id: crypto.randomUUID(), plan: plannedNumbers(start) },
-        ...{ pieces: new Map(), leftOut: [] },
-        ...{ recording: recording ?? null, readsDisk: false },
-      };
+      run = newRun(start, recording ?? null);
       turnTo(run, start);
+    },
+    sharpen(start, first) {
+      if (run === null) {
+        run = newRun(start, null);
+        turnTo(run, start);
+      }
+      if (current === null) return;
+      current.newest ??= first;
+      current.longer ??= { newest: null, onDisk: null };
+      if (unstored(run).length > 0) ask();
+      askedAt = -Infinity;
     },
     next(start) {
       if (run !== null) turnTo(run, start);
@@ -466,26 +514,52 @@ export function createRunKeeper(deps: RunKeeperDeps): RunKeeper {
     },
     enough() {
       const piece = current;
-      if (piece?.newest == null) return;
-      const isStored = piece.onDisk === piece.newest;
-      piece.newest = { ...piece.newest, over: "enough" };
+      if (piece === null) return;
+      const its = trains(piece);
+      if (its.newest === null) return;
+      const was = isStored(its);
+      its.newest = { ...its.newest, over: "enough" };
       // The disk has an older one or none, which must not pass for the last.
-      if (!isStored) return ask();
-      piece.onDisk = piece.newest;
+      if (!was) return ask();
+      its.onDisk = its.newest;
+      const { longer } = piece;
       void note(async (_, place) => {
         const start = await startOf(place, piece, true);
         return ({ parts }) => ({
           log: deps.logText(),
-          parts: parts.map((p) =>
-            p.number === piece.number ? { ...p, ...start, over: "enough" } : p,
-          ),
+          parts: parts.map((p) => {
+            if (p.number !== piece.number) return p;
+            if (longer === null) return { ...p, ...start, over: "enough" };
+            const { sharper } = p;
+            return { ...p, sharper: sharper && { ...sharper, over: "enough" } };
+          }),
         });
       });
     },
     splat(splat, at) {
       if (current === null) return;
-      current.newest = splat;
+      trains(current).newest = splat;
       if (at === "now" || now() - askedAt >= APART_MS) ask();
+    },
+    savedOne(which) {
+      const piece = current;
+      const its = which === "first" ? piece : piece?.longer;
+      if (!piece || !its?.newest) return;
+      const was = isStored(its);
+      its.newest = { ...its.newest, saved: true };
+      if (!was) return ask();
+      its.onDisk = its.newest;
+      void note(() =>
+        Promise.resolve(({ parts }) => ({
+          log: deps.logText(),
+          parts: parts.map((p) => {
+            if (p.number !== piece.number) return p;
+            if (which === "first") return { ...p, saved: true };
+            const { sharper } = p;
+            return { ...p, sharper: sharper && { ...sharper, saved: true } };
+          }),
+        })),
+      );
     },
     flush() {
       if (run !== null && unstored(run).length > 0) ask();

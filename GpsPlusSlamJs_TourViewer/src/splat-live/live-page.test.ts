@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { configureStore } from "@reduxjs/toolkit";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type LivePageDeps, mountLivePage } from "./live-page.js";
@@ -48,6 +49,8 @@ function mounted(itsScan: ScanState = noScan) {
     onPause: vi.fn(() => void store.dispatch(A.paused())),
     onContinue: vi.fn(() => void store.dispatch(A.continued())),
     onEnough: vi.fn(() => void store.dispatch(A.goodEnough())),
+    onSharpen: vi.fn(() => void store.dispatch(A.sharpened({ until: 16_000 }))),
+    onSwitch: vi.fn(() => void store.dispatch(A.switched())),
     onAr: vi.fn(),
     onChoose: vi.fn((which: "all" | "first") => {
       store.dispatch(A.chosen(which));
@@ -192,6 +195,199 @@ describe("a scan of this phone beside a splat", () => {
     expect(p.store.getState().phase).toBe("returned");
     expect(p.control().main).toBe(main);
     expect(p.shows("now")).toBe(offers);
+  });
+});
+
+describe("a finished splat that can be made sharper", () => {
+  /** The run is over, and the page knows how long the longer one takes. */
+  const over = (minutes = 9) => {
+    const p = mounted();
+    p.train();
+    p.store.dispatch(A.keptChanged(true));
+    p.store.dispatch(A.ended(result));
+    p.store.dispatch(A.sharpenOffered(minutes));
+    return p;
+  };
+  const longer = { ...result, step: 16_000, heldOutDb: 22 };
+  /** The longer run is over too. */
+  const both = () => {
+    const p = over();
+    p.store.dispatch(A.sharpened({ until: 16_000 }));
+    p.store.dispatch(A.stepped({ step: 9000, from: 0, until: 16_000 }));
+    p.store.dispatch(A.splatShown(9000));
+    p.store.dispatch(A.ended(longer));
+    return p;
+  };
+
+  // Why this test matters: Save stays the one main action. The way on is quiet,
+  // says what it costs, and comes up by itself: a tap that was meant for the
+  // picture must not start minutes of work.
+  it("offers it quietly beside Save, with its minutes", async () => {
+    const p = over();
+    expect(p.control()).toEqual(OVER);
+    expect(p.words()).toBe("Your splat is ready / Save it to keep it.");
+    expect(p.el("sharpen").textContent).toBe(
+      "Make it sharper, about 9 minutes",
+    );
+    p.el("sharpen").click();
+    expect(p.onSharpen).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("sharpen").click();
+    expect(p.onSharpen).toHaveBeenCalledOnce();
+    expect(p.shows("sharpen")).toBe(false);
+    expect(over(1).el("sharpen").textContent).toMatch(/about 1 minute$/);
+    // A run ended early was measured before its slowest steps.
+    const early = mounted();
+    early.train();
+    early.store.dispatch(A.keptChanged(true));
+    early.store.dispatch(A.paused());
+    early.store.dispatch(A.goodEnough());
+    early.store.dispatch(A.ended(result));
+    early.store.dispatch(A.sharpenOffered(9));
+    expect(early.el("sharpen").textContent).toBe(
+      "Make it sharper, at least 9 minutes",
+    );
+  });
+
+  // Why this test matters: the longer run ends by itself while a thumb is on
+  // its way to "Pause". A save that nobody asked for would start.
+  it("takes no tap for Save in the moment it takes the place of Pause", async () => {
+    const p = mounted();
+    p.train();
+    expect(p.control().main).toBe("Pause");
+    p.store.dispatch(A.ended(result));
+    expect(p.control().main).toBe("Save");
+    p.el("main").click();
+    expect(p.onSave).not.toHaveBeenCalled();
+    await p.settle();
+    p.el("main").click();
+    expect(p.onSave).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: a run made sharper under a save or an export would
+  // change what is being written, and a button that cannot work must not stand
+  // there.
+  it("does not offer it while a file is made, or where nothing can train", async () => {
+    const p = over();
+    await p.settle();
+    p.el("main").click();
+    expect(p.shows("sharpen")).toBe(false);
+    await p.saveEnds(true);
+    expect(p.shows("sharpen")).toBe(true);
+    p.store.dispatch(A.exportOpened());
+    expect(p.shows("sharpen")).toBe(false);
+    p.store.dispatch(A.exportEnded("failed"));
+    p.store.dispatch(A.probed("no-adapter"));
+    expect(p.shows("sharpen")).toBe(false);
+    const gone = over();
+    gone.store.dispatch(A.sharpenOffered(null));
+    expect(gone.shows("sharpen")).toBe(false);
+  });
+
+  // Why this test matters: whoever waits again must see the same ring, and that
+  // the splat they had is safe.
+  it("begins its ring anew and says that the first splat stays", () => {
+    const p = over();
+    expect(p.ring()).toBe("100.0 100");
+    p.store.dispatch(A.sharpened({ until: 16_000 }));
+    expect(p.ring()).toBe("0.0 100");
+    expect(p.words()).toMatch(/Your first splat stays as it is\.$/);
+    p.store.dispatch(A.stepped({ step: 12_000, from: 0, until: 16_000 }));
+    expect(p.ring()).toBe("60.0 100");
+    expect(p.words()).toMatch(
+      /^Getting sharper.*first splat stays as it is\.$/,
+    );
+    expect(p.control().main).toBe("Pause");
+    expect(p.shows("switch")).toBe(false);
+  });
+
+  // Why this test matters: two splats and one Save. Which one it takes must be
+  // read before the tap and after it.
+  it("turns between the two, and says which one is saved", async () => {
+    const p = both();
+    expect(p.words()).toBe(
+      "This is your sharper splat / This is as sharp as it gets. Compare the two. Save keeps the sharper one.",
+    );
+    expect(p.control()).toEqual({
+      ...{ main: "Save, the sharper one", wait: null },
+      second: "Export splatthe sharper one",
+    });
+    p.el("first").click();
+    expect(p.control().main).toBe("Save, the first one");
+    await p.settle();
+    p.el("main").click();
+    expect(p.shows("switch")).toBe(false);
+    await p.saveEnds(true);
+    expect(p.words()).toMatch(/^Saved the first splat/);
+    // The other one is in no file yet.
+    p.el("sharper").click();
+    expect(p.control().main).toBe("Save, the sharper one");
+    p.el("first").click();
+    expect(p.control().main).toBe("Save again, the first one");
+  });
+
+  // Why this test matters: a tap on the word that is marked asks for what is
+  // there already. Showing the other splat would be the opposite, and whoever
+  // hears the page must be told which one is shown.
+  it("has a button for each, and a tap on the shown one does nothing", () => {
+    const p = both();
+    const pressed = () =>
+      ["first", "sharper"].map((n) => p.el(n).getAttribute("aria-pressed"));
+    expect(p.el("switch").getAttribute("role")).toBe("group");
+    expect(p.el("switch").getAttribute("aria-label")).toBe("Which splat");
+    expect(p.el("switch").textContent).toBe("FirstSharper");
+    expect(pressed()).toEqual(["false", "true"]);
+    p.el("sharper").click();
+    expect(p.onSwitch).not.toHaveBeenCalled();
+    p.el("first").click();
+    expect(p.onSwitch).toHaveBeenCalledOnce();
+    expect(pressed()).toEqual(["true", "false"]);
+    p.el("first").click();
+    expect(p.onSwitch).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: a longer run that failed is told once, in one
+  // sentence, and then the page is as before.
+  it("says once that it did not work", async () => {
+    const p = over();
+    p.store.dispatch(A.sharpened({ until: 16_000 }));
+    p.store.dispatch(A.sharperFailed("The card stopped."));
+    expect(p.words()).toBe(
+      "Making it sharper did not work / Here is your first splat again, as it was.",
+    );
+    expect(p.control()).toEqual(OVER);
+    await p.settle();
+    p.el("main").click();
+    await p.saveEnds(true);
+    expect(p.words()).toMatch(/^Saved \//);
+  });
+});
+
+describe("the faded card", () => {
+  // Why this test matters: a tap where nothing is to be seen must reach the
+  // picture under it. A save, a file dialog or minutes of work would start out
+  // of nothing.
+  it("takes no taps on any of its buttons, and takes them again with new words", () => {
+    const p = mounted();
+    p.train();
+    const style = document.createElement("style");
+    style.textContent = readFileSync("src/splat-live/live.css", "utf8");
+    document.head.append(style);
+    const buttons = [...p.el("say").querySelectorAll(".live-other")].concat(
+      ...p.el("switch").querySelectorAll("button"),
+    );
+    const taking = () =>
+      buttons.filter((b) => getComputedStyle(b).pointerEvents !== "none");
+    expect(p.away()).toBe(false);
+    for (const name of ["now", "other", "sharpen", "first", "sharper"])
+      expect(buttons).toContain(p.el(name));
+    expect(taking()).toEqual(buttons);
+    vi.advanceTimersByTime(10_000);
+    expect(p.away()).toBe(true);
+    expect(taking()).toEqual([]);
+    p.store.dispatch(A.paused());
+    expect(taking()).toEqual(buttons);
+    style.remove();
   });
 });
 
@@ -672,17 +868,18 @@ describe("the card of words", () => {
 });
 
 describe("saving", () => {
-  const ended = () => {
+  const ended = async () => {
     const p = mounted();
     p.train();
     p.store.dispatch(A.ended(result));
+    await p.settle();
     return p;
   };
 
   // Why this test matters: packing takes seconds. Without a word the button
   // looks dead, and a second tap would save the file twice.
   it("says that it saves, takes no second tap, and says when it is done", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     expect(p.control().main).toBe("Saving");
     expect(p.el("main").disabled).toBe(true);
@@ -697,7 +894,7 @@ describe("saving", () => {
   // Why this test matters: the splat is on no other place of the device; a
   // failure nobody is told of is a lost splat.
   it("says that it failed and can be tried again", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     await p.saveEnds(new Error("no room"));
     expect(p.words()).toMatch(/did not work/);
@@ -710,7 +907,7 @@ describe("saving", () => {
   // Why this test matters: nobody knows what became of the download, so the page
   // must not say "Saved", and another try stays what it waits for.
   it("says that the chosen file was not written, and offers to save again", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     await p.saveEnds("unproven");
     expect(p.words()).toMatch(
@@ -726,7 +923,7 @@ describe("saving", () => {
   // Why this test matters: closing the browser's dialog saves nothing, so the
   // page must claim neither a file nor a fault.
   it("says nothing when the person closed the dialog", async () => {
-    const p = ended();
+    const p = await ended();
     p.el("main").click();
     await p.saveEnds(false);
     expect(p.words()).toMatch(/^Your splat is ready/);

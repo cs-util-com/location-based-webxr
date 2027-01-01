@@ -1182,6 +1182,19 @@ describe("the undo of a move in AR", () => {
     }
   });
 
+  // Why: a turn in a code's frame takes a placement away. Kept, the settle
+  // would turn the item by it once more; lost for good, an Undo would bring
+  // the item back without the turn it had in the room.
+  it("takes the placement away on null, and an undo brings it back", () => {
+    const doc = fresh();
+    doc.open(tourOf([]));
+    doc.place(pin("a"), { placement: PLACEMENT }, "a pin");
+    doc.move(moved(doc.objects()[0]!.object, 1), "the turn", null);
+    expect(doc.entries()[0]?.placement).toBeUndefined();
+    expect(doc.undo().kind).toBe("undone");
+    expect(doc.entries()[0]?.placement).toEqual(PLACEMENT);
+  });
+
   // Why: the step an undo took back and the next step share a place in the
   // history, so what the first replaced must not come back with the second.
   it("follows the history through any order of moves, texts and undos", () => {
