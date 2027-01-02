@@ -19,7 +19,7 @@ It throws when the picture is not an 8-bit grey PNG without interlacing.
 - `majorityGrid(raster)`: the most common of nine climates on the land of each
   half-degree cell.
 - `fillSea(grid)`: the sea takes the climate of the nearest land.
-- `dropLoneCells(grid)`, twice: 926 of 259,200 cells change; 14 % less text.
+- `dropLoneCells(grid)`, twice: 926 of 259,200 cells change; 9 % less text.
 - `packRuns(grid)`: each row as the fewest runs.
 
 ## Invariants & assumptions
