@@ -73,6 +73,8 @@ describe("leafSeasonAt", () => {
     expect(leafSeasonAt(at(day, 37, 14)).turning).toBeLessThan(
       leafSeasonAt(at(day, 52, 14)).turning - 0.2,
     );
+    // Sydney's figs and eucalyptus do not turn either.
+    expect(leafSeasonAt(at("2026-05-25", -34, 151)).turning).toBeLessThan(0.6);
     expect(leafSeasonAt(at(day, 42, -72)).red).toBeGreaterThan(
       leafSeasonAt(at(day, 48, 10)).red + 0.2,
     );

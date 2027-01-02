@@ -47,7 +47,7 @@ interface Place {
 }
 
 /** The part of a weather source this reads (`weather-source.ts`). */
-export interface SeasonWeather {
+interface SeasonWeather {
   at(place: Place, atMs: number): ReportedHour | undefined;
   range(place: Place, fromMs: number, toMs: number): readonly ReportedHour[];
 }

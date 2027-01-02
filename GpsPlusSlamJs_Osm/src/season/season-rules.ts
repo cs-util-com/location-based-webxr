@@ -124,11 +124,7 @@ export function leafSeasonAt(place: SeasonPlace): LeafSeason {
       ease(day, spring - 16, spring - 6) *
       (1 - ease(day, spring + 14, spring + 28)),
     fresh: has * out * (1 - ease(day, spring + 20, spring + 60)),
-    // Olive, holm oak and eucalyptus keep their leaves; so do palms.
-    turning: Math.max(
-      0,
-      0.92 - 0.5 * shareOf(place, ["mediterranean", "desert"]),
-    ),
+    turning: 0.92 - 0.5 * evergreenShare(place),
     red: 0.3 + 0.45 * redShare(place.lat, lng),
   };
 }
@@ -141,6 +137,19 @@ function shareOf(
   return climateSharesAt({ lat, lng }).reduce(
     (sum, { kind, share }) => sum + (climates.includes(kind) ? share : 0),
     0,
+  );
+}
+
+/**
+ * How much of a place has the evergreen leaf trees of mild winters, 0 to 1:
+ * olive and holm oak round the Mediterranean, camphor and live oak in the warm
+ * rain of the subtropics, eucalyptus and figs in the south.
+ */
+function evergreenShare(place: SeasonPlace): number {
+  return Math.max(
+    shareOf(place, ["mediterranean", "desert"]),
+    1 - ease(Math.abs(place.lat), 28, 38),
+    place.lat < 0 ? 1 : 0,
   );
 }
 

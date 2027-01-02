@@ -10,7 +10,7 @@ meadows and stones above the trees, and frost.
 
 Internal to the package.
 
-- `SEASON_SURFACE`, `SeasonSurface`: what a surface is to the year (`house`,
+- `SeasonSurface`: what a surface is to the year (`house`,
   `road`, `crown`, `ground`, `tile`, `other`), a `#define` in the shader.
 - `seasonFragmentHead(surface)`, `SEASON_SURFACE_GLSL`, `SEASON_FROST_GLSL`: for
   three's lit materials: declarations, the surface before the light, the frost

@@ -10,7 +10,7 @@
 export const SEASON_PERIOD_M = 4096;
 
 /** What a surface is to the year. */
-export const SEASON_SURFACE = Object.freeze({
+const SEASON_SURFACE = Object.freeze({
   other: 0,
   house: 1,
   road: 2,
@@ -126,7 +126,7 @@ float seasonCap( vec3 tree, float up, float ragged ) {
   float reach = mix( 0.5, 0.4, tree.y );
   float at = 0.62 * tree.x + 0.38 * ( up * 0.5 + 0.5 ) + 0.16 * ( ragged - 0.5 );
   // Some lies on every twig, or the sides would be black beside the snow.
-  return max( 0.2, smoothstep( reach - 0.07, reach + 0.1, at ) );
+  return max( 0.05 + 0.15 * tree.y, smoothstep( reach - 0.07, reach + 0.1, at ) );
 }`;
 
 /** The far woods' fragment: the cap by the height on the quad. */
@@ -181,11 +181,12 @@ export const SEASON_SURFACE_GLSL = `
   float highest = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
   float watery = smoothstep( 0.0, 0.12 * highest, diffuseColor.b - 0.97 * diffuseColor.g );
   float green = smoothstep( 0.0, 0.25 * highest, diffuseColor.g - max( 0.94 * diffuseColor.r, diffuseColor.b ) );
-  // Above the trees the grass is short and pale, with more and more stones.
-  if ( seasonSnow.x > 0.0 && heightM > seasonHeights.z - 350.0 ) {
+  // Above the woods the grass is short and pale, with more and more stones: the
+  // last single trees stand higher than where that begins.
+  if ( seasonSnow.x > 0.0 && heightM > seasonHeights.z - 610.0 ) {
     float uneven = 300.0 * ( seasonNoise( at, 512.0 ) - 0.5 ) + 120.0 * ( seasonNoise( at, 64.0 ) - 0.5 );
-    float pale = smoothstep( seasonHeights.z - 200.0, seasonHeights.z + 250.0, heightM + uneven );
-    float stony = smoothstep( seasonHeights.z + 50.0, seasonHeights.z + 900.0, heightM + uneven );
+    float pale = smoothstep( seasonHeights.z - 400.0, seasonHeights.z + 50.0, heightM + uneven );
+    float stony = smoothstep( seasonHeights.z - 150.0, seasonHeights.z + 700.0, heightM + uneven );
     float patch_ = 0.55 * seasonNoise( at, 32.0 ) + 0.3 * seasonNoise( at, 8.0 ) + 0.15 * mix( 0.5, seasonNoise( at, 2.0 ), fineSeen );
     float bare = smoothstep( 0.72 - 0.5 * stony, 0.86 - 0.5 * stony, patch_ + 0.9 * ( 0.92 - seasonUp.y ) );
     vec3 meadow = vec3( 0.34, 0.31, 0.165 ) * ( 0.85 + 0.3 * patch_ );
@@ -246,8 +247,8 @@ if ( seasonFrost > 0.0 ) {
   vec3 own = max( diffuseColor.rgb, vec3( 0.004 ) );
   float fell = dot( reflectedLight.directDiffuse / own, seasonLuma ) * PI;
   float sunned = smoothstep( 0.015, 0.09, fell / max( 1e-4, dot( directionalLights[ 0 ].color, seasonLuma ) ) );
-  float left = 0.62 * seasonFrost * ( 1.0 - sunned * seasonSnow.w );
-  vec3 rimed = mix( vec3( 1.0 ), vec3( 0.6, 0.65, 0.7 ) / own, left );
+  float left = 0.75 * seasonFrost * ( 1.0 - sunned * seasonSnow.w );
+  vec3 rimed = mix( vec3( 1.0 ), vec3( 0.7, 0.76, 0.84 ) / own, left );
   reflectedLight.directDiffuse *= rimed;
   reflectedLight.indirectDiffuse *= rimed;
 }

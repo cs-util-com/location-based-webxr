@@ -31,8 +31,9 @@ number is a `RangeError` from [`climate.ts`](../region/climate.ts.md).
 - **Leaves.** Autumn comes 2.5 days later per degree toward the equator, spring 2
   days sooner; both move by a day per 40 m of height. The south is half a year
   on. Seasons fade in between 24 and 34 degrees of latitude and not at all in a
-  tropical climate. Half of the leaf trees of a Mediterranean or desert climate
-  stay green. Red is for eastern North America and eastern Asia.
+  tropical climate. About half of the leaf trees
+  stay green where winters are mild: in a Mediterranean or desert climate, in the
+  subtropics up to about 35 degrees, and everywhere in the south. Red is for eastern North America and eastern Asia.
 - **Snow line.** The mean height of lasting summer snow by latitude, up to 2,000 m
   lower in the middle of February and up to 800 m higher where it is dry.
 - **Never below 500 m by the date alone.** Farther down snow comes and goes with
