@@ -9,7 +9,7 @@
  * @see grass-cover.ts.md
  */
 
-import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
+import type { OsmFeature } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { boundsOf } from "../spatial/clip.js";
 import { isSolidBarrier, resolveBarrier } from "./barriers.js";
@@ -101,8 +101,11 @@ export const GRASS_CLEARANCE_STEP_M = 0.15;
 const MAX_STEPS = 15;
 const MAX_ROOM_M = MAX_STEPS * GRASS_CLEARANCE_STEP_M;
 
-/** Half the side of what is worked out, metres: 1 MB, and a walk of minutes. */
-const HALF_M = 512;
+/**
+ * Half the side of what is worked out, metres: blades are seen for 92 m, so the
+ * eye can go 290 m before a new map. 512 took two thirds more time.
+ */
+const HALF_M = 384;
 
 /** Free of grass beside a rail's ballast and a wall, metres. */
 const TRACK_HALF_M = 1.9;
@@ -132,7 +135,7 @@ const isCovered = (feature: OsmFeature): boolean =>
   isBuilding(feature) ||
   isBuildingPart(feature) ||
   Object.entries(COVERED_BY_KEY).some(([key, values]) =>
-    values.has((feature.tags as OsmTags)[key] ?? ""),
+    values.has(feature.tags[key] ?? ""),
   );
 
 /** Half the width of what runs along a way, metres; undefined for nothing. */
@@ -188,23 +191,44 @@ function featuresNear(
   });
 }
 
+/** A new one each time: a worker gives the buffer of what it sends away. */
+const noGrass = (): GrassCover => ({
+  data: new Uint8Array(0),
+  side: 0,
+  originX: 0,
+  originY: 0,
+});
+
 export function buildGrassCover(
   all: readonly OsmFeature[],
   options: GrassCoverOptions,
 ): GrassCover {
-  const { frame, box } = options;
-  const near = squareRound(options.middle, box);
+  const near = squareRound(options.middle, options.box);
   const side = near.maxX - near.minX;
-  const none: GrassCover = {
-    data: new Uint8Array(0),
-    side: 0,
-    originX: 0,
-    originY: 0,
-  };
-  if (!(side > 1)) return none;
-  const features = featuresNear(all, near, frame);
+  if (!(side > 1)) return noGrass();
+  const features = featuresNear(all, near, options.frame);
   const data = slotsOf(features, near, side, options);
-  if (!data.some((v) => v !== 0)) return none;
+  if (!data.some((v) => v !== 0)) return noGrass();
+  clearCovered(data, side, near, features, options.frame);
+  const room = roomByTexels(data, side);
+  clearBesideWays(room, side, near, features, options.frame);
+  for (let i = 0; i < data.length; i += 1) {
+    const steps = Math.floor(room[i]! / GRASS_CLEARANCE_STEP_M);
+    data[i] = data[i] === 0 || steps < 1 ? 0 : data[i]! | (steps << 4);
+  }
+  return data.some((v) => v !== 0)
+    ? { data, side, originX: near.minX, originY: near.minY }
+    : noGrass();
+}
+
+/** Takes the grass from under what is drawn on the ground. */
+function clearCovered(
+  data: Uint8Array,
+  side: number,
+  near: EnuBox,
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): void {
   const plan = { width: side, height: side, texelM: 1 };
   for (const feature of features) {
     if (feature.type === "node" || isBelowSurface(feature)) continue;
@@ -215,7 +239,16 @@ export function buildGrassCover(
       });
     }
   }
-  const room = roomByTexels(data, side);
+}
+
+/** Takes the room that streets, tracks and walls need. */
+function clearBesideWays(
+  room: Float32Array,
+  side: number,
+  near: EnuBox,
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): void {
   for (const feature of features) {
     if (feature.type !== "way" || isBelowSurface(feature)) continue;
     const half = bandHalfM(feature);
@@ -225,13 +258,6 @@ export function buildGrassCover(
       roomBeside(room, side, near, line[i - 1]!, line[i]!, half);
     }
   }
-  let isAny = false;
-  for (let i = 0; i < data.length; i += 1) {
-    const steps = Math.floor(room[i]! / GRASS_CLEARANCE_STEP_M);
-    data[i] = data[i] === 0 || steps < 1 ? 0 : data[i]! | (steps << 4);
-    isAny ||= data[i] !== 0;
-  }
-  return isAny ? { data, side, originX: near.minX, originY: near.minY } : none;
 }
 
 /**

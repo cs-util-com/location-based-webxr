@@ -248,6 +248,10 @@ Read-only link keys, read once at boot and never written back:
   (the default).
 - `details=off` draws nothing near the camera only: no lines on sports grounds, no
   steps, jetties or gravestones. `graves=off` leaves out the stones alone. `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
+- `grass=b` (a trial) grows blades of grass on lawns, in meadows and in open country
+  within 92 m of a camera near the ground: one draw call and about 38,000 triangles.
+  Tall grass moves in the wind, unless the device asks for less motion, and the page then
+  draws up to 20 frames a second. Not in AR.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the
   camera rivers, lakes, ponds, the sea and the basins of fountains get an exact

@@ -13,7 +13,7 @@ of being copied. Its own module so the list is testable without a worker.
   indices, the shell attributes and, for a time-of-day build, every
   `lookColours` buffer; the eight buffers of the exact water
   (`positions`, `waves`, `shoreM`, `surf`, `flow`, `wake`, `indices`, `blocks`), and those
-  of the details near the camera.
+  of the details near the camera, the map of the grass included.
 - `update` in any case: the three buffers of every area's tiles, also when no
   city part was built.
 - `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own

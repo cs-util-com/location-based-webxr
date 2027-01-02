@@ -407,6 +407,9 @@ map scored.
   over. Drawn only where the painted ground is, never in AR. A view at rest draws
   a frame every 33 ms while moving water or a jet is near and in the picture, and
   none for it otherwise.
+- `BuildingViewOptions.grass` (`?grass`): blades near the camera (`grass-view.ts`), from
+  the cover that `renderNear` hands over. Only on painted ground, never in AR. A view at
+  rest draws a frame every 50 ms while tall grass is within 45 m, and none for a lawn.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
   tagged casters on. With a city tier on, the city's controller keeps the

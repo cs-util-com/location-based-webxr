@@ -38,7 +38,10 @@ export interface CityDetailsOptions {
   /** Gravestones. Default true. */
   readonly graves?: boolean;
   /** The map of the grass, and its rule for unmapped ground. Default none. */
-  readonly grass?: Pick<GrassCoverOptions, "openCountry" | "parcels" | "middle">;
+  readonly grass?: Pick<
+    GrassCoverOptions,
+    "openCountry" | "parcels" | "middle"
+  >;
 }
 
 export interface CityDetails {

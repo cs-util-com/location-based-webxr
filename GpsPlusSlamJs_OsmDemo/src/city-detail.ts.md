@@ -16,6 +16,8 @@ ground of its towns, and the small things drawn near the camera only.
     city; `town` is the choice for a device they slow down.
   - `near`: whatever is seen near by only; off with `details=off`.
   - `graves`: gravestones; off with `graves=off`.
+  - `grass` (`grass=b`): blades of grass near the camera (`grass-view.ts`); off without,
+    for an unknown value and with `details=off`. The value names the way they are drawn.
   - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
 - `cityDetailAtBoot(search, warn?) -> CityDetail` - from the link.
   An unknown `cityground` is ignored with one warning.

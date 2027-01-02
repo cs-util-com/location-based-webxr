@@ -63,6 +63,15 @@ const SHRINK_FROM = 0.62;
 /** How often the wind's clock may be read, for a page that draws on demand. */
 export const GRASS_FRAME_MS = 50;
 
+/** How far the eye goes before what grows round it is looked up again, metres. */
+const LOOK_STEP_M = 4;
+
+/** Farther off the wind in the grass is not seen, metres. */
+const WIND_REACH_M = 45;
+
+/** Grass up to this height is a lawn: even, and still in the wind, metres. */
+const STILL_BELOW_M = 0.12;
+
 /** Between these heights over the ground the grass shrinks away, metres. */
 const GONE_FROM_M = 9;
 const GONE_AT_M = 24;
@@ -231,7 +240,7 @@ vec3 objectNormal = normalize(vec3(-grassFloor.y, 1.0, grassFloor.z));
 const VERTEX_SHAPE = /* glsl */ `
 vec2 grassEarth = grassPlace + grassOffset;
 // TUFTS AND HOLLOWS: tall grass stands in patches, a lawn hardly differs.
-float grassWild = smoothstep(0.12, 0.3, grassSlot.w);
+float grassWild = smoothstep(${glsl(STILL_BELOW_M)}, 0.3, grassSlot.w);
 float grassPatch = grassNoise(grassEarth / 9.0) * 0.6 + grassNoise(grassEarth / 2.3 + 71.0) * 0.4;
 float grassTall = grassSlot.w * mix(0.9 + 0.3 * grassRnd.z, 0.65 + 0.85 * grassPatch + 0.35 * grassRnd.z, grassWild);
 // Trodden and mown where a path runs by.
@@ -459,7 +468,7 @@ function dataTexture(
 ): THREE.DataTexture {
   const isBytes = data instanceof Uint8Array;
   const texture = new THREE.DataTexture(
-    data as Uint8Array<ArrayBuffer>,
+    data,
     side,
     side,
     THREE.RedFormat,
@@ -479,6 +488,9 @@ export class GrassField {
   readonly uniforms = newUniforms();
   private cover: GrassCover | undefined;
   private heights: GrassHeights | undefined;
+  /** What grows round the eye, and where the eye stood then. */
+  private around = { isAny: false, isTall: false };
+  private lookedAt: THREE.Vector2 | undefined;
 
   constructor(parent: THREE.Object3D) {
     this.mesh = new THREE.Mesh(cardGeometry(), grassMaterial(this.uniforms));
@@ -511,6 +523,7 @@ export class GrassField {
           ? null
           : dataTexture(cover.data, cover.side);
     }
+    this.lookedAt = undefined;
     if (cover === undefined) return;
     grassCoverAt.value.set(
       cover.originX + shift.x,
@@ -559,8 +572,39 @@ export class GrassField {
     const near =
       1 - THREE.MathUtils.smoothstep(heightM, GONE_FROM_M, GONE_AT_M);
     this.uniforms.grassNear.value = near;
-    this.mesh.visible =
-      isWanted && this.uniforms.grassCover.value !== null && near > 0;
+    const isLow = isWanted && near > 0;
+    if (isLow) this.lookAround(eye);
+    this.mesh.visible = isLow && this.around.isAny;
+  }
+
+  /**
+   * Whether anything grows within reach. A STREET without a lawn draws nothing
+   * and asks for no frame. Asked again after {@link LOOK_STEP_M}.
+   */
+  private lookAround({ x, z }: THREE.Vector3): void {
+    const { cover, lookedAt } = this;
+    if (lookedAt && Math.hypot(lookedAt.x - x, lookedAt.y - z) < LOOK_STEP_M) {
+      return;
+    }
+    this.lookedAt = new THREE.Vector2(x, z);
+    this.around = { isAny: false, isTall: false };
+    if (cover === undefined) return;
+    const { x: originX, y: originY } = this.uniforms.grassCoverAt.value;
+    const c = Math.floor(x - originX);
+    const r = Math.floor(-z - originY);
+    const reach = GRASS_REACH_M + LOOK_STEP_M;
+    const from = (at: number): number => Math.max(0, at - reach);
+    const to = (at: number): number => Math.min(cover.side - 1, at + reach);
+    for (let j = from(r); j <= to(r); j += 2) {
+      for (let i = from(c); i <= to(c); i += 2) {
+        const slot = GRASS_SLOTS[(cover.data[j * cover.side + i]! & 15) - 1];
+        const away = Math.hypot(i - c, j - r);
+        if (slot === undefined || away > reach) continue;
+        this.around.isAny = true;
+        this.around.isTall ||=
+          away < WIND_REACH_M && slot.heightM > STILL_BELOW_M;
+      }
+    }
   }
 
   /** The height of the post next to a place; 0 without a height field. */
@@ -580,7 +624,7 @@ export class GrassField {
 
   /** Whether grass that moves can be seen, for a page that draws on demand. */
   get moves(): boolean {
-    return this.mesh.visible;
+    return this.mesh.visible && this.around.isTall;
   }
 
   /** What one frame of it costs, for the readouts. */

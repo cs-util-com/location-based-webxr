@@ -58,6 +58,14 @@ describe("buildCityDetails", () => {
     expect(build({ graves: false }).graves).toBeUndefined();
   });
 
+  // Why this test matters: the map of the grass costs half a megabyte and a tenth
+  // of a second, so a page that draws none must not get one.
+  it("maps the grass only when asked", () => {
+    expect(build().grass).toBeUndefined();
+    const { grass } = build({ grass: { openCountry: true } });
+    expect(grass?.side).toBeGreaterThan(0);
+  });
+
   // Why this test matters: far outside the drawn ground there is no height to
   // stand on, and the buffers of a whole country would not fit a phone.
   it("builds nothing outside the box", () => {

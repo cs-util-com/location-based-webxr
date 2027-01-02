@@ -118,6 +118,10 @@
 
 ### Added
 
+- **Grass near the camera** (`mesh`, `three`): `buildGrassCover` maps where grass grows,
+  of what kind and with how much room, and `GrassField` draws it from that in one call,
+  with blades made in the shader, wind, and the ground's own colours.
+  `buildCityDetails` builds the map with its option `grass`; without it nothing changes.
 - **Nothing in houses** (`houses`, new entry point `osm-h3/houses`):
   `createHouseMap` says for a small cell whether it lies outside, in a house, or
   in a house whose area may be used, and names the map tiles it waits for. An

@@ -26,6 +26,9 @@ what the demo asks of the library is worth pinning.
   - `nightStreets` asks for each road vertex's glow at night (`roads.glow`).
   - `tagSoftening` replaces the scheme's own strength in `colours`, only in a
     scheme that softens mapped colours at all, so it never reaches another.
+- `hasOpenCountry(scheme)`, `hasParcels(scheme)`: whether a look's unmapped ground is
+  green, and whether its meadows have tones. `city-near.ts` maps the grass by the same
+  two answers, so blades stand on the colour they have.
 - No error modes of its own: an unknown scheme is refused by the worker
   before it gets here, and `buildCity` validates the rest.
 

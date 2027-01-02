@@ -2304,7 +2304,6 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
-    this.grass?.follow(this.camera, this.showsPaint(), atMs);
     this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
@@ -2399,15 +2398,6 @@ export class BuildingView {
     }
   }
 
-  /** Whether the painted ground is in the picture, and no camera image. */
-  private showsPaint(): boolean {
-    return (
-      this.landUse.showing() &&
-      this.ground.visible &&
-      this.arShellMaterial === undefined
-    );
-  }
-
   /** Whether water that moves is near and in the picture just drawn. */
   private waterMoves(): boolean {
     if (this.world?.showsCity() === false) return false;
@@ -2419,9 +2409,14 @@ export class BuildingView {
    * below given up to it.
    */
   private prepareWater(atMs: number): void {
+    const isPainted =
+      this.landUse.showing() &&
+      this.ground.visible &&
+      this.arShellMaterial === undefined;
+    this.grass?.follow(this.camera, isPainted, atMs);
     const water = this.openWater;
     if (water === undefined) return;
-    water.follow(this.camera, this.showsPaint());
+    water.follow(this.camera, isPainted);
     this.landUse.setShore(water.isShown ? WATER_NEAR.shore : undefined);
     water.advance(atMs);
   }

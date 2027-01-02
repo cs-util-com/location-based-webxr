@@ -45,6 +45,7 @@ describe("buildGrassCover, for any street and house on a lawn", () => {
         const [ax, ay] = s.a;
         const [dx, dy] = [s.b[0] - ax, s.b[1] - ay];
         const long = Math.hypot(dx, dy);
+        fc.pre(long > 0.1);
         const [cos, sin] = [
           Math.cos((s.turn * Math.PI) / 180),
           Math.sin((s.turn * Math.PI) / 180),
@@ -55,16 +56,12 @@ describe("buildGrassCover, for any street and house on a lawn", () => {
             if (at === undefined) continue;
             // The frame rounds the corners by a hair.
             const slack = 0.02;
-            if (long > 0.1) {
-              const t = Math.min(
-                1,
-                Math.max(0, ((x - ax) * dx + (y - ay) * dy) / long ** 2),
-              );
-              const away = Math.hypot(x - ax - t * dx, y - ay - t * dy);
-              expect(away - Number(s.width.toFixed(2)) / 2).toBeGreaterThan(
-                at.roomM - slack,
-              );
-            }
+            const along = ((x - ax) * dx + (y - ay) * dy) / long ** 2;
+            const t = Math.min(1, Math.max(0, along));
+            const away = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+            expect(away - Number(s.width.toFixed(2)) / 2).toBeGreaterThan(
+              at.roomM - slack,
+            );
             const [u, v] = [x * cos + y * sin, y * cos - x * sin];
             const inHouse =
               Math.abs(u) < s.house[0] / 2 - slack &&

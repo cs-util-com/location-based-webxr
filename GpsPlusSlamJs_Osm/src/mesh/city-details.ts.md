@@ -6,9 +6,11 @@ Everything a city shows near the camera only, from one call.
 
 ## Public API
 
-- `buildCityDetails(features, options) -> { mesh, graves? }`. `options`: `frame`,
+- `buildCityDetails(features, options) -> { mesh, graves?, grass? }`. `options`: `frame`,
   `groundHeightM?`, `box`, `colours`, `roadLiftM`, `laneLines?` (default false),
   `graves?` (default true). `graves` is absent where there are none.
+  `grass?` asks for the map of the grass (`grass-cover.ts`) and says what unmapped ground
+  is; default none.
 - No error modes of its own; `features` holds every feature once.
 
 ## Invariants & assumptions
@@ -23,4 +25,4 @@ Everything a city shows near the camera only, from one call.
 
 ## Tests
 
-`city-details.test.ts`: every kind reaches the build, nothing outside the box.
+`city-details.test.ts`: every kind reaches the build, nothing outside the box, grass only when asked.

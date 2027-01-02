@@ -136,13 +136,30 @@ describe("buildGrassCover", () => {
   it("is a square of one byte a metre inside the box", () => {
     const c = cover([lawn]);
     expect(c.data).toHaveLength(c.side ** 2);
-    expect(c.side).toBeLessThanOrEqual(1024);
+    expect(c.side).toBeLessThanOrEqual(768);
     expect(c.originX).toBeGreaterThanOrEqual(BOX.minX - 1);
+  });
+
+  // Why this test matters: at the edge of the loaded map the middle of the
+  // painted ground is far from the eye, which then stood in no grass at all.
+  it("lies round the asked place, shifted only to stay in the box", () => {
+    const box = { minX: -2000, minY: -2000, maxX: 300, maxY: 2000 };
+    const c = buildGrassCover([lawn], {
+      frame: FRAME,
+      box,
+      openCountry: true,
+      middle: { x: 0, y: 0 },
+    });
+    expect(c.side).toBe(768);
+    expect([c.originX, c.originY]).toEqual([300 - 768, -384]);
+    expect(kindAt(c, 0, 0)).toBe("lawn");
   });
 
   it("is empty without any grass", () => {
     // Why this test matters: a city without a lawn sends and draws nothing.
     expect(cover([]).side).toBe(0);
+    // Nor the same buffer twice: a worker gives away what it sends.
+    expect(cover([]).data.buffer).not.toBe(cover([]).data.buffer);
     expect(
       cover([
         areaOf(9, { building: "yes" }, [

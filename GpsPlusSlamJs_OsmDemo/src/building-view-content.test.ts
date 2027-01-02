@@ -233,6 +233,25 @@ describe("the details near the camera", () => {
   });
 });
 
+describe("the grass near the camera", () => {
+  // WHY: `grass-view.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without them grass has no colour, no ground or no place,
+  // stands still, or is left on the GPU.
+  it("gets the paint, the ground, the place, its frames, and is freed", () => {
+    for (const line of [
+      /this\.grass\?\.follow\(this\.camera, isPainted, atMs\)/,
+      /this\.grass\?\.setTerrain\(field\)/,
+      /this\.grass\?\.setTint\(groundTint\)/,
+      /this\.grass\?\.setOrigin\(origin\)/,
+      /this\.grass\?\.show\(built\?\.grass, shift\)/,
+      /this\.grass\?\.moves === true\) \{\s*this\.keepMoving\(GRASS_FRAME_MS\)/,
+      /this\.grass\?\.dispose\(\)/,
+    ]) {
+      expect(SOURCE).toMatch(line);
+    }
+  });
+});
+
 describe("the world around the city", () => {
   // WHY, for all of these: `world-trial.ts` is tested with fakes, and the
   // lines that call it sit in a class that needs a WebGL context.

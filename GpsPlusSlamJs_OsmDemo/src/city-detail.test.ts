@@ -32,6 +32,15 @@ describe("cityDetailAtBoot", () => {
     expect(asked).toMatchObject({ laneLines: true, parkTrees: true });
   });
 
+  // Why this test matters: blades of grass are a trial beside others, so each
+  // way of drawing them has a value of its own and an unknown one draws none.
+  it("grows grass only for a value it knows, and never with details=off", () => {
+    expect(cityDetailAtBoot("").grass).toBe("off");
+    expect(cityDetailAtBoot("?grass=b").grass).toBe("b");
+    expect(cityDetailAtBoot("?grass=z").grass).toBe("off");
+    expect(cityDetailAtBoot("?grass=b&details=off").grass).toBe("off");
+  });
+
   // Why this test matters: a slow device needs a way to leave the stones out,
   // the one detail with a draw of its own and tens of thousands of triangles.
   it("leaves the gravestones out only when asked", () => {
