@@ -284,6 +284,8 @@ None. Entry point only, loaded by `index.html`.
 - **The fog around the city:** `?cityhaze=` (`surroundingsAtBoot`, `m4` without the
   key) makes the `CitySurroundings` that the view and the globe are given and that
   `drawCity` hands the placed city.
+- **Darker lanes and wall feet:** the extras `contact-shade` and `wall-dirt` decide whether
+  the view gets a `ContactShade`, and with how much dirt.
 - **Two trials of the light at night, off without their keys:** `?streetlight=`
   (`streetLightAtBoot`) makes the `NightStreets` for the view and sends
   `nightStreets` with every build request; `?nightbase=` (`nightBaseAtBoot`) makes

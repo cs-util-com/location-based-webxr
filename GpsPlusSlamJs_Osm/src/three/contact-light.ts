@@ -6,9 +6,7 @@
  * @see contact-light.ts.md
  */
 
-/**
- * The numbers both twins are built from.
- */
+/** The numbers both twins are built from. */
 export const CONTACT_LIGHT = Object.freeze({
   /** Directions looked in, and the distances along each, metres. */
   directions: 12,
@@ -21,7 +19,7 @@ export const CONTACT_LIGHT = Object.freeze({
    * A wall hides half of the sky from the ground before it. That half is no
    * loss for the wall itself, so its share is raised by this.
    */
-  wallGain: 1.5,
+  wallGain: 1.7,
   /** The sky light left where no sky is seen at all. */
   floor: 0.36,
   /** The part of the loss that the sun's own light takes too. */

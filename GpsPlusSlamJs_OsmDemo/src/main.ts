@@ -80,7 +80,7 @@ import {
   groundPaintKnobs,
   pixelRatioCap,
 } from "./url-state.js";
-import { cityDetailAtBoot, NO_CITY_DETAIL } from "./city-detail.js";
+import { cityDetailAtBoot, cityDetailInAr } from "./city-detail.js";
 import { createLightDialog } from "./light-dialog.js";
 import {
   followLiveWeather,
@@ -99,7 +99,7 @@ import { createSunFollow } from "./sun-follow.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
-import { createForestLayer } from "osm-h3/three";
+import { createContactShade, createForestLayer } from "osm-h3/three";
 import { OUTER_RING } from "./worker/outer-heights.js";
 import {
   attachForestsSwitch,
@@ -229,7 +229,7 @@ import {
   nightBaseAtBoot,
   type NightBase,
 } from "./night-base.js";
-import { contactShadeAtBoot } from "./contact-shade-at-boot.js";
+import { chainShaderPatch } from "gps-plus-slam-app-framework/utils/chain-shader-patch";
 import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
 import {
   createCitySurroundings,
@@ -536,7 +536,7 @@ async function main(): Promise<void> {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     parkTrees: cityDetail.parkTrees,
-    cemeteryTrees: cityDetail.graves,
+    cemeteryTrees: cityDetail.extras.includes("graves"),
     ...(ringOn ? { ring: true } : {}),
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
@@ -741,7 +741,12 @@ async function main(): Promise<void> {
   const baseLight = nightBaseAtBoot(window.location.search);
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
-  const contactShade = contactShadeAtBoot(window.location.search);
+  const contactShade = !cityDetail.extras.includes("contact-shade")
+    ? undefined
+    : createContactShade({
+        chain: chainShaderPatch,
+        dirt: cityDetail.extras.includes("wall-dirt") ? 1 : 0,
+      });
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion,
   });
@@ -1770,7 +1775,8 @@ async function main(): Promise<void> {
     // THE EXACT WATER lies on the ground plane, which AR does not draw.
     water: () => waterLook !== "paint" && arSession === undefined,
     // SO DO THE DETAILS of the ground and of what stands near the camera.
-    detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
+    detail: () =>
+      arSession === undefined ? cityDetail : cityDetailInAr(cityDetail),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     nightStreets,

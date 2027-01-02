@@ -247,7 +247,14 @@ Read-only link keys, read once at boot and never written back:
   mapped land use paints it, paved, with a pavement along the streets, or both
   (the default).
 - `details=off` draws nothing near the camera only: no lines on sports grounds, no
-  steps, jetties or gravestones. `graves=off` leaves out the stones alone. `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
+  steps, jetties or gravestones, and no extra.
+- `without=<name>,<name>` leaves extra details of the city out and `with=<name>` shows
+  some that are off by default; `all` stands for every one, so `without=all&with=graves`
+  shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
+  unknown one is ignored with a warning. So far: `graves`, the gravestones in cemeteries
+  (also `graves=off`); `contact-shade`, darker lanes, courtyards and wall feet; and
+  `wall-dirt`, the damp and dirt at wall feet, drawn with `contact-shade` only.
+- `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the
   camera rivers, lakes, ponds, the sea and the basins of fountains get an exact

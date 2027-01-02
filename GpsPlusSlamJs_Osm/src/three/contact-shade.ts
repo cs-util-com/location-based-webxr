@@ -101,7 +101,7 @@ if ( contactLook.x > 0.0 && contactSquare.z > 0.0 ) {
       // Near a wall the ground sees a good deal less than half a lane away.
       float near = 1.0 - smoothstep( 0.3, 0.62, town.r );
       float spot = 0.6 * contactNoise( contactAt.xz * 0.45 ) + 0.4 * contactNoise( contactAt.xz * 1.7 );
-      damp = near * smoothstep( 0.4, 0.75, spot ) * 0.45;
+      damp = near * smoothstep( 0.4, 0.75, spot ) * 0.35;
     }
     #endif
     dark = mix( 1.0, dark * contactDark( share ), contactIn );
