@@ -14,6 +14,7 @@ import { withBridgeDecks } from "./bridge-decks.js";
 import type { EnuBox } from "./ground-tint.js";
 import { isInBox } from "./near-details.js";
 import { buildParkedCars } from "./parked-cars.js";
+import { mixedUnit } from "./stable-jitter.js";
 import {
   buildTrafficNetwork,
   trafficRoads,
@@ -43,6 +44,21 @@ export interface CityTraffic {
   readonly left: boolean;
   /** What drives here. */
   readonly area: VehicleArea;
+  /** What the buses of this town look like, 0 to 1. */
+  readonly livery: number;
+}
+
+/** Traffic is built so far from the middle of the box, metres. */
+const REACH_M = 1000;
+
+function innerBox({ minX, minY, maxX, maxY }: EnuBox): EnuBox {
+  const [x, y] = [(minX + maxX) / 2, (minY + maxY) / 2];
+  return {
+    minX: Math.max(minX, x - REACH_M),
+    minY: Math.max(minY, y - REACH_M),
+    maxX: Math.min(maxX, x + REACH_M),
+    maxY: Math.min(maxY, y + REACH_M),
+  };
 }
 
 /** Whether any point of a feature lies in the box. */
@@ -58,7 +74,8 @@ export function buildCityTraffic(
   all: readonly OsmFeature[],
   options: CityTrafficOptions,
 ): CityTraffic | undefined {
-  const { frame, groundHeightM, box, roadLiftM } = options;
+  const { frame, groundHeightM, roadLiftM } = options;
+  const box = innerBox(options.box);
   // MOST OF A TOWN is out of reach, and every step below looks at all it gets.
   const features = all.filter((feature) => reaches(feature, box, frame));
   const middle = frame.toLatLng({
@@ -84,5 +101,15 @@ export function buildCityTraffic(
   });
   return network.lanes.length === 0 && parked.length === 0
     ? undefined
-    : { network, parked, left, area };
+    : {
+        network,
+        parked,
+        left,
+        area,
+        // THE SAME for a town from wherever in it one looks.
+        livery: mixedUnit(
+          `${String(Math.round(middle.lat * 2))},${String(Math.round(middle.lng * 2))}`,
+          "livery",
+        ),
+      };
 }
