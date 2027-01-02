@@ -39,7 +39,8 @@ function recorder(extensions = ["EXT_color_buffer_float"]) {
       drawn.push({
         into: state.target,
         meshes: [...meshes],
-        shadows: renderer.shadowMap.autoUpdate || renderer.shadowMap.needsUpdate,
+        shadows:
+          renderer.shadowMap.autoUpdate || renderer.shadowMap.needsUpdate,
         matrices: meshes.map((m) => m.matrix.elements.slice(12, 15)),
       });
     },
@@ -100,8 +101,9 @@ describe("town plan", () => {
     expect(plan.follow(view)).toBe(false);
     view.target.x += 2;
     expect(plan.follow(view)).toBe(true);
-    expect(plan.follow({ ...view, buildings: [...view.buildings, house(30)] }))
-      .toBe(true);
+    expect(
+      plan.follow({ ...view, buildings: [...view.buildings, house(30)] }),
+    ).toBe(true);
     const [first] = view.buildings;
     first!.position.x += 5;
     expect(plan.follow({ ...view, buildings: view.buildings })).toBe(true);

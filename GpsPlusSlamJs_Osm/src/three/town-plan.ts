@@ -105,10 +105,9 @@ void main() { gl_FragColor = vec4( vHighM, ${isGround ? "vHighM" : NOTHING_M.toF
   });
 }
 
-function pass(fragmentShader: string): THREE.Mesh<
-  THREE.BufferGeometry,
-  THREE.ShaderMaterial
-> {
+function pass(
+  fragmentShader: string,
+): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const quad = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
