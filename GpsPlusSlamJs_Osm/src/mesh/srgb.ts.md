@@ -9,6 +9,8 @@ colours on their way to a renderer that shades in linear light.
 
 - `srgbToLinear(v): number` - an sRGB channel (0 to 1) to linear light.
 - `linearToSrgb(v): number` - linear light (0 to 1) to an sRGB channel.
+- `clamp01(v): number` - clamps to 0..1, NaN and infinities read as 0; the
+  package's one copy, which the contact shade uses too.
 
 ## Invariants & assumptions
 

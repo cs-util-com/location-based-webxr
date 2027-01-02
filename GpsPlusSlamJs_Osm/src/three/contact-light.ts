@@ -6,6 +6,8 @@
  * @see contact-light.ts.md
  */
 
+import { clamp01 } from "../mesh/srgb.js";
+
 /** The numbers both twins are built from. */
 export const CONTACT_LIGHT = Object.freeze({
   /** Directions looked in, and the distances along each, metres. */
@@ -29,7 +31,6 @@ export const CONTACT_LIGHT = Object.freeze({
   lineM: 0.8,
 });
 
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const smooth = (x: number): number => {
   const t = clamp01(x);
   return t * t * (3 - 2 * t);
