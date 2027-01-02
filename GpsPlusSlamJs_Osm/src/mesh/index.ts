@@ -371,3 +371,41 @@ export {
   furnitureModelOf,
   furnitureWithinCut,
 } from "./street-furniture.js";
+
+export {
+  chooseFront,
+  FRAME_COLOURS,
+  FRONT_LIGHT,
+  GLAZING,
+  type FrontChoice,
+  type FrontEra,
+  type FrontSubject,
+  type FrontUse,
+  type Glazing,
+} from "./front-rules.js";
+export { frontRegionAt, type FrontRegion } from "./front-regions.js";
+export {
+  freeOnFloor,
+  wallFronts,
+  type FrontPiece,
+  type WallFront,
+  type WallFrontsInput,
+} from "./wall-fronts.js";
+export {
+  layoutFront,
+  storeysOf,
+  windowsOf,
+  type DoorPlace,
+  type FrontLayout,
+  type Storey,
+  type WindowPlace,
+  type WindowRun,
+} from "./window-layout.js";
+export {
+  BLOCK_VALUES,
+  buildWindows,
+  PLACES_PER_M,
+  RUN_LOOKS,
+  RUN_PLACES,
+  type CityWindows,
+} from "./window-runs.js";

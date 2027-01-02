@@ -28,7 +28,7 @@ import {
 } from "../model/osm-feature.js";
 import type { BuildingVolume } from "./buildings.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
-import { isPath, linesOf, nearSegments } from "./facing.js";
+import { isPath, linesOf } from "./facing.js";
 import { frontRegionAt } from "./front-regions.js";
 import { chooseFront, type FrontChoice } from "./front-rules.js";
 
@@ -285,26 +285,40 @@ function coversOf(wall: Wall, grid: WallGrid): Cover[] {
   return covers;
 }
 
-/** The longest stretch of a front that nothing covers between two heights. */
+/** A hand's breadth of another roof in front of a floor hides no window. */
+const hides = (cover: Cover, lowM: number, highM: number): boolean =>
+  cover.highM > lowM + 0.5 && cover.lowM < highM - 0.5;
+
+/**
+ * The longest stretch of a front that nothing covers between two heights. The
+ * covers are in order of `from` (`runOf`).
+ */
 export function freeOnFloor(
   front: Pick<WallFront, "lengthM" | "covers">,
   lowM: number,
   highM: number,
-  within: Span = [0, front.lengthM],
 ): Span {
-  const spans = front.covers
-    // A hand's breadth of another roof in front of a floor hides no window.
-    .filter((c) => c.highM > lowM + 0.5 && c.lowM < highM - 0.5)
-    .sort((a, b) => a.from - b.from);
-  let best: Span = [within[0], within[0]];
-  let at = within[0];
-  for (const { from, to } of [...spans, { from: within[1], to: within[1] }]) {
-    const end = Math.min(from, within[1]);
-    if (end - at > best[1] - best[0]) best = [at, end];
-    at = Math.max(at, to);
+  let from = 0;
+  let to = 0;
+  let at = 0;
+  for (const cover of front.covers) {
+    if (!hides(cover, lowM, highM)) continue;
+    if (cover.from - at > to - from) {
+      from = at;
+      to = cover.from;
+    }
+    at = Math.max(at, cover.to);
   }
-  return best;
+  return front.lengthM - at > to - from ? [at, front.lengthM] : [from, to];
 }
+
+/** Whether the same covers hide two floors, so that one answer does for both. */
+export const isHiddenAlike = (
+  covers: readonly Cover[],
+  a: { readonly lowM: number; readonly highM: number },
+  b: { readonly lowM: number; readonly highM: number },
+): boolean =>
+  covers.every((c) => hides(c, a.lowM, a.highM) === hides(c, b.lowM, b.highM));
 
 /** Whether `b` goes on where `a` ends, at the same height, hardly bent. */
 function straightOn(a: Wall, b: Wall): boolean {
@@ -501,6 +515,7 @@ function runOf(
     }
     at += wall.length;
   }
+  own.sort((p, q) => p.from - q.from);
   const longest = pieces.reduce((a, b) => (b.lengthM > a.lengthM ? b : a));
   const { a, b, lengthM } = longest;
   const turns = (walls.length > 1 ? walls.slice(1) : []).map((wall, i) =>
@@ -523,27 +538,63 @@ const isMinor = (feature: OsmFeature): boolean =>
     feature.tags["highway"] ?? "",
   );
 
-/** How far each run's street is, metres; Infinity where none is near. */
-function streetDistances(
-  runs: readonly Run[],
+/** The side of a raster cell, metres: about half a street. */
+const STREET_CELL_M = 4;
+const streetCell = (x: number, y: number): number =>
+  Math.floor(x / STREET_CELL_M) * CELLS_ACROSS + Math.floor(y / STREET_CELL_M);
+
+/**
+ * The cells the roads run through: true for a street, false for a side way.
+ *
+ * A RASTER, NOT THE LINES. A dense cell has 50,000 fronts that each ask for
+ * the road ahead, and a street is wider than a cell: looking up a few cells is
+ * ten times faster than measuring to every segment and says the same.
+ */
+function streetRaster(
   features: readonly OsmFeature[],
   frame: EnuFrame,
-): number[] {
-  const items = runs.map(({ middle }) => ({ position: middle }));
-  const find = nearSegments(items, STREET_REACH_M);
-  const nearest = (isIt: (f: OsmFeature) => boolean): number[] =>
-    find(linesOf(features, (f) => isPath(f) && isIt(f), frame)).map(
-      (segments, i) => {
-        const { normal } = runs[i]!;
-        return segments.reduce((best, { x, y, d }) => {
-          const isAhead = x * normal.x + y * normal.y > 0.5 * d;
-          return isAhead ? Math.min(best, d) : best;
-        }, Infinity);
-      },
-    );
-  const streets = nearest((f) => !isMinor(f));
-  const ways = nearest(isMinor);
-  return streets.map((d, i) => Math.min(d, ways[i]! + SIDE_WAY_M));
+): Map<number, boolean> {
+  const cells = new Map<number, boolean>();
+  const draw = (isIt: (f: OsmFeature) => boolean, isStreet: boolean): void => {
+    for (const line of linesOf(features, (f) => isPath(f) && isIt(f), frame)) {
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1]!, line[i]!];
+        const steps = Math.ceil(
+          Math.hypot(b.x - a.x, b.y - a.y) / (STREET_CELL_M * 0.75),
+        );
+        for (let k = 0; k <= steps; k++) {
+          const t = steps === 0 ? 0 : k / steps;
+          cells.set(
+            streetCell(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
+            isStreet,
+          );
+        }
+      }
+    }
+  };
+  // STREETS LAST: where a path crosses one, the cell is the street's.
+  draw(isMinor, false);
+  draw((f) => !isMinor(f), true);
+  return cells;
+}
+
+/** How far a run's street is ahead of it, metres; Infinity where none is. */
+function streetAhead(run: Run, cells: ReadonlyMap<number, boolean>): number {
+  const { middle, normal } = run;
+  let best = Infinity;
+  for (let d = 1; d <= STREET_REACH_M && d < best; d += STREET_CELL_M * 0.75) {
+    for (let side = -1; side <= 1; side++) {
+      const found = cells.get(
+        streetCell(
+          middle.x + normal.x * d - normal.y * side * STREET_CELL_M,
+          middle.y + normal.y * d + normal.x * side * STREET_CELL_M,
+        ),
+      );
+      if (found === undefined) continue;
+      best = Math.min(best, found ? d : d + SIDE_WAY_M);
+    }
+  }
+  return best;
 }
 
 /** The longest free stretch of a run at half its height. */
@@ -594,9 +645,12 @@ export function wallFronts(input: WallFrontsInput): WallFront[] {
     });
     return choice === undefined ? [] : [{ volume, root, tags, choice, runs }];
   });
-  const allRuns = shown.flatMap(({ runs }) => runs);
-  const distances = streetDistances(allRuns, features, frame);
-  const away = new Map(allRuns.map((run, i) => [run, distances[i]!]));
+  const streets = streetRaster(features, frame);
+  const away = new Map(
+    shown.flatMap(({ runs }) =>
+      runs.map((run) => [run, streetAhead(run, streets)] as const),
+    ),
+  );
   const nearestOf = new Map<string, number>();
   for (const { root, runs } of shown) {
     for (const run of runs) {
