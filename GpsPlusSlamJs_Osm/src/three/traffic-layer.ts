@@ -125,7 +125,7 @@ vVehRgb = vehFirst.rgb;
 if (vehPaint >= 0.0) vVehRgb = pow(mod(floor(vehPaint / vec3(65536.0, 256.0, 1.0)), 256.0) / 255.0, vec3(2.2));
 else if (vehIsLeg || vehPaint == ${PAINT.second.toFixed(1)}) vVehRgb = vehSecond.rgb;
 else if (vehPaint == ${PAINT.skin.toFixed(1)}) vVehRgb = vehSkin(fract(vehSecond.r * 91.7 + vehFirst.g * 57.3));
-else if (vehPaint == ${PAINT.head.toFixed(1)}) { vVehRgb = vec3(0.82, 0.84, 0.86); vVehLook.x = vehFirst.w > 0.25 ? 1.0 : 0.0; }
+else if (vehPaint == ${PAINT.head.toFixed(1)}) { vVehRgb = vec3(0.36, 0.42, 0.48); vVehLook.x = vehFirst.w > 0.25 ? 1.0 : 0.0; }
 else if (vehPaint == ${PAINT.tail.toFixed(1)}) { vVehRgb = vec3(0.3, 0.012, 0.01); vVehLook.x = vehFirst.w > 0.75 ? 3.0 : vehFirst.w > 0.25 ? 2.0 : 0.0; }
 else if (vehPaint == ${PAINT.glass.toFixed(1)}) { vVehRgb = vec3(0.03, 0.038, 0.045); vVehLook.x = 4.0; }`;
 
@@ -287,7 +287,7 @@ void main() {
     float wide = 0.9 + 2.7 * ahead;
     lit = (1.0 - smoothstep(0.3, 1.0, abs(vAt.x) / wide)) * smoothstep(0.0, 0.1, ahead) * pow(1.0 - ahead, 1.7);
   }
-  gl_FragColor = vec4(vec3(1.0, 0.88, 0.66) * lit * 0.3 * vSeen.y * vSeen.x, dark);
+  gl_FragColor = vec4(vec3(1.0, 0.88, 0.66) * lit * 0.24 * vSeen.y * vSeen.x, dark);
   #include <colorspace_fragment>
 }`,
   });
@@ -523,98 +523,55 @@ class Layer implements TrafficLayer {
     // A CROWD is seen less far: the last ones dissolve, none drops out.
     const reachM = shown < all.length ? all[shown]!.awayM : FAR_M;
     let [onGround, triangles, moving] = [0, 0, 0];
-    all.slice(0, shown).forEach((vehicle, i) => {
+    all.slice(0, shown).forEach((candidate, i) => {
       const isNear = i < near;
-      const { awayM, isMoving, at } = vehicle;
-      const from = isMoving ? this.flow!.vehicles : this.traffic!.parked;
-      const rgb = isMoving
-        ? this.rgbOfMoving(from[at + 6]!, from[at + 7]!)
-        : this.parkedRgb.subarray(
-            (at / PARKED_FIELDS) * 6,
-            (at / PARKED_FIELDS) * 6 + 6,
-          );
-      const seen =
-        (isMoving ? from[at + 8]! : 1) *
-        (1 - THREE.MathUtils.smoothstep(awayM, reachM * FADE_FROM, reachM));
-      const isRider = VEHICLE_KINDS[from[at + 6]!] === "bicycle";
-      const values = {
-        vehPlace: [from[at]!, from[at + 1]!, from[at + 2]!, from[at + 3]!],
-        vehTilt: [from[at + 4]!, from[at + 5]!, from[at + 6]!, seen],
-        // A PARKED CAR has its lamps off.
-        vehFirst: [
-          rgb[0]!,
-          rgb[1]!,
-          rgb[2]!,
-          !isMoving ? 0 : from[at + 9]! > 0.5 && !isRider ? 1 : 0.5,
-        ],
-        vehSecond: [
-          rgb[3]!,
-          rgb[4]!,
-          rgb[5]!,
-          isRider ? from[at + 10]! * PEDAL_PER_M : from[at + 7]!,
-        ],
-      };
-      const mesh = isNear ? this.near : this.far;
-      const item = isNear ? i : i - near;
-      for (const [name] of MODEL_BUFFERS) {
-        (mesh.geometry.getAttribute(name).array as Float32Array).set(
-          values[name],
-          item * 4,
-        );
-      }
-      triangles += this.triangles[isNear ? 0 : 1]![from[at + 6]!]!;
-      if (isMoving) moving += 1;
-      if (awayM > GROUND_M || onGround >= GROUND_MOST) return;
-      const [lengthM, widthM, heightM] =
-        VEHICLE_SIZE_M[VEHICLE_KINDS[from[at + 6]!]!];
-      const ground = {
-        vehPlace: values.vehPlace,
-        vehTilt: [
-          values.vehTilt[0]!,
-          values.vehTilt[1]!,
-          0,
-          seen *
-            (1 - THREE.MathUtils.smoothstep(awayM, GROUND_M * 0.8, GROUND_M)),
-        ],
-        vehSize: [
-          isRider ? 0.16 : widthM / 2,
-          lengthM / 2,
-          heightM * 0.8,
-          isMoving ? (isRider ? 0.25 : 1) : 0,
-        ],
-      };
-      for (const [name] of GROUND_BUFFERS) {
-        (this.ground.geometry.getAttribute(name).array as Float32Array).set(
-          ground[name],
-          onGround * 4,
-        );
-      }
+      const look = this.lookOf(candidate, reachM);
+      put(
+        isNear ? this.near : this.far,
+        isNear ? i : i - near,
+        modelValues(look),
+      );
+      triangles += this.triangles[isNear ? 0 : 1]![look.kind]!;
+      if (look.isMoving) moving += 1;
+      if (look.awayM > GROUND_M || onGround >= GROUND_MOST) return;
+      put(this.ground, onGround, groundValues(look));
       onGround += 1;
     });
-    let draws = 0;
-    for (const [mesh, count] of [
+    const draws = [
       [this.near, near],
       [this.far, shown - near],
       [this.ground, onGround],
-    ] as const) {
-      mesh.visible = count > 0;
-      mesh.geometry.instanceCount = count;
-      if (count === 0) continue;
-      draws += 1;
-      const isGround = mesh === this.ground;
-      for (const [name] of isGround ? GROUND_BUFFERS : MODEL_BUFFERS) {
-        uploadPrefix(
-          mesh.geometry.getAttribute(name) as THREE.BufferAttribute,
-          count,
-        );
-      }
-    }
+    ] as const;
+    for (const [mesh, count] of draws) upload(mesh, count);
     this.drawn = {
       near,
       far: shown - near,
       moving,
       triangles: triangles + onGround * 2,
-      draws,
+      draws: draws.filter(([, count]) => count > 0).length,
+    };
+  }
+
+  /** Reads a vehicle from its buffer. */
+  private lookOf({ isMoving, at, awayM }: Candidate, reachM: number): Look {
+    const from = isMoving ? this.flow!.vehicles : this.traffic!.parked;
+    const [kind, seed] = [from[at + 6]!, from[at + 7]!];
+    const first = (at / PARKED_FIELDS) * 6;
+    const fade = THREE.MathUtils.smoothstep(awayM, reachM * FADE_FROM, reachM);
+    return {
+      isMoving,
+      awayM,
+      kind,
+      seed,
+      isRider: VEHICLE_KINDS[kind] === "bicycle",
+      place: [from[at]!, from[at + 1]!, from[at + 2]!, from[at + 3]!],
+      slopes: [from[at + 4]!, from[at + 5]!],
+      rgb: isMoving
+        ? this.rgbOfMoving(kind, seed)
+        : this.parkedRgb.subarray(first, first + 6),
+      shown: (isMoving ? from[at + 8]! : 1) * (1 - fade),
+      isBraking: isMoving && from[at + 9]! > 0.5,
+      goneM: isMoving ? from[at + 10]! : 0,
     };
   }
 
@@ -643,6 +600,85 @@ class Layer implements TrafficLayer {
 
 /** How far the pedals turn with each metre, radians. */
 const PEDAL_PER_M = 1.25;
+
+/** A vehicle of this frame as it is drawn. */
+interface Look {
+  readonly isMoving: boolean;
+  readonly awayM: number;
+  readonly kind: number;
+  readonly seed: number;
+  readonly isRider: boolean;
+  readonly place: readonly number[];
+  /** Ahead and to the right. */
+  readonly slopes: readonly [number, number];
+  readonly rgb: ArrayLike<number>;
+  /** How much of it is there, 0 to 1. */
+  readonly shown: number;
+  readonly isBraking: boolean;
+  readonly goneM: number;
+}
+
+type Values = Readonly<Record<string, readonly number[]>>;
+
+/** What its lamps do: a PARKED CAR has them off. */
+function lampsOf({ isMoving, isBraking, isRider }: Look): number {
+  if (!isMoving) return 0;
+  return isBraking && !isRider ? 1 : 0.5;
+}
+
+function modelValues(look: Look): Values {
+  const { place, slopes, kind, shown, rgb, isRider, goneM, seed } = look;
+  return {
+    vehPlace: place,
+    vehTilt: [...slopes, kind, shown],
+    vehFirst: [rgb[0]!, rgb[1]!, rgb[2]!, lampsOf(look)],
+    vehSecond: [
+      rgb[3]!,
+      rgb[4]!,
+      rgb[5]!,
+      isRider ? goneM * PEDAL_PER_M : seed,
+    ],
+  };
+}
+
+function groundValues(look: Look): Values {
+  const { place, slopes, kind, shown, isRider, isMoving, awayM } = look;
+  const [lengthM, widthM, heightM] = VEHICLE_SIZE_M[VEHICLE_KINDS[kind]!];
+  const fade = THREE.MathUtils.smoothstep(awayM, GROUND_M * 0.8, GROUND_M);
+  const beam = isRider ? 0.25 : 1;
+  return {
+    vehPlace: place,
+    vehTilt: [...slopes, 0, shown * (1 - fade)],
+    vehSize: [
+      isRider ? 0.16 : widthM / 2,
+      lengthM / 2,
+      heightM * 0.8,
+      isMoving ? beam : 0,
+    ],
+  };
+}
+
+/** Writes the values of one instance. */
+function put(mesh: Mesh, item: number, values: Values): void {
+  for (const [name, four] of Object.entries(values)) {
+    (mesh.geometry.getAttribute(name).array as Float32Array).set(
+      four,
+      item * 4,
+    );
+  }
+}
+
+/** Shows the first `count` instances and hands them to the GPU. */
+function upload(mesh: Mesh, count: number): void {
+  mesh.visible = count > 0;
+  mesh.geometry.instanceCount = count;
+  if (count === 0) return;
+  for (const attribute of Object.values(mesh.geometry.attributes)) {
+    if (attribute instanceof THREE.InstancedBufferAttribute) {
+      uploadPrefix(attribute, count);
+    }
+  }
+}
 
 export function createTrafficLayer(): TrafficLayer {
   return new Layer();

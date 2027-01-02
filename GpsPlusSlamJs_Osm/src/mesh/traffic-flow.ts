@@ -518,11 +518,7 @@ class Flow implements TrafficFlow {
   private decide(car: Vehicle, dt: number): void {
     const { track } = car;
     const front = car.atM + car.lengthM / 2;
-    let plannedM = track.lengthM - car.atM;
-    for (const ahead of car.route) plannedM += ahead.lengthM;
-    while (plannedM < AHEAD_M && this.extend(car)) {
-      plannedM += car.route.at(-1)!.lengthM + car.route.at(-2)!.lengthM;
-    }
+    this.plan(car);
     const wish = track.speed * car.haste;
     let pull = ACCELERATION * (1 - (car.speed / wish) ** 4);
     const holdAt = (gapM: number, theirs: number): void => {
@@ -530,7 +526,7 @@ class Flow implements TrafficFlow {
     };
 
     const inLane = track.cars.indexOf(car);
-    let leader = track.cars[inLane - 1];
+    let leader: Vehicle | undefined = track.cars[inLane - 1];
     if (leader) {
       holdAt(leader.atM - leader.lengthM / 2 - front, leader.speed);
     }
@@ -542,24 +538,18 @@ class Flow implements TrafficFlow {
     for (let i = 0; i <= car.route.length; i += 1) {
       if (startM > AHEAD_M) break;
       const gapM = startM - car.lengthM / 2;
-      if (from.number < this.laneCount) {
-        const waits = this.hasToWait(car, from, i, gapM);
-        if (waits) {
-          // A car whose nose is over the line already rolls no farther.
-          holdAt(Math.max(0.05, gapM) + REST_GAP_M - 0.4, 0);
-          break;
-        }
+      if (this.hasToWait(car, from, i, gapM)) {
+        // A car whose nose is over the line already rolls no farther.
+        holdAt(Math.max(0.05, gapM) + REST_GAP_M - 0.4, 0);
+        break;
       }
       const next = car.route[i];
       if (next === undefined) break;
       const into = car.route[i + 1];
-      if (into !== undefined && next.number >= this.laneCount) {
-        this.holdAtMerge(car, next, into, startM + next.lengthM, holdAt);
-      }
+      this.holdAtMerge(car, next, into, startM + next.lengthM, holdAt);
       if (!leader) {
-        const last = next.cars.at(-1);
-        if (last !== undefined && last !== car) {
-          leader = last;
+        leader = lastBut(car, next);
+        if (leader) {
           holdAt(gapM + leader.atM - leader.lengthM / 2, leader.speed);
         }
       }
@@ -574,41 +564,58 @@ class Flow implements TrafficFlow {
     if (car.waitedS > STUCK_S) car.isLeaving = true;
   }
 
+  /** Plans a car's way as far ahead as it looks. */
+  private plan(car: Vehicle): void {
+    let plannedM = car.track.lengthM - car.atM;
+    for (const ahead of car.route) plannedM += ahead.lengthM;
+    while (plannedM < AHEAD_M && this.extend(car)) {
+      plannedM += car.route.at(-1)!.lengthM + car.route.at(-2)!.lengthM;
+    }
+  }
+
   /** Where lanes become one, who is nearer to it goes first. */
   private holdAtMerge(
     car: Vehicle,
     link: Track,
-    into: Track,
+    into: Track | undefined,
     awayM: number,
     holdAt: (gapM: number, theirs: number) => void,
   ): void {
-    const links = this.linksInto(into.number);
-    if (links.length < 2) return;
-    for (const other of links) {
-      const number = this.laneCount + other;
-      if (number === link.number) continue;
-      const turn = this.tracks.get(number);
-      const from = this.tracks.get(this.fromLaneOf(other));
-      const first = from?.cars[0];
-      const rivals = [...(turn?.cars ?? [])];
-      if (first && first.route[0]?.number === number) rivals.push(first);
-      for (const rival of rivals) {
-        if (rival === car) continue;
-        const theirsM =
-          rival.track === turn
-            ? turn.lengthM - rival.atM
-            : from!.lengthM - rival.atM + this.trackOf(number).lengthM;
-        // AT A JUNCTION whoever still waits at the line lets others by.
-        if (rival !== first || this.isOpen(from!.number)) {
-          if (theirsM > awayM) continue;
-          if (theirsM === awayM && rival.seed > car.seed) continue;
-          holdAt(
-            awayM - theirsM - (rival.lengthM + car.lengthM) / 2,
-            rival.speed,
-          );
-        }
+    if (into === undefined || link.number < this.laneCount) return;
+    for (const other of this.linksInto(into.number)) {
+      if (this.laneCount + other === link.number) continue;
+      for (const { rival, theirsM } of this.rivalsOn(other)) {
+        const isFirst =
+          theirsM < awayM || (theirsM === awayM && rival.seed <= car.seed);
+        if (rival === car || !isFirst) continue;
+        holdAt(
+          awayM - theirsM - (rival.lengthM + car.lengthM) / 2,
+          rival.speed,
+        );
       }
     }
+  }
+
+  /** The cars that come over a link, and how far they are from its end. */
+  private rivalsOn(link: number): { rival: Vehicle; theirsM: number }[] {
+    const number = this.laneCount + link;
+    const turn = this.tracks.get(number);
+    const out = (turn?.cars ?? []).map((rival) => ({
+      rival,
+      theirsM: turn!.lengthM - rival.atM,
+    }));
+    const from = this.tracks.get(this.fromLaneOf(link));
+    const first = from?.cars[0];
+    // AT A JUNCTION whoever still waits at the line lets others by.
+    if (
+      from !== undefined &&
+      first?.route[0]?.number === number &&
+      this.isOpen(from.number)
+    ) {
+      const theirsM = from.lengthM - first.atM + this.trackOf(number).lengthM;
+      out.push({ rival: first, theirsM });
+    }
+    return out;
   }
 
   private isOpen(lane: number): boolean {
@@ -659,36 +666,53 @@ class Flow implements TrafficFlow {
     at: number,
     gapM: number,
   ): boolean {
-    const end = this.lane(lane.number, LANE.end);
-    if (end === LANE_END.open) return false;
-    const node = this.lane(lane.number, LANE.endNode);
-    const junction = this.network.nodes[node * NODE_FIELDS + 3]!;
+    if (lane.number >= this.laneCount || this.isOpen(lane.number)) return false;
+    const junction = this.junctionAfter(lane.number);
     if (car.junction === junction && car.held.includes(car.route[at]!))
       return false;
+    if (this.stopsForLight(car, lane.number, junction, gapM)) return true;
     const needM = car.speed ** 2 / (2 * BRAKING);
-    if (end !== LANE_END.yield) {
-      const light = lightAt(this.timeS, junction, end === LANE_END.lightB);
-      const isTooLate = car.speed ** 2 > 2 * SUDDEN * Math.max(0.3, gapM);
-      if (light === "red" && !(isTooLate && gapM < 3)) return true;
-      if (light === "amber" && !isTooLate) return true;
-    }
     if (gapM > needM + 9) return true;
     // ONE AFTER THE OTHER: who stands behind cannot go first.
-    for (const other of lane.cars) {
-      if (other === car) break;
-      if (other.junction !== junction) return true;
-    }
+    const mine = lane.cars.indexOf(car);
+    const ahead = mine === -1 ? lane.cars : lane.cars.slice(0, mine);
+    if (ahead.some((other) => other.junction !== junction)) return true;
     // ONE JUNCTION AT A TIME, or two cars hold what the other needs.
-    if (car.junction !== -1) return true;
+    return car.junction !== -1 || !this.takes(car, junction, at);
+  }
+
+  /** Takes a junction for a car if its way over it is free. */
+  private takes(car: Vehicle, junction: number, at: number): boolean {
     const held = this.wayAcross(car, at);
-    if (held === undefined) return false;
-    if (!this.isFree(car, junction, held)) return true;
+    if (held === undefined) return true;
+    if (!this.isFree(car, junction, held)) return false;
     car.junction = junction;
     car.held = held.slice(0, -1);
     const list = this.crossing.get(junction);
     if (list) list.push(car);
     else this.crossing.set(junction, [car]);
-    return false;
+    return true;
+  }
+
+  /** The number of the junction a lane ends at. */
+  private junctionAfter(lane: number): number {
+    const node = this.lane(lane, LANE.endNode);
+    return this.network.nodes[node * NODE_FIELDS + 3]!;
+  }
+
+  /** Whether the light at the end of a lane, if any, holds a car. */
+  private stopsForLight(
+    car: Vehicle,
+    lane: number,
+    junction: number,
+    gapM: number,
+  ): boolean {
+    const end = this.lane(lane, LANE.end);
+    if (end === LANE_END.yield) return false;
+    const light = lightAt(this.timeS, junction, end === LANE_END.lightB);
+    const isTooLate = car.speed ** 2 > 2 * SUDDEN * Math.max(0.3, gapM);
+    if (light === "red") return !(isTooLate && gapM < 3);
+    return light === "amber" && !isTooLate;
   }
 
   /** The tracks of a route over a junction, and the lane behind it. */
@@ -712,25 +736,33 @@ class Flow implements TrafficFlow {
   ): boolean {
     if (!hasRoom(held.at(-1), car)) return false;
     const over = held.slice(0, -1);
-    for (const other of this.crossing.get(junction) ?? []) {
-      if (other !== car && this.meets(over, other)) return false;
-    }
+    const isOver = (this.crossing.get(junction) ?? []).some(
+      (other) => other !== car && this.meets(over, other),
+    );
     // WHO HAS WAITED LONGEST goes first, or a full street never ends.
-    for (const other of this.waitingAt(junction)) {
-      if (
-        other !== car &&
-        other.waitedS > PATIENCE_S &&
-        other.waitedS > car.waitedS &&
-        other.route.length > 0 &&
-        this.hasGreen(other) &&
-        // WHO COULD NOT GO either holds up nobody.
-        hasRoom(this.behindJunction(other), other) &&
-        crosses(over, other.route.slice(0, 1))
-      ) {
-        return false;
-      }
-    }
-    return true;
+    return (
+      !isOver &&
+      !this.waitingAt(junction).some(
+        (other) => other.waitedS > car.waitedS && this.isNext(other, car, over),
+      )
+    );
+  }
+
+  /** Whether `other` has waited its time and its way lies over that of `car`. */
+  private isNext(
+    other: Vehicle,
+    car: Vehicle,
+    over: readonly Track[],
+  ): boolean {
+    return (
+      other !== car &&
+      other.waitedS > PATIENCE_S &&
+      other.route.length > 0 &&
+      this.hasGreen(other) &&
+      // WHO COULD NOT GO either holds up nobody.
+      hasRoom(this.behindJunction(other), other) &&
+      crosses(over, other.route.slice(0, 1))
+    );
   }
 
   /** The lane a waiting car goes to. */
@@ -747,8 +779,7 @@ class Flow implements TrafficFlow {
     if (this.arriving.size === 0) {
       for (let i = 0; i < this.laneCount; i += 1) {
         if (this.lane(i, LANE.end) === LANE_END.open) continue;
-        const node = this.lane(i, LANE.endNode);
-        const root = this.network.nodes[node * NODE_FIELDS + 3]!;
+        const root = this.junctionAfter(i);
         const list = this.arriving.get(root);
         if (list) list.push(i);
         else this.arriving.set(root, [i]);
@@ -763,8 +794,7 @@ class Flow implements TrafficFlow {
   private hasGreen({ track }: Vehicle): boolean {
     const end = this.lane(track.number, LANE.end);
     if (end === LANE_END.yield) return true;
-    const node = this.lane(track.number, LANE.endNode);
-    const junction = this.network.nodes[node * NODE_FIELDS + 3]!;
+    const junction = this.junctionAfter(track.number);
     return lightAt(this.timeS, junction, end === LANE_END.lightB) === "green";
   }
 
@@ -808,6 +838,24 @@ class Flow implements TrafficFlow {
     const byM = ((before + car.speed) / 2) * dt;
     car.atM += byM;
     car.goneM += byM;
+    this.moveOn(car);
+    if (
+      car.junction !== -1 &&
+      !car.held.includes(car.track) &&
+      car.held.includes(car.behind!) &&
+      car.atM > car.lengthM / 2 + 0.4
+    ) {
+      this.release(car);
+    }
+    if (this.isEnding(car) || this.isFar(car)) car.isLeaving = true;
+    car.shown = Math.min(
+      1,
+      Math.max(0, car.shown + (car.isLeaving ? -dt : dt) / FADE_S),
+    );
+  }
+
+  /** Puts a car that came to the end of its track on the next one. */
+  private moveOn(car: Vehicle): void {
     while (car.atM > car.track.lengthM) {
       const next = car.route.shift();
       if (next === undefined) {
@@ -822,24 +870,15 @@ class Flow implements TrafficFlow {
       car.track = next;
       next.cars.push(car);
     }
-    if (
-      car.junction !== -1 &&
-      !car.held.includes(car.track) &&
-      car.held.includes(car.behind!) &&
-      car.atM > car.lengthM / 2 + 0.4
-    ) {
-      this.release(car);
-    }
-    // THE ROAD ENDS: gone before the last metre, not through the house there.
-    const isEnding =
-      car.route.length === 0 &&
-      car.track.number < this.laneCount &&
-      this.lane(car.track.number, LANE.links) === 0 &&
-      car.track.lengthM - car.atM < car.speed * FADE_S + 1;
-    if (isEnding || this.isFar(car)) car.isLeaving = true;
-    car.shown = Math.min(
-      1,
-      Math.max(0, car.shown + (car.isLeaving ? -dt : dt) / FADE_S),
+  }
+
+  /** THE ROAD ENDS: gone before the last metre, not through the house there. */
+  private isEnding({ route, track, atM, speed }: Vehicle): boolean {
+    return (
+      route.length === 0 &&
+      track.number < this.laneCount &&
+      this.lane(track.number, LANE.links) === 0 &&
+      track.lengthM - atM < speed * FADE_S + 1
     );
   }
 
@@ -987,6 +1026,12 @@ function slowingFor(
     pull = Math.min(pull, (limit ** 2 - speed ** 2) / (2 * Math.max(1, gapM)));
   }
   return pull > -0.8 ? Infinity : pull;
+}
+
+/** The last car on a track, unless it is the one who asks. */
+function lastBut(car: Vehicle, { cars }: Track): Vehicle | undefined {
+  const last = cars.at(-1);
+  return last === car ? undefined : last;
 }
 
 /** Whether a car fits on a lane behind the last one there. */

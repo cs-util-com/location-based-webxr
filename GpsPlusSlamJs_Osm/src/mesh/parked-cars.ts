@@ -18,7 +18,7 @@ import { freeStretches } from "./lane-lines.js";
 import { isInBox } from "./near-details.js";
 import { mixedUnit } from "./stable-jitter.js";
 import { walkLine } from "./stair-steps.js";
-import type { ParkingStrip } from "./street-layout.js";
+import type { ParkingStrip, StreetLayout } from "./street-layout.js";
 import type { TrafficRoad } from "./traffic-network.js";
 import {
   VEHICLE_SIZE_M,
@@ -135,6 +135,12 @@ interface Obstacles {
   readonly clearAt: ReadonlyMap<string, number>;
 }
 
+const isHouse = (tags: OsmTags): boolean =>
+  (tags["building"] !== undefined && tags["building"] !== "no") ||
+  tags["building:part"] !== undefined;
+
+const HOLDS_CARS = new Set(["crossing", "traffic_signals", "stop"]);
+
 function obstaclesOf(
   features: readonly OsmFeature[],
   roads: readonly TrafficRoad[],
@@ -143,39 +149,40 @@ function obstaclesOf(
   const ground = new Ground();
   const stops: EnuPoint[] = [];
   const tracks: EnuPoint[][] = [];
-  const clearAt = new Map<string, number>();
+  const clearAt = junctionsOf(roads);
   const clear = (place: LatLng, metres: number): void => {
     const key = nodeKey(place);
     clearAt.set(key, Math.max(metres, clearAt.get(key) ?? 0));
   };
-  const driven = new Set(roads.map(({ way }) => way));
+  const addNode = (position: LatLng, tags: OsmTags): void => {
+    const p = frame.toEnu(position);
+    if (!isInBox(box, p)) return;
+    if (isPost(tags)) ground.addPost(p);
+    if (isStop(tags)) stops.push(p);
+    if (HOLDS_CARS.has(tags["highway"] ?? "")) {
+      clear(position, CROSSING_CLEAR_M);
+    }
+  };
+  const driven = new Set<OsmFeature>(roads.map(({ way }) => way));
+  const addWay = (way: OsmFeature & { type: "way" }): void => {
+    if (way.tags["railway"] === "tram") {
+      tracks.push(way.geometry.map((p) => frame.toEnu(p)));
+    } else if (way.tags["highway"] !== undefined && !driven.has(way)) {
+      for (const place of way.geometry) clear(place, DRIVE_CLEAR_M);
+    }
+  };
   for (const feature of features) {
-    const { tags } = feature;
-    if (feature.type === "node") {
-      const p = frame.toEnu(feature.position);
-      if (!isInBox(box, p)) continue;
-      if (isPost(tags)) ground.addPost(p);
-      if (isStop(tags)) stops.push(p);
-      if (
-        ["crossing", "traffic_signals", "stop"].includes(tags["highway"] ?? "")
-      )
-        clear(feature.position, CROSSING_CLEAR_M);
-    } else if (
-      (tags["building"] !== undefined && tags["building"] !== "no") ||
-      tags["building:part"] !== undefined
-    ) {
+    if (feature.type === "node") addNode(feature.position, feature.tags);
+    else if (isHouse(feature.tags)) {
       if (isBelowSurface(feature)) continue;
       for (const rings of enuPolygons(feature, frame)) ground.addHouse(rings);
-    } else if (feature.type === "way" && tags["railway"] === "tram") {
-      tracks.push(feature.geometry.map((p) => frame.toEnu(p)));
-    } else if (
-      feature.type === "way" &&
-      tags["highway"] !== undefined &&
-      !driven.has(feature)
-    ) {
-      for (const place of feature.geometry) clear(place, DRIVE_CLEAR_M);
-    }
+    } else if (feature.type === "way") addWay(feature);
   }
+  return { ground, stops, tracks, clearAt };
+}
+
+/** The nodes where streets meet, with the metres to keep free there. */
+function junctionsOf(roads: readonly TrafficRoad[]): Map<string, number> {
   const arms = new Map<string, { arms: number; halfM: number }>();
   for (const { way, widthM } of roads) {
     const last = way.geometry.length - 1;
@@ -188,11 +195,11 @@ function obstaclesOf(
       });
     });
   }
-  for (const [key, { arms: count, halfM }] of arms) {
-    if (count < 3) continue;
-    clearAt.set(key, Math.max(halfM + JUNCTION_CLEAR_M, clearAt.get(key) ?? 0));
-  }
-  return { ground, stops, tracks, clearAt };
+  return new Map(
+    [...arms]
+      .filter(([, { arms: count }]) => count >= 3)
+      .map(([key, { halfM }]) => [key, halfM + JUNCTION_CLEAR_M]),
+  );
 }
 
 /** The cars along the streets of `roads`, {@link PARKED_FIELDS} numbers each. */
@@ -317,6 +324,14 @@ const distanceToLine = (p: EnuPoint, line: readonly EnuPoint[]): number => {
   return least;
 };
 
+/** One place of a row: where along the street, and what its draws hang on. */
+interface Place {
+  readonly p: EnuPoint;
+  /** The direction the street is drawn in. */
+  readonly d: EnuPoint;
+  readonly key: string;
+}
+
 /** Fills one side of a street. */
 function fillStrip(
   out: number[],
@@ -324,76 +339,100 @@ function fillStrip(
   strip: ParkingStrip,
   context: StripContext,
 ): void {
-  const { box, left, area, obstacles, shares, taken } = context;
   const { way, points, widthM } = road;
   const walk = walkLine(points);
-  const sign = Math.sign(strip.rightM);
+  const side = `${way.id},${Math.sign(strip.rightM)}`;
   const pitchM = PITCH_M[strip.row];
-  const isOneWay = road.layout!.lanes.every(
-    (lane) => lane.forward === road.layout!.lanes[0]!.forward,
-  );
-  const tracks = obstacles.tracks.filter((line) =>
+  const tracks = context.obstacles.tracks.filter((line) =>
     line.some((p) => distanceToLine(p, points) < widthM / 2 + 3),
   );
-  // ONE CHARACTER PER STREET: a full one, and one with many gaps.
-  const fullness = 0.82 + 0.3 * mixedUnit(String(way.id), "full");
   for (const [from, to] of openStretches(road, walk.lengthM, context)) {
     const count = Math.floor((to - from) / pitchM);
     const start = from + (to - from - count * pitchM) / 2;
+    const row = `${side},${Math.round(from)}`;
     for (let k = 0; k < count; k += 1) {
-      const key = `${way.id},${sign},${Math.round(from)},${k}`;
-      const group = `${way.id},${sign},${Math.round(from)},g${Math.floor(k / GROUP)}`;
+      const group = `${row},g${Math.floor(k / GROUP)}`;
       if (mixedUnit(group, "empty") < EMPTY_GROUPS) continue;
+      const key = `${row},${k}`;
       const jitter = mixedUnit(key, "along") - 0.5;
       const atM =
         start +
         (k + 0.5 + jitter * (strip.row === "along" ? 0.13 : 0.06)) * pitchM;
-      const { p, d } = walk.at(atM);
-      if (!isInBox(box, p)) continue;
-      let fill = strip.fill * fullness;
-      if (strip.isGuess) {
-        const built = builtShareAt(shares, p.x - box.minX, p.y - box.minY);
-        fill *= Math.min(
-          1,
-          Math.max(
-            0,
-            (built - TOWN_SHARE.from) / (TOWN_SHARE.full - TOWN_SHARE.from),
-          ),
-        );
+      const place = { ...walk.at(atM), key };
+      if (!isInBox(context.box, place.p)) continue;
+      if (mixedUnit(key, "there") >= fillAt(place.p, way.id, strip, context)) {
+        continue;
       }
-      if (mixedUnit(key, "there") >= fill) continue;
-      const kind = vehicleFor(area, mixedUnit(key, "kind"));
-      const [lengthM, wideM] = VEHICLE_SIZE_M[kind];
-      const beside = strip.rightM + (mixedUnit(key, "side") - 0.5) * 0.16;
-      const q = { x: p.x + d.y * beside, y: p.y - d.x * beside };
-      // THE WAY ITS SIDE GOES, but for a few that came from the other one.
-      const withWay = isOneWay
-        ? road.layout!.lanes[0]?.forward !== false
-        : sign > 0 !== left;
-      const isTurned = !isOneWay && mixedUnit(key, "turned") < 0.12;
-      let f = withWay !== isTurned ? d : { x: -d.x, y: -d.y };
-      if (strip.row === "across") {
-        const inwards = mixedUnit(key, "nose") < 0.8 ? sign : -sign;
-        f = { x: d.y * inwards, y: -d.x * inwards };
-      }
-      const skew = (mixedUnit(key, "skew") - 0.5) * 0.05;
-      f = { x: f.x - f.y * skew, y: f.y + f.x * skew };
-      if (!isFree(q, f, [lengthM, wideM], road, tracks, context)) continue;
-      if (!taken.claim(q, strip.row === "along" ? 5 : 2.3)) continue;
-      const place = standing(q, p, f, lengthM, road, context);
-      if (place === undefined) continue;
-      out.push(
-        q.x,
-        place.up,
-        -q.y,
-        Math.atan2(f.x, f.y),
-        place.ahead,
-        place.right,
-        vehicleNumber(kind),
-        mixedUnit(key, "look"),
-      );
+      park(out, place, road, strip, tracks, context);
     }
   }
+}
+
+/** The share of places taken at a point: fewer where a town is less dense. */
+function fillAt(
+  p: EnuPoint,
+  way: number,
+  strip: ParkingStrip,
+  { shares, box }: StripContext,
+): number {
+  // ONE CHARACTER PER STREET: a full one, and one with many gaps.
+  const fill = strip.fill * (0.82 + 0.3 * mixedUnit(String(way), "full"));
+  if (!strip.isGuess) return fill;
+  const built = builtShareAt(shares, p.x - box.minX, p.y - box.minY);
+  const { from, full } = TOWN_SHARE;
+  return fill * Math.min(1, Math.max(0, (built - from) / (full - from)));
+}
+
+/** Where the nose of a car at the kerb looks. */
+function facing(
+  { d, key }: Place,
+  { lanes }: StreetLayout,
+  { rightM, row }: ParkingStrip,
+  left: boolean,
+): EnuPoint {
+  const sign = Math.sign(rightM);
+  const isOneWay = lanes.every(({ forward }) => forward === lanes[0]!.forward);
+  // THE WAY ITS SIDE GOES, but for a few that came from the other one.
+  const withWay = isOneWay ? lanes[0]?.forward !== false : sign > 0 !== left;
+  const isTurned = !isOneWay && mixedUnit(key, "turned") < 0.12;
+  let f = withWay !== isTurned ? d : { x: -d.x, y: -d.y };
+  if (row === "across") {
+    const inwards = mixedUnit(key, "nose") < 0.8 ? sign : -sign;
+    f = { x: d.y * inwards, y: -d.x * inwards };
+  }
+  const skew = (mixedUnit(key, "skew") - 0.5) * 0.05;
+  return { x: f.x - f.y * skew, y: f.y + f.x * skew };
+}
+
+/** Puts a car at a place, if nothing else is there. */
+function park(
+  out: number[],
+  at: Place,
+  road: TrafficRoad,
+  strip: ParkingStrip,
+  tracks: readonly (readonly EnuPoint[])[],
+  context: StripContext,
+): void {
+  const { p, d, key } = at;
+  const kind = vehicleFor(context.area, mixedUnit(key, "kind"));
+  const [lengthM, wideM] = VEHICLE_SIZE_M[kind];
+  const beside = strip.rightM + (mixedUnit(key, "side") - 0.5) * 0.16;
+  const q = { x: p.x + d.y * beside, y: p.y - d.x * beside };
+  const f = facing(at, road.layout!, strip, context.left);
+  if (!isFree(q, f, [lengthM, wideM], road, tracks, context)) return;
+  if (!context.taken.claim(q, strip.row === "along" ? 5 : 2.3)) return;
+  const place = standing(q, p, f, lengthM, road, context);
+  if (place === undefined) return;
+  out.push(
+    q.x,
+    place.up,
+    -q.y,
+    Math.atan2(f.x, f.y),
+    place.ahead,
+    place.right,
+    vehicleNumber(kind),
+    mixedUnit(key, "look"),
+  );
 }
 
 /** Whether nothing else is where a car would stand. */

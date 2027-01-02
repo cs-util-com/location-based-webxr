@@ -372,19 +372,18 @@ function joinJunctions(nodes: Node[], edges: readonly Edge[]): void {
   nodes.forEach((node, i) => (node.root = rootOf(i)));
 }
 
-/** The junctions with lights, each with the direction of its main road. */
-function signalledJunctions(
+/** The junctions with lights on them or shortly before them. */
+function litJunctions(
   nodes: readonly Node[],
   edges: readonly Edge[],
-): ReadonlyMap<number, EnuPoint> {
+): ReadonlySet<number> {
   const lit = new Set(
     nodes
       .filter(({ hasLight, isJunction }) => hasLight && isJunction)
       .map((n) => n.root),
   );
   for (const { from, to, s0, s1, crossings } of edges) {
-    for (const { atM, lights } of crossings) {
-      if (!lights) continue;
+    for (const { atM } of crossings.filter(({ lights }) => lights)) {
       for (const [node, away] of [
         [nodes[from]!, atM - s0],
         [nodes[to]!, s1 - atM],
@@ -393,6 +392,15 @@ function signalledJunctions(
       }
     }
   }
+  return lit;
+}
+
+/** The junctions with lights, each with the direction of its main road. */
+function signalledJunctions(
+  nodes: readonly Node[],
+  edges: readonly Edge[],
+): ReadonlyMap<number, EnuPoint> {
+  const lit = litJunctions(nodes, edges);
   const axes = new Map<
     number,
     { readonly d: EnuPoint; readonly rank: number }
@@ -507,34 +515,11 @@ class LaneBuilder {
     of: { index: number; of: number; speed: number; perKm: number },
     isCycle: boolean,
   ): void {
-    const { road, s0, s1 } = edge;
-    const isInside = this.isInside(edge);
+    const { road, s0 } = edge;
     const walk = walkLine(road.points);
-    // THE SAME METRES both ways: a crossing holds the cars of both.
-    let a = this.clearOf(edge, edge.from, forward ? "leave" : "arrive");
-    let b = this.clearOf(edge, edge.to, forward ? "arrive" : "leave");
-    const room = s1 - s0 - 0.6;
-    if (a + b > room) [a, b] = [(a * room) / (a + b), (b * room) / (a + b)];
-    const [from, to] = [s0 + Math.max(0, a), s1 - Math.max(0, b)];
+    const [from, to] = this.clearPart(edge, forward);
     const first = this.points.length / LANE_POINT_FIELDS;
-    const marks = lineMarks(road, from, to);
-    if (!forward) marks.reverse();
-    let lengthM = 0;
-    let before: EnuPoint | undefined;
-    for (const atM of marks) {
-      const q = placeBeside(walk, atM, rightM);
-      const near =
-        atM - s0 < JUNCTION_NEAR_M
-          ? edge.from
-          : s1 - atM < JUNCTION_NEAR_M
-            ? edge.to
-            : undefined;
-      const place = this.heightOf(road, q, walk.at(atM).p, forward, near);
-      if (place === undefined) continue;
-      if (before) lengthM += Math.hypot(q.x - before.x, q.y - before.y);
-      before = q;
-      this.points.push(q.x, place.up, -q.y, place.slope);
-    }
+    const lengthM = this.addPoints(edge, rightM, forward, [from, to]);
     const count = this.points.length / LANE_POINT_FIELDS - first;
     if (count < 2 || !(lengthM > 0.2)) {
       this.points.length = first * LANE_POINT_FIELDS;
@@ -578,13 +563,64 @@ class LaneBuilder {
       of: of.of,
       perKm: of.perKm,
     });
-    if (isInside) return;
+    if (this.isInside(edge)) return;
+    this.addStops(edge, number, lengthM, (atM) =>
+      forward ? atM - from : to - atM,
+    );
+  }
+
+  /** Where the crossings of an edge hold the cars of a lane. */
+  private addStops(
+    edge: Edge,
+    number: number,
+    lengthM: number,
+    alongLane: (atM: number) => number,
+  ): void {
     for (const { atM, lights, number: crossing } of edge.crossings) {
-      const along = (forward ? atM - from : to - atM) - SET_BACK_M;
+      const along = alongLane(atM) - SET_BACK_M;
       if (along > 3 && along < lengthM - 3) {
         this.stops.push(number, along, Number(lights), crossing);
       }
     }
+  }
+
+  /** The metres of an edge a lane runs over, clear of both its nodes. */
+  private clearPart(edge: Edge, forward: boolean): readonly [number, number] {
+    const { s0, s1 } = edge;
+    let a = this.clearOf(edge, edge.from, forward ? "leave" : "arrive");
+    let b = this.clearOf(edge, edge.to, forward ? "arrive" : "leave");
+    const room = s1 - s0 - 0.6;
+    if (a + b > room) [a, b] = [(a * room) / (a + b), (b * room) / (a + b)];
+    return [s0 + Math.max(0, a), s1 - Math.max(0, b)];
+  }
+
+  /** Writes the points of a lane on the drawn road and measures it. */
+  private addPoints(
+    edge: Edge,
+    rightM: number,
+    forward: boolean,
+    [from, to]: readonly [number, number],
+  ): number {
+    const { road, s0, s1 } = edge;
+    const walk = walkLine(road.points);
+    const marks = lineMarks(road, from, to);
+    if (!forward) marks.reverse();
+    const nearAt = (atM: number): number | undefined => {
+      if (atM - s0 < JUNCTION_NEAR_M) return edge.from;
+      return s1 - atM < JUNCTION_NEAR_M ? edge.to : undefined;
+    };
+    let lengthM = 0;
+    let before: EnuPoint | undefined;
+    for (const atM of marks) {
+      const q = placeBeside(walk, atM, rightM);
+      const middle = walk.at(atM).p;
+      const place = this.heightOf(road, q, middle, forward, nearAt(atM));
+      if (place === undefined) continue;
+      if (before) lengthM += Math.hypot(q.x - before.x, q.y - before.y);
+      before = q;
+      this.points.push(q.x, place.up, -q.y, place.slope);
+    }
+    return lengthM;
   }
 
   /** Whether an edge lies between two nodes of one junction. */

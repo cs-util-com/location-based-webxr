@@ -331,122 +331,149 @@ const CARS: Partial<Record<VehicleKind, CarShape>> = {
 
 const SILL_M = 0.24;
 
+const mirrored = ([x, y, z]: V3): V3 => [-x, y, z];
+
+/** A car under construction: its shape with the measures of its kind. */
+interface CarPlan {
+  readonly faces: Faces;
+  readonly shape: CarShape;
+  readonly isFar: boolean;
+  readonly lengthM: number;
+  readonly heightM: number;
+  /** Half its width. */
+  readonly w: number;
+  /** From metres behind the nose to the model's own. */
+  readonly z: (fromNose: number) => number;
+}
+
 function car(kind: VehicleKind, shape: CarShape, isFar: boolean): number[] {
   const faces = new Faces();
   const [lengthM, widthM, heightM] = VEHICLE_SIZE_M[kind];
-  const [l, w] = [lengthM / 2, widthM / 2];
-  const { nose, belt, tail, screen, back, pillars } = shape;
-  const z = (fromNose: number): number => fromNose - l;
+  const w = widthM / 2;
+  const z = (fromNose: number): number => fromNose - lengthM / 2;
+  const plan = { faces, shape, isFar, lengthM, heightM, w, z };
+  const stations = isFar ? farStations(plan) : nearStations(plan);
+  addBody(plan, stations);
+  addEnd(plan, stations[0]!, PAINT.head, CHROME);
+  addEnd(plan, stations.at(-1)!, PAINT.tail, PAINT.body);
+  addCabin(plan);
+  if (!isFar) addMirrors(plan);
+  for (const at of shape.axles) faces.axle(z(at), w + 0.03, shape.wheel, isFar);
+  return faces.corners;
+}
 
-  // THE BODY: stations from the nose back, each half a cross-section.
-  const station = (
-    at: number,
-    narrow: number,
-    shoulder: number,
-    top: number,
-  ): V3[] => {
+/** Where the bed of a pickup begins, metres behind its nose. */
+const bedAt = ({ back }: CarShape): number => back[1] + 0.06;
+
+/** Half a cross-section: metres from the nose, width, shoulder and top. */
+type Station = (
+  at: number,
+  narrow: number,
+  shoulder: number,
+  top: number,
+) => V3[];
+
+/** THE BODY: stations from the nose back. */
+function nearStations({ shape, lengthM, w, z }: CarPlan): V3[][] {
+  const { nose, belt, tail, screen, back } = shape;
+  const station: Station = (at, narrow, shoulder, top) => {
     const half = w * narrow;
-    return isFar
-      ? [
-          [half, SILL_M, z(at)],
-          [half * 0.96, shoulder, z(at)],
-          [0, top, z(at)],
-        ]
-      : [
-          [half * 0.97, SILL_M, z(at)],
-          [half, SILL_M + (shoulder - SILL_M) * 0.5, z(at)],
-          [half * 0.94, shoulder, z(at)],
-          [0, top, z(at)],
-        ];
+    return [
+      [half * 0.97, SILL_M, z(at)],
+      [half, SILL_M + (shoulder - SILL_M) * 0.5, z(at)],
+      [half * 0.94, shoulder, z(at)],
+      [0, top, z(at)],
+    ];
   };
-  const bedZ = back[1] + 0.06;
-  const rear = shape.hasBed === true ? bedZ : back[1];
-  const stations = isFar
-    ? [
-        station(0, 0.9, nose - 0.08, nose),
-        station(screen[0], 1, belt, belt + 0.03),
-        station(lengthM - 0.1, 0.97, tail - 0.02, tail),
-      ]
-    : [
-        station(0.03, 0.84, nose - 0.14, nose - 0.1),
-        station(0.16, 0.94, nose - 0.05, nose),
-        station(
-          screen[0] * 0.55,
-          1,
-          (nose + belt) / 2,
-          (nose + belt) / 2 + 0.05,
-        ),
-        station(screen[0], 1, belt, belt + 0.03),
-        station(rear, 1, tail, tail + 0.02),
-        ...(rear < lengthM - 0.3
-          ? [station(lengthM - 0.14, 0.96, tail - 0.03, tail)]
-          : []),
-        station(lengthM - 0.03, 0.9, tail - 0.12, tail - 0.1),
-      ];
+  const middle = (nose + belt) / 2;
+  const rear = shape.hasBed === true ? bedAt(shape) : back[1];
+  const boot =
+    rear < lengthM - 0.3
+      ? [station(lengthM - 0.14, 0.96, tail - 0.03, tail)]
+      : [];
+  return [
+    station(0.03, 0.84, nose - 0.14, nose - 0.1),
+    station(0.16, 0.94, nose - 0.05, nose),
+    station(screen[0] * 0.55, 1, middle, middle + 0.05),
+    station(screen[0], 1, belt, belt + 0.03),
+    station(rear, 1, tail, tail + 0.02),
+    ...boot,
+    station(lengthM - 0.03, 0.9, tail - 0.12, tail - 0.1),
+  ];
+}
+
+function farStations({ shape, lengthM, w, z }: CarPlan): V3[][] {
+  const { nose, belt, tail, screen } = shape;
+  const station: Station = (at, narrow, shoulder, top) => [
+    [w * narrow, SILL_M, z(at)],
+    [w * narrow * 0.96, shoulder, z(at)],
+    [0, top, z(at)],
+  ];
+  return [
+    station(0, 0.9, nose - 0.08, nose),
+    station(screen[0], 1, belt, belt + 0.03),
+    station(lengthM - 0.1, 0.97, tail - 0.02, tail),
+  ];
+}
+
+/** The skin between the stations. */
+function addBody(
+  { faces, shape, isFar, z }: CarPlan,
+  stations: readonly V3[][],
+): void {
+  const bedZ = shape.hasBed === true ? z(bedAt(shape)) - 1e-6 : Infinity;
+  const isLowDark = !isFar && shape.isRugged === true;
   for (let i = 1; i < stations.length; i += 1) {
     const [a, b] = [stations[i - 1]!, stations[i]!];
     for (let k = 1; k < a.length; k += 1) {
-      const isLow = k === 1 && !isFar && shape.isRugged === true;
       // INTO THE BED one looks: its floor is dark and lies low.
-      const isBed =
-        shape.hasBed === true &&
-        k === a.length - 1 &&
-        a[0]![2] >= z(bedZ) - 1e-6;
-      faces.sides(
-        a[k - 1]!,
-        b[k - 1]!,
-        b[k]!,
-        a[k]!,
-        isLow ? DARK : isBed ? DARK : PAINT.body,
-      );
+      const isBed = k === a.length - 1 && a[0]![2] >= bedZ;
+      const isDark = isBed || (k === 1 && isLowDark);
+      const paint = isDark ? DARK : PAINT.body;
+      faces.sides(a[k - 1]!, b[k - 1]!, b[k]!, a[k]!, paint);
     }
   }
+}
 
-  // THE ENDS: lamps at both sides, the number plate between.
-  const end = (edge: readonly V3[], lamp: number, middle: number): void => {
-    const [low, high] = [edge[0]!, edge.at(-2)!];
-    const m = ([x, y, at]: V3): V3 => [-x, y, at];
-    const us = isFar ? [0, 0.2, 0.8, 1] : [0, 0.2, 0.37, 0.63, 0.8, 1];
-    faces.panel(
-      [m(low), low, high, m(high)],
-      us,
-      isFar ? [0, 0.55, 1] : [0, 0.28, 0.58, 1],
-      (i, j) => {
-        const isLast = i === us.length - 2;
-        if (j === (isFar ? 1 : 2)) return i === 0 || isLast ? lamp : middle;
-        if (!isFar && j === 0) return DARK;
-        return !isFar && i === 2 ? PLATE : PAINT.body;
-      },
-    );
-    if (!isFar) faces.tri(m(high), high, edge.at(-1)!, PAINT.body);
-  };
-  end(stations[0]!, PAINT.head, CHROME);
-  end(stations.at(-1)!, PAINT.tail, PAINT.body);
+/** AN END: lamps at both sides, the number plate between. */
+function addEnd(
+  { faces, isFar }: CarPlan,
+  edge: readonly V3[],
+  lamp: number,
+  middle: number,
+): void {
+  const [low, high] = [edge[0]!, edge.at(-2)!];
+  const corners = [mirrored(low), low, high, mirrored(high)] as const;
+  if (isFar) {
+    faces.panel(corners, [0, 0.2, 0.8, 1], [0, 0.55, 1], (i, j) => {
+      if (j === 0) return PAINT.body;
+      return i === 1 ? middle : lamp;
+    });
+    return;
+  }
+  const us = [0, 0.2, 0.37, 0.63, 0.8, 1];
+  faces.panel(corners, us, [0, 0.28, 0.58, 1], (i, j) => {
+    if (j === 2) return i === 0 || i === us.length - 2 ? lamp : middle;
+    if (j === 0) return DARK;
+    return i === 2 ? PLATE : PAINT.body;
+  });
+  faces.tri(mirrored(high), high, edge.at(-1)!, PAINT.body);
+}
 
-  // THE CABIN: windows between pillars under a roof.
+/** THE CABIN: windows between pillars under a roof. */
+function addCabin(plan: CarPlan): void {
+  const { faces, shape, isFar, heightM, w, z } = plan;
+  const { belt, tail, screen, back } = shape;
   const [foot, top] = [w * 0.93, w * shape.roof];
   const roofY = heightM - 0.05;
   const a: V3 = [foot, belt, z(screen[0])];
   const b: V3 = [foot, tail, z(back[1])];
   const c: V3 = [top, roofY - 0.02, z(back[0])];
   const d: V3 = [top, roofY, z(screen[1])];
-  const m = ([x, y, at]: V3): V3 => [-x, y, at];
-  const us = isFar
-    ? [0, shape.isVan === true ? pillars[0]! : 1]
-    : [0, 0.07, ...pillars.flatMap((at) => [at - 0.022, at + 0.022]), 0.95, 1];
-  const vs = isFar ? [0, 0.85, 1] : [0.03, 0.86, 1];
-  for (const isLeft of [false, true]) {
-    const corners = (isLeft
-      ? [a, b, c, d].map(m)
-      : [a, b, c, d]) as unknown as [V3, V3, V3, V3];
-    if (us.at(-1)! < 1) us.push(1);
-    faces.panel(corners, us, vs, (i, j) => {
-      if (j === 1) return PAINT.body;
-      if (isFar) return i === 0 ? PAINT.glass : PAINT.body;
-      const isWindow = i % 2 === 1 && !(shape.isVan === true && i > 1);
-      return isWindow ? PAINT.glass : PAINT.body;
-    });
-  }
+  const m = mirrored;
+  addWindows(plan, [a, b, c, d]);
+  addWindows(plan, [m(a), m(b), m(c), m(d)]);
+
   const edges = isFar ? [0, 1] : [0, 0.06, 0.94, 1];
   const window = (i: number): number =>
     isFar || i === 1 ? PAINT.glass : PAINT.body;
@@ -457,31 +484,46 @@ function car(kind: VehicleKind, shape: CarShape, isFar: boolean): number[] {
     [0, 1],
     shape.isVan === true ? () => PAINT.body : window,
   );
-  const ridge = isFar ? 0 : 0.05;
-  faces.sides(
-    d,
-    c,
-    [0, c[1] + ridge, c[2]],
-    [0, d[1] + ridge, d[2]],
-    PAINT.body,
-  );
   // The roof is a little round: its ends are closed.
-  faces.tri(m(d), d, [0, d[1] + ridge, d[2]], PAINT.body);
-  faces.tri(m(c), c, [0, c[1] + ridge, c[2]], PAINT.body);
-  if (!isFar) {
-    // Mirrors at the foot of the windscreen.
-    const at = z(screen[0] + 0.42);
-    for (const side of [1, -1]) {
-      const x = [side * w * 0.95, side * (w + 0.13)].sort((p, q) => p - q);
-      faces.box(
-        [x[0]!, belt + 0.02, at],
-        [x[1]!, belt + 0.15, at + 0.09],
-        PAINT.body,
-      );
-    }
+  const ridge = isFar ? 0 : 0.05;
+  const front: V3 = [0, d[1] + ridge, d[2]];
+  const rear: V3 = [0, c[1] + ridge, c[2]];
+  faces.sides(d, c, rear, front, PAINT.body);
+  faces.tri(m(d), d, front, PAINT.body);
+  faces.tri(m(c), c, rear, PAINT.body);
+}
+
+/** The windows of one side; a van has them beside its driver only. */
+function addWindows(
+  { faces, shape: { pillars, isVan = false }, isFar }: CarPlan,
+  corners: readonly [V3, V3, V3, V3],
+): void {
+  if (isFar) {
+    const us = isVan ? [0, pillars[0]!, 1] : [0, 1];
+    faces.panel(corners, us, [0, 0.85, 1], (i, j) =>
+      i === 0 && j === 0 ? PAINT.glass : PAINT.body,
+    );
+    return;
   }
-  for (const at of shape.axles) faces.axle(z(at), w + 0.03, shape.wheel, isFar);
-  return faces.corners;
+  const between = pillars.flatMap((at) => [at - 0.022, at + 0.022]);
+  const us = [0, 0.07, ...between, 0.95, 1];
+  faces.panel(corners, us, [0.03, 0.86, 1], (i, j) => {
+    const isWindow = j === 0 && i % 2 === 1 && !(isVan && i > 1);
+    return isWindow ? PAINT.glass : PAINT.body;
+  });
+}
+
+/** Mirrors at the foot of the windscreen. */
+function addMirrors({ faces, shape, w, z }: CarPlan): void {
+  const at = z(shape.screen[0] + 0.42);
+  for (const side of [1, -1]) {
+    const x = [side * w * 0.95, side * (w + 0.13)].sort((p, q) => p - q);
+    faces.box(
+      [x[0]!, shape.belt + 0.02, at],
+      [x[1]!, shape.belt + 0.15, at + 0.09],
+      PAINT.body,
+    );
+  }
 }
 
 /** A long box on wheels with windows all round. */
@@ -688,7 +730,16 @@ function rickshaw(isFar: boolean): number[] {
 /** A bicycle and who rides it; the legs say so in their paint. */
 function cyclist(isFar: boolean): number[] {
   const faces = new Faces();
-  const frame = 0x33393e;
+  addWheels(faces, isFar);
+  addFrame(faces, isFar);
+  addLegs(faces, isFar);
+  addRider(faces, isFar);
+  return faces.corners;
+}
+
+const FRAME = 0x33393e;
+
+function addWheels(faces: Faces, isFar: boolean): void {
   const n = isFar ? 6 : 10;
   for (const z of [-0.53, 0.53]) {
     for (let i = 0; i < n; i += 1) {
@@ -705,6 +756,9 @@ function cyclist(isFar: boolean): number[] {
       );
     }
   }
+}
+
+function addFrame(faces: Faces, isFar: boolean): void {
   const bar = ([y0, z0]: V2, [y1, z1]: V2, half = 0.022): void => {
     for (const [dx, dz] of [
       [half, half],
@@ -715,23 +769,25 @@ function cyclist(isFar: boolean): number[] {
         [dx, y0, z0 + dz],
         [dx, y1, z1 + dz],
         [-dx, y1, z1 - dz],
-        frame,
+        FRAME,
       );
     }
   };
   bar([0.34, -0.53], [0.98, -0.38]);
   bar([0.34, 0.02], [0.95, 0.2]);
-  if (!isFar) {
-    bar([0.82, -0.4], [0.82, 0.16]);
-    bar([0.78, -0.4], [0.34, 0.02]);
-    bar([0.34, 0.02], [0.34, 0.53]);
-    bar([0.34, 0.53], [0.82, 0.16]);
-    faces.box([-0.26, 0.98, -0.42], [0.26, 1.01, -0.38], frame);
-    faces.box([-0.07, 0.93, 0.08], [0.07, 0.98, 0.32], DARK);
-    faces.box([-0.04, 0.8, -0.56], [0.04, 0.88, -0.5], PAINT.head);
-    faces.box([-0.03, 0.62, 0.84], [0.03, 0.7, 0.88], PAINT.tail);
-  }
-  // THE LEGS hang straight from the hip; the shader bends and turns them.
+  if (isFar) return;
+  bar([0.82, -0.4], [0.82, 0.16]);
+  bar([0.78, -0.4], [0.34, 0.02]);
+  bar([0.34, 0.02], [0.34, 0.53]);
+  bar([0.34, 0.53], [0.82, 0.16]);
+  faces.box([-0.26, 0.98, -0.42], [0.26, 1.01, -0.38], FRAME);
+  faces.box([-0.07, 0.93, 0.08], [0.07, 0.98, 0.32], DARK);
+  faces.box([-0.04, 0.8, -0.56], [0.04, 0.88, -0.5], PAINT.head);
+  faces.box([-0.03, 0.62, 0.84], [0.03, 0.7, 0.88], PAINT.tail);
+}
+
+/** THE LEGS hang straight from the hip; the shader bends and turns them. */
+function addLegs(faces: Faces, isFar: boolean): void {
   for (const [x, leg] of [
     [-0.1, PAINT.leftLeg],
     [0.1, PAINT.rightLeg],
@@ -763,6 +819,9 @@ function cyclist(isFar: boolean): number[] {
       }
     }
   }
+}
+
+function addRider(faces: Faces, isFar: boolean): void {
   const sides = isFar ? 4 : 7;
   faces.column(
     [
@@ -812,7 +871,6 @@ function cyclist(isFar: boolean): number[] {
     isFar ? 4 : 6,
     0x3a2e27,
   );
-  return faces.corners;
 }
 
 function modelOf(kind: VehicleKind, isFar: boolean): number[] {

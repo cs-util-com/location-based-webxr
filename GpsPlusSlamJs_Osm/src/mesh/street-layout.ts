@@ -122,18 +122,16 @@ function laneCounts(
       ? { forward: count, backward: 0, middle: 0 }
       : { forward: 0, backward: count, middle: 0 };
   }
+  const all = lanes ?? 2;
   const mapped = [
     wholeNumber(tags["lanes:forward"]),
     wholeNumber(tags["lanes:backward"]),
   ] as const;
-  const all = lanes ?? 2;
-  const half = Math.max(1, Math.floor(all / 2));
-  const forward =
-    mapped[0] ??
-    (mapped[1] === undefined ? half : Math.max(1, all - mapped[1]));
-  const backward =
-    mapped[1] ??
-    (mapped[0] === undefined ? half : Math.max(1, all - mapped[0]));
+  /** What the map says of one way, else what the other leaves of all. */
+  const count = (own: number | undefined, other: number | undefined) =>
+    own ?? Math.max(1, other === undefined ? Math.floor(all / 2) : all - other);
+  const forward = count(mapped[0], mapped[1]);
+  const backward = count(mapped[1], mapped[0]);
   const middle = Math.max(0, all - forward - backward);
   // TOO NARROW FOR TWO: cars would meet head on, so none drive here.
   if (widthM / (forward + backward + middle) < LANE_MIN_M - 0.1) {
@@ -158,22 +156,20 @@ function mappedSide(
   tags: OsmTags,
   side: "left" | "right",
 ): "no" | "along" | "across" | undefined {
-  const said =
-    tags[`parking:${side}`] ??
-    tags["parking:both"] ??
-    tags[`parking:lane:${side}`] ??
-    tags["parking:lane:both"];
+  const first = (...keys: readonly string[]): string | undefined =>
+    keys.map((key) => tags[key]).find((value) => value !== undefined);
+  const said = first(
+    `parking:${side}`,
+    "parking:both",
+    `parking:lane:${side}`,
+    "parking:lane:both",
+  );
   if (said === undefined) {
-    return tags["parking:lane"] !== undefined &&
-      NO_PARKING.has(tags["parking:lane"])
-      ? "no"
-      : undefined;
+    return NO_PARKING.has(tags["parking:lane"] ?? "") ? "no" : undefined;
   }
   if (NO_PARKING.has(said)) return "no";
   const turned =
-    tags[`parking:${side}:orientation`] ??
-    tags["parking:both:orientation"] ??
-    said;
+    first(`parking:${side}:orientation`, "parking:both:orientation") ?? said;
   return turned === "perpendicular" || turned === "diagonal"
     ? "across"
     : "along";
@@ -193,6 +189,38 @@ function allowsGuess(tags: OsmTags): boolean {
   );
 }
 
+/** A row of cars on one side: 1 is the right of the way, -1 its left. */
+type Row = Omit<ParkingStrip, "rightM"> & { readonly sign: 1 | -1 };
+
+/** The rows a street has, mapped or guessed, that leave room to drive. */
+function kerbRows(
+  tags: OsmTags,
+  left: boolean,
+  roomFor: (count: number) => number,
+): readonly Row[] {
+  const guess = allowsGuess(tags)
+    ? KERB_GUESS.get(tags["highway"] ?? "")
+    : undefined;
+  let rows = ([-1, 1] as const).flatMap((sign): Row[] => {
+    const said = mappedSide(tags, sign === 1 ? "right" : "left");
+    if (said === "no") return [];
+    if (said !== undefined) {
+      return [{ sign, row: said, fill: MAPPED_FILL, isGuess: false }];
+    }
+    return guess === undefined
+      ? []
+      : [{ sign, row: "along", fill: guess, isGuess: true }];
+  });
+  // ONE SIDE WHERE TWO ROWS leave no way through, the one cars drive on.
+  if (rows.length === 2 && roomFor(2) < IN_ROAD_MIN_M) {
+    const kept = left ? -1 : 1;
+    rows = rows.filter((row) => !row.isGuess || row.sign === kept);
+  }
+  return roomFor(rows.length) < IN_ROAD_MIN_M
+    ? rows.filter((row) => !row.isGuess)
+    : rows;
+}
+
 /**
  * The lanes and rows of a street; undefined for what cars do not drive on.
  * `left`: whether traffic keeps left. `lanes` is empty where two cars could
@@ -209,36 +237,13 @@ export function streetLayout(
   const counts = laneCounts(tags, direction, widthM);
   const total = counts ? counts.forward + counts.backward + counts.middle : 0;
   const needM = total === 1 ? ONLY_LANE_MIN_M : Math.max(1, total) * LANE_MIN_M;
-  const guess = allowsGuess(tags)
-    ? KERB_GUESS.get(tags["highway"] ?? "")
-    : undefined;
-
-  const wanted = (["left", "right"] as const).flatMap((side) => {
-    const said = mappedSide(tags, side);
-    if (said === "no" || (said === undefined && guess === undefined)) return [];
-    return [
-      {
-        sign: side === "right" ? 1 : -1,
-        row: said ?? "along",
-        fill: said === undefined ? guess! : MAPPED_FILL,
-        isGuess: said === undefined,
-      },
-    ] as const;
-  });
-  // ONE SIDE WHERE TWO ROWS leave no way through, the one cars drive on.
-  let rows = wanted;
-  const roomFor = (count: number): number => (widthM - needM) / count;
-  if (rows.length === 2 && roomFor(2) < IN_ROAD_MIN_M) {
-    const kept = left ? -1 : 1;
-    rows = rows.filter((row) => !row.isGuess || row.sign === kept);
-  }
-  if (rows.length > 0 && roomFor(rows.length) < IN_ROAD_MIN_M) {
-    rows = rows.filter((row) => !row.isGuess);
-  }
+  const roomFor = (count: number): number =>
+    (widthM - needM) / Math.max(1, count);
+  const rows = kerbRows(tags, left, roomFor);
   const inRoadM = (row: "along" | "across"): number =>
     Math.min(
       STRIP_M[row],
-      Math.max(IN_ROAD_MIN_M - 0.3, roomFor(Math.max(1, rows.length))),
+      Math.max(IN_ROAD_MIN_M - 0.3, roomFor(rows.length)),
       row === "across" ? 0.6 : STRIP_M.along,
     );
   const parking = rows.map(({ sign, row, fill, isGuess }): ParkingStrip => ({

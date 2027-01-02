@@ -239,22 +239,24 @@ describe("createTrafficFlow", () => {
         const was = before.get(car.seed);
         before.set(car.seed, car);
         if (was === undefined) continue;
-        for (const { x, north, junction, isSecond } of ends) {
-          if (lightAt(flow.timeS, junction, isSecond) !== "red") continue;
+        const reds = ends.filter(
+          ({ junction, isSecond }) =>
+            lightAt(flow.timeS, junction, isSecond) === "red",
+        );
+        for (const { x, north } of reds) {
           const [ux, uy] = [
             -x / Math.hypot(x, north),
             -north / Math.hypot(x, north),
           ];
           const nose = VEHICLE_SIZE_M[car.kind][0] / 2;
           const beside = Math.abs((car.x - x) * uy - (car.north - north) * ux);
-          if (beside > 1) continue;
-          if (Math.sin(car.heading) * ux + Math.cos(car.heading) * uy < 0.9)
-            continue;
+          const ahead = Math.sin(car.heading) * ux + Math.cos(car.heading) * uy;
+          if (beside > 1 || ahead < 0.9) continue;
           const along = (q: { x: number; north: number }) =>
             (q.x - x) * ux + (q.north - north) * uy + nose;
-          if (along(was) < -0.2 && along(car) >= 0.3) ran += 1;
-          if (along(car) < 0 && along(car) > -6 && along(car) === along(was))
-            waited += 1;
+          const [then, now] = [along(was), along(car)];
+          ran += Number(then < -0.2 && now >= 0.3);
+          waited += Number(now < 0 && now > -6 && now === then);
         }
       }
     });

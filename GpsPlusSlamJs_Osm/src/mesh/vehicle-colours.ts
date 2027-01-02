@@ -122,13 +122,21 @@ export function vehicleColours(
       );
     case "van":
       return of(pick(VAN, draw(2)), DARK);
-    default: {
-      const isTaxi =
-        area === "northAmerica" && kind !== "pickup" && draw(5) < 0.1;
-      const paints = AREAS_IN_THE_SUN.has(area) ? LIGHT : CAR;
-      return of(isTaxi ? TAXI : pick(paints, draw(2)), DARK);
-    }
+    default:
+      return of(carPaint(kind, area, draw), DARK);
   }
+}
+
+/** The paint of a passenger car. */
+function carPaint(
+  kind: VehicleKind,
+  area: VehicleArea,
+  draw: (n: number) => number,
+): number {
+  if (area === "northAmerica" && kind !== "pickup" && draw(5) < 0.1) {
+    return TAXI;
+  }
+  return pick(AREAS_IN_THE_SUN.has(area) ? LIGHT : CAR, draw(2));
 }
 
 const DARK = 0x26282c;
