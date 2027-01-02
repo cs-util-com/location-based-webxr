@@ -101,6 +101,21 @@ describe("the ground without land use", () => {
   });
 });
 
+describe("the colour of a class", () => {
+  // WHY: grass on the ground asks for it in every frame, also before a city is
+  // there; it must then be the plain ground and not black.
+  it("is the applied tint's, and the plain ground's without one", () => {
+    const material = groundMaterial();
+    const control = landUseTint(material);
+    const colour = new THREE.Color();
+    control.paletteColour(1, colour);
+    expect(colour.getHex()).toBe(material.color.getHex());
+    control.setTint(tintOf());
+    control.paletteColour(1, colour);
+    expect(colour.getHex()).toBe(0x6f9a5c);
+  });
+});
+
 describe("the ground before any map data", () => {
   const COMING = 0x7d8a55;
 

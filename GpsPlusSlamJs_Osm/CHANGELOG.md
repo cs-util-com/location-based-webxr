@@ -7,6 +7,9 @@
 - **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
   default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
   `buildCityDetails` take the result as `extras`.
+- **Tufts of grass and flowers near the camera** (`mesh`, `three`): `buildCityDetails` plants
+  them round `tuftsRound`, `MeadowTuftView` draws them in two calls and bends them in the
+  wind, `patchMeadowGround` gives the ground between them soft patches.
 - **Many copies of small models near the camera** (`mesh`, `three`): `NearModelBuilder`
   packs the models and their places in a worker, `createNearModelLayer` draws them in a few
   calls, with a limit for each kind and no popping.

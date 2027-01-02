@@ -20,6 +20,8 @@ one instance.
   - `neutral()` - the ground's colour without any land use, packed sRGB: the
     applied tint's own neutral, or the last `setGroundColour`, before it the
     expected ground.
+  - `paletteColour(value, to)` - writes the linear colour of a value of the applied tint
+    as it is now; the plain ground's without a tint.
   - `showing()` - whether the tint is drawn now.
   - `dispose()` - frees the tint, leaves the ground colour.
 

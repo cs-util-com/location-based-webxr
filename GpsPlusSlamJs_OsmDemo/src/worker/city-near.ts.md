@@ -8,7 +8,8 @@ Builds the city's details near the camera over all its map cells, for `near-view
 
 - `buildCityNear({ features, ground, grid, window, scheme, detail }): CityDetails` -
   `buildCityDetails` of the library, on the painted ground and within 2400 m of the
-  heights' middle, in the scheme's colours, over the paths as the page lifts them.
+  heights' middle, in the scheme's colours, over the paths as the page lifts them. With
+  `detail.grassTufts` also tufts of grass round the heights' middle, which is the user.
 
 ## Invariants & assumptions
 

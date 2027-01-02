@@ -39,12 +39,26 @@ describe("cityDetailAtBoot", () => {
     expect(asked).toMatchObject({ laneLines: true, parkTrees: true });
   });
 
+  // Why this test matters: several ways to draw grass are compared by their
+  // links. Another way's link must not show this one.
+  it("plants the low-poly tufts for their own link only", () => {
+    expect(cityDetailAtBoot("?grass=c").grassTufts).toBe(true);
+    for (const other of ["", "?grass=a", "?grass=", "?grass=c&details=off"]) {
+      expect(cityDetailAtBoot(other).grassTufts).toBe(false);
+    }
+    expect(cityDetailInAr(cityDetailAtBoot("?grass=c")).grassTufts).toBe(false);
+  });
+
   // Why this test matters: a slow device needs a way to leave the stones out,
   // the one detail with a draw of its own and tens of thousands of triangles.
   it("leaves the gravestones out only when asked", () => {
     const extras = (search: string) => cityDetailAtBoot(search).extras;
     expect(extras("?graves=on")).toContain("graves");
-    for (const off of ["graves=off", "without=graves", "without=x&graves=off"]) {
+    for (const off of [
+      "graves=off",
+      "without=graves",
+      "without=x&graves=off",
+    ]) {
       expect(extras(`?${off}&with=graves`)).not.toContain("graves");
     }
   });

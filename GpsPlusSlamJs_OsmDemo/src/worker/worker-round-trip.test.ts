@@ -359,6 +359,11 @@ describe("a single city part across the worker boundary", () => {
       ...buffers(mesh),
       ...buffers(graves),
     ]);
+    const tufts = { tufts: new Uint8Array(8), blocks: new Float32Array(6) };
+    expect(moved({ mesh, tufts })).toEqual([
+      ...buffers(mesh),
+      ...buffers(tufts),
+    ]);
   });
 });
 

@@ -20,6 +20,8 @@ ground of its towns, and the small things drawn near the camera only.
     are off by default, `all` stands for every one. `graves=off` still works, as
     `without=graves`. On the page `cityDetail.extras.includes(name)` in `main.ts`.
   - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
+  - `grassTufts` (`grass=c`): low-poly tufts of grass and flowers near the camera, one of
+    several ways that are compared; off without, and with `details=off`.
 - `cityDetailAtBoot(search, warn?) -> CityDetail` - from the link.
   An unknown `cityground` or extra is ignored with one warning. `details=off` has no
   extra either, whatever else the link says.

@@ -61,6 +61,17 @@ describe("buildCityDetails", () => {
     expect(build().models).toBeUndefined();
   });
 
+  // Why this test matters: a page that shows no grass must not pay for it, and
+  // one that does gets it where its user is.
+  it("plants tufts round the place it is given, and none without", () => {
+    const lawn = [rectOf(70, { landuse: "meadow" }, [900, 900])];
+    expect(build({}, lawn).tufts).toBeUndefined();
+    const { tufts } = build({ tuftsRound: { x: 300, y: 0 } }, lawn);
+    const wests = tufts!.blocks.filter((_, i) => i % 6 === 0);
+    expect(wests.length).toBeGreaterThan(20);
+    expect(Math.min(...wests)).toBeGreaterThan(-100);
+  });
+
   // Why this test matters: far outside the drawn ground there is no height to
   // stand on, and the buffers of a whole country would not fit a phone.
   it("builds nothing outside the box", () => {

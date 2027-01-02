@@ -253,6 +253,10 @@ Read-only link keys, read once at boot and never written back:
   shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
   unknown one is ignored with a warning. So far: `graves`, the gravestones in cemeteries
   (also `graves=off`).
+- `grass=c` plants large low-poly tufts of grass and flowers near the camera, thickest
+  along paths, fences and trees, and gives the green ground between them soft patches.
+  They sway in the wind; a view with close grass goes on drawing about 20 frames a second.
+  None without the key, in AR or with `details=off`.
 - `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the

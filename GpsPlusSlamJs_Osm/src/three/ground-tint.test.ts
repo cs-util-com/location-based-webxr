@@ -293,6 +293,29 @@ describe("applyGroundTint with looks: class raster and mixed palette", () => {
     });
   });
 
+  // WHY: what stands on the ground (a tuft of grass) takes its colour from here.
+  // Another colour than the one drawn shows as a speck on every lawn.
+  it("tells the colour a class is painted in now, in both modes", () => {
+    const t = looked();
+    const applied = applyGroundTint(new THREE.MeshStandardMaterial(), t);
+    applied.setLookWeights([0.25, 0.75]);
+    const colour = new THREE.Color();
+    const [a, b] = t.lookPalettes!;
+    applied.paletteColour(1, colour);
+    colour.toArray().forEach((v, i) => {
+      expect(v).toBeCloseTo(
+        0.25 * linear(a![1]!)[i]! + 0.75 * linear(b![1]!)[i]!,
+        6,
+      );
+    });
+    const { lookPalettes: _, ...plain } = t;
+    const fixed = applyGroundTint(new THREE.MeshStandardMaterial(), plain);
+    fixed.paletteColour(1, colour);
+    expect(colour.getHex()).toBe(plain.palette[1]);
+    fixed.paletteColour(200, colour);
+    expect(colour.getHex()).toBe(plain.palette[0]);
+  });
+
   it("samples the classes nearest, unfiltered, one byte a texel", () => {
     const classes = groundClassTexture(looked());
     expect(classes.format).toBe(THREE.RedFormat);

@@ -16,7 +16,8 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
 - `applyGroundTint(material, tint, {fadeM?, enabled?, anisotropy?})
 -> {setEnabled(on), dispose()}` - patches `onBeforeCompile` (chaining an
   existing hook) and `customProgramCacheKey` (`|ground-tint`), sets the
-  material colour to white. `RangeError` for a negative or non-finite
+  material colour to white. `paletteColour(value, to)` of the result writes the linear
+  colour a class is painted in now. `RangeError` for a negative or non-finite
   `fadeM`.
 
 ## Invariants & assumptions

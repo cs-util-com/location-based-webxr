@@ -28,6 +28,8 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   water, the pavements, the graves and the scattered trees.
 - `isUnderPaint(feature, cls)` - whether an area lies under the ground that is painted,
   such as an underground car park.
+- `groundTintValue(cls)`, `meadowTintValue(tone)`: the value of a class, and of a meadow's
+  tone, in `classes`. Package-internal.
 - `paintOrder(entries)` - tier ascending, then area descending, then
   feature key: the last painted wins.
 - `polygonAreaM2(rings)` - shoelace, outer minus holes.

@@ -6,10 +6,11 @@ Everything a city shows near the camera only, from one call.
 
 ## Public API
 
-- `buildCityDetails(features, options) -> { mesh, graves?, models? }`. `options`: `frame`,
+- `buildCityDetails(features, options) -> { mesh, graves?, models?, tufts? }`. `options`: `frame`,
   `groundHeightM?`, `box`, `colours`, `roadLiftM`, `laneLines?` (default false),
   `extras?` (`city-extras.ts`, default none). `graves` and `models`
-  (`near-models.ts`) are absent where there are none.
+  (`near-models.ts`) are absent where there are none. `tuftsRound?`: a place round which
+  `tufts` are planted (`meadow-tufts.ts`); absent: none.
 - No error modes of its own; `features` holds every feature once.
 
 ## Invariants & assumptions
@@ -27,5 +28,5 @@ Everything a city shows near the camera only, from one call.
 
 ## Tests
 
-`city-details.test.ts`: every kind reaches the build, no extra unasked, nothing outside the
+`city-details.test.ts`: every kind reaches the build, no extra and no tufts unasked, nothing outside the
 box.
