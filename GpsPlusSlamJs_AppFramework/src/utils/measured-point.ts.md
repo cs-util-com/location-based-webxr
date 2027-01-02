@@ -13,6 +13,7 @@ A point measured with rays: a person aims at one spot from several places, and t
     - `good`: `ok`.
     - `conflict`: `views-disagree`. There is a `point`, but do not use it.
   - `errorM`: the expected error the worst way, which is along the view; about 95 % of points are closer, as long as the hand is as steady as assumed.
+  - `placesErrorM`: the same for rays of the assumed hand from these places, however far these rays really miss. `good` and `weak` are judged by it.
   - `covariance`: the variance of the point (`Symmetric3`, square metres), in the frame of the rays.
   - `angleDeg` (largest between two rays), `distanceM` (mean), `residualDeg` (the worst used ray), `used`.
   - `badRay`: the index of the one ray that is left out, or null.
@@ -24,7 +25,7 @@ A point measured with rays: a person aims at one spot from several places, and t
 - **Three signals together,** because each alone is fooled: rays from nearly one spot always agree and still miss in depth, and a small expected error says nothing about a ray aimed at something else.
 - **One bad ray is named from four rays on.** Any two of three can meet well enough to blame the third. It is named only when all others agree without it and the next suspect fits at least four times worse.
 - **The error has a direction.** Rays over few degrees are sharp across the view and blunt along it: three rays over 12 degrees at 2 m give 2 cm to the side and about 20 cm along. `errorAlongM` is never larger than `errorM`. To know the error of a length, read both ends along the line between them. In simulated tries (5 cm to 1.87 m long, 1 to 5 m away, over 12 to 60 degrees) that held for 95 % of the lengths or more, also for short ones: where an error in depth tilts the measured line, the error along it grows with it.
-- **The rays may raise the error, never lower it.** When three or more rays miss the point by more than the assumed errors explain, `errorM` and `covariance` grow by that factor (the root of the summed squares over the free values, two per ray less three). Rays that agree better than assumed change nothing, because a few rays agree by chance. It needs no knowledge of the person.
+- **The rays may raise the error, never lower it.** When three or more rays miss the point by more than the assumed errors explain, `errorM` grows by that factor (the root of the summed squares over the free values, two per ray less three) and `covariance` by its square. Rays that agree better than assumed change nothing, because a few rays agree by chance. It needs no knowledge of the person.
   - Simulated with a hand of 0.6 degrees, twice the assumed one: the stated error holds for 86 % of the points instead of 73 %. With the assumed hand it is 96 % instead of 95 %.
   - **`state` does not follow it:** good or weak is judged by `placesErrorM`, the error the assumed hand has from these places. What asks how far to walk for a good point reads that one too. Otherwise the assumed hand itself would scatter one in five points out of good (three rays over 60 degrees at 5 m) and cost a further shot. So a good point may state an error above its limit.
   - It does not find a ray aimed at a wrong spot when all other rays come from one other place.

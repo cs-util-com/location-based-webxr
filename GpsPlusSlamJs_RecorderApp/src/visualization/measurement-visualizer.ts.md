@@ -16,7 +16,7 @@ Draws the measurements into the AR scene: points, lines with their lengths, area
 
 - White points, orange lines and areas, all with a dark edge for pale walls. A weak point is pale orange, a point that is being measured again is hollow.
 - A label on each length with its error ("1.87 m ± 3 cm"), and on an area with the name of its size ("Level 4.00 m²"). Height difference and level distance are on the card only.
-- What crosses a move of the tracking is grey with a question mark.
+- What crosses a move of the tracking is grey with a question mark, and a length there shows no error, because the drift between its ends is not known.
 - Everything shows through walls, so a point can be checked from every side.
 
 ## Invariants and assumptions
