@@ -122,7 +122,7 @@ export function leafSeasonAt(place: SeasonPlace): LeafSeason {
     blossom:
       has *
       ease(day, spring - 16, spring - 6) *
-      (1 - ease(day, spring + 8, spring + 22)),
+      (1 - ease(day, spring + 14, spring + 28)),
     fresh: has * out * (1 - ease(day, spring + 20, spring + 60)),
     // Olive, holm oak and eucalyptus keep their leaves; so do palms.
     turning: Math.max(

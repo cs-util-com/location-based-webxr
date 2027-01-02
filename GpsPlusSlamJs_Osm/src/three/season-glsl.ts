@@ -40,7 +40,7 @@ vec3 seasonLeafColour( vec3 tone, float own, float leafy, float blooms, float he
   float turns = step( fract( own * 3.71 + 0.17 ), seasonLeaves.y );
   float bright = dot( tone, vec3( 0.2126, 0.7152, 0.0722 ) );
   // Young leaves: lighter and yellower.
-  tone = mix( tone, tone * vec3( 1.5, 1.28, 0.75 ), 0.75 * year.w * turns );
+  tone = mix( tone, vec3( 0.2, 0.27, 0.055 ) * ( 0.7 + 2.6 * bright ), 0.7 * year.w * turns );
   // Each tree turns in its own week.
   float turned = smoothstep( 0.0, 0.5, year.x * 1.5 - own );
   float red = smoothstep( 1.0 - seasonLeaves.z - 0.12, 1.0 - seasonLeaves.z + 0.12, kind );
@@ -51,8 +51,10 @@ vec3 seasonLeafColour( vec3 tone, float own, float leafy, float blooms, float he
   // Winter without snow: full crowns in a quiet olive, no bare twigs.
   vec3 quiet = mix( vec3( 0.135, 0.125, 0.062 ), vec3( 0.16, 0.115, 0.07 ), kind ) * ( 0.6 + 2.2 * bright );
   tone = mix( tone, quiet, year.y * turns );
-  float flowers = step( 1.0 - blooms, fract( own * 13.7 + 0.5 ) ) * year.z;
-  vec3 petal = mix( vec3( 0.74, 0.7, 0.66 ), vec3( 0.74, 0.43, 0.49 ), step( 0.45, fract( own * 31.0 ) ) );
+  // A tree flowers whole or not at all, each in its own days.
+  float flowers = step( 1.0 - blooms, fract( own * 13.7 + 0.5 ) ) * smoothstep( 0.0, 0.3, year.z * 1.3 - fract( own * 5.3 ) );
+  // More than white: light also comes through petals.
+  vec3 petal = mix( vec3( 1.1, 0.96, 0.95 ), vec3( 1.1, 0.64, 0.74 ), step( 0.3, fract( own * 31.0 ) ) );
   return mix( tone, petal, 0.9 * flowers );
 }`;
 
@@ -70,7 +72,7 @@ vSeasonTree = vec3( position.y, ${SEASON_LEAF_ATTRIBUTE}, seasonPlace.x );
 #ifdef USE_INSTANCING
 vSeasonTree.z += ( modelMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 ) ).y;
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) || defined( USE_INSTANCING_COLOR )
-vColor.rgb = seasonLeafColour( vColor.rgb, fract( atan( instanceMatrix[ 0 ].z, instanceMatrix[ 0 ].x ) * 2.5464791 + 8.0 ), ${SEASON_LEAF_ATTRIBUTE}, 0.16, vSeasonTree.z );
+vColor.rgb = seasonLeafColour( vColor.rgb, fract( atan( instanceMatrix[ 0 ].z, instanceMatrix[ 0 ].x ) * 2.5464791 + 8.0 ), ${SEASON_LEAF_ATTRIBUTE}, 0.22, vSeasonTree.z );
 #endif
 #endif`;
 
@@ -123,7 +125,8 @@ const vec3 SEASON_WHITE = vec3( 0.93, 0.95, 0.985 );
 float seasonCap( vec3 tree, float up, float ragged ) {
   float reach = mix( 0.5, 0.4, tree.y );
   float at = 0.62 * tree.x + 0.38 * ( up * 0.5 + 0.5 ) + 0.16 * ( ragged - 0.5 );
-  return smoothstep( reach - 0.07, reach + 0.1, at );
+  // Some lies on every twig, or the sides would be black beside the snow.
+  return max( 0.2, smoothstep( reach - 0.07, reach + 0.1, at ) );
 }`;
 
 /** The far woods' fragment: the cap by the height on the quad. */
@@ -185,8 +188,8 @@ export const SEASON_SURFACE_GLSL = `
     float stony = smoothstep( seasonHeights.z + 50.0, seasonHeights.z + 900.0, heightM + uneven );
     float patch_ = 0.55 * seasonNoise( at, 32.0 ) + 0.3 * seasonNoise( at, 8.0 ) + 0.15 * mix( 0.5, seasonNoise( at, 2.0 ), fineSeen );
     float bare = smoothstep( 0.72 - 0.5 * stony, 0.86 - 0.5 * stony, patch_ + 0.9 * ( 0.92 - seasonUp.y ) );
-    vec3 meadow = vec3( 0.25, 0.235, 0.115 ) * ( 0.85 + 0.3 * patch_ );
-    vec3 stone = vec3( 0.27, 0.26, 0.245 ) * ( 0.7 + 0.6 * patch_ );
+    vec3 meadow = vec3( 0.34, 0.31, 0.165 ) * ( 0.85 + 0.3 * patch_ );
+    vec3 stone = vec3( 0.34, 0.33, 0.315 ) * ( 0.7 + 0.6 * patch_ );
     vec3 high = mix( meadow, stone, bare * max( stony, 0.35 * pale ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, high, 0.9 * pale * green * seasonNear );
   }
@@ -205,8 +208,9 @@ export const SEASON_SURFACE_GLSL = `
     diffuseColor.rgb *= 1.0 - 0.3 * lies;
     lies *= 0.12 + 0.55 * slush;
     #elif SEASON_SURFACE == 1
-    // It slides off the steep roofs and lies thinner toward the eaves' wind.
-    lies *= smoothstep( 0.4, 0.66, seasonUp.y + 0.1 * ( fine - 0.5 ) );
+    // It slides off the steepest roofs, and off a slope as a whole: noise drawn
+    // from above would run down a steep one in streaks.
+    lies *= smoothstep( 0.3, 0.52, seasonUp.y );
     #elif SEASON_SURFACE == 4 || SEASON_SURFACE == 5
     lies *= smoothstep( 0.56, 0.78, seasonUp.y + 0.14 * ( patchy - 0.5 ) ) * ( 1.0 - watery );
     #else
@@ -217,9 +221,9 @@ export const SEASON_SURFACE_GLSL = `
   }
   #if SEASON_SURFACE == 1 || SEASON_SURFACE == 3 || SEASON_SURFACE == 4 || SEASON_SURFACE == 5
   if ( seasonSnow.z > 0.0 ) {
-    float rime = 0.75 + 0.5 * ( mix( 0.5, seasonNoise( at, 2.0 ), fineSeen ) - 0.5 );
+    float rime = 0.9 + 0.4 * ( mix( 0.5, seasonNoise( at, 0.5 ), fineSeen ) - 0.5 );
     #if SEASON_SURFACE == 1
-    rime *= smoothstep( 0.35, 0.6, seasonUp.y );
+    rime *= 0.6 * smoothstep( 0.35, 0.6, seasonUp.y );
     #elif SEASON_SURFACE == 3
     rime *= 0.7 * smoothstep( 0.3, 0.9, vSeasonTree.x );
     #else
