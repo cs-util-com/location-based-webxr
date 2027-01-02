@@ -498,4 +498,143 @@ describe("the pillars of a bridge", () => {
       ]);
     });
   });
+
+  describe("on the piers of a mapped outline", () => {
+    // WHY: an outline holds the noses of the piers, and is drawn at the height
+    // of the deck. Without a pier under them they hung over the river, on many
+    // old bridges that no tag says anything about.
+    const river = way({ natural: "water" }, [
+      [-90, -400],
+      [90, -400],
+      [90, 400],
+      [-90, 400],
+      [-90, -400],
+    ]);
+    /** A deck 16 m wide with a pointed nose on both sides at each of `at`. */
+    const outline = (at: readonly number[], tags = {}) => {
+      const nose = (x: number, side: 1 | -1): Points => [
+        [x - side * 4, side * -8],
+        [x, side * -13],
+        [x + side * 4, side * -8],
+      ];
+      const rising = [...at].sort((a, b) => a - b);
+      const ring = [
+        [-150, -8] as const,
+        ...rising.flatMap((x) => nose(x, 1)),
+        [150, -8] as const,
+        [150, 8] as const,
+        ...rising.reverse().flatMap((x) => nose(x, -1)),
+        [-150, 8] as const,
+      ];
+      return way({ man_made: "bridge", ...tags }, [...ring, ring[0]!]);
+    };
+    const builtOf = (all: readonly OsmFeature[]) => {
+      const ground = withBridgeDecks({ frame, groundHeightM: valley(10) }, all);
+      return buildBridgePillars(all, ground);
+    };
+    const reach = (positions: Float32Array, axis: number) => {
+      const values = Array.from(positions).filter((_, i) => i % 3 === axis);
+      return [Math.min(...values), Math.max(...values)] as const;
+    };
+
+    it("reach from the water to the deck, from nose to nose", () => {
+      const plan = outline([30], { "bridge:structure": "arch" });
+      const built = builtOf([
+        bridge({ "bridge:structure": "arch" }),
+        river,
+        plan,
+      ]);
+      expect(built.map(({ feature }) => feature)).toEqual([featureKey(plan)]);
+      const { positions } = built[0]!.mesh;
+      const [west, east] = reach(positions, 0);
+      expect([Math.round(west), Math.round(east)]).toEqual([26, 34]);
+      const [back, front] = reach(positions, 2);
+      expect([Math.round(back), Math.round(front)]).toEqual([-13, 13]);
+      const [foot, head] = reach(positions, 1);
+      expect(foot).toBeLessThan(10);
+      expect(foot).toBeGreaterThan(9);
+      // JUST UNDER the plate the outline is drawn as, or it would flicker.
+      expect(head).toBeLessThan(19.8);
+      expect(head).toBeGreaterThan(19.5);
+      // SEEN FROM THE RIVER: a wall that faces inwards is not drawn at all.
+      const { normals, indices } = built[0]!.mesh;
+      const at = (v: number) =>
+        [0, 1, 2].map((axis) => positions[3 * v + axis]!) as [
+          number,
+          number,
+          number,
+        ];
+      for (let t = 0; t < indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => at(indices[t + k]!));
+        const [u, v] = [b!, c!].map((q) => q.map((x, i) => x - a![i]!));
+        const east = u![1]! * v![2]! - u![2]! * v![1]!;
+        const south = u![0]! * v![1]! - u![1]! * v![0]!;
+        const out = [(a![0] + b![0] + c![0]) / 3 - 30, (a![2] + b![2]) / 2];
+        expect(east * out[0]! + south * out[1]!).toBeGreaterThan(0);
+        const k = 3 * indices[t]!;
+        expect(normals[k]! * east + normals[k + 2]! * south).toBeGreaterThan(0);
+      }
+    });
+
+    it("are the only ones in their water, and have their wakes", () => {
+      const all = [
+        bridge({ "bridge:structure": "beam" }),
+        river,
+        outline([-30, 30]),
+      ];
+      const built = builtOf(all);
+      const wet = built.flatMap(({ inWater }) => inWater);
+      expect(wet.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([
+        -30, 30,
+      ]);
+      expect(wet[0]!.alongM).toBeCloseTo(8, 1);
+      expect(wet[0]!.acrossM).toBeCloseTo(26, 1);
+      // THE LAND KEEPS ITS ROW: two on each bank.
+      expect(
+        built.find(({ feature }) => feature === featureKey(all[0]!))!.mesh
+          .positions,
+      ).toHaveLength(4 * 48);
+    });
+
+    it("are not drawn into a street, nor where nobody knows the deck", () => {
+      const plan = outline([120]);
+      const street = way({ highway: "residential" }, [
+        [120, -80],
+        [120, 80],
+      ]);
+      const keys = (all: readonly OsmFeature[]) =>
+        builtOf(all).map(({ feature }) => feature);
+      expect(keys([bridge(), plan])).toContain(featureKey(plan));
+      expect(keys([bridge(), plan, street])).not.toContain(featureKey(plan));
+      expect(keys([plan])).toEqual([]);
+    });
+
+    it("leave a support to the building the map has there", () => {
+      // A MAPPED TOWER stands from the water up by itself.
+      const tower = way({ building: "yes", "bridge:support": "pylon" }, [
+        [27, -12],
+        [33, -12],
+        [33, 12],
+        [27, 12],
+        [27, -12],
+      ]);
+      const plan = outline([30]);
+      expect(
+        builtOf([bridge(), river, plan, tower]).map(({ feature }) => feature),
+      ).not.toContain(featureKey(plan));
+    });
+
+    it("stand once where the map has a support in them", () => {
+      const pier: OsmFeature = {
+        type: "node",
+        id: ++id,
+        tags: { "bridge:support": "pier" },
+        position: frame.toLatLng({ x: 31, y: 0 }),
+      };
+      const wet = builtOf([bridge(), river, outline([30]), pier]).flatMap(
+        ({ inWater }) => inWater,
+      );
+      expect(wet.map(({ x }) => Math.round(x))).toEqual([30]);
+    });
+  });
 });

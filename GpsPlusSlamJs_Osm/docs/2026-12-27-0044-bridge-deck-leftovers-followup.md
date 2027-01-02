@@ -44,8 +44,9 @@ follow yet.
   of its download) leaves the untagged walls and lamps of its bridges down.
 - **Lamps on land beside a deck stay on the ground** when they carry no
   `layer`: the data does not say whether they stand on the ramp or under it.
-- **A mapped outline can take in the feet of the piers.** They are then drawn at
-  the height of the deck, as points beside it (Charles Bridge in Prague).
+- **The feet of the piers in a mapped outline end level with the deck.** They have a
+  pier under them now ([`bridge-piers.ts.md`](../src/mesh/bridge-piers.ts.md)), but a real
+  one ends lower, with a sloped top. One over a street on land still has none.
 - **A way that crosses a bridge inside its outline** keeps its own height and can
   lie under the surface: one footway in Hamburg, 2 m under it.
 - **The surface has creases near the banks**, where ways side by side end at

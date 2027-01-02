@@ -4,7 +4,8 @@
  * INVENTED: the map names one in a few hundred. A plain one stands every 30 m
  * where there is air enough, and never on a street, a track, a lower bridge or
  * in a house; there it steps aside along the bridge, or is left out. In open
- * water one stands only on evidence (`waterRule`).
+ * water one stands only on evidence (`waterRule`). Where a mapped outline shows
+ * the piers (`bridge-piers.ts`), those are built in their own shape.
  *
  * @see bridge-pillars.ts.md
  */
@@ -12,6 +13,7 @@
 import { featureKey, type OsmFeature } from "../model/osm-feature.js";
 import { piecesOf, squaresOf, type Piece } from "./bridge-clearance.js";
 import { isBridgeOutline, isBridgeWay } from "./bridge-decks.js";
+import { piersOf, type OutlinePier } from "./bridge-piers.js";
 import { wallMesh } from "./bridge-ramps.js";
 import {
   BRIDGE_REACH_M,
@@ -35,7 +37,7 @@ import { isRoad, roadWidthM } from "./roads.js";
 import { waterCrossings, type Crossing } from "./water-crossings.js";
 import type { WaterPillar } from "./water-wakes.js";
 
-/** The pillars of one bridge way. */
+/** The pillars of one bridge way, or the piers of one outline. */
 export interface BridgePillars extends BridgeSurface {
   /** Where those of them stand that are in open water. */
   readonly inWater: readonly WaterPillar[];
@@ -64,6 +66,8 @@ const SHORT_CROSSING_M = 60;
 
 /** Bridges that stand on many supports, in the water too. */
 const ON_POSTS = new Set(["beam", "viaduct", "trestle"]);
+/** The least air under a deck that gets the piers of its outline, metres. */
+const LEAST_PIER_AIR_M = 1;
 /** `bridge:support` values that stand under the deck. */
 const SUPPORTS = new Set(["pier", "pylon", "lift_pier", "yes"]);
 
@@ -78,7 +82,7 @@ const NO_PILLARS = new Set([
 /** What a pillar would cover, and the height of the deck over it. */
 interface Foot {
   readonly middle: EnuPoint;
-  /** Its four corners, one after the other. */
+  /** Its corners, one after the other. */
   readonly corners: readonly EnuPoint[];
   /** From its middle to a corner, metres. */
   readonly radius: number;
@@ -88,6 +92,8 @@ interface Foot {
 type Taken = (foot: Foot) => boolean;
 /** The two ends of a piece, or two corners of a box. */
 type Extent = Pick<Piece, "a" | "b">;
+
+type CrossingAt = ReturnType<typeof waterCrossings>;
 
 interface Ground extends GroundHeights {
   readonly frame: EnuFrame;
@@ -125,7 +131,8 @@ function comesTo({ a, b }: Extent, foot: Foot, reach: number): boolean {
   return (
     containsPoint(corners, a) ||
     corners.some(
-      (c, i) => segmentDistance(a, b, c, corners[(i + 1) % 4]!) <= reach,
+      (c, i) =>
+        segmentDistance(a, b, c, corners[(i + 1) % corners.length]!) <= reach,
     )
   );
 }
@@ -148,25 +155,25 @@ function wayTaken(
   ]);
 }
 
+/** Where the edges of a deck's pillars can lie, piece by piece. */
+const pillarExtents = (deck: Way, frame: EnuFrame): Extent[] =>
+  [...piecesOf(deck, frame)].map((piece) =>
+    grown(piece, (acrossOf(deck) + THICK_M) / 2),
+  );
+
 /**
- * What stands or runs under the decks, by square. A deck's squares are those a
- * pillar's edges can lie in, a street's those it keeps pillars away from: by
+ * What stands or runs under the decks, by square. `where` is all a pillar's
+ * edges can lie in, a street's squares are those it keeps pillars away from: by
  * their middle lines alone one just across a square's edge would be missed.
  */
 function takenGround(
   features: Iterable<OsmFeature>,
-  decks: readonly Way[],
+  where: readonly Extent[],
   ground: Ground,
 ): Taken {
   const { frame } = ground;
   const squares = new Map<string, Taken[]>(
-    decks
-      .flatMap((deck) =>
-        [...piecesOf(deck, frame)].map((piece) =>
-          grown(piece, (acrossOf(deck) + THICK_M) / 2),
-        ),
-      )
-      .flatMap((extent) => [...squaresOf(extent)].map((key) => [key, []])),
+    where.flatMap((extent) => [...squaresOf(extent)].map((key) => [key, []])),
   );
   const takenBy = (feature: OsmFeature): (readonly [Extent, Taken])[] => {
     if (feature.type === "way" && (isRoad(feature) || isRailTrack(feature))) {
@@ -251,6 +258,76 @@ function spotsOn(
   };
 }
 
+/** A pier that is built: of which outline, and its foot. */
+interface Pier extends OutlinePier {
+  readonly outline: OsmFeature;
+  /** Its corners with the height of the deck over each. */
+  readonly head: readonly DeckCorner[];
+  readonly foot: Foot;
+}
+
+/** Whether a feature is a support the map says stands under a bridge. */
+const isSupport = ({ tags }: OsmFeature): boolean =>
+  SUPPORTS.has(tags["bridge:support"] ?? "");
+
+/**
+ * The piers that the mapped outlines show, where there is air under the deck and
+ * nothing in their way. OVER WATER A HOUSE IS NOT IN THE WAY: it stands on the
+ * bridge itself, but for one that is mapped as the support.
+ */
+function standingPiers(
+  all: readonly OsmFeature[],
+  beyond: readonly OsmFeature[],
+  crossingAt: CrossingAt,
+  ground: Ground,
+): Pier[] {
+  const { frame, groundHeightM, heightFor } = ground;
+  const shown = all.filter(isBridgeOutline).flatMap((outline): Pier[] => {
+    const heightAt = heightFor?.(outline);
+    if (heightAt === undefined) return [];
+    return enuPolygons(outline, frame)
+      .flatMap((rings) => piersOf(rings[0]!))
+      .flatMap((pier) => {
+        const head = pier.corners.map((corner) => {
+          const height = heightAt(frame.toLatLng(corner));
+          return { ...corner, height: height - 3 * SURFACE_DROP_M };
+        });
+        const { middle, corners } = pier;
+        const isOver = head.every(
+          (corner) =>
+            corner.height - groundHeightM(frame.toLatLng(corner)) >=
+            LEAST_PIER_AIR_M,
+        );
+        // NOT KNOWN is not over either: a height of nothing compares as false.
+        if (!isOver) return [];
+        const radius = Math.max(
+          ...corners.map(({ x, y }) => Math.hypot(x - middle.x, y - middle.y)),
+        );
+        const deckHeight = Math.min(...head.map(({ height }) => height));
+        const foot = { middle, corners, radius, deckHeight };
+        return [{ ...pier, outline, head, foot }];
+      });
+  });
+  if (shown.length === 0) return [];
+  const where = shown.map(({ corners }) => {
+    const [a, b] = boxOf(corners);
+    return { a, b };
+  });
+  const features = [...all, ...beyond];
+  const isHouse = (f: OsmFeature) => isBuilding(f) || isBuildingPart(f);
+  const isTaken = takenGround(features, where, ground);
+  const isTakenInWater = takenGround(
+    features.filter((f) => !isHouse(f) || isSupport(f)),
+    where,
+    ground,
+  );
+  return shown.filter(({ middle, along, foot }) =>
+    crossingAt(middle, along) === undefined
+      ? !isTaken(foot)
+      : !isTakenInWater(foot),
+  );
+}
+
 /** What the map says about pillars in the water under one deck. */
 interface WaterRule {
   /** Where the mapped supports in open water stand, metres along the deck. */
@@ -281,23 +358,28 @@ function middleOf(feature: OsmFeature, frame: EnuFrame): EnuPoint | undefined {
  */
 function waterRule(
   all: readonly OsmFeature[],
+  piers: readonly Pier[],
+  crossingAt: CrossingAt,
   { frame }: Ground,
 ): (deck: Way, spots: Spots) => WaterRule {
-  const crossingAt = waterCrossings(all, frame);
   const supports = all
-    .filter(({ tags }) => SUPPORTS.has(tags["bridge:support"] ?? ""))
-    .flatMap((feature) => middleOf(feature, frame) ?? []);
+    .filter(isSupport)
+    .flatMap((feature) => middleOf(feature, frame) ?? [])
+    // A PIER IN ITS OWN SHAPE needs no pillar inside it.
+    .filter((p) => !piers.some(({ corners }) => containsPoint(corners, p)));
   const outlines = all.filter(isBridgeOutline).map((feature) => ({
+    piers: piers.filter(({ outline }) => outline === feature),
     kinds: kindsOf(feature),
     polygons: enuPolygons(feature, frame),
   }));
   return (deck, spots) => {
     const middle = spots.at(spots.length / 2).p;
+    const own = outlines.filter(({ polygons }) =>
+      polygons.some((rings) => isInside(rings, middle)),
+    );
     const kinds = [
       ...kindsOf(deck),
-      ...outlines
-        .filter(({ polygons }) => polygons.some((r) => isInside(r, middle)))
-        .flatMap((outline) => outline.kinds),
+      ...own.flatMap((outline) => outline.kinds),
     ];
     const inWater = (spot: Spot): Crossing | undefined =>
       crossingAt(spot.p, spot.along);
@@ -305,9 +387,12 @@ function waterRule(
       .flatMap((p) => metresBeside(deck, p, widthOf(deck), frame) ?? [])
       .filter((metres) => inWater(spots.at(metres)) !== undefined)
       .sort((a, b) => a - b);
-    const mappedSpots = mapped.map(spots.at);
+    const mappedAt = [
+      ...mapped.map((metres) => spots.at(metres).p),
+      ...own.flatMap((outline) => outline.piers.map((pier) => pier.middle)),
+    ];
     const isMappedAcross = ({ p, along }: Spot, [from, to]: Crossing) =>
-      mappedSpots.some(({ p: q }) => {
+      mappedAt.some((q) => {
         const ahead = (q.x - p.x) * along.x + (q.y - p.y) * along.y;
         return ahead >= from && ahead <= to;
       });
@@ -407,8 +492,46 @@ function pillarAt(spot: Spot, across: number, ground: Ground): DeckCorner[][] {
   });
 }
 
+/** The walls of a pier, from its ground to just under its deck. */
+function pierWalls(
+  { head }: Pier,
+  { frame, groundHeightM }: Ground,
+): DeckCorner[][] {
+  const foot =
+    Math.min(...head.map((corner) => groundHeightM(frame.toLatLng(corner)))) -
+    SINK_M;
+  return head.map((a, i) => {
+    const b = head[(i + 1) % head.length]!;
+    return [a, b, { ...b, height: foot }, { ...a, height: foot }];
+  });
+}
+
+/** The piers of each outline as one mesh, and which of them are in the water. */
+function builtPiers(
+  piers: readonly Pier[],
+  crossingAt: CrossingAt,
+  ground: Ground,
+): BridgePillars[] {
+  return [...new Set(piers.map(({ outline }) => outline))].map((outline) => {
+    const own = piers.filter((pier) => pier.outline === outline);
+    return {
+      feature: featureKey(outline),
+      mesh: wallMesh(own.flatMap((pier) => pierWalls(pier, ground))),
+      inWater: own
+        .filter(({ middle, along }) => crossingAt(middle, along) !== undefined)
+        .map(({ middle, along, alongM, acrossM }) => ({
+          ...middle,
+          along,
+          alongM,
+          acrossM,
+        })),
+    };
+  });
+}
+
 /**
- * The pillars under the bridges among `features`, one mesh per way, sides only.
+ * The pillars under the bridges among `features`, one mesh per way, and the
+ * piers their outlines show, one mesh per outline; sides only.
  * None on flat ground without heights. `beyond`: what else runs under them.
  */
 export function buildBridgePillars(
@@ -420,14 +543,21 @@ export function buildBridgePillars(
   if (groundHeightM === undefined) return [];
   const land: Ground = { ...ground, groundHeightM };
   const all = [...features];
+  const others = [...beyond];
   const decks = all
     .filter(isBridgeWay)
     .filter(({ tags }) => !NO_PILLARS.has(tags["bridge:structure"] ?? ""))
     // BY KEY: of two rows in each other's way the first one stands.
     .sort((a, b) => (featureKey(a) < featureKey(b) ? -1 : 1));
-  if (decks.length === 0) return [];
-  const isTaken = takenGround([...all, ...beyond], decks, land);
-  const ruleFor = waterRule(all, land);
+  if (decks.length === 0 && !all.some(isBridgeOutline)) return [];
+  const crossingAt = waterCrossings(all, land.frame);
+  const piers = standingPiers(all, others, crossingAt, land);
+  const isTaken = takenGround(
+    [...all, ...others],
+    decks.flatMap((deck) => pillarExtents(deck, land.frame)),
+    land,
+  );
+  const ruleFor = waterRule(all, piers, crossingAt, land);
   /**
    * LEFT OUT ONES TOO: the rows on land must not move because one in the
    * river is gone.
@@ -437,7 +567,7 @@ export function buildBridgePillars(
     readonly across: number;
     readonly isBuilt: boolean;
   }[] = [];
-  return decks.flatMap((deck): BridgePillars[] => {
+  const rows = decks.flatMap((deck): BridgePillars[] => {
     const across = acrossOf(deck);
     const spots = spotsOn(deck, land);
     const { length, at } = spots;
@@ -507,4 +637,5 @@ export function buildBridgePillars(
       ? []
       : [{ feature: featureKey(deck), mesh: wallMesh(walls), inWater }];
   });
+  return [...builtPiers(piers, crossingAt, land), ...rows];
 }
