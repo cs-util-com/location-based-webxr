@@ -1,0 +1,655 @@
+/**
+ * The fronts of the buildings: which of their walls stand free, which look at
+ * a street, how many floors they have and where a neighbour covers them.
+ * Everything that stands on a wall (windows, doors, balconies) starts here.
+ *
+ * AFTER THE MESHERS, NOT IN THEM. Two meshers draw walls (`extrude.ts` and
+ * `invented-roofs.ts`) through one function, `addWalls`, which writes a wall
+ * as four vertices in a fixed order. This file finds those quads again in the
+ * finished mesh, so neither mesher knows about fronts and a build without
+ * them is byte for byte what it was.
+ *
+ * ONE FRONT PER STRAIGHT RUN. Mappers put corners on straight walls (a
+ * neighbour's corner, a gate) and draw round towers as many short walls.
+ * Neighbouring walls that turn by less than {@link MAX_BEND_DEG} are one
+ * front, and those of them that lie in one plane are one piece of it.
+ *
+ * FLOOR BY FLOOR. A low neighbour hides the lower floors only, so what is free
+ * is asked per floor (`freeOnFloor`).
+ *
+ * @see wall-fronts.ts.md
+ */
+
+import {
+  featureKey,
+  type OsmFeature,
+  type OsmFeatureKey,
+  type OsmTags,
+} from "../model/osm-feature.js";
+import type { BuildingVolume } from "./buildings.js";
+import type { EnuFrame, EnuPoint } from "./enu.js";
+import { isPath, linesOf, nearSegments } from "./facing.js";
+import { frontRegionAt } from "./front-regions.js";
+import { chooseFront, type FrontChoice } from "./front-rules.js";
+
+/** Walls bent less than this are one front: a round tower, a mapped kink. */
+const MAX_BEND_DEG = 20;
+/** Walls of a front this close to one plane are one piece, metres. */
+const FLAT_M = 0.02;
+/** A front of this many pieces that turns this far in all bends like a tower. */
+const CURVED_PIECES = 4;
+const CURVED_TURN_DEG = 35;
+/** Two walls this close, facing each other, are a shared wall. */
+const SHARED_GAP_M = 0.8;
+/**
+ * A neighbour hides a wall above its own roof too, as fire walls are blank,
+ * unless this building is more than this many metres higher: a tower beside a
+ * shop has windows above the shop.
+ */
+const FIRE_WALL_M = 12;
+/** A volume with less ground than this has no room behind its walls. */
+const PILLAR_M2 = 5;
+/** The dot product of two walls' normals below which they face each other. */
+const FACING = -0.97;
+/** The steepest a wall of the mesh may lean and still be a wall. */
+const VERTICAL_EPS = 1e-3;
+/**
+ * A front with less free wall than this share of its volume's longest, and
+ * less than {@link END_MAX_M}, is a narrow end: no shop front, no gates, and
+ * no windows where the type has bare ends. A plan of more than
+ * {@link END_MAX_FRONTS} fronts is stepped or has a courtyard, and its short
+ * walls are parts of a front, not ends.
+ */
+const END_SHARE = 0.55;
+const END_MAX_M = 14;
+const END_MAX_FRONTS = 6;
+/** A street is looked for this far in front of a wall, metres. */
+const STREET_REACH_M = 30;
+/** A front this much further from its street than the nearest is a back. */
+const STREET_SLACK_M = 6;
+/** What a footpath or a driveway counts as further away than a street. */
+const SIDE_WAY_M = 9;
+/** Two neighbours that touch along less than this stand alone, metres. */
+const ATTACHED_M = 3;
+const CELL_M = 6;
+/** More cells than any build is wide, so a cell has one number. */
+const CELLS_ACROSS = 1 << 20;
+
+/** A stretch of a wall, metres from where the front starts. */
+export type Span = readonly [from: number, to: number];
+
+/** One flat piece of a front, in ENU metres; `a` is where it starts. */
+export interface FrontPiece {
+  readonly startM: number;
+  readonly lengthM: number;
+  readonly a: EnuPoint;
+  readonly b: EnuPoint;
+}
+
+/**
+ * One front of a volume: a run of walls between two corners, seen from
+ * outside with its start at the left.
+ */
+export interface WallFront {
+  readonly volume: BuildingVolume;
+  /** The building's key: an outline's for all of its parts. */
+  readonly building: OsmFeatureKey;
+  readonly choice: FrontChoice;
+  /** The front's place among its volume's, for a seed of its own. */
+  readonly index: number;
+  readonly pieces: readonly FrontPiece[];
+  readonly lengthM: number;
+  /** It bends like a round tower. */
+  readonly curved: boolean;
+  /** Unit vector out of the wall, of its longest piece. */
+  readonly normal: EnuPoint;
+  /**
+   * The wall's top (the eave) and the foot of its lowest whole floor, metres
+   * as in the mesh. On a slope the wall goes on below the foot.
+   */
+  readonly topM: number;
+  readonly footM: number;
+  /** It stands on the ground, not on another part or in the air. */
+  readonly onGround: boolean;
+  /** Tagged floors of this volume above its own foot, when usable. */
+  readonly levels: number | undefined;
+  /** It looks at the building's street. At least one front of each does. */
+  readonly street: boolean;
+  /** The longest of the fronts at the street: where a door belongs. */
+  readonly main: boolean;
+  /** A narrow end of a long building. */
+  readonly end: boolean;
+  /** What stands against it. */
+  readonly covers: readonly Cover[];
+}
+
+/** A stretch of a front that something hides between two heights. */
+export interface Cover {
+  readonly from: number;
+  readonly to: number;
+  readonly lowM: number;
+  readonly highM: number;
+}
+
+interface Wall {
+  readonly ax: number;
+  readonly az: number;
+  readonly bx: number;
+  readonly bz: number;
+  readonly nx: number;
+  readonly nz: number;
+  readonly length: number;
+  readonly base: number;
+  readonly top: number;
+  readonly root: string;
+}
+
+/** Whether the four vertices from `o` on are one wall as `addWalls` writes it. */
+function isWallQuad(
+  { positions: p, normals: n }: BuildingVolume["mesh"],
+  o: number,
+  base: number,
+): boolean {
+  return (
+    Math.abs(n[o + 1]!) < VERTICAL_EPS &&
+    p[o + 1] === base &&
+    p[o + 4] === base &&
+    p[o + 7]! > base &&
+    p[o + 7] === p[o + 10] &&
+    p[o] === p[o + 9] &&
+    p[o + 2] === p[o + 11]
+  );
+}
+
+/** The walls of one volume in mesh order, standing on its lowest height. */
+function wallsOf(volume: BuildingVolume, root: string): Wall[] {
+  const { positions: p, normals: n } = volume.mesh;
+  let base = Infinity;
+  for (let i = 1; i < p.length; i += 3) base = Math.min(base, p[i]!);
+  const walls: Wall[] = [];
+  const count = p.length / 3;
+  const inRoof = (i: number): boolean =>
+    volume.roofVertexRanges.some((r) => i >= r.start && i < r.end);
+  let i = 0;
+  while (i + 3 < count) {
+    const o = i * 3;
+    if (inRoof(i) || !isWallQuad(volume.mesh, o, base)) {
+      i += 1;
+      continue;
+    }
+    const ax = p[o]!;
+    const az = p[o + 2]!;
+    const bx = p[o + 3]!;
+    const bz = p[o + 5]!;
+    walls.push({
+      ax,
+      az,
+      bx,
+      bz,
+      nx: n[o]!,
+      nz: n[o + 2]!,
+      length: Math.hypot(bx - ax, bz - az),
+      base,
+      top: p[o + 7]!,
+      root,
+    });
+    i += 4;
+  }
+  return walls;
+}
+
+/** All walls by map cell, to find what a wall touches. */
+class WallGrid {
+  private readonly cells = new Map<number, Wall[]>();
+
+  add(wall: Wall): void {
+    for (const key of cellsAlong(wall)) {
+      const list = this.cells.get(key);
+      if (list === undefined) this.cells.set(key, [wall]);
+      else list.push(wall);
+    }
+  }
+
+  /** The walls near `wall` that face it, some of them more than once. */
+  facing(wall: Wall): Wall[] {
+    const found: Wall[] = [];
+    for (const key of cellsAlong(wall)) {
+      for (const other of this.cells.get(key) ?? []) {
+        if (wall.nx * other.nx + wall.nz * other.nz < FACING) found.push(other);
+      }
+    }
+    return found;
+  }
+}
+
+/**
+ * The cells a wall runs through, widened by the shared gap. Cut into pieces
+ * of a cell's length, so a long slanted wall does not claim its whole box.
+ */
+function cellsAlong(wall: Wall): Set<number> {
+  const cells = new Set<number>();
+  const steps = Math.max(1, Math.ceil(wall.length / CELL_M));
+  const dx = (wall.bx - wall.ax) / steps;
+  const dz = (wall.bz - wall.az) / steps;
+  for (let k = 0; k < steps; k++) {
+    const x = wall.ax + k * dx;
+    const z = wall.az + k * dz;
+    const toX = cellOf(Math.max(x, x + dx) + SHARED_GAP_M);
+    const toZ = cellOf(Math.max(z, z + dz) + SHARED_GAP_M);
+    for (let cx = cellOf(Math.min(x, x + dx) - SHARED_GAP_M); cx <= toX; cx++) {
+      for (
+        let cz = cellOf(Math.min(z, z + dz) - SHARED_GAP_M);
+        cz <= toZ;
+        cz++
+      ) {
+        cells.add(cx * CELLS_ACROSS + cz);
+      }
+    }
+  }
+  return cells;
+}
+
+const cellOf = (m: number): number => Math.floor(m / CELL_M);
+
+/** The stretch of `wall`, in metres from its start, that the facing `other` covers. */
+function touching(wall: Wall, other: Wall): Span | undefined {
+  const dx = (wall.bx - wall.ax) / wall.length;
+  const dz = (wall.bz - wall.az) / wall.length;
+  const along = (x: number, z: number): number =>
+    (x - wall.ax) * dx + (z - wall.az) * dz;
+  const off = (x: number, z: number): number =>
+    Math.abs((x - wall.ax) * wall.nx + (z - wall.az) * wall.nz);
+  // `other` runs the opposite way, so its end comes first.
+  const from = Math.max(0, along(other.bx, other.bz));
+  const to = Math.min(wall.length, along(other.ax, other.az));
+  if (to - from < 0.3) return undefined;
+  const gap = Math.min(off(other.ax, other.az), off(other.bx, other.bz));
+  return gap <= SHARED_GAP_M ? [from, to] : undefined;
+}
+
+/** What stands against `wall`: other buildings, and parts of its own. */
+function coversOf(wall: Wall, grid: WallGrid): Cover[] {
+  const covers: Cover[] = [];
+  for (const other of grid.facing(wall)) {
+    const span = touching(wall, other);
+    if (span === undefined) continue;
+    const isOwn = other.root === wall.root;
+    const isFireWall = !isOwn && wall.top - other.top <= FIRE_WALL_M;
+    covers.push({
+      from: span[0],
+      to: span[1],
+      lowM: isOwn ? other.base : -Infinity,
+      highM: isFireWall ? Infinity : other.top,
+    });
+  }
+  return covers;
+}
+
+/** The longest stretch of a front that nothing covers between two heights. */
+export function freeOnFloor(
+  front: Pick<WallFront, "lengthM" | "covers">,
+  lowM: number,
+  highM: number,
+  within: Span = [0, front.lengthM],
+): Span {
+  const spans = front.covers
+    // A hand's breadth of another roof in front of a floor hides no window.
+    .filter((c) => c.highM > lowM + 0.5 && c.lowM < highM - 0.5)
+    .sort((a, b) => a.from - b.from);
+  let best: Span = [within[0], within[0]];
+  let at = within[0];
+  for (const { from, to } of [...spans, { from: within[1], to: within[1] }]) {
+    const end = Math.min(from, within[1]);
+    if (end - at > best[1] - best[0]) best = [at, end];
+    at = Math.max(at, to);
+  }
+  return best;
+}
+
+/** Whether `b` goes on where `a` ends, at the same height, hardly bent. */
+function straightOn(a: Wall, b: Wall): boolean {
+  return (
+    a.bx === b.ax &&
+    a.bz === b.az &&
+    a.top === b.top &&
+    a.nx * b.nx + a.nz * b.nz > Math.cos((MAX_BEND_DEG * Math.PI) / 180)
+  );
+}
+
+/** The walls of a volume as closed rings, in mesh order. */
+function ringsOf(walls: readonly Wall[]): Wall[][] {
+  const rings: Wall[][] = [];
+  let open: Wall[] = [];
+  for (const wall of walls) {
+    const last = open.at(-1);
+    if (last !== undefined && (last.bx !== wall.ax || last.bz !== wall.az)) {
+      rings.push(open);
+      open = [];
+    }
+    open.push(wall);
+    if (wall.bx === open[0]?.ax && wall.bz === open[0].az) {
+      rings.push(open);
+      open = [];
+    }
+  }
+  return open.length > 0 ? [...rings, open] : rings;
+}
+
+/** The walls of a volume cut into fronts: runs that hardly bend. */
+function runsOf(walls: readonly Wall[]): Wall[][] {
+  const runs: Wall[][] = [];
+  for (const ring of ringsOf(walls)) {
+    // FROM A REAL CORNER ON: where the mapper began to draw is no corner. A
+    // round tower has none and is one front all around.
+    const corner = ring.findIndex(
+      (wall, i) => !straightOn(ring[(i || ring.length) - 1]!, wall),
+    );
+    const from = Math.max(0, corner);
+    let run: Wall[] = [];
+    for (const wall of [...ring.slice(from), ...ring.slice(0, from)]) {
+      const last = run.at(-1);
+      if (last === undefined || !straightOn(last, wall)) {
+        run = [];
+        runs.push(run);
+      }
+      run.push(wall);
+    }
+  }
+  return runs;
+}
+
+/** Whether a height can hold that many floors, 2.2 to 7 m each. */
+export const holdsFloors = (heightM: number, levels: number): boolean =>
+  heightM / levels >= 2.2 && heightM / levels <= 7;
+
+/** A building's own facts, gathered over all of its volumes. */
+interface Building {
+  heightM: number;
+  /** The tagged floors of the volume that has that height. */
+  levels: number | undefined;
+  areaM2: number;
+}
+
+function ringArea(ring: readonly { x: number; y: number }[]): number {
+  let twice = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    twice += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(twice) / 2;
+}
+
+/** The tagged floors of one volume above its own base, when they are usable. */
+function levelsOf(tags: OsmTags): number | undefined {
+  const levels = Number.parseFloat(tags["building:levels"] ?? "");
+  const from = Number.parseFloat(tags["building:min_level"] ?? "0");
+  const own = levels - (Number.isFinite(from) ? from : 0);
+  return Number.isFinite(own) && own >= 1 ? own : undefined;
+}
+
+/** What {@link wallFronts} asks of the caller. */
+export interface WallFrontsInput {
+  /** Every known volume: one that is not drawn still hides its neighbour. */
+  readonly known: readonly BuildingVolume[];
+  /** The volumes to give fronts to. */
+  readonly drawn: readonly BuildingVolume[];
+  /** Every feature of the build: the buildings' tags, and the streets. */
+  readonly features: readonly OsmFeature[];
+  readonly frame: EnuFrame;
+}
+
+/** A volume too slim for a room, such as a pillar mapped as a part. */
+const isPillar = (volume: BuildingVolume): boolean =>
+  ringArea(volume.footprint) < PILLAR_M2;
+
+/** The building a volume belongs to: its outline's key, or its own. */
+const rootOf = (volume: BuildingVolume): OsmFeatureKey =>
+  volume.parentFeature ?? volume.feature;
+
+/** Every building's own facts. */
+function buildingsOf(
+  known: readonly BuildingVolume[],
+  tagsByKey: ReadonlyMap<OsmFeatureKey, OsmTags>,
+): Map<string, Building> {
+  const buildings = new Map<string, Building>();
+  for (const volume of known) {
+    const root = rootOf(volume);
+    const own = buildings.get(root) ?? {
+      heightM: 0,
+      levels: undefined,
+      areaM2: 0,
+    };
+    const { eaveHeightM } = volume.heights;
+    if (eaveHeightM > own.heightM) {
+      own.heightM = eaveHeightM;
+      const levels = Number.parseFloat(
+        tagsByKey.get(volume.feature)?.["building:levels"] ?? "",
+      );
+      own.levels = holdsFloors(eaveHeightM, levels) ? levels : undefined;
+    }
+    own.areaM2 = Math.max(own.areaM2, ringArea(volume.footprint));
+    buildings.set(root, own);
+  }
+  return buildings;
+}
+
+/** A run of walls with its pieces, before anything is known of its building. */
+interface Run {
+  readonly walls: readonly Wall[];
+  readonly pieces: readonly FrontPiece[];
+  readonly lengthM: number;
+  readonly covers: readonly Cover[];
+  readonly curved: boolean;
+  readonly normal: EnuPoint;
+  /** The middle of its longest piece, where its street is looked for. */
+  readonly middle: EnuPoint;
+}
+
+/** How far the corners between two walls of a run lie off the line over them. */
+function offLine(from: Wall, to: Wall, between: readonly Wall[]): number {
+  const dx = to.bx - from.ax;
+  const dz = to.bz - from.az;
+  const length = Math.hypot(dx, dz);
+  return Math.max(
+    0,
+    ...between.map(
+      ({ bx, bz }) =>
+        Math.abs((bx - from.ax) * dz - (bz - from.az) * dx) / length,
+    ),
+  );
+}
+
+/** The flat pieces of a run: as many walls in each as one plane holds. */
+function piecesOf(walls: readonly Wall[]): FrontPiece[] {
+  const pieces: FrontPiece[] = [];
+  let first = 0;
+  let startM = 0;
+  while (first < walls.length) {
+    let last = first;
+    while (
+      last + 1 < walls.length &&
+      offLine(walls[first]!, walls[last + 1]!, walls.slice(first, last + 1)) <=
+        FLAT_M
+    ) {
+      last += 1;
+    }
+    const [from, to] = [walls[first]!, walls[last]!];
+    const lengthM = Math.hypot(to.bx - from.ax, to.bz - from.az);
+    pieces.push({
+      startM,
+      lengthM,
+      a: { x: from.ax, y: -from.az },
+      b: { x: to.bx, y: -to.bz },
+    });
+    startM += lengthM;
+    first = last + 1;
+  }
+  return pieces;
+}
+
+function runOf(
+  walls: readonly Wall[],
+  covers: ReadonlyMap<Wall, readonly Cover[]>,
+): Run {
+  const pieces = piecesOf(walls);
+  const own: Cover[] = [];
+  let at = 0;
+  for (const wall of walls) {
+    for (const cover of covers.get(wall) ?? []) {
+      own.push({ ...cover, from: cover.from + at, to: cover.to + at });
+    }
+    at += wall.length;
+  }
+  const longest = pieces.reduce((a, b) => (b.lengthM > a.lengthM ? b : a));
+  const { a, b, lengthM } = longest;
+  const turns = (walls.length > 1 ? walls.slice(1) : []).map((wall, i) =>
+    Math.acos(Math.min(1, walls[i]!.nx * wall.nx + walls[i]!.nz * wall.nz)),
+  );
+  const turn = (turns.reduce((sum, t) => sum + t, 0) * 180) / Math.PI;
+  return {
+    walls,
+    pieces,
+    lengthM: at,
+    covers: own,
+    curved: pieces.length >= CURVED_PIECES && turn >= CURVED_TURN_DEG,
+    normal: { x: (b.y - a.y) / lengthM, y: -(b.x - a.x) / lengthM },
+    middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+  };
+}
+
+const isMinor = (feature: OsmFeature): boolean =>
+  /^(service|footway|path|steps|cycleway|track|corridor)$/.test(
+    feature.tags["highway"] ?? "",
+  );
+
+/** How far each run's street is, metres; Infinity where none is near. */
+function streetDistances(
+  runs: readonly Run[],
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): number[] {
+  const items = runs.map(({ middle }) => ({ position: middle }));
+  const find = nearSegments(items, STREET_REACH_M);
+  const nearest = (isIt: (f: OsmFeature) => boolean): number[] =>
+    find(linesOf(features, (f) => isPath(f) && isIt(f), frame)).map(
+      (segments, i) => {
+        const { normal } = runs[i]!;
+        return segments.reduce((best, { x, y, d }) => {
+          const isAhead = x * normal.x + y * normal.y > 0.5 * d;
+          return isAhead ? Math.min(best, d) : best;
+        }, Infinity);
+      },
+    );
+  const streets = nearest((f) => !isMinor(f));
+  const ways = nearest(isMinor);
+  return streets.map((d, i) => Math.min(d, ways[i]! + SIDE_WAY_M));
+}
+
+/** The longest free stretch of a run at half its height. */
+const freeM = (run: Run): number => {
+  const { base, top } = run.walls[0]!;
+  const [from, to] = freeOnFloor(run, (base + top) / 2, (base + top) / 2 + 2);
+  return to - from;
+};
+
+/** Every front of the drawn volumes whose building shows one. */
+export function wallFronts(input: WallFrontsInput): WallFront[] {
+  const { known, drawn, features, frame } = input;
+  const tagsByKey = new Map(features.map((f) => [featureKey(f), f.tags]));
+  const buildings = buildingsOf(known, tagsByKey);
+  const wallsByVolume = new Map(
+    known.map((volume) => [volume, wallsOf(volume, rootOf(volume))]),
+  );
+  const grid = new WallGrid();
+  for (const walls of wallsByVolume.values()) walls.forEach((w) => grid.add(w));
+  const covers = new Map<Wall, Cover[]>();
+  const attached = new Set<string>();
+  for (const walls of wallsByVolume.values()) {
+    for (const wall of walls) {
+      const own = coversOf(wall, grid);
+      if (own.length === 0) continue;
+      covers.set(wall, own);
+      const isShared = own.some((c) => c.lowM === -Infinity);
+      if (isShared && wall.length > ATTACHED_M) attached.add(wall.root);
+    }
+  }
+  const shown = drawn.flatMap((volume) => {
+    if (isPillar(volume)) return [];
+    const runs = runsOf(wallsByVolume.get(volume) ?? []).map((walls) =>
+      runOf(walls, covers),
+    );
+    const building = buildings.get(rootOf(volume));
+    if (runs.length === 0 || building === undefined) return [];
+    const root = rootOf(volume);
+    const tags = tagsByKey.get(volume.feature) ?? {};
+    const choice = chooseFront({
+      key: root,
+      tags,
+      outline: root === volume.feature ? undefined : tagsByKey.get(root),
+      ...building,
+      attached: attached.has(root),
+      curved: runs.some((run) => run.curved && run.lengthM > curvedFrom(runs)),
+      region: frontRegionAt(frame.toLatLng(volume.footprint[0]!)),
+    });
+    return choice === undefined ? [] : [{ volume, root, tags, choice, runs }];
+  });
+  const allRuns = shown.flatMap(({ runs }) => runs);
+  const distances = streetDistances(allRuns, features, frame);
+  const away = new Map(allRuns.map((run, i) => [run, distances[i]!]));
+  const nearestOf = new Map<string, number>();
+  for (const { root, runs } of shown) {
+    for (const run of runs) {
+      if (freeM(run) < 2) continue;
+      const d = away.get(run)!;
+      nearestOf.set(root, Math.min(d, nearestOf.get(root) ?? Infinity));
+    }
+  }
+  return shown.flatMap(({ volume, root, tags, choice, runs }) => {
+    const nearest = nearestOf.get(root) ?? Infinity;
+    const free = new Map(runs.map((run) => [run, freeM(run)]));
+    const longest = Math.max(...free.values());
+    const atStreet = (run: Run): boolean =>
+      nearest === Infinity
+        ? free.get(run) === longest
+        : away.get(run)! <= nearest + STREET_SLACK_M;
+    const main = runs
+      .filter(atStreet)
+      .reduce<Run | undefined>(
+        (best, run) =>
+          best === undefined || free.get(run)! > free.get(best)! ? run : best,
+        undefined,
+      );
+    const endBelowM =
+      runs.length > END_MAX_FRONTS
+        ? 0
+        : Math.min(END_MAX_M, longest * END_SHARE);
+    const { eaveHeightM, minHeightM } = volume.heights;
+    return runs.map((run, index): WallFront => {
+      const { top } = run.walls[0]!;
+      return {
+        volume,
+        building: root,
+        choice,
+        index,
+        pieces: run.pieces,
+        lengthM: run.lengthM,
+        curved: run.curved,
+        normal: run.normal,
+        topM: top,
+        footM: top - (eaveHeightM - minHeightM),
+        onGround: minHeightM < 0.5,
+        levels: levelsOf(tags),
+        street: atStreet(run),
+        main: run === main,
+        // A narrow house in a row has its one front there: no end.
+        end: free.get(run)! < endBelowM && run !== main,
+        covers: run.covers,
+      };
+    });
+  });
+}
+
+/** A bend counts for a building that it takes a third of. */
+const curvedFrom = (runs: readonly Run[]): number =>
+  runs.reduce((sum, { lengthM }) => sum + lengthM, 0) / 3;
