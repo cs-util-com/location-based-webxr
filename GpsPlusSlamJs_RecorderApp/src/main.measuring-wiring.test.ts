@@ -121,11 +121,22 @@ vi.mock('gps-plus-slam-app-framework/sensors/gps', () => ({
   stopGpsWatch: () => {},
   requestOrientationPermission: () => Promise.resolve(true),
 }));
-vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
-  checkAllPermissions: () =>
-    Promise.resolve({ allMandatoryReady: true, webxr: { supported: true } }),
-  subscribePermissionChanges: () => ({ unsubscribe: () => {} }),
-}));
+vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => {
+  // The start screen of the real page draws every one of them.
+  const yes = { supported: true, granted: true };
+  return {
+    checkAllPermissions: () =>
+      Promise.resolve({
+        allMandatoryReady: true,
+        webxr: yes,
+        geolocation: yes,
+        camera: yes,
+        orientation: yes,
+        fileSystem: yes,
+      }),
+    subscribePermissionChanges: () => ({ unsubscribe: () => {} }),
+  };
+});
 vi.mock('./replay/replay-handlers', () => ({
   createReplayHandlers: () => ({ getIsReplayMode: () => false }),
 }));

@@ -6,14 +6,12 @@ Loads HTML fragments from `index.html` to ensure tests use the exact same markup
 
 ## Public API
 
-| Function                  | Parameters  | Returns  | Description                                |
-| ------------------------- | ----------- | -------- | ------------------------------------------ |
-| `extractElementById`      | `elementId` | `string` | Extract an element's outer HTML by its ID  |
-| `loadSettingsModalHtml`   | -           | `string` | Convenience: load settings-modal element   |
-| `loadSettingsButtonHtml`  | -           | `string` | Convenience: load btn-settings element     |
-| `loadSettingsTestFixture` | -           | `string` | Load full fixture for settings modal tests |
-| `loadFullIndexHtml`       | -           | `string` | Load full index.html as raw string         |
-| `loadAppCss`              | -           | `string` | Load styles/app.css as raw string          |
+| Function                  | Parameters  | Returns  | Description                               |
+| ------------------------- | ----------- | -------- | ----------------------------------------- |
+| `extractElementById`      | `elementId` | `string` | Extract an element's outer HTML by its ID |
+| `loadSettingsTestFixture` | -           | `string` | The start screen with its pages           |
+| `loadFullIndexHtml`       | -           | `string` | Load full index.html as raw string        |
+| `loadAppCss`              | -           | `string` | Load styles/app.css as raw string         |
 
 ## Invariants & Assumptions
 
@@ -24,16 +22,6 @@ Loads HTML fragments from `index.html` to ensure tests use the exact same markup
 - The loader caches `index.html` content after first read for performance
 
 ## Examples
-
-### Basic Usage in Tests
-
-```typescript
-import { loadSettingsModalHtml } from '../test-utils/html-fixtures';
-
-beforeEach(() => {
-  document.body.innerHTML = loadSettingsModalHtml();
-});
-```
 
 ### Extracting Custom Elements
 
@@ -50,7 +38,7 @@ const modal = extractElementById('setup-modal');
 import { loadSettingsTestFixture } from '../test-utils/html-fixtures';
 
 beforeEach(() => {
-  // Includes settings modal + setup modal (with settings button)
+  // `initSettingsModal` then draws the controls into it.
   document.body.innerHTML = loadSettingsTestFixture();
 });
 ```

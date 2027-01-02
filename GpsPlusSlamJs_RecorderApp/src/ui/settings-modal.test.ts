@@ -19,11 +19,7 @@ import {
   getWorkingOptions,
   getOptionBindingIdsForTesting,
 } from './settings-modal';
-import {
-  loadSettingsModalHtml,
-  loadSettingsButtonHtml,
-  loadSettingsTestFixture,
-} from '../test-utils/html-fixtures';
+import { loadSettingsTestFixture } from '../test-utils/html-fixtures';
 import { simulateNativeSliderGesture } from 'gps-plus-slam-app-framework/test-utils/pointer-gestures';
 import { guardSlidersIn } from 'gps-plus-slam-app-framework/utils/slider-scroll-guard';
 import {
@@ -90,10 +86,17 @@ async function flush(): Promise<void> {
   await new Promise((r) => setTimeout(r, 0));
 }
 
-// Why this test matters: every control a recording option needs must exist in
-// the production HTML, or the option cannot be set on a device. One table
+// Why this test matters: every control a recording option needs must be on
+// the page, or the option cannot be set on a device. One table
 // outside the DOM setup: each row used to rebuild the whole modal for nothing.
-describe('loadSettingsModalHtml (production HTML)', () => {
+/** The settings page as the app draws it into the production HTML. */
+function renderedSettings(): string {
+  document.body.innerHTML = loadSettingsTestFixture();
+  initSettingsModal();
+  return document.getElementById('settings-modal')!.outerHTML;
+}
+
+describe('the rendered settings page', () => {
   const REQUIRED: readonly (readonly [string, readonly string[]])[] = [
     ['the modal container', ['id="settings-modal"', 'class="hidden']],
     [
@@ -139,9 +142,9 @@ describe('loadSettingsModalHtml (production HTML)', () => {
       'the Gaussian splatting capture preset and its restore button',
       [
         'id="btn-images-splat-preset"',
-        'Capture for Gaussian splatting',
+        'Set for Gaussian splatting',
         'id="btn-images-default-preset"',
-        'id="images-splat-preset-hint"',
+        'The recording grows with it.',
       ],
     ],
     // occupancy.cellSizeM
@@ -198,7 +201,7 @@ describe('loadSettingsModalHtml (production HTML)', () => {
     [
       'the AR crash isolation controls',
       [
-        'AR Crash Isolation',
+        'AR trouble',
         'id="ar-dom-overlay-enabled"',
         'id="ar-camera-access-enabled"',
         'id="ar-depth-sensing-enabled"',
@@ -214,26 +217,27 @@ describe('loadSettingsModalHtml (production HTML)', () => {
     [
       'the live debug-overlay toggles',
       [
-        'Show during recording (3D debug overlays)',
+        'Shown while recording',
+        'not the recording',
         'id="viz-frame-tiles"',
         'id="viz-occupancy-cubes"',
         'id="viz-gps-alignment-markers"',
         'id="viz-compass-cubes"',
         'id="viz-heading-up-map"',
         'id="viz-stats-overlay"',
-        'Stats need the DOM overlay',
+        'Needs "Request dom-overlay"',
       ],
     ],
     // Lets users force a re-import of ref points from *.zip recordings when
     // the OPFS cache goes stale (see main.ts handleClearRefPointCache).
     [
       'the Clear Reference Point Cache button',
-      ['id="btn-clear-refpoint-cache"', 'Clear Reference Point Cache'],
+      ['id="btn-clear-refpoint-cache"', 'Clear reference point cache'],
     ],
   ];
 
   it('contains every required control', () => {
-    const html = loadSettingsModalHtml();
+    const html = renderedSettings();
     const missing = REQUIRED.flatMap(([what, needles]) =>
       needles
         .filter((needle) => !html.includes(needle))
@@ -374,23 +378,6 @@ describe('settings-modal', () => {
       // Empty list = every control resolves to its declared kind and every
       // slider has its value label; failures print the offending descriptors.
       expect(mismatches).toEqual([]);
-    });
-  });
-
-  describe('loadSettingsButtonHtml (production HTML)', () => {
-    it('contains button with correct ID', () => {
-      const html = loadSettingsButtonHtml();
-      expect(html).toContain('id="btn-settings"');
-    });
-
-    it('includes gear emoji', () => {
-      const html = loadSettingsButtonHtml();
-      expect(html).toContain('⚙️');
-    });
-
-    it('has accessible label', () => {
-      const html = loadSettingsButtonHtml();
-      expect(html).toContain('aria-label="Recording Settings"');
     });
   });
 
@@ -1386,8 +1373,8 @@ describe('settings-modal', () => {
     });
 
     it('vote-weight slider matches its sibling sliders: accessible name, shared track classes, constraints injected from COMPASS_DEBUG_CONSTRAINTS', () => {
-      // Why: the slider must carry the same aria-label and shared track
-      // styling as every other modal slider, and get its min/max/step injected
+      // Why: the slider must have a name and the same look as
+      // every other modal slider, and get its min/max/step injected
       // from COMPASS_DEBUG_CONSTRAINTS (the single source of truth) rather
       // than hardcoded in the HTML. Class parity with a sibling slider pins
       // visual consistency; the constraint assertions prove the injection.
@@ -1399,7 +1386,7 @@ describe('settings-modal', () => {
       const sibling = document.getElementById(
         'images-interval'
       ) as HTMLInputElement;
-      expect(slider.getAttribute('aria-label')).toBe('Vote weight');
+      expect(slider.labels?.[0]?.textContent).toContain('Vote weight');
       expect(slider.className).toBe(sibling.className);
       const { min, max, step } = COMPASS_DEBUG_CONSTRAINTS.voteWeight;
       expect(slider.min).toBe(String(min));
@@ -1502,19 +1489,20 @@ describe('settings-modal', () => {
         initSettingsModal();
         showSettingsModal();
         const help =
-          document.getElementById('compass-debug-help')?.textContent ?? '';
+          document.getElementById('settings-compass')?.textContent ?? '';
         // Full calibration rule: not just "Stage 0 OFF".
         expect(help).toMatch(/Stage 0.*experiment.*OFF/is);
         // One line of corpus expectation-setting for field testers.
         expect(help).toContain('0.1');
       });
 
-      it('visually separates the robust-solver A/B arm from the compass mechanisms', () => {
+      it('says that the robust-solver A/B arm is not one of the compass mechanisms', () => {
         initSettingsModal();
         showSettingsModal();
-        const divider = document.getElementById('compass-ab-arm-divider');
-        expect(divider).not.toBeNull();
-        expect(divider!.textContent).toMatch(/not a compass/i);
+        const help = document
+          .getElementById('compass-consensus-solver-comparison')
+          ?.closest('label')?.nextElementSibling;
+        expect(help?.textContent).toMatch(/not a compass/i);
       });
     });
 
@@ -1847,15 +1835,13 @@ describe('settings-modal', () => {
     // Why: the preset costs storage and tiles; the hint is where the user
     // learns that before tapping it, so its wording is pinned here.
     it('names its cost in the hint next to the buttons', () => {
-      const hint = document
-        .getElementById('images-splat-preset-hint')
-        ?.textContent?.replace(/\s+/g, ' ');
+      initSettingsModal();
+      const hint = document.getElementById('btn-images-default-preset')
+        ?.previousElementSibling?.textContent;
       expect(hint).toContain(
-        'images at about four times the rate of the default at a smaller size'
+        'About four times as many photos, at a smaller size'
       );
-      expect(hint).toContain(
-        'the recording and the frame tiles grow with the rate'
-      );
+      expect(hint).toContain('The recording grows with it');
       // The one change outside the three sliders above the button.
       expect(hint).toContain(
         'raises "Max move speed" to its default when it is lower'
@@ -1940,6 +1926,20 @@ describe('settings-modal', () => {
 
       // Verify form was reset
       expect(depthEnabled.checked).toBe(true);
+    });
+
+    // Why this test matters: the defaults are stored at once, so a recording
+    // started without another "Save" must use them too.
+    it('hands the defaults to the running page, as a copy', () => {
+      const changed = vi.fn<(options: RecordingOptions) => void>();
+      initSettingsModal(changed);
+      showSettingsModal();
+      document.getElementById('btn-settings-reset')?.click();
+      expect(changed).toHaveBeenCalledExactlyOnceWith(
+        DEFAULT_RECORDING_OPTIONS
+      );
+      changed.mock.lastCall![0].images.intervalMs = 1;
+      expect(getWorkingOptions()).toEqual(DEFAULT_RECORDING_OPTIONS);
     });
 
     it('updates working options to defaults', () => {
@@ -2298,24 +2298,24 @@ describe('settings-modal', () => {
     });
   });
 
-  describe('backdrop click', () => {
-    // Why this test matters: a click beside the dialog is a common way to
-    // leave it, and it must drop the edits; a click inside the dialog bubbles
-    // up to the same element and must not close it under the user's finger.
-    it('closes without saving on the backdrop, and stays open on a click inside', () => {
-      initSettingsModal();
+  describe('leaving without saving', () => {
+    // Why this test matters: Back is the way to drop the edits; it must tell
+    // the start screen, which closes the page, and the next visit must show
+    // what is stored, not what was dropped.
+    it('Back drops the edits and says that the page is left', () => {
+      const left = vi.fn();
+      initSettingsModal(undefined, undefined, left);
       showSettingsModal();
-      const modal = document.getElementById('settings-modal')!;
       const depth = document.getElementById(
         'depth-enabled'
       ) as HTMLInputElement;
       const stored = depth.checked;
       depth.click();
       expect(depth.checked).toBe(!stored);
-      expect(isSettingsModalVisible()).toBe(true);
 
-      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(isSettingsModalVisible()).toBe(false);
+      document.getElementById('btn-settings-close')!.click();
+      expect(left).toHaveBeenCalledOnce();
+      hideSettingsModal();
       showSettingsModal();
       expect(depth.checked).toBe(stored);
     });
@@ -2327,13 +2327,13 @@ describe('settings-modal', () => {
     // round-trip each control (populate from saved, persist a change) and gate the
     // sliders on the enabled toggle.
     it('includes the QR controls in production HTML', () => {
-      const html = loadSettingsModalHtml();
+      const html = renderedSettings();
       expect(html).toContain('id="qr-enabled"');
       expect(html).toContain('id="qr-interval"');
       expect(html).toContain('id="qr-interval-value"');
       expect(html).toContain('id="qr-capture-size"');
       expect(html).toContain('id="qr-capture-size-value"');
-      expect(html).toContain('QR Detection');
+      expect(html).toContain('QR detection');
     });
 
     it('defaults to OFF with the sliders disabled', () => {
@@ -2462,11 +2462,12 @@ describe('settings-modal', () => {
     });
 
     it('build-version-label element exists in production HTML', () => {
-      const html = loadSettingsModalHtml();
+      const html = renderedSettings();
       expect(html).toContain('id="build-version-label"');
     });
 
     it('label has select-all class for easy copying', () => {
+      initSettingsModal();
       const label = document.getElementById('build-version-label');
       expect(label).not.toBeNull();
       expect(label!.classList.contains('select-all')).toBe(true);

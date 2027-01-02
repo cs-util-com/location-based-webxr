@@ -18,8 +18,8 @@ points on the heat map. Ported from
 - `climbToLocalMaximum({ start, heatAt, neighbours, steps })` — `{ cell, left,
 heat }`.
 - `bestPickForTile({ bbox, globalSeed, eventTime, toCell, toLatLng, heatAt,
-neighbours, steps, threshold?, batches? })` — the best position in one tile,
-  or `undefined`.
+neighbours, steps, threshold?, batches?, houses?, onUndecided? })`: the best
+  position in one tile, or `undefined`.
   - `toLatLng` inverts `toCell`; it is what lets a pick report WHERE THE EVENT
     IS rather than the seed the climb started from.
   - `threshold` is the per-cell bar, from the rule table's `__threshold__` for
@@ -30,6 +30,15 @@ neighbours, steps, threshold?, batches? })` — the best position in one tile,
     `picks.length`: a tile that is all water is searched and yields nothing.
     Two devices can search different numbers, so the UI needs this to say "you
     have less loaded" rather than looking broken.
+- `newGeoEventSteps(search)`: the same as `newGeoEventFor`, as `Steps` that may
+  rest after each batch and after each tile. A tile without good ground takes ten
+  batches. The lookups must answer after a rest as before it; a caller whose map
+  changed meanwhile starts again.
+- `EventHouses`: what a search asks about houses: `groundAt(cell)` for the kind
+  of ground that is searched, and `hexagonOf(cell)`, the cells of its search
+  hexagon. `createHouseMap` of `osm-h3/houses` answers the first. The optional
+  `answered()` is told when a place has its answer, so that map tiles named on
+  the way to it are not fetched.
 - `QUARTER_HOUR_MS`.
 
 Everything takes its inputs injected — no H3, no affordance index, no knowledge
@@ -75,6 +84,23 @@ what let it be written before the wide-heat work exists.
     labelled as such. Both facts are pinned by
     "the winner is the warmest NEIGHBOURHOOD, not the warmest cell" in
     `geo-event.test.ts`.
+- **Never in a house**, when `houses` are given: `newGeoEventFor`,
+  `bestPickForTile` and `bestPickOverField` take them.
+  - The warmest place outside wins. In a batch without one the next batch
+    follows, as after a failed gate.
+  - A place in a usable house counts only when no cell of its hexagon would do
+    outside.
+  - **Nothing is guessed then.** While a place that comes first could be in a
+    house nobody knows yet, or a climb of the batch meets ground whose `heatAt` is
+    `undefined`, the tile has no pick and no later batch is tried. `onUndecided` is
+    called, and `tilesSearched` leaves the tile out. The next best place would
+    have to move when the map comes.
+  - So a caller can prepare one batch at a time: `toCell` is asked for all ten
+    places of a batch before its first `heatAt`. It scores their ground there and
+    answers `undefined` where map is missing, fetches that, and searches again.
+    Without `houses` a climb that left the known ground is only passed over.
+  - Once heat is unknown no house is asked, so `answered` is not called and what
+    the heat waits for stays named. The scan of a whole tile reads all heat first.
 - **It is bounded by `steps`**, because it runs in the worker and an
   ever-rising field would otherwise walk until the process died.
 
@@ -106,7 +132,7 @@ Random((int)(globalSeed + nr + unixMinutes))` — .NET's subtractive
     ground. The shipped table declares none, so both are 1 and the two used to
     agree by coincidence rather than by construction.
 
-  The corpus measurement showing ~45–51 % of ground passing is what a
+  That 38 to 82 % of the ground passes, by place and category, is what a
   deliberately permissive gate does; rejecting unmapped and vetoed ground is its
   job, and finding the good spot is the climb's.
 
@@ -187,6 +213,11 @@ because two callers deriving it separately is exactly how they drifted apart.
 `toLatLng` is injected alongside `toCell`, keeping the module free of H3.
 
 ## Tests
+
+- `geo-event-houses.test.ts`: the rules for houses, no pick while one is not
+  known or ground is missing, nothing changed where there is none, when a place has
+  its answer, no more batches than `bestPickForTile` is told to try, and the same
+  event in steps, one batch in each.
 
 `geo-event.test.ts` — the four quarter-hour branches, determinism across seed,
 time and minute-quantisation, candidate spread and containment, and the climb's

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Performer } from "../../theater/library-sheet";
+import type { ActedSheet } from "./acted-figure";
 import { phoneRotation } from "./head-angles";
 import { PLAY_S } from "./small-play";
 import type { TryOutDevice } from "./try-out-device";
@@ -55,6 +56,8 @@ function fakeDevice(over: Partial<TryOutDevice> = {}): TryOutDevice {
     has: (id) => made.has(id),
     showOne: (one) => void (last = [one]),
     showPlay: (all) => void (last = all),
+    act: () => undefined,
+    work: () => true,
     jump: () => undefined,
     partAt: (y) => (y < 200 ? "head" : "body"),
     spanPx: () => 400,
@@ -63,6 +66,8 @@ function fakeDevice(over: Partial<TryOutDevice> = {}): TryOutDevice {
     saved: () => Promise.resolve([{ id: "mine", name: "Mine" }]),
     performer: () => Promise.resolve({ sure: "neck" } as Performer),
     paintFace: () => Promise.resolve(),
+    acted: (id) =>
+      Promise.resolve({ key: id, sure: "neck", kept: null } as ActedSheet),
     stage: () => stage,
     sensor: (_page, onState) => ({
       start: () => onState("works"),
@@ -119,6 +124,22 @@ it("says why when the browser keeps no characters, and shows the King", async ()
   await start("", { saved: () => Promise.reject(new Error("No room here.")) });
   expect($("#note").textContent).toBe("No room here.");
   expect(last[0]!.id).toBe("builtin:king");
+});
+
+// Why: the first frame puts a figure where it stands. Drawn from where the play
+// was while the skeletons were made, it turned round at the start.
+it("begins the play anew with the skeletons, from its first moment", async () => {
+  let isMade = false;
+  const device = fakeDevice();
+  await start("?play=skeleton", {
+    stage: (...given) => ({ ...device.stage(...given), work: () => isMade }),
+  });
+  expect(yaw()).toBeCloseTo(0, 3);
+  run(3);
+  expect(yaw()).toBeCloseTo(-60, 3);
+  isMade = true;
+  run(0.05);
+  expect(yaw()).toBeCloseTo(0, 3);
 });
 
 it("turns the head with a finger, and lets it go back to rest", async () => {

@@ -35,6 +35,25 @@ export interface GroundFacts {
   slopePercentOf?(cell: string): number | undefined;
   /** Ground the app keeps for something else. */
   isKeptFree?(cell: string): boolean;
+  /** Where houses stand. Left out, nobody looks at houses. */
+  readonly houses?: HouseFacts;
+}
+
+/**
+ * What a small cell is by its middle: outside of every house, in a house, or
+ * in a house whose area may be used when nothing fits outside.
+ */
+export type GroundAnswer = "outside" | "house" | "usableHouse";
+
+/** What an app knows about houses; `createHouseMap` of `osm-h3/houses`. */
+export interface HouseFacts {
+  /** Without a purpose, which is a rating column, no house is usable. */
+  groundAt(cell: string, purpose?: string): GroundAnswer | undefined;
+  /**
+   * The same for a point: a cell can lie half in a house. With a purpose a house
+   * that is usable for it does not count.
+   */
+  isInHouse(position: LatLng, purpose?: string): boolean | undefined;
 }
 
 /** Where a place of a kind would stand. Plain data. */
@@ -49,6 +68,7 @@ export interface Spot {
 
 /** A field in metres around its middle, ready for every kind. */
 export interface FlatField {
+  readonly field: string;
   readonly frame: EnuFrame;
   readonly sides: Sides;
   readonly marginM: number;
@@ -78,6 +98,7 @@ export function flatFieldOf(grid: AllocationGrid, field: string): FlatField {
   const around = flatFrameAt(middle);
   const cell = cellShapeOf(outline.map((corner) => around.toEnu(corner)));
   return {
+    field,
     frame,
     sides,
     marginM: Math.max(FIELD_MARGIN_M, cell.radiusM),
@@ -122,8 +143,9 @@ export function unknownCells(
 }
 
 /**
- * The spot of a kind in a field, or `null` when none fits. Every small cell of
- * the field has to be known.
+ * The spot of a kind in a field, `null` when none fits, or `undefined` when a
+ * house had to be asked for that is not known yet. Every small cell of the
+ * field has to be known.
  */
 export function spotIn(
   field: FlatField,
@@ -131,19 +153,70 @@ export function spotIn(
   facts: GroundFacts,
   shape: GroundShape,
   row: Draw,
-): Spot | null {
+): Spot | null | undefined {
   const worths = field.cells.map(({ cell }) => worthOf(cell, kind, facts));
-  const search = searchIn(field, worths, shape);
-  if (search === undefined) return null;
+  const { houses } = facts;
+  if (houses === undefined) {
+    return bestOf(field, kind, searchIn(field, { worths, shape }), row);
+  }
 
-  let best: Found | undefined;
+  let isUnknown = false;
+  const known = <T>(answer: T | undefined): T | undefined => {
+    if (answer === undefined) isUnknown = true;
+    return answer;
+  };
+  const lands = (purpose?: string) =>
+    field.cells.map(({ cell }, i) =>
+      worths[i] === undefined
+        ? undefined
+        : known(houses.groundAt(cell, purpose)),
+    );
+
+  const outside = lands();
+  if (isUnknown) return undefined;
+  const search = searchIn(field, {
+    worths,
+    shape,
+    startsAt: (i) => outside[i] === "outside",
+    // Whatever comes after an unknown one would hang on it.
+    fits: (point) => known(houses.isInHouse(point)) !== true,
+  });
+  const spot = bestOf(field, kind, search, row);
+  if (isUnknown) return undefined;
+  if (spot !== null) return spot;
+
+  // Nothing fits outside. Only now does it matter which houses are usable.
+  if (!outside.includes("house")) return null;
+  const inside = lands(kind.ratingColumn);
+  if (isUnknown) return undefined;
+  const searchInside = searchIn(field, {
+    worths,
+    shape,
+    startsAt: (i) => inside[i] === "usableHouse",
+    fits: (point) => known(houses.isInHouse(point, kind.ratingColumn)) !== true,
+  });
+  const spotInside = bestOf(field, kind, searchInside, row);
+  return isUnknown ? undefined : spotInside;
+}
+
+/** The first of the tries that fits, or the best one when a kind asks for it. */
+function bestOf(
+  field: FlatField,
+  kind: CheckedKind,
+  search: Search | undefined,
+  row: Draw,
+): Spot | null {
+  if (search === undefined) return null;
+  let best: Spot | undefined;
   for (let i = 0; i < TRIES; i++) {
     const found = search(row);
     if (found === undefined) continue;
-    if (!kind.bestGroundFirst) return spotOf(field, found);
-    if (best === undefined || found.hundredths > best.hundredths) best = found;
+    if (!kind.bestGroundFirst) return found;
+    if (best === undefined || found.ratingHundredths > best.ratingHundredths) {
+      best = found;
+    }
   }
-  return best === undefined ? null : spotOf(field, best);
+  return best ?? null;
 }
 
 interface Found {
@@ -162,25 +235,50 @@ function worthOf(cell: string, kind: CheckedKind, facts: GroundFacts): Worth {
   return slope <= steepest ? hundredths : undefined;
 }
 
+type Search = (row: Draw) => Spot | undefined;
+
+interface Rules {
+  readonly worths: readonly Worth[];
+  readonly shape: GroundShape;
+  /** Which of the good cells a try may start from; left out, all of them. */
+  readonly startsAt?: (index: number) => boolean;
+  /** The last word on the middle of a ground and on the point of its place. */
+  readonly fits?: (point: LatLng) => boolean;
+}
+
+/**
+ * The lots of a cell: the root of its rating, in tenths. A better cell comes
+ * up more often, but not so often that everything stands on the best one. A
+ * root of a whole number, rounded down, is the same on every device.
+ */
+const lotsOf = (hundredths: number): number =>
+  Math.floor(Math.sqrt(Math.max(1, hundredths)));
+
 /** One try: a drawn point, and the first direction from a drawn one that fits. */
 function searchIn(
   field: FlatField,
-  worths: readonly Worth[],
-  shape: GroundShape,
-): ((row: Draw) => Found | undefined) | undefined {
+  { worths, shape, startsAt, fits }: Rules,
+): Search | undefined {
   const { sides, marginM, cell } = field;
-  const from = field.cells.filter(
-    ({ at }, i) => worths[i] !== undefined && depthIn(sides, at) >= marginM,
-  );
+  let lots = 0;
+  const from = field.cells.flatMap(({ at }, i) => {
+    const worth = worths[i];
+    if (worth === undefined || depthIn(sides, at) < marginM) return [];
+    if (startsAt?.(i) === false) return [];
+    lots += lotsOf(worth);
+    return [{ at, upTo: lots }];
+  });
   if (from.length === 0) return undefined;
   const reaches = shape.turned.map((turned) => reachesTo(sides, turned));
   const nearM = shape.radiusM + cell.radiusM;
   const count = shape.turned.length;
+  const isFree = (point: LatLng) => fits?.(point) !== false;
 
   return (row) => {
     // Four numbers per try, whatever becomes of it: the row of an app that
     // changes its ground stays in step.
-    const start = from[Math.floor(row() * from.length)]?.at ?? { x: 0, y: 0 };
+    const lot = Math.floor(row() * lots);
+    const start = from.find(({ upTo }) => lot < upTo)?.at ?? { x: 0, y: 0 };
     const at = {
       x: start.x + (row() - 0.5) * cell.sideM,
       y: start.y + (row() - 0.5) * cell.sideM,
@@ -198,7 +296,12 @@ function searchIn(
       if (turned === undefined) continue;
       if (marginIn(sides, reaches[index] ?? [], at) < marginM) continue;
       const hundredths = meanUnder(turned, cell, near);
-      if (hundredths !== undefined) return { at, turned, hundredths };
+      if (hundredths === undefined) continue;
+      // It is the same for every direction.
+      if (!isFree(field.frame.toLatLng(at))) return undefined;
+      const spot = spotOf(field, { at, turned, hundredths });
+      // The outline of an app can lie to one side of its point.
+      if (isFree(spot.position)) return spot;
     }
     return undefined;
   };

@@ -30,7 +30,7 @@ export type {
   RulesCheck,
 } from "./rules.js";
 export { REGION_WIDTH_KM, checkRules } from "./rules.js";
-export type { GroundFacts, Spot } from "./spot.js";
+export type { GroundAnswer, GroundFacts, HouseFacts, Spot } from "./spot.js";
 export type {
   AllocationSetup,
   FieldSpots,

@@ -68,11 +68,13 @@ export class Stillness {
 }
 
 /** Steps of a run, the seconds they took, and those it rested. Renewals count
- *  as neither. */
+ *  as neither: theirs are told apart. */
 export interface RunSpeed {
   readonly steps: number;
   readonly s: number;
   readonly restedS: number;
+  /** Absent in a run stored by an older page. */
+  readonly renewedS?: number;
 }
 
 export interface LoopDeps {
@@ -111,7 +113,7 @@ export function renewSpacing(tookS: number, stepsPerS: number | null): number {
 /** Trains until `deps.until()`. Rejects with what a step or a renewal threw. */
 export async function train(t: Steps, deps: LoopDeps): Promise<RunSpeed> {
   const { now, stillness, until } = deps;
-  const speed = { steps: 0, s: 0, restedS: 0 };
+  const speed = { steps: 0, s: 0, restedS: 0, renewedS: 0 };
   let mark = now();
   const charge = (rested: boolean): void => {
     const at = now();
@@ -185,6 +187,7 @@ export async function train(t: Steps, deps: LoopDeps): Promise<RunSpeed> {
       renewing = 0;
       await deps.renew(t.iter);
       chargeRenewal(stillness.resting);
+      speed.renewedS += renewing / 1000;
       spacing = renewSpacing(renewing / 1000, perS());
       renewing = null;
       renewAt = t.iter + spacing;

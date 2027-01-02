@@ -124,6 +124,8 @@ export function scanVisit(
     ...{
       onGoOn: () => void v.run.resume(),
       onEnough: () => v.run.goodEnough(),
+      onSharpen: () => undefined,
+      onSwitch: () => undefined,
     },
     onSave: () =>
       saveRun(v.run, v.log, (_blob, _name, _type, onWriteFailed) => {

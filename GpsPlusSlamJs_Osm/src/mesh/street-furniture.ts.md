@@ -30,7 +30,7 @@ furniture
   A ground that is missing or answers a non-number reads as 0, as for
   the markings and pedestrian areas.
 - `FurniturePlacement` - `{ key, kind, model, position (ENU), groundHeightM,
-yawRad, heightM? (lamps and bollards only), guessed: ("height" | "yaw")[] }`.
+yawRad, heightM? (lamps and bollards only), guessed: ("height" | "yaw" | "position")[] }`.
 - `furnitureWithinCut(items, eye, cutM)` → indices within `cutM` metres in
   plan (inclusive), in order; `Infinity` keeps all; RangeError for a cut
   that is not positive.
@@ -44,10 +44,11 @@ yawRad, heightM? (lamps and bollards only), guessed: ("height" | "yaw")[] }`.
   (0, 30] m; otherwise the model default, listed in `guessed`.
 - Benches and bins carry no `heightM`: they draw their POI model at its own
   real-world size, so nothing about their height is guessed.
-- A bench or bin without a `direction` faces by [`facing.ts`](facing.ts.md),
-  else by `stableRotationY(key)`: the order the POI markers use, so a bench
-  drawn by either layer faces the same way. Both count as `guessed: "yaw"`.
-  Lamps and bollards look the same from every side and keep the seeded yaw.
+- A bench or bin stands and faces as [`furniture-layout.ts`](furniture-layout.ts.md)
+  says, the layout the POI markers use, so one drawn by either layer is the same.
+  A yaw without a `direction` counts as `guessed: "yaw"`, a bin moved to the side
+  of its bench as `guessed: "position"`. Lamps and bollards look the same from
+  every side and keep the seeded yaw.
 - Cardinal `direction` values (`N`, `NE`) are refused today and take a
   guessed yaw; the prototype did the same.
 - Nothing outside `window` (the fetched bbox). Deterministic per node and

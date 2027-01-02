@@ -102,14 +102,22 @@ export interface StreamRecordingIndexHandlers {
    * but their results are dropped (not emitted).
    */
   signal?: AbortSignal;
+  /**
+   * Awaited before each zip is opened, so a caller can hold the run and let it
+   * go on later. A rejection ends the run with that error.
+   */
+  ready?: () => Promise<void>;
 }
 
 /** Flatten discovered scenarios into a single ordered recording list. */
 async function discoverFlatRecordings(
-  rootHandle: FileSystemDirectoryHandle
+  rootHandle: FileSystemDirectoryHandle,
+  ready?: () => Promise<void>
 ): Promise<{ scenario: string; entry: SessionEntry }[]> {
-  const { scenarioSessions } =
-    await discoverScenariosFromZipMetadata(rootHandle);
+  const { scenarioSessions } = await discoverScenariosFromZipMetadata(
+    rootHandle,
+    ready
+  );
 
   const flat: { scenario: string; entry: SessionEntry }[] = [];
   for (const [scenario, entries] of scenarioSessions) {
@@ -143,9 +151,9 @@ export async function streamRecordingIndex(
   rootHandle: FileSystemDirectoryHandle,
   handlers: StreamRecordingIndexHandlers
 ): Promise<void> {
-  const { onTotal, onRecording, onProgress, signal } = handlers;
+  const { onTotal, onRecording, onProgress, signal, ready } = handlers;
 
-  const flat = await discoverFlatRecordings(rootHandle);
+  const flat = await discoverFlatRecordings(rootHandle, ready);
   onTotal?.(flat.length);
 
   let done = 0;
@@ -179,6 +187,7 @@ export async function streamRecordingIndex(
     legacy,
     COVERAGE_BACKFILL_CONCURRENCY,
     async ({ scenario, entry }) => {
+      await ready?.();
       const { cells, backfilled } = await loadCoverageCellsForEntry(entry);
       emit({ entry, scenario, cells, backfilled });
     },

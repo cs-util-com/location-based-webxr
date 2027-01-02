@@ -154,6 +154,75 @@ it("makes each piece once, and never forgets one that is finished", () => {
   );
 });
 
+// Why this test matters: taps, late words of a worker and failures cross on
+// their way while a splat is made sharper. Whatever comes, the first splat must
+// be there to be saved once the run is over, and the ring must not run back.
+it("always has the first splat while it is made sharper", () => {
+  const first = result(4000);
+  const word = fc.oneof(
+    action,
+    fc.constantFrom(
+      ...[A.sharpened({ until: 16_000 }), A.sharpenOffered(5)],
+      ...[A.sharperFailed("why"), A.switched(), A.sharpenOffered(null)],
+    ),
+    fc
+      .integer({ min: 4001, max: 16_000 })
+      .chain((n) =>
+        fc.constantFrom(
+          A.stepped({ step: n, from: 0, until: 16_000 }),
+          A.splatShown(n),
+          A.ended(result(n)),
+        ),
+      ),
+  );
+  /** Over in this visit, or in one before and back in the middle. */
+  const starts = fc.constantFrom(
+    [
+      ...[A.opening(), A.opened({ pieces: 1 }), A.keptChanged(true)],
+      ...[A.ended(first), A.sharpenOffered(5)],
+    ],
+    [
+      A.earlierRun("opening"),
+      A.cameBack({
+        ...{ step: 4000, until: 8000, over: "itself", result: first },
+        ...{ stopped: 1 },
+        sharper: {
+          ...{ step: 5000, until: 16_000, over: null, result: null },
+          shows: "sharper",
+        },
+      }),
+    ],
+  );
+  fc.assert(
+    fc.property(fc.array(word, { maxLength: 50 }), starts, (words, how) => {
+      const store = configureStore({ reducer: liveReducer });
+      for (const a of how) store.dispatch(a);
+      for (const a of words) {
+        const was = store.getState();
+        store.dispatch(a);
+        const s = store.getState();
+        const shows = s.sharper?.shows ?? "first";
+        const other = s.sharper?.other.kept ?? null;
+        // One of the two is the first one, as it was, and it is said which.
+        expect(shows === "first" ? s.kept : other).toEqual({
+          ...{ step: 4000, result: first },
+        });
+        expect([isOver(s), shows]).not.toEqual([false, "first"]);
+        expect([isOver(s), canSave(s)]).not.toEqual([true, false]);
+        // A trainer never begins before the splat it was given.
+        const begins =
+          was.phase === "preparing" &&
+          s.phase === "training" &&
+          s.step >= was.step;
+        expect(progressOf(s)).toBeGreaterThanOrEqual(
+          begins ? progressOf(was) : 0,
+        );
+      }
+    }),
+    { numRuns: 300 },
+  );
+});
+
 /** One piece from its photos to its end, in the order in which it happens. */
 const course = fc.record({
   linesUp: fc.boolean(),

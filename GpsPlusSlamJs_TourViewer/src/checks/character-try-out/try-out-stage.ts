@@ -24,6 +24,12 @@ import {
   type TheaterFigure,
 } from "../../theater/theater-figure";
 import { mouthOf } from "../../theater/voice-loudness";
+import {
+  makeActedFigure,
+  type ActedFigure,
+  type ActedSheet,
+  type ActedWay,
+} from "./acted-figure";
 import { placeCamera, type CameraWay, type Extent } from "./framing";
 import { LIMITS, type FigurePart, type HeadAngles } from "./head-angles";
 import type { Performer } from "../../theater/library-sheet";
@@ -41,18 +47,33 @@ export interface Shown {
   readonly part?: number;
 }
 
+interface ActedNow {
+  readonly playS: number;
+  readonly isSeen: boolean;
+}
+
 export interface TryOutStage {
   /** Lets somebody be shown under `id`. Takes a moment. */
   add(id: string, performer: Performer): void;
   has(id: string): boolean;
+  /** Begins to make the one with a skeleton for somebody who was added. */
+  act(
+    id: string,
+    sheet: ActedSheet,
+    way: Omit<ActedWay, "sizeM"> & Required<Pick<Shown, "part">>,
+  ): void;
+  /** Goes on with it for about `ms`; whether all that were begun are made. */
+  work(ms: number): boolean;
   /** One figure alone, seen from the front. */
   showOne(one: Shown, dt: number, second: number): void;
-  /** Several on the stage, seen from `way`. */
+  /** Several on the stage, seen from `way`. `acted`: at which second of the
+   *  play, and whether those are seen whose skeleton is made. */
   showPlay(
     all: readonly Shown[],
     dt: number,
     second: number,
     way: CameraWay,
+    acted?: ActedNow,
   ): void;
   /** The next frame is another moment. */
   jump(): void;
@@ -145,6 +166,8 @@ export function createTryOutStage(
 
   const performers = new Map<string, Performer>();
   const figures = new Map<string, TheaterFigure>();
+  const acted = new Map<string, ActedFigure>();
+  const making = new Map<string, Generator<undefined, ActedFigure>>();
   const reaches = new Map<string, Record<"alone" | "inPlay", Reach>>();
   const show = createStageShow((id) => figures.get(id)!, colours);
   const spot = new Mesh(
@@ -173,21 +196,29 @@ export function createTryOutStage(
     second: number,
     extent: Extent,
     way: CameraWay,
+    now?: ActedNow,
   ): void {
     placeCamera(camera, extent, way);
-    show.frame(
-      all.map(({ id, role, part = 1 }) => {
-        const performer = performers.get(id)!;
-        const breath = createIdle([], performer.size.headM)(second);
-        return {
-          ...{ actorId: id, libraryId: id, isYou: false },
-          placed: placedIn(performer, part, role, breath),
-          mouth: mouthOf(role.isSpeaking ? madeUpVoice(second) : 0),
-        };
-      }),
-      dt,
-      camera.position,
-    );
+    const shown = all.map(({ id, role, part = 1 }) => {
+      const performer = performers.get(id)!;
+      const breath = createIdle([], performer.size.headM)(second);
+      return {
+        ...{ actorId: id, libraryId: id, isYou: false },
+        placed: placedIn(performer, part, role, breath),
+        mouth: mouthOf(role.isSpeaking ? madeUpVoice(second) : 0),
+      };
+    });
+    show.frame(shown, dt, camera.position);
+    for (const { object } of acted.values()) object.visible = false;
+    // Both go on every frame, so that one takes over where the other is.
+    for (const { actorId, placed, mouth } of now ? shown : []) {
+      const figure = acted.get(actorId);
+      figure?.update(placed, dt, mouth, camera.position, now!.playS);
+      if (figure === undefined || !now!.isSeen) continue;
+      figure.object.visible = true;
+      // Its shadow stays.
+      figures.get(actorId)!.showPicture(false);
+    }
     renderer.render(scene, camera);
   }
 
@@ -214,6 +245,25 @@ export function createTryOutStage(
       });
     },
     has: (id) => figures.has(id),
+    act(id, sheet, { part, ...way }) {
+      const { size, scale } = performers.get(id)!;
+      const sizeM = size.sizeM * scale * part;
+      making.set(id, makeActedFigure(sheet, size, { ...way, sizeM }));
+    },
+    work(ms) {
+      const until = performance.now() + ms;
+      for (const [id, work] of making) {
+        while (performance.now() < until) {
+          const { done, value } = work.next();
+          if (!done) continue;
+          making.delete(id);
+          acted.set(id, value);
+          scene.add(value.object);
+          break;
+        }
+      }
+      return making.size === 0;
+    },
     showOne(one, dt, second) {
       alone = one.id;
       spot.visible = true;
@@ -221,7 +271,7 @@ export function createTryOutStage(
       const extent = { ...reaches.get(one.id)!.alone, spots: [{ x: 0, z: 0 }] };
       draw([one], dt, second, extent, { yaw: 0, pitch: LOOK_DOWN });
     },
-    showPlay(all, dt, second, way) {
+    showPlay(all, dt, second, way, now) {
       alone = null;
       spot.visible = false;
       show.showEdge(true);
@@ -234,9 +284,12 @@ export function createTryOutStage(
         halfWideM: Math.max(...reach.map((r) => r.halfWideM)),
         spots: PLAY_SPOTS,
       };
-      draw(all, dt, second, extent, way);
+      draw(all, dt, second, extent, way, now);
     },
-    jump: () => show.jump(),
+    jump() {
+      show.jump();
+      for (const figure of acted.values()) figure.jump();
+    },
     partAt(clientY) {
       const neck = performers.get(alone ?? "")?.sheet.layout.neck ?? 0;
       return clientY < yOf(own(1 - neck)) ? "head" : "body";

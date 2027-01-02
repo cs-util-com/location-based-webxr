@@ -130,6 +130,8 @@ describe("what is remembered", () => {
     const { moved } = readKeptPage(text(0));
     expect(moved).toEqual({ walking: place(48), hurt: place(0) });
     expect(readKeptPage(text(330)).moved.walking).toEqual(place(18));
+    // The first page whose place turned it still wrote version 1.
+    expect(readKeptPage(text(48)).moved.walking).toEqual(place(48));
     keepPage(localStorage, { moved, strength: 1 });
     expect(keptPage(localStorage).moved).toEqual(moved);
     keepPage(localStorage, { moved: { walking: place(0) }, strength: 1 });

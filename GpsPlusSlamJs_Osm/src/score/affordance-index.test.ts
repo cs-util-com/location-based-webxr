@@ -21,6 +21,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  cellToBoundary,
   cellToChildren,
   cellToLatLng,
   cellToParent,
@@ -238,6 +239,37 @@ describe("a tile arriving late", () => {
     // tile would never be scored — the exact silent staleness this guards.
     const result = index.update(HOME);
     expect(result.scored.length).toBeGreaterThan(0);
+  });
+
+  // Why this test matters: some chunks of a tile lie outside its box, because the
+  // cells of a level stick out of the cell above them. One that was drawn while
+  // the tile did not load is kept as empty. If it stays when the tile comes, that
+  // ground is taken for bare for as long as the page is open.
+  it("invalidates its own chunks that lie outside its box", () => {
+    const { tile: name } = tile(HOME, []);
+    const corners = cellToBoundary(name);
+    const lats = corners.map(([lat]) => lat);
+    const lngs = corners.map(([, lng]) => lng);
+    const outside = cellToChildren(name, SCORE_CHUNK_RES).find((chunk) => {
+      const at = cellToBoundary(chunk);
+      return (
+        at.every(([lat]) => lat > Math.max(...lats)) ||
+        at.every(([lat]) => lat < Math.min(...lats)) ||
+        at.every(([, lng]) => lng > Math.max(...lngs)) ||
+        at.every(([, lng]) => lng < Math.min(...lngs))
+      );
+    });
+    if (outside === undefined) throw new Error("no chunk outside the box");
+    const at = positionIn(outside);
+    const cell = latLngToCell(at.lat, at.lng, AFFORDANCE_RES);
+    const index = new AffordanceIndex({ table: TABLE });
+    index.update(at);
+    expect(index.cellState(cell).state).toBe("empty");
+
+    const late = tile(HOME, [patch(1, at, { landuse: "grass" })]);
+    expect(index.acceptTile(late)).toContain(outside);
+    index.update(at);
+    expect(index.cellState(cell).state).toBe("scored");
   });
 
   it("does not invalidate chunks a distant tile cannot affect", () => {

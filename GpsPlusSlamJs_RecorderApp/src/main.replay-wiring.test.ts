@@ -3,13 +3,13 @@
  * Integration tests for the replay mode wiring in main.ts.
  *
  * Why these tests matter:
- * These tests verify the glue layer — the replay handler functions that connect
- * the replay UI, session browser, and replay orchestrator. Without these tests,
- * the wiring correctness would only be verifiable via manual E2E testing.
+ * These tests verify the glue between the start screen's list of recordings
+ * and the replay orchestrator. Without them, the wiring correctness would only
+ * be verifiable in a browser.
  *
  * Key acceptance criteria tested:
- * - Session browser → zip bytes → startReplayMode data flow
- * - Replay scenario/session selection populates UI correctly
+ * - Chosen recording -> zip bytes -> startReplayMode data flow
+ * - A device without AR says so and offers the older recordings
  * - During a replay, navigation, the HUD menu and the debug wheel read the
  *   live store, not the replay controller's
  */
@@ -23,15 +23,24 @@ import './test-utils/main-module-stubs';
 const { liveStore, replayStore, controller, wired } = vi.hoisted(() => {
   const storeOf = (isRecording: boolean) => ({
     dispatch: vi.fn(),
-    getState: vi.fn(() => ({ recording: { isRecording } })),
+    getState: vi.fn(() => ({
+      recording: { isRecording },
+      routing: { currentScreen: 'setup' },
+      startScreen: { older: { ignoreLoopClosures: false } },
+    })),
     subscribe: vi.fn(() => () => {}),
   });
   const replayStore = storeOf(true);
   const wired: {
     navigationStore?: () => unknown;
     menu?: { isRecording: () => boolean };
+    start?: {
+      replay: (id: number) => Promise<void>;
+      actions: { enterAr: () => Promise<void> };
+    };
     wheel?: { store: unknown };
     sunCheck?: { store: unknown };
+    permissionsChanged?: (result: unknown) => void;
   } = {};
   return {
     liveStore: storeOf(false),
@@ -48,6 +57,18 @@ const { liveStore, replayStore, controller, wired } = vi.hoisted(() => {
 // Mock all the heavy dependencies to isolate the wiring logic
 vi.mock('./replay/replay-mode', () => ({
   startReplayMode: vi.fn(() => Promise.resolve(controller)),
+}));
+// The start screen's own drawing has its tests; here it hands back what a tap
+// on "Replay" does.
+vi.mock('./ui/start-screen-mount', () => ({
+  mountStart: vi.fn((deps: NonNullable<typeof wired.start>) => {
+    wired.start = deps;
+    return null;
+  }),
+}));
+const { entryOf } = vi.hoisted(() => ({ entryOf: vi.fn() }));
+vi.mock('./ui/older-recordings', () => ({
+  createOlderRecordings: () => ({ entryOf, stop: vi.fn() }),
 }));
 vi.mock('./ui/hud-overflow-menu', () => ({
   // Read by the `keepOut` that main.ts hands over; a missing export throws.
@@ -85,25 +106,16 @@ vi.mock('./ui/hud', () => ({
   updateStatus: vi.fn(),
   updateArInfo: vi.fn(),
   updateGpsInfo: vi.fn(),
-  populateScenarios: vi.fn(),
   showRecordingControls: vi.fn(),
   hideRecordingControls: vi.fn(),
-  validateEnterButton: vi.fn(),
-  updatePermissionStatus: vi.fn(),
-  setPermissionsReady: vi.fn(),
-  setSaveLocationSelected: vi.fn(),
-  setFolderImportExpanded: vi.fn(),
-  setFolderImportProgress: vi.fn(),
-  updateFolderStatus: vi.fn(),
-  updateSaveStatus: vi.fn(),
   updateSyncStatus: vi.fn(),
   resetUIForNewRecording: vi.fn(),
   showSetupModal: vi.fn(),
+  hideSetupModal: vi.fn(),
   updateRefPointButtonLabel: vi.fn(),
   setNewRefPointButtonVisible: vi.fn(),
   updateTrackingQuality: vi.fn(),
   hideTrackingQuality: vi.fn(),
-  showUnsupportedPlatformNotice: vi.fn(),
 }));
 vi.mock('./ui/toast', () => ({
   initToast: vi.fn(),
@@ -211,48 +223,54 @@ vi.mock('./state/recording-options', () => ({
 }));
 
 // Import after all mocks are set up
-import { checkAllPermissions } from 'gps-plus-slam-app-framework/sensors/permission-checker';
+import {
+  checkAllPermissions,
+  subscribePermissionChanges,
+} from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import { stopGpsWatch } from 'gps-plus-slam-app-framework/sensors/gps';
-import { initReplayUI, switchToReplayMode } from './ui/replay-ui';
-import { updateStatus, showUnsupportedPlatformNotice } from './ui/hud';
+import { initReplayUI } from './ui/replay-ui';
+import { hideSetupModal, showError, updateStatus } from './ui/hud';
+import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
+import {
+  initialStartScreenState,
+  permissionsRead,
+  scanGivenUp,
+  startScreenReducer,
+} from './state/start-screen-slice';
 import { initNavigation } from './ui/navigation';
 import { startReplayMode } from './replay/replay-mode';
-import { getReadFolderHandle } from './storage/external-file-storage';
-import { listSessionZipsInScenario } from './storage/recording-discovery';
 
 // The debug wheel mounts only with `?debug=1`, read when main.ts starts.
 window.history.replaceState(null, '', '/?debug=1');
 
-/** The replay UI's entry points, as main.ts handed them over. */
-interface ReplayUiCallbacks {
-  onScenarioChange: (name: string) => void;
-  onSessionSelect: (index: number) => void;
-  onStartReplay: (speed: number) => void;
-}
-let replayUi: ReplayUiCallbacks | undefined;
-vi.mocked(initReplayUI).mockImplementation((callbacks) => {
-  replayUi = callbacks;
-});
 vi.mocked(initNavigation).mockImplementation((_handlers, getStore) => {
   wired.navigationStore = getStore as () => unknown;
 });
 
+vi.mocked(subscribePermissionChanges).mockImplementation((onChange) => {
+  wired.permissionsChanged = onChange as (result: unknown) => void;
+  return { unsubscribe: vi.fn() };
+});
+
+const NO_AR = {
+  webxr: { supported: false },
+  geolocation: { granted: false },
+  camera: { granted: false },
+  deviceOrientation: { granted: false },
+  allMandatoryReady: false,
+};
+
 /** Start the page on a browser without WebXR, so it enters replay mode. */
-async function startPageInReplayMode(): Promise<ReplayUiCallbacks> {
-  (checkAllPermissions as Mock).mockResolvedValue({
-    webxr: { supported: false },
-    geolocation: { granted: false },
-    camera: { granted: false },
-    deviceOrientation: { granted: false },
-    allMandatoryReady: false,
-  });
+async function startPageInReplayMode(): Promise<void> {
+  (checkAllPermissions as Mock).mockResolvedValue(NO_AR);
   // Dynamically import main to trigger the main() call (once per file).
   await import('./main');
   // 15 s: the dynamic main.ts import above transitively pulls in three.js
   // and the framework, which under full-suite parallel load alone can take
-  // several seconds; 3 s still timed out spuriously (2026-07-02).
-  await vi.waitFor(() => expect(replayUi).toBeDefined(), { timeout: 15_000 });
-  return replayUi!;
+  // several seconds.
+  await vi.waitFor(() => expect(wired.start).toBeDefined(), {
+    timeout: 15_000,
+  });
 }
 
 describe('main.ts replay mode wiring', () => {
@@ -282,24 +300,15 @@ describe('main.ts replay mode wiring', () => {
       // Simulate WebXR not available
       await startPageInReplayMode();
 
-      // Wait for the async main() to reach its replay branch. Poll for the signal
-      // instead of a fixed `setTimeout(100)` — that fixed wait was flaky under
-      // full-suite scheduling load (it passed in isolation but intermittently
-      // failed when the whole unit suite ran). Once switchToReplayMode is called,
-      // the rest of the replay-branch calls below have already run synchronously.
-      // 15 s: the dynamic main.ts import above transitively pulls in three.js and
-      // the framework, which under full-suite parallel load alone can take
-      // several seconds — 3 s still timed out spuriously (2026-07-02).
-      await vi.waitFor(() => expect(switchToReplayMode).toHaveBeenCalled(), {
-        timeout: 15_000,
-      });
+      // Poll for the last call of the replay branch instead of a fixed wait;
+      // 15 s as above.
+      await vi.waitFor(
+        () => expect(liveStore.dispatch).toHaveBeenCalledWith(scanGivenUp()),
+        { timeout: 15_000 }
+      );
 
-      // Verify initReplayUI was called with callbacks
       expect(initReplayUI).toHaveBeenCalledWith(
         expect.objectContaining({
-          onScenarioChange: expect.any(Function),
-          onSessionSelect: expect.any(Function),
-          onStartReplay: expect.any(Function),
           onPlayPause: expect.any(Function),
           onSpeedChange: expect.any(Function),
           onCameraToggle: expect.any(Function),
@@ -308,15 +317,16 @@ describe('main.ts replay mode wiring', () => {
 
       // Verify status updated for replay mode
       expect(updateStatus).toHaveBeenCalledWith(
-        expect.stringContaining('Replay Mode')
+        expect.stringContaining('Replay mode')
       );
 
-      // The prominent unsupported-platform notice must be revealed so the user
-      // understands *why* recording is off (typically iOS) instead of a silent
-      // drop into replay mode.
-      expect(showUnsupportedPlatformNotice).toHaveBeenCalled();
+      // The start screen reads from this that recording is off here, says
+      // why, and offers the older recordings.
+      expect(liveStore.dispatch).toHaveBeenCalledWith(
+        permissionsRead(NO_AR as never)
+      );
 
-      // Bug 5 (SPA audit): GPS warm-up watch must be stopped when entering
+      // The GPS warm-up watch must be stopped when entering
       // replay mode to avoid draining battery on mobile devices.
       expect(stopGpsWatch).toHaveBeenCalled();
     }
@@ -338,26 +348,16 @@ describe('main.ts replay mode wiring', () => {
             arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)),
           }),
       };
-      (getReadFolderHandle as Mock).mockReturnValue({
-        getDirectoryHandle: () => Promise.resolve({}),
+      entryOf.mockReturnValue({
+        filename: 'recording-1.zip',
+        date: null,
+        fileHandle: recording,
       });
-      (listSessionZipsInScenario as Mock).mockResolvedValue([
-        {
-          filename: 'recording-1.zip',
-          date: '2026-01-02',
-          fileHandle: recording,
-        },
-      ]);
-      const ui = await startPageInReplayMode();
+      await startPageInReplayMode();
 
-      ui.onScenarioChange('park');
-      await vi.waitFor(() =>
-        expect(listSessionZipsInScenario).toHaveBeenCalled()
-      );
-      await Promise.resolve();
-      ui.onSessionSelect(0);
-      ui.onStartReplay(1);
-      await vi.waitFor(() => expect(controller.play).toHaveBeenCalledWith(1));
+      await wired.start!.replay(7);
+      expect(entryOf).toHaveBeenCalledWith(7);
+      expect(controller.play).toHaveBeenCalledWith(1);
       expect(startReplayMode).toHaveBeenCalledTimes(1);
 
       expect(wired.navigationStore?.()).toBe(liveStore);
@@ -365,6 +365,101 @@ describe('main.ts replay mode wiring', () => {
       expect(wired.menu?.isRecording()).toBe(false);
       expect(wired.wheel?.store).toBe(liveStore);
       expect(wired.sunCheck?.store).toBe(liveStore);
+    }
+  );
+
+  // Why this test matters: the permissions are checked again whenever the page
+  // gets the focus. Once the page gave up recording, a check that now finds AR
+  // must not say "Ready" above a page that only replays.
+  it(
+    'does not say it is ready once it gave up recording',
+    { timeout: 30_000 },
+    async () => {
+      await startPageInReplayMode();
+      await vi.waitFor(() => expect(wired.permissionsChanged).toBeDefined(), {
+        timeout: 15_000,
+      });
+      const before = liveStore.getState();
+      const checkedWith = (recordingGivenUp: boolean) => {
+        vi.mocked(updateStatus).mockClear();
+        liveStore.getState.mockReturnValueOnce({
+          ...before,
+          startScreen: { ...initialStartScreenState, recordingGivenUp },
+        } as never);
+        wired.permissionsChanged!({ ...NO_AR, allMandatoryReady: true });
+      };
+
+      checkedWith(true);
+      expect(updateStatus).not.toHaveBeenCalled();
+      checkedWith(false);
+      expect(updateStatus).toHaveBeenCalledWith('Ready - Configure scenario');
+    }
+  );
+
+  // Why this test matters: a long recording loads for seconds, with the start
+  // screen still there. A second replay, AR or a recording started meanwhile
+  // would run in the same page beside the first.
+  it(
+    'starts nothing else while a recording is loading, and frees the screen when that fails',
+    { timeout: 30_000 },
+    async () => {
+      await startPageInReplayMode();
+      const main = await import('./main');
+      let start = initialStartScreenState;
+      const before = liveStore.getState();
+      const state = () => ({ ...before, startScreen: start });
+      liveStore.getState.mockImplementation(state);
+      liveStore.dispatch.mockImplementation(
+        (action: Parameters<typeof startScreenReducer>[1]) => {
+          start = startScreenReducer(start, action);
+        }
+      );
+      let fail!: (err: Error) => void;
+      entryOf.mockReturnValue({
+        filename: 'long.zip',
+        date: null,
+        fileHandle: {
+          getFile: () => new Promise((_, reject) => (fail = reject)),
+        },
+      });
+
+      const first = wired.start!.replay(7);
+      expect(start.replay).toBe('loading');
+      await wired.start!.replay(8);
+      expect(entryOf).toHaveBeenCalledExactlyOnceWith(7);
+      await expect(main.handleEnterARForTesting()).rejects.toThrow(
+        'Loading the recording.'
+      );
+      // Refused, so the start screen stays with the reason.
+      await wired.start!.actions.enterAr();
+      expect(hideSetupModal).not.toHaveBeenCalled();
+      await main.handleStartTapForTesting();
+      expect(showError).toHaveBeenLastCalledWith('Loading the recording.');
+      expect(initAR).not.toHaveBeenCalled();
+
+      fail(new Error('broken'));
+      await first;
+      expect(start.replay).toBe('none');
+      expect(start.problem).toContain('could not be replayed');
+
+      entryOf.mockReturnValue({
+        filename: 'good.zip',
+        date: null,
+        fileHandle: {
+          getFile: () =>
+            Promise.resolve({
+              arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)),
+            }),
+        },
+      });
+      await wired.start!.replay(9);
+      expect(controller.play).toHaveBeenCalledTimes(1);
+      expect(start.replay).toBe('none');
+
+      entryOf.mockReturnValue(null);
+      await wired.start!.replay(10);
+      expect(start.replay).toBe('none');
+      expect(start.problem).toContain('no longer there');
     }
   );
 });

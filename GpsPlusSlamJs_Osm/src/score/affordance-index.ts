@@ -68,8 +68,10 @@ import type { Bbox } from "../spatial/clip.js";
 import { mergeTiles } from "../spatial/merge-tiles.js";
 import type { FeatureProvenance } from "../spatial/merge-tiles.js";
 import { featureKey } from "../model/osm-feature.js";
+import { bboxOverlapsPolygon } from "../spatial/bbox-overlap.js";
 import {
   AFFORDANCE_RES,
+  FETCH_RES,
   SCORE_CHUNK_RES,
   SCORE_DISK_MAX_RADIUS,
   SCORE_DISK_RADIUS,
@@ -451,8 +453,13 @@ export class AffordanceIndex {
     const bbox = tileBbox(tile.tile);
     const invalidated: string[] = [];
     for (const [chunk, scored] of this.chunks) {
-      const overlaps = bboxesIntersect(bbox, chunkBbox(chunk));
-      if (!overlaps && !scored.tiles.includes(tile.tile)) continue;
+      // Its own chunks as well: some lie outside its box, because the cells of a
+      // level stick out of the cell above them.
+      const isAffected =
+        toFetchTile(chunk) === tile.tile ||
+        scored.tiles.includes(tile.tile) ||
+        bboxesIntersect(bbox, chunkBbox(chunk));
+      if (!isAffected) continue;
       this.dropChunk(chunk);
       invalidated.push(chunk);
     }
@@ -820,6 +827,11 @@ export class AffordanceIndex {
       }
     }
     return settledRatingsOf([...missing], final, new Set(this.categories));
+  }
+
+  /** A map tile as it was handed in, or `undefined` while it is not here. */
+  heldTile(tile: string): OsmTileResult | undefined {
+    return this.tiles.get(tile);
   }
 
   /**
@@ -1353,7 +1365,7 @@ function withSortedTags(feature: OsmFeature): OsmFeature {
   return { ...feature, tags: Object.fromEntries(tags) };
 }
 
-function roughBounds(feature: OsmFeature): Bbox | null {
+export function roughBounds(feature: OsmFeature): Bbox | null {
   return boundsOf(rawPositions(feature)) ?? null;
 }
 
@@ -1593,7 +1605,7 @@ function surroundingsOf(box: Bbox): Bbox {
  * A box around a chunk that holds all its cells. It follows from the chunk
  * alone, and it is small: covering costs by the area of the box.
  */
-function ownBoxOf(chunk: string): Bbox {
+export function ownBoxOf(chunk: string): Bbox {
   const box = chunkBbox(chunk);
   return padBboxByAxis(box, leastMarginAt(box));
 }
@@ -1613,6 +1625,33 @@ function tilesAround(chunk: string): string[] {
     (tile) =>
       tile === own || touchAroundTheWorld(groundBoxOf(tile), surroundings),
   );
+}
+
+/**
+ * The tiles whose hexagon touches a box, sorted by id, for what is decided once
+ * and for all: the answer hangs on the box alone, never on which tiles are held.
+ *
+ * Every tile brings all that stands on its own hexagon, so together they know
+ * all that touches the box. The boxes around the hexagons overlap: to go by
+ * them would wait for a further tile on about a third of the ground.
+ *
+ * Two rings around the tile in its middle reach at least 3 km. Of a larger box
+ * the tiles farther out are left out, for everyone alike.
+ */
+export function tilesTouching(box: Bbox): string[] {
+  const lng = (box.west + box.east) / 2;
+  const middle = latLngToCell((box.south + box.north) / 2, lng, FETCH_RES);
+  const isNear = (tile: string): boolean =>
+    bboxOverlapsPolygon(box, [
+      // On 180 degrees a hexagon has corners a turn away from the others.
+      cellToBoundary(tile).map(([y, x]) => ({
+        x: x + 360 * Math.round((lng - x) / 360),
+        y,
+      })),
+    ]);
+  return gridDisk(middle, 2)
+    .filter((tile) => tile === middle || isNear(tile))
+    .sort(compareText);
 }
 
 /** Whether two boxes touch, also when they count longitude a turn apart. */

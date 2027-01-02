@@ -153,6 +153,7 @@ export {
 } from "./roads.js";
 
 export type { BuildPoiOptions, PoiMarker } from "./poi.js";
+export { LAYOUT_REACH_M } from "./furniture-layout.js";
 export { POI_KEYS, buildPoiMarkers, isPoiNode, poiKind } from "./poi.js";
 
 export type { PoiModel } from "./poi-models.js";

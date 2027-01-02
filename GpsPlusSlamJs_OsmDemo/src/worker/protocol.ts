@@ -32,7 +32,6 @@ import type {
   MeshChunk,
   CellExplanation,
   RacingProviderStats,
-  GeoEvent,
   LatLng,
   AreaTiles,
   PoiMarker,
@@ -47,7 +46,7 @@ import type { RoutePoint } from "../agent-route.js";
 import type { CityDetail } from "../city-detail.js";
 import type { DemoSnapshot } from "../demo-pipeline.js";
 import type { WorkerStageTimings } from "../click-timings.js";
-import type { GeoEventStats } from "../geo-event-stats.js";
+import type { GeoEventAnswer } from "../geo-event-stats.js";
 import type { HeightfieldData, OuterRing } from "osm-h3";
 import type { HeapMemory } from "../forest-perf.js";
 import type { RingStatus } from "./ring-cells.js";
@@ -109,6 +108,12 @@ export interface TransferableMesh {
    * be a second source of truth for what a POI is called.
    */
   readonly poi: readonly PoiMarker[];
+  /**
+   * Markers that an earlier cell draws and this one knows better
+   * (`edge-markers.ts`): the page draws them in place of the other cell's, and
+   * does not count them. Absent when there are none.
+   */
+  readonly settledPoi?: readonly PoiMarker[];
   /**
    * Roads (W13), CHUNKED like the plates and for the same reason (W20).
    *
@@ -887,18 +892,15 @@ export interface WorkerCalls {
       readonly overlapMinutes?: number;
     };
     /**
-     * The event AND what finding it cost (W7).
+     * The event, what finding it cost, and the map tile that did not load.
      *
-     * A PAIR RATHER THAN JUST THE EVENT, because the cost is only observable
+     * MORE THAN JUST THE EVENT, because the cost is only observable
      * here: the counters live on the index and the phase timings on the pipeline,
      * both private inside the worker. Returning them is what makes DEC-G7's
      * "benchmark first" possible without a second RPC that would measure a
      * different search.
      */
-    readonly result: {
-      readonly event: GeoEvent;
-      readonly stats: GeoEventStats;
-    };
+    readonly result: GeoEventAnswer;
   };
   /**
    * A walkable route between two positions (stage 4, DEC-R11-16).

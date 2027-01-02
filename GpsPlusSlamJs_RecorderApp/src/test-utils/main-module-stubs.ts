@@ -82,27 +82,21 @@ vi.mock('../ui/navigation', () => ({
 
 vi.mock('../ui/settings-modal', () => ({
   initSettingsModal: vi.fn(),
+  showSettingsModal: vi.fn(),
+  hideSettingsModal: vi.fn(),
 }));
 
 vi.mock('../ui/replay-ui', () => ({
   initReplayUI: vi.fn(),
-  switchToReplayMode: vi.fn(),
-  populateReplayScenarios: vi.fn(),
-  populateReplaySessions: vi.fn(),
   updateReplayProgress: vi.fn(),
   showReplayControls: vi.fn(),
-  hideReplayControls: vi.fn(),
   updatePlayPauseButton: vi.fn(),
   updateCameraModeButton: vi.fn(),
-  enableStartReplay: vi.fn(),
-  disableStartReplay: vi.fn(),
-  isIgnoreLoopClosuresChecked: vi.fn(() => false),
 }));
 
 vi.mock('../storage/recording-discovery', () => ({
   listScenariosFromFolder: vi.fn(),
   extractScenarioNamesFromZips: vi.fn(),
-  discoverScenariosFromZipMetadata: vi.fn(),
   listSessionZipsInScenario: vi.fn(),
 }));
 

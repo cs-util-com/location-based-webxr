@@ -15,13 +15,15 @@
   `AtmosphereHazeOptions.groundLayer` takes any
   `HazeGroundLayer`; without one the haze's shader is unchanged.
 - **`visualization/atmosphere/ground-fog-looks`** (deep import): its looks;
-  `groundFogChoice` reads a switch (`m4`, `m2`, `off`).
+  `groundFogChoice` reads a switch (`m4`, `m2`, `off`); `GROUND_FOG_DRIFT` is how fast the banks
+  and the gaps between them drift.
 - **`visualization/atmosphere/ground-fog-maps`** (deep import): `FOG_EDGE_CELLS`,
   the size of the map that `setEdge` takes.
 - **`utils/measured-point`** (deep import): `errorAlongM`, the expected error of
   a measured point in one direction, read from its new field `covariance`.
   `measurePoint` now raises both when the rays miss the point by more than the
-  assumed aiming error explains.
+  assumed aiming error explains; `good` and `weak` are judged by the new field
+  `placesErrorM`, which is not raised.
 
 ### Changed
 

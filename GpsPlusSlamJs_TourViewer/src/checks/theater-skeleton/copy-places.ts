@@ -170,7 +170,8 @@ export const NEW_PAGE: KeptPage = Object.freeze({
   strength: STRENGTH.start,
 });
 
-/** In the first one the movement itself turned the walk to the side. */
+/** In the first one the movement itself turned the walk to the side, but for
+ *  its last days: there the place did, by just `WALKS_DEG`. */
 const [UNTURNED, VERSION] = [1, 2] as const;
 const KEY = "theater-skeleton-page";
 const FARTHEST = 50;
@@ -199,8 +200,9 @@ export function readKeptPage(text: string | null): KeptPage {
     const one = isJsonObject(moved) ? moved[id] : undefined;
     if (!isPlace(one)) return [];
     const { x, y, turnDeg: kept } = one;
-    const isTurned = version === UNTURNED && id === "walking";
-    const turnDeg = isTurned ? (kept + WALKS_DEG) % 360 : kept;
+    const isOld = version === UNTURNED && id === "walking";
+    const turnDeg =
+      isOld && kept !== WALKS_DEG ? (kept + WALKS_DEG) % 360 : kept;
     return [[id, { x, y, turnDeg }] as const];
   });
   const isStrength =

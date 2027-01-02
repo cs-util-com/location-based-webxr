@@ -14,12 +14,11 @@ import {
 } from './html-fixtures';
 
 describe('html-fixtures', () => {
-  it('ships the WebXR warning, hidden until a capability check fails', () => {
-    // Why: hud.ts finds this element by id at runtime and its unit tests build
-    // their own markup, so only this reads the page that actually ships.
-    expect(extractElementById('webxr-warning')).toMatch(
-      /class="[^"]*\bhidden\b/
-    );
+  it('ships the start screen with its main button disabled', () => {
+    // Why: until the scripts run nothing is known, and a button that does
+    // nothing yet must not look ready.
+    expect(extractElementById('start-go')).toMatch(/\bdisabled\b/);
+    expect(extractElementById('start-page')).toMatch(/class="[^"]*\bhidden\b/);
   });
 
   describe('production HTML invariants — Issue 4 (log panel visibility & mobile usability)', () => {

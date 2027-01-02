@@ -172,8 +172,8 @@ const RINGS: readonly number[] = PROGRESSIVE_RADII;
  * Two rules rather than one, because a uniformly-scored field collapses to a
  * single connected component and `buildRegions` — part of stage 5 — would then
  * be measured on the one input it never sees. The stripes put roughly half the
- * ground below the identity threshold, which is the split the corpus histogram
- * shows (Cologne 43.7 % at exactly zero, Heidelberg 40.4 %).
+ * ground below the identity threshold, close to what real
+ * town ground shows.
  */
 const TABLE = parseRuleTable(
   [

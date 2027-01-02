@@ -15,8 +15,10 @@ can be dropped afterwards.
     the circle from the rules. It may take numbers from the row.
 - `findSpots(setup, field, facts, { everyKind? }): SpotsAnswer`
   - `{ known: true, found }`: plain data for `Allocation.learn`.
-  - `{ known: false, unratedCells, unslopedCells }`: small cells `facts` knows
-    nothing about yet. Nothing was decided.
+  - `{ known: false, unratedCells, unslopedCells, unknownHouses }`: small cells
+    `facts` knows nothing about yet, and whether a house was asked for that is
+    not known yet. Nothing was decided. The house map names the tiles it needs
+    (`takeMissingTiles`).
   - Throws `RangeError` for what no app can mean: a seed that is no finite
     number, a rating that is none, a slope that is none or below 0, a number of a
     row outside of 0 to below 1, and what `outlineShape` throws for an outline
@@ -44,10 +46,13 @@ can be dropped afterwards.
 - They do depend on everything else, so whoever stores them keys them by all of
   it: the version of this package, the rating table and its columns, the contents
   of the map tiles, the grid, the seed, `rowFor` and `outlineFor`, `isKeptFree`,
-  the slopes, and of each kind its name, `groundSizeM`, `ratingColumn`,
+  the slopes, whether `houses` were given, and of each kind its name, `groundSizeM`, `ratingColumn`,
   `minRating`, `maxSlopePercent` and `bestGroundFirst`.
 - A slope is asked for only for kinds with a `maxSlopePercent`. A slope that
   is not known leaves the whole field open: it is never taken for flat.
+- Houses are asked for once all ratings and slopes are known. One that is not
+  known leaves the whole field open too. All kinds are looked at first, so that
+  the tiles for all of them are named in one go.
 
 ## Examples
 
@@ -62,6 +67,6 @@ if (answer.known) allocation.learn(answer.found);
 
 `wishes.test.ts`: what stored spots depend on, nothing is asked for a field
 nobody wants, promises look
-everywhere, unknown ground, plain data, replaced rows and grounds, renamed
+everywhere, unknown ground and houses, plain data, replaced rows and grounds, renamed
 kinds, wrong ratings, slopes, rows and seeds, the limit of 16 with and without
 promises.

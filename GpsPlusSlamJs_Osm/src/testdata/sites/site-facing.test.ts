@@ -13,7 +13,7 @@ import { loadSite } from "../../test-utils/load-fixtures.js";
  * things, and a sign error turns every object its back to the path without
  * failing anything. So the objects whose `direction` a mapper wrote down are
  * asked what the rule would have said without it. The corpus holds only nine,
- * enough to catch a sign; `facing.ts.md` has the count over ten cities.
+ * enough to catch a sign; `facing.ts.md` has the count over 81 cities.
  */
 describe("the facing rule against mapped directions", () => {
   it("is right for more than half, where chance gives a quarter", () => {

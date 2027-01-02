@@ -16,7 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GeoEvent } from "osm-h3";
 
 import { createGeoEventCycle } from "./geo-event-cycle.js";
-import type { GeoEventStats } from "./geo-event-stats.js";
+import type { GeoEventAnswer, GeoEventStats } from "./geo-event-stats.js";
 import { createDemoStore, selectOsmView } from "./osm-store.js";
 
 const COLOGNE = { lat: 50.9413, lng: 6.9583 };
@@ -29,7 +29,6 @@ const STATS: GeoEventStats = {
   heatLookups: 2450,
   chunksPinnedPeak: 1330,
   pinnedOverCap: 842,
-  deriveMs: 12,
   ensureMs: 4820,
   climbMs: 391,
 };
@@ -57,7 +56,7 @@ function setup() {
       now: number;
       overlapMinutes?: number;
     };
-    answer: (value: GeoEvent) => void;
+    answer: (value: GeoEvent, missingTile?: string) => void;
     fail: (error: unknown) => void;
   }[] = [];
   const setBusy = vi.fn();
@@ -68,17 +67,15 @@ function setup() {
     actions: demo.actions,
     worker: {
       call: (_kind, payload) =>
-        new Promise<{ event: GeoEvent; stats: GeoEventStats }>(
-          (resolve, reject) => {
-            calls.push({
-              payload,
-              answer: (event) => {
-                resolve({ event, stats: STATS });
-              },
-              fail: reject,
-            });
-          },
-        ),
+        new Promise<GeoEventAnswer>((resolve, reject) => {
+          calls.push({
+            payload,
+            answer: (event, missingTile) => {
+              resolve({ event, stats: STATS, missingTile });
+            },
+            fail: reject,
+          });
+        }),
     },
     setBusy,
     republish,
@@ -168,6 +165,72 @@ describe("createGeoEventCycle", () => {
     // the one already on the map, and taking it down would make a transient
     // Overpass error look like the event had expired.
     expect(heldEvent()).not.toBeUndefined();
+  });
+
+  it("keeps the quest on the map when a map tile did not load and nothing was found", async () => {
+    // WHY THIS TEST MATTERS. The search ends without a rejection when a tile of
+    // the player's own ground does not load. Published like any empty answer, it
+    // took a good quest off the map and claimed there was none nearby, for what
+    // was only a failed download.
+    const { store, actions, find, calls, heldEvent, republish } = setup();
+    const before = eventWith(1);
+    store.dispatch(actions.geoEventFound(before));
+
+    const pending = find();
+    calls[0]?.answer(eventWith(0), "8928308280fffff");
+    await pending;
+
+    expect(heldEvent()).toBe(before);
+    expect(republish).not.toHaveBeenCalled();
+    expect(selectOsmView(store.getState()).loading).toEqual({
+      phase: "error",
+      message: "geo-event incomplete: a map tile did not load, try again",
+    });
+  });
+
+  it("shows a neighbour's quest and still says that a map tile did not load", async () => {
+    // The refresh behind the search writes the same state, and a message before
+    // it would replace the toast of the quest.
+    const { store, actions, find, calls, heldEvent, republish } = setup();
+    republish.mockImplementation(() => {
+      store.dispatch(actions.snapshotReady({ cells: [] } as never));
+      return Promise.resolve();
+    });
+
+    const pending = find();
+    const found = eventWith(1);
+    calls[0]?.answer(found, "8928308280fffff");
+    await pending;
+
+    expect(heldEvent()).toBe(found);
+    expect(republish).toHaveBeenCalledTimes(1);
+    expect(selectOsmView(store.getState()).loading.message).toBe(
+      "geo-event incomplete: a map tile did not load, try again",
+    );
+  });
+
+  it("says nothing about a missing tile when the category changes in the refresh", async () => {
+    // The new category's search is on its way, and this message is not its own.
+    const { store, actions, find, calls, republish } = setup();
+    republish.mockImplementation(() => {
+      store.dispatch(actions.categoryChanged("battleArea"));
+      return Promise.resolve();
+    });
+    const pending = find();
+    calls[0]?.answer(eventWith(1), "8928308280fffff");
+    await pending;
+    expect(republish).toHaveBeenCalledTimes(1);
+    expect(selectOsmView(store.getState()).loading.phase).not.toBe("error");
+  });
+
+  it("says nothing about a missing tile of a category that was left", async () => {
+    // The message would describe a search that the user has given up.
+    const { store, actions, find, calls } = setup();
+    const pending = find();
+    store.dispatch(actions.categoryChanged("battleArea"));
+    calls[0]?.answer(eventWith(0), "8928308280fffff");
+    await pending;
+    expect(selectOsmView(store.getState()).loading.phase).not.toBe("error");
   });
 
   it("survives a thrown non-Error", async () => {

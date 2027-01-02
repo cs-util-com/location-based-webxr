@@ -35,6 +35,12 @@ const SOFT_M = 500;
 /** It leaves as the camera rises between these heights, metres. */
 const LEAVES = Object.freeze({ fromM: 3000, toM: 12_000 });
 
+/**
+ * One step never drifts longer than this, s. A page that draws only on demand may
+ * rest for minutes, and by its clock the banks would then jump by kilometres.
+ */
+const DRIFT_MAX_STEP_S = 0.25;
+
 /** How much of it is drawn from a height over the city. */
 export function groundFogShareAt(heightM: number): number {
   const { fromM, toM } = LEAVES;
@@ -91,7 +97,10 @@ export interface GroundFog {
   }): void;
   /** In each frame that draws the land around the city, after `follow`. */
   matchLand(frame: GroundFogLandFrame): void;
-  /** Moves the banks on to a shown frame's time, ms; it asks for no frame. */
+  /**
+   * Moves the banks on by the time since the last call, a quarter of a second at
+   * most; `atMs` is the shown frame's time. It asks for no frame.
+   */
   drift(atMs: number): void;
   /** Other heights may be there now; they are read after a short quiet. */
   landChanged(): void;
@@ -154,6 +163,7 @@ export function createGroundFog(
     maps.setLand(heights);
     landSquare.set(x, z, FOG_LAND_HALF_M);
   });
+  let driftedAtMs: number | undefined;
   let hasCity = false;
   /** By the camera's height alone. */
   let seen = 0;
@@ -197,7 +207,10 @@ export function createGroundFog(
       globeFrom.copy(nearFromWorld);
     },
     drift(atMs) {
-      if (!still) time.value = atMs / 1000;
+      if (still) return;
+      const seconds = (atMs - (driftedAtMs ?? atMs)) / 1000;
+      driftedAtMs = atMs;
+      if (seconds > 0) time.value += Math.min(seconds, DRIFT_MAX_STEP_S);
     },
     landChanged: () => land.changed(),
     placeChanged: () => land.forget(),

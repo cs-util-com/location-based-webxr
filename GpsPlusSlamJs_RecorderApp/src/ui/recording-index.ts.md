@@ -14,7 +14,7 @@ The index lives in memory only, with no disk cache.
   - Legacy fallback: when `entry.h3Cells` is `undefined`, reads the GPS path (`loadGpsPathFromBlob`, device fixes only: a scanned code's synthetic votes are no walk) and derives coverage (`gpsPathToCoverageCells`) **in memory**.
 - `streamRecordingIndex(rootHandle, handlers): Promise<void>` - **progressive** variant. Discovers all recordings, reports the count via `handlers.onTotal`, then emits each via `handlers.onRecording` as its coverage resolves: metadata-present recordings first (no I/O, effectively instant), then legacy recordings backfilled with bounded concurrency. `handlers.onProgress` fires after each emission with a monotonic `{ done, total }`. An optional `handlers.signal` (`AbortSignal`) aborts the run: no further emissions, and the legacy backfill stops pulling new zips. This is what lets the map mount immediately and stream tours in.
   - `IndexProgress` — `{ done: number; total: number }`.
-  - `StreamRecordingIndexHandlers` — `{ onTotal?; onRecording; onProgress?; signal? }`.
+  - `StreamRecordingIndexHandlers` — `{ onTotal?; onRecording; onProgress?; signal?; ready? }`. `ready` is awaited before each zip is opened, in the discovery and in the backfill, so a caller can hold the run; its rejection ends the run.
 - `buildRecordingIndex(rootHandle): Promise<RecordingCoverage[]>` — a thin `await`-all wrapper over `streamRecordingIndex` for non-progressive callers and tests. Resolves every recording before returning, flat across scenarios. Order follows the stream: metadata-present recordings first, then legacy ones.
 
 ## Invariants & assumptions

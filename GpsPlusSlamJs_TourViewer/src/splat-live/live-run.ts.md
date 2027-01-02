@@ -8,7 +8,7 @@ left it.
 ## Public API
 
 - `createLiveRun(deps) -> { open(file, scan?), lookAgain(), choose(pieces), name(), resume(), pause(), goOn(), goodEnough(),
-hidden(), saved(), startAr(request), pack(), files(), stepAside(), comeForward(), pictureLost(),
+sharpen(), switchSplat(), hidden(), saved(), startAr(request), pack(), files(), stepAside(), comeForward(), pictureLost(),
 dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   stored with the run. `lookAgain()` looks once more for a run that another tab had or left. `stepAside()` gives the picture away: the view goes, the run stays as it is.
   `comeForward()` makes the view anew with the newest splat and never rejects; a piece that has yet
@@ -59,8 +59,36 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   it, as often as the keeper takes it; at once at Pause, when the page is hidden, at a
   failure and at the end of each piece. `saved()` ends that, but it does nothing while
   pieces are still to be made: after a save from the pause, or after a stop. For a run of a scan it calls `scanDone(scan)` first:
-  a crash in between leaves the run, which can be saved again. It does not call it where the file has
+  a crash in between leaves the run, which can be saved again. **Of two splats a save takes the shown one:** while
+  the other is in no file, `saved()` only notes which one is (`savedOne`), and the stored run, the photos and
+  the scan stay. What is in a file is asked of the store alone (`unsaved`), so what the card says and what is let
+  go of are one answer. It does not call it where the file has
   fewer splats than the walk has pieces ("Only the first", or a piece that was left out). Without a `keeper` nothing is stored.
+- **`sharpen()` goes on with a finished splat** in a plan twice as long (`run-plan.ts`), with the
+  same photos and positions, in a new worker. It is offered with its minutes at the first run's own
+  speed, the renewals of the picture counted in. While splats are still moved the countdown never
+  goes below that price: the steps get slower on the way.
+  - **The first splat is kept as its finished file,** in memory and on the disk (`run-keeper.ts`),
+    never as a second trainer: 248 bytes a splat, so 62 MB for 250,000. The longer run's newest
+    splat is held in the same way, so there are three such files at most while it works, with the
+    one that is on its way.
+  - Whatever ends it early (a failure, a lost picture, no card) turns the page back to the first
+    splat. A picture of it that arrives after its end changes nothing.
+  - A lost picture takes neither of two finished splats: both can still be turned to and saved.
+  - At its end both are there; `switchSplat()` turns the picture, and with it what `pack()` and
+    `files()` give. The log has both scores.
+  - At its end the longer splat stays in the picture only if its score is higher than the first one's; else the
+    first one comes back into it. A run that comes back with both over shows the one that is in no file yet,
+    else the better one.
+  - Ended early or failed, it can go on from its newest splat. Its steps do not count for the
+    device's pace.
+  - A longer run that came back shows its newest splat. **Where one of the two cannot be shown, the other one is,**
+    and both can still be reached and saved. So it is at the end of the longer run, too.
+  - A sharper splat that the storage names and does not give is logged and told; `saved()` then notes the first one
+    as saved and lets go of nothing. Only a new longer run's first splat or another recording's takes its place.
+  - **Not offered:** while the first splat is only in memory, for several pieces (the photos of those that are over are let go, and the
+    recording leaves the storage once all were begun), with `beside=ar`, without a card, and where the photos are gone: after the
+    whole save of a run that came back, and for a finished run stored by an older version of the page.
 - What can be saved are the finished pieces, while the run is held; and once it is over also
   the newest splat the picture showed of the piece in progress. During AR nothing is shown; the newest splat is shown,
   and can be saved, once the camera is gone.
@@ -87,6 +115,7 @@ the session.
 
 ## Tests
 
+`live-sharper.test.ts`: a finished splat that is made sharper, each way it can go wrong, and a reload in between.
 `live-walk.test.ts`: several pieces, on a storage in memory: the question, their turns, a
 failed one, a fault that is no piece's, Save now, a crash in and between them, a full storage, the time, the export.
 `live-of-scan.test.ts`: the run of a scan, and that only a whole save lets it go. `live-return.test.ts`: a run of one piece that came back. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
