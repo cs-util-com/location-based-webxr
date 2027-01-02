@@ -11,7 +11,7 @@
  */
 
 /** Clamps to 0..1; NaN and infinities read as 0. */
-function clamp01(v: number): number {
+export function clamp01(v: number): number {
   if (!Number.isFinite(v)) return 0;
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }

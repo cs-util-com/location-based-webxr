@@ -44,6 +44,7 @@ import type { NearModelBuilder } from "./near-models.js";
 import { isTrackKind } from "./rail-tracks.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 import { isRoad, roadWidthM } from "./roads.js";
+import { clamp01 } from "./srgb.js";
 import { mixedBits } from "./stable-jitter.js";
 
 export interface DryPlantOptions {
@@ -104,8 +105,6 @@ interface Country {
   readonly density: number;
   readonly mix: Mix;
 }
-
-const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 
 /**
  * What grows at a place. CACTI ARE AMERICAN, and the tall ones need winters
