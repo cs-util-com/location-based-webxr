@@ -207,22 +207,30 @@ function wallsOf(volume: BuildingVolume, root: string): Wall[] {
 /** All walls by map cell, to find what a wall touches. */
 class WallGrid {
   private readonly cells = new Map<number, Wall[]>();
+  private readonly cellsOf = new Map<Wall, readonly number[]>();
+  /** The wall each was last found for, so that none is found twice. */
+  private readonly foundFor = new Map<Wall, Wall>();
 
   add(wall: Wall): void {
-    for (const key of cellsAlong(wall)) {
+    const cells = cellsAlong(wall);
+    this.cellsOf.set(wall, cells);
+    for (const key of cells) {
       const list = this.cells.get(key);
       if (list === undefined) this.cells.set(key, [wall]);
       else list.push(wall);
     }
   }
 
-  /** The walls near `wall` along it, some of them more than once. */
+  /** The walls near `wall` along it, each once. */
   along(wall: Wall): Wall[] {
     const found: Wall[] = [];
-    for (const key of cellsAlong(wall)) {
-      for (const other of this.cells.get(key) ?? []) {
+    for (const key of this.cellsOf.get(wall) ?? []) {
+      for (const other of this.cells.get(key)!) {
         const turn = wall.nx * other.nx + wall.nz * other.nz;
-        if (Math.abs(turn) > PARALLEL && other !== wall) found.push(other);
+        if (Math.abs(turn) <= PARALLEL || other === wall) continue;
+        if (this.foundFor.get(other) === wall) continue;
+        this.foundFor.set(other, wall);
+        found.push(other);
       }
     }
     return found;
@@ -233,8 +241,8 @@ class WallGrid {
  * The cells a wall runs through, widened by the shared gap. Cut into pieces
  * of a cell's length, so a long slanted wall does not claim its whole box.
  */
-function cellsAlong(wall: Wall): Set<number> {
-  const cells = new Set<number>();
+function cellsAlong(wall: Wall): number[] {
+  const cells: number[] = [];
   const steps = Math.max(1, Math.ceil(wall.length / CELL_M));
   const dx = (wall.bx - wall.ax) / steps;
   const dz = (wall.bz - wall.az) / steps;
@@ -243,13 +251,11 @@ function cellsAlong(wall: Wall): Set<number> {
     const z = wall.az + k * dz;
     const toX = cellOf(Math.max(x, x + dx) + SHARED_GAP_M);
     const toZ = cellOf(Math.max(z, z + dz) + SHARED_GAP_M);
+    const fromZ = cellOf(Math.min(z, z + dz) - SHARED_GAP_M);
     for (let cx = cellOf(Math.min(x, x + dx) - SHARED_GAP_M); cx <= toX; cx++) {
-      for (
-        let cz = cellOf(Math.min(z, z + dz) - SHARED_GAP_M);
-        cz <= toZ;
-        cz++
-      ) {
-        cells.add(cx * CELLS_ACROSS + cz);
+      for (let cz = fromZ; cz <= toZ; cz++) {
+        const key = cx * CELLS_ACROSS + cz;
+        if (!cells.includes(key)) cells.push(key);
       }
     }
   }
@@ -258,24 +264,29 @@ function cellsAlong(wall: Wall): Set<number> {
 
 const cellOf = (m: number): number => Math.floor(m / CELL_M);
 
-/** How `other` lies to the parallel `wall`: the stretch it takes, and its distance. */
-function beside(
-  wall: Wall,
-  other: Wall,
-): { readonly from: number; readonly to: number; readonly gaps: Span } {
-  const dx = (wall.bx - wall.ax) / wall.length;
-  const dz = (wall.bz - wall.az) / wall.length;
-  const along = (x: number, z: number): number =>
-    (x - wall.ax) * dx + (z - wall.az) * dz;
-  const off = (x: number, z: number): number =>
-    (x - wall.ax) * wall.nx + (z - wall.az) * wall.nz;
-  const [a, b] = [along(other.ax, other.az), along(other.bx, other.bz)];
-  const [p, q] = [off(other.ax, other.az), off(other.bx, other.bz)];
-  return {
-    from: Math.max(0, Math.min(a, b)),
-    to: Math.min(wall.length, Math.max(a, b)),
-    gaps: p < q ? [p, q] : [q, p],
-  };
+/** How a wall lies to a parallel one: the stretch it takes, and how far before it. */
+interface Beside {
+  readonly from: number;
+  readonly to: number;
+  readonly nearM: number;
+  readonly farM: number;
+}
+
+/** Undefined for one that is more than the shared gap before or behind. */
+function beside(wall: Wall, other: Wall): Beside | undefined {
+  const { ax, az, nx, nz, length } = wall;
+  const p = (other.ax - ax) * nx + (other.az - az) * nz;
+  const q = (other.bx - ax) * nx + (other.bz - az) * nz;
+  const nearM = Math.min(p, q);
+  const farM = Math.max(p, q);
+  if (nearM > SHARED_GAP_M || farM < -SHARED_GAP_M) return undefined;
+  const dx = (wall.bx - ax) / length;
+  const dz = (wall.bz - az) / length;
+  const a = (other.ax - ax) * dx + (other.az - az) * dz;
+  const b = (other.bx - ax) * dx + (other.bz - az) * dz;
+  const from = Math.max(0, Math.min(a, b));
+  const to = Math.min(length, Math.max(a, b));
+  return to - from < 0.3 ? undefined : { from, to, nearM, farM };
 }
 
 /** Of two walls in one plane the one without the windows: the lower, then the shorter. */
@@ -287,21 +298,19 @@ function yieldsTo(wall: Wall, other: Wall): boolean {
 }
 
 /** What a wall with the same outside hides of `wall`: it lies before it, or in its plane. */
-function coverInPlane(wall: Wall, other: Wall): Cover | undefined {
-  const { from, to, gaps } = beside(wall, other);
-  if (to - from < 0.3 || gaps[0] > SHARED_GAP_M) return undefined;
-  if (gaps[0] < ONE_PLANE_M) {
-    const isOne = gaps[1] > -ONE_PLANE_M && yieldsTo(wall, other);
-    if (!isOne) return undefined;
-  }
+function coverInPlane(
+  wall: Wall,
+  other: Wall,
+  { from, to, nearM, farM }: Beside,
+): Cover | undefined {
+  const isBefore = nearM >= ONE_PLANE_M;
+  const isLevel = farM > -ONE_PLANE_M && yieldsTo(wall, other);
+  if (!isBefore && !isLevel) return undefined;
   return { from, to, lowM: other.base, highM: other.top };
 }
 
 /** What a wall that faces `wall` hides of it. */
-function coverAgainst(wall: Wall, other: Wall): Cover | undefined {
-  const { from, to, gaps } = beside(wall, other);
-  const nearest = gaps[0] * gaps[1] < 0 ? 0 : Math.min(...gaps.map(Math.abs));
-  if (to - from < 0.3 || nearest > SHARED_GAP_M) return undefined;
+function coverAgainst(wall: Wall, other: Wall, { from, to }: Beside): Cover {
   const isOwn = other.root === wall.root;
   const isFireWall = !isOwn && wall.top - other.top <= FIRE_WALL_M;
   return {
@@ -316,8 +325,10 @@ function coverAgainst(wall: Wall, other: Wall): Cover | undefined {
 function coversOf(wall: Wall, grid: WallGrid): Cover[] {
   const covers: Cover[] = [];
   for (const other of grid.along(wall)) {
+    const how = beside(wall, other);
+    if (how === undefined) continue;
     const isSame = wall.nx * other.nx + wall.nz * other.nz > 0;
-    const cover = (isSame ? coverInPlane : coverAgainst)(wall, other);
+    const cover = (isSame ? coverInPlane : coverAgainst)(wall, other, how);
     if (cover !== undefined) covers.push(cover);
   }
   return covers;
