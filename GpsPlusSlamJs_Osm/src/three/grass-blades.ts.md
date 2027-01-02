@@ -23,12 +23,13 @@ how the wind bends it. `grass-field.ts` chooses the patches.
   cover's lattice, which is fixed to the Earth, never from the scene's origin.
 - **No edge:** each blade has its own limit within the last 30 % of its level. Towards
   the reach all blades get shorter and take the colour of the ground.
+- None within half a metre of the eye, where one blade would hide the view.
 - **A blade is never thinner than about a pixel,** or the far ones would sparkle.
 - **Lit as the ground,** by the ground's normal with a slight lean. With the normals of
   its own surface a meadow is a dark rug at a low sun.
 - **Kinds:** a lawn is an even pile of 5 cm, a park 7 cm with a few daisies, a meadow
   up to about 60 cm in tufts with stalks and patches of flowers, rough grassland straw
-  among the green, open country up to 20 cm. Dryness turns blades to straw and takes the
+  among the green, open country up to 30 cm. Dryness turns blades to straw and takes the
   flowers away.
 - **Passes with a shader of their own draw nothing of it:** `position` is 0 throughout.
   So the grass casts no shadow and takes no part in ambient occlusion.

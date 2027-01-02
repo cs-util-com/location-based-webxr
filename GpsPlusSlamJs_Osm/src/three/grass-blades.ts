@@ -131,9 +131,9 @@ float bladeU = grassUnit(bladeSeed + 1u);
 float bladeV = grassUnit(bladeSeed + 2u);
 float bladeW = grassUnit(bladeSeed + 3u);
 bool isTall = ${kindIs(meadow)} || ${kindIs(rough)} || ${kindIs(open)};
-float grassTall = ${kindIs(lawn)} ? 0.055 : ${kindIs(park)} ? 0.075 : ${kindIs(meadow)} ? 0.40 : ${kindIs(rough)} ? 0.42 : 0.15;
+float grassTall = ${kindIs(lawn)} ? 0.055 : ${kindIs(park)} ? 0.075 : ${kindIs(meadow)} ? 0.40 : ${kindIs(rough)} ? 0.42 : 0.19;
 float levelWide = pow(grassSide * 2.0, 0.75);
-float grassWide = ${kindIs(open)} ? 0.011 : isTall ? 0.014 : 0.0085;
+float grassWide = ${kindIs(open)} ? 0.014 : isTall ? 0.016 : 0.0085;
 // A MEADOW STANDS IN TUFTS, a mown lawn is an even pile.
 float grassSpread = isTall ? 0.11 * levelWide : 0.16 * grassSide;
 float bladeH = grassTall * (0.55 + 0.75 * bladeU) * (isTall ? 0.35 + 1.25 * grassGrowth : 0.75 + 0.5 * grassGrowth);
@@ -149,7 +149,9 @@ float grassTo = grassRange.y * (0.7 + 0.3 * bladeW);
 float grassEnd = clamp(grassAway / grassReach, 0.0, 1.0);
 float grassUp = (1.0 - smoothstep(0.9 * grassTo, grassTo, grassAway))
   * (grassRange.x > 0.0 ? smoothstep(0.9 * grassFrom, grassFrom, grassAway) : 1.0)
-  * (1.0 - 0.6 * smoothstep(0.35, 1.0, grassEnd));
+  * (1.0 - 0.6 * smoothstep(0.35, 1.0, grassEnd))
+  // NONE RIGHT BEFORE THE EYE, where one blade would hide the view.
+  * smoothstep(0.5, 1.3, grassAway);
 bool isBare = ((int(grassRange.z + 0.5) >> int(grassTuft)) & 1) == 0;
 bool isStalk = isTall && bladeU > 0.88 && bladeV > 0.35;
 // NEVER THINNER THAN A PIXEL, or far blades sparkle.
@@ -164,8 +166,8 @@ float flutter = sin(grassTime * (2.3 + bladeU) + bladeTurn + dot(grassEarth, vec
 vec2 grassWind = vec2(0.85, -0.53) * (0.09 + 0.07 * gust + 0.035 * flutter) * (1.0 - smoothstep(0.5, 0.8, grassEnd));
 vec2 tipOut = bladeH * (bladeOut * bladeLean + grassWind * 1.6);
 float tipH = bladeH * sqrt(max(0.2, 1.0 - bladeLean * bladeLean));
-float knee = isStalk ? 0.8 : 0.38;
-vec3 kneeAt = vec3(tipOut.x * knee * knee, tipH * (isStalk ? 0.84 : 0.46), tipOut.y * knee * knee);
+float knee = isStalk ? 0.8 : isTall ? 0.45 : 0.38;
+vec3 kneeAt = vec3(tipOut.x * knee * knee, tipH * (isStalk ? 0.84 : isTall ? 0.54 : 0.46), tipOut.y * knee * knee);
 vec2 toEye = normalize(grassEye.xz - grassRoot.xz + vec2(1e-4, 0.0));
 // HALF TURNED TO THE EYE: an edge-on blade is a waste of two triangles.
 vec2 across = vec2(-bladeOut.y, bladeOut.x);
