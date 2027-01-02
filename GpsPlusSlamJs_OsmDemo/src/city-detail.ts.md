@@ -20,6 +20,8 @@ ground of its towns, and the small things drawn near the camera only.
     are off by default, `all` stands for every one. `graves=off` still works, as
     `without=graves`. On the page `cityDetail.extras.includes(name)` in `main.ts`.
   - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
+  - `naturalGround`: whether the ground is drawn as natural ground. Not from the
+    link: `main.ts` adds it from the ground mode, and never in AR.
 - `cityDetailAtBoot(search, warn?) -> CityDetail` - from the link.
   An unknown `cityground` or extra is ignored with one warning. `details=off` has no
   extra either, whatever else the link says.

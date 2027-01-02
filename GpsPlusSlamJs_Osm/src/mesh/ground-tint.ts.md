@@ -259,3 +259,12 @@ tones are fixed counts, so every look's palette indexes the same raster.
 - Straight neighbours are asked before diagonal ones.
 - `groundTintBox(window, frame)`: a window in ENU metres, as the raster has it.
 - Tests: `ground-tint.test.ts` ("buildGroundTint with a shore").
+
+## The detail of natural ground
+
+- `BuildGroundTintOptions.detail(input)` (absent by default) is called once
+  with the painted classes, the plan and the areas, before the shore is marked.
+  It may add bytes to `classes` and gives one byte a texel, which becomes
+  `GroundTint.detail`. `ground-detail.ts` has the one the library uses.
+- Without the option the raster is byte for byte the same as before.
+- Tests: `ground-detail.test.ts`, `bare-ground.test.ts`.

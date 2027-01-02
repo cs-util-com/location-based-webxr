@@ -348,3 +348,9 @@ use.
 - Only a build in which some scheme has the list counts; every other build
   pays nothing.
 - Tests: `city-town-roofs.test.ts`.
+
+## `CityOptions.groundDetail`
+
+With `groundTint: true`, the ground raster also holds bare rock, pebbles and
+earth and carries `GroundTint.detail`, which natural ground is drawn from
+(`ground-detail.ts`). Default false. Tests: `ground-detail.test.ts`.

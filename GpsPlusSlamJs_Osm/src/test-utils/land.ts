@@ -19,7 +19,7 @@ import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 type Metres = readonly [east: number, north: number];
 
 const frame = enuFrameAt({ lat: 47, lng: 8 });
-const latLng = ([x, y]: Metres) => frame.toLatLng({ x, y, z: 0 });
+const latLng = ([x, y]: Metres) => frame.toLatLng({ x, y });
 
 export const landWay = (
   id: number,

@@ -5,7 +5,7 @@
  *
  * @see bare-ground.ts.md
  */
-import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
+import type { OsmTags } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import {
   enuPolygons,

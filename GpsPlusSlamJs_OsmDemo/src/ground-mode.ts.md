@@ -3,24 +3,24 @@
 ## Purpose
 
 How the ground is drawn: whether it is, and how it is coloured (plain, slope,
-ramp, painted), as one enumerated picker.
+ramp, painted, natural), as one enumerated picker.
 
 ## Public API
 
-- `GROUND_MODES` - the five modes in picker order: `cpu`, `cpu-slope`,
-  `cpu-ramp`, `cpu-painted`, then `none`. The picker is filled from this, so
+- `GROUND_MODES` - the six modes in picker order: `cpu`, `cpu-slope`,
+  `cpu-ramp`, `cpu-painted`, `cpu-natural`, then `none`. The picker is filled from this, so
   the two cannot drift.
 - `GroundMode`, `GroundStrategy` (`"cpu" | "none"`),
-  `GroundAppearance` (`"plain" | "slope" | "ramp" | "painted"`).
+  `GroundAppearance` (`"plain" | "slope" | "ramp" | "painted" | "natural"`).
 - `DEFAULT_GROUND_MODE` - `"cpu-painted"`.
-- `groundModeLabel(mode)` - what the picker shows: "painted ground", "plain
-  ground", "height analysis (slope)", "height analysis (ramp)", "no ground".
+- `groundModeLabel(mode)` - what the picker shows: "painted ground",
+  "natural ground", "plain ground", "height analysis (slope)", "height analysis (ramp)", "no ground".
   The names say which entry is the look and which ones read heights.
 - `groundStrategy(mode)` - whether the mode draws the ground.
 - `groundAppearance(mode)` - how the mode colours the ground.
 - `groundShowsRamp(mode)` - whether the ramp material is used.
 - `groundModeNamed(value)` - the mode an untrusted string names, or
-  `undefined`. The four retired `gpu` names give their `cpu` twins.
+  `undefined`. `natural` is short for `cpu-natural`. The four retired `gpu` names give their `cpu` twins.
 - `parseGroundMode(value)` - narrows an untrusted string, falling back to the
   default.
 
@@ -42,6 +42,11 @@ ramp, painted), as one enumerated picker.
 - **The painted appearance** is the lit material smooth and matte with the
   framework's ground paint on (see `building-view.ts.md`, "The painted ground
   appearance").
+- **The natural appearance** is the same smooth and matte surface drawn as
+  meadow, field, wood and rock (`natural-ground-view.ts`), without the paint's
+  mottling and in colours of its own. It needs more from the worker
+  (`CityDetail.naturalGround`), so a switch to or from it paints the ground
+  again; until then it is drawn without rock, gardens and rows.
 - **Every mode is in the open list**, so the picker can always show and offer
   what is drawn.
 - **`parseGroundMode` falls back rather than throwing.** The store holds the

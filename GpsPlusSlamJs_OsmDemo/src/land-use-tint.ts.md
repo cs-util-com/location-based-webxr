@@ -9,11 +9,13 @@ one instance.
 
 ## Public API
 
-- `landUseTint(material, {wanted?, appearance?, anisotropy?}) -> LandUseTint`
+- `landUseTint(material, {wanted?, appearance?, anisotropy?, natural?}) -> LandUseTint`
   - `setTint(tint | undefined)` - the latest full build's `GroundTint`;
     replaces and frees the previous one, a no-op for the same object.
   - `setWanted(on)` - the "land-use colours" layer switch (`tint`).
-  - `setAppearance(plain | slope | ramp)` - the ramp hides the tint.
+  - `setAppearance(plain | slope | ramp | painted | natural)` - the ramp hides
+    the tint; `natural` draws the same tint with the ground that the option
+    `natural` gives, in its colours and without the looks.
   - `setGroundColour(0xrrggbb)` - the scheme's ground; `RangeError` otherwise.
   - `expectGround(0xrrggbb)` - the ground the coming city will bring, shown
     until the first `setGroundColour`; `RangeError` otherwise.

@@ -15,6 +15,8 @@ what the demo asks of the library is worth pinning.
   - `furniture: ["lamp", "bollard"]` (the POI layer draws benches and bins);
   - `roads: { markings }`;
   - `groundTint` as given (false while AR runs);
+  - `detail.naturalGround` asks for `groundDetail`, `parcels` and
+    `builtUpGround` in every scheme; without it:
   - `parcels`: true for `oldtown` and `warmworld` alone (below);
   - `denseTown` and `roads.pavements` as `detail.cityGround` says
     (`../city-detail.ts`), none without it;

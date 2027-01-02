@@ -324,6 +324,34 @@ drynessAt({ lat: 51.51, lng: -0.13 }); // 0: a lawn is green without water
 - The climates come from a published raster under the BSD 3-Clause License. An
   app that bundles this package passes on its `THIRD-PARTY-NOTICES.txt`.
 
+## Natural ground
+
+The ground is one colour per land use by default. As natural ground it is
+meadow, field, wood, garden, sand and rock with soft borders, in the colours of
+the place's climate. Beside paths the grass is worn, steep slopes are rock,
+hollows are lush.
+
+```ts
+import { applyGroundTint, createNaturalGround } from "osm-h3/three";
+
+// In the worker:
+const city = buildCity(features, context, {
+  window,
+  groundTint: true,
+  groundDetail: true,
+  builtUpGround: true,
+});
+// On the page; `sun.value` is the direction to the sun in the scene:
+const natural = createNaturalGround(sun);
+natural.setOrigin(origin);
+applyGroundTint(groundMaterial, city.groundTint, { natural });
+```
+
+- Each kind is one file in `src/three/natural-ground/kinds/`
+  ([`kinds.md`](./src/three/natural-ground/kinds.md)).
+- Give the ground's mesh the attribute `groundHollow` from `groundHollows` for
+  lush and dry places.
+
 ## Forests: tiles and their renderer
 
 Trees are generated per zoom-16 tile, off the main thread, and drawn by one

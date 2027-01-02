@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { OsmFeature } from "../model/osm-feature.js";
+import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
 import { landBox, landTexel, landWay, paintLand } from "../test-utils/land.js";
 import {
   buildGroundDetail,
@@ -41,11 +41,11 @@ describe("the wear beside a path", () => {
   });
 
   // Why this test matters: a tunnel and a bridge wear no ground.
-  it.each([
+  it.each<OsmTags>([
     { tunnel: "yes", layer: "-1" },
     { bridge: "yes", layer: "1" },
   ])("is not there with %o", (over) => {
-    const away = { ...path, tags: { ...path.tags, ...over } } as OsmFeature;
+    const away: OsmFeature = { ...path, tags: { ...path.tags, ...over } };
     expect(Math.max(...paintLand([meadow, away]).detail!)).toBe(0);
   });
 });

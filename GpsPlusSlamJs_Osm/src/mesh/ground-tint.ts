@@ -1031,7 +1031,7 @@ export function buildGroundTint(
       shares[cls] = (shares[cls] ?? 0) + n / classes.length;
     }
   });
-  const detail = options.detail?.({
+  const detail = detailOf(options, {
     features,
     frame: options.frame,
     plan,
@@ -1041,7 +1041,7 @@ export function buildGroundTint(
   });
   if (options.shore === true) markShore(classes, plan);
   return {
-    ...(detail === undefined ? {} : { detail }),
+    ...detail,
     width: plan.width,
     height: plan.height,
     texelM: plan.texelM,
@@ -1054,6 +1054,14 @@ export function buildGroundTint(
     shares,
     skipped,
   };
+}
+
+/** The detail of a tint that asks for one, as the field it goes into. */
+function detailOf(
+  { detail }: BuildGroundTintOptions,
+  input: GroundDetailInput,
+): Pick<GroundTint, "detail"> {
+  return detail === undefined ? {} : { detail: detail(input) };
 }
 
 /**

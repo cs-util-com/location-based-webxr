@@ -155,6 +155,8 @@ it states and takes the painted light for the rest.
 
 Read-only link keys, read once at boot and never written back:
 
+- `ground=natural` draws the ground as meadow, field, wood, garden, sand and
+  rock, for the climate of the place, in place of one colour a land use.
 - `ground=<mode>` boots the picker on a mode; an
   unknown name boots the default with one console warning.
 - `tagsoft=<strength>` (0 to 1) sets how far `scheme=warmworld` pulls mapped

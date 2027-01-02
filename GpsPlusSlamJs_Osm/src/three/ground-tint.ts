@@ -233,12 +233,15 @@ function checkedLookPalettes(tint: GroundTint): readonly (readonly number[])[] {
 function tintTextures(
   tint: GroundTint,
   looks: number,
-  anisotropy: number | undefined,
+  { anisotropy, natural }: ApplyGroundTintOptions,
 ): {
   readonly tint?: THREE.DataTexture;
   readonly classes?: THREE.DataTexture;
   readonly palette?: THREE.DataTexture;
 } {
+  if (natural !== undefined) {
+    return { tint: farGroundTexture(tint, tint.palette, anisotropy) };
+  }
   return looks === 0
     ? { tint: groundTintTexture(tint, anisotropy) }
     : {
@@ -413,6 +416,37 @@ function pointUniformsAt(
   uniforms.groundTintWater.value.set(water.r, water.g, water.b);
 }
 
+/** What a natural ground adds to the patch. */
+interface NaturalJoin {
+  readonly vertex: readonly (readonly [anchor: string, code: string])[];
+  readonly declare: readonly string[];
+  readonly paint: readonly string[];
+  /** The weight of the paint over the neutral ground. */
+  readonly weight: string;
+  readonly key: string;
+}
+
+const NO_JOIN: NaturalJoin = {
+  vertex: [],
+  declare: [],
+  paint: [],
+  weight: "groundInside",
+  key: "",
+};
+
+const naturalJoin = (hasShore: boolean): NaturalJoin => ({
+  vertex: [
+    ["#include <common>", NATURAL_GROUND_VERTEX_DECLARE],
+    ["#include <defaultnormal_vertex>", NATURAL_GROUND_VERTEX],
+    ["#include <begin_vertex>", NATURAL_GROUND_VERTEX_PLACE],
+  ],
+  declare: ["#define GROUND_NATURAL", naturalGroundGlsl(hasShore)],
+  paint: ["groundNatural(groundPaint, groundLand, groundUv, groundEnu);"],
+  // It goes on past the raster, as land without land use.
+  weight: "groundOn",
+  key: "-natural",
+});
+
 /** The tint in the colours of the natural ground, which has no looks. */
 function naturalTint(tint: GroundTint, natural: NaturalGround): GroundTint {
   const { lookPalettes: _looks, ...rest } = tint;
@@ -448,17 +482,13 @@ export function applyGroundTint(
     throw new RangeError(`fadeM must be a finite number >= 0, got ${fadeM}`);
   }
   const looks = tint.lookPalettes === undefined ? 0 : tint.lookPalettes.length;
-  const textures =
-    natural === undefined
-      ? tintTextures(tint, looks, options.anisotropy)
-      : {
-          tint: farGroundTexture(tint, tint.palette, options.anisotropy ?? 1),
-        };
+  const textures = tintTextures(tint, looks, options);
   natural?.show(tint, tint.palette);
   const palettes = linearPalettes(tint.lookPalettes ?? []);
   const previousColour = material.color.clone();
   const uniforms = uniformsFor(material);
   const hasShore = tint.hasShore === true;
+  const join = natural === undefined ? NO_JOIN : naturalJoin(hasShore);
   const handle = {};
   uniforms.owner = handle;
   pointUniformsAt(uniforms, tint, textures, fadeM);
@@ -489,19 +519,13 @@ export function applyGroundTint(
     });
     const inVertex = "ground tint: the vertex shader";
     const inFragment = "ground tint: the fragment shader";
-    if (natural !== undefined) {
-      for (const [anchor, code] of [
-        ["#include <common>", NATURAL_GROUND_VERTEX_DECLARE],
-        ["#include <defaultnormal_vertex>", NATURAL_GROUND_VERTEX],
-        ["#include <begin_vertex>", NATURAL_GROUND_VERTEX_PLACE],
-      ] as const) {
-        shader.vertexShader = insertAfterAnchor(
-          shader.vertexShader,
-          anchor,
-          code,
-          inVertex,
-        );
-      }
+    for (const [anchor, code] of join.vertex) {
+      shader.vertexShader = insertAfterAnchor(
+        shader.vertexShader,
+        anchor,
+        code,
+        inVertex,
+      );
     }
     shader.vertexShader = insertAfterAnchor(
       insertAfterAnchor(
@@ -534,9 +558,7 @@ export function applyGroundTint(
           "uniform vec3 groundNeutral;",
           "uniform float groundFade;",
           "uniform float groundOn;",
-          ...(natural === undefined
-            ? []
-            : ["#define GROUND_NATURAL", naturalGroundGlsl(hasShore)]),
+          ...join.declare,
         ].join("\n"),
         inFragment,
       ),
@@ -554,9 +576,7 @@ export function applyGroundTint(
               "float groundLand = groundSample.a;",
             ]
           : LOOKS_PAINT),
-        ...(natural === undefined
-          ? []
-          : ["groundNatural(groundPaint, groundLand, groundUv, groundEnu);"]),
+        ...join.paint,
         "vec2 groundEdge = min(groundEnu - groundOrigin, groundOrigin + groundSize - groundEnu);",
         "float groundInside = smoothstep(0.0, groundFade, min(groundEdge.x, groundEdge.y)) * groundOn;",
         ...(hasShore
@@ -565,8 +585,7 @@ export function applyGroundTint(
               `float groundFarWater = groundShore.x < groundShore.y ? (1.0 - groundLand) * (1.0 - groundShoreNear()) * smoothstep(0.0, ${GROUND_FAR_WATER_FADE_M.toFixed(1)}, min(groundEdge.x, groundEdge.y)) * groundOn : 0.0;`,
             ]
           : []),
-        // Natural ground goes on past the raster, as land without land use.
-        `diffuseColor.rgb *= mix(groundNeutral, groundPaint, ${natural === undefined ? "groundInside" : "groundOn"});`,
+        `diffuseColor.rgb *= mix(groundNeutral, groundPaint, ${join.weight});`,
       ].join("\n"),
       inFragment,
     );
@@ -574,7 +593,7 @@ export function applyGroundTint(
   // eslint-disable-next-line @typescript-eslint/unbound-method -- as `previous` above.
   const previousKey = material.customProgramCacheKey;
   material.customProgramCacheKey = () =>
-    `${previousKey.call(material)}|${looks === 0 ? "ground-tint" : "ground-tint-looks"}${hasShore ? "-shore" : ""}${natural === undefined ? "" : "-natural"}`;
+    `${previousKey.call(material)}|${looks === 0 ? "ground-tint" : "ground-tint-looks"}${hasShore ? "-shore" : ""}${join.key}`;
   // Off (groundOn 0) the patch multiplies by the neutral everywhere, which
   // is exactly the plain ground, so the material stays white in both states.
   const setEnabled = (on: boolean): void => {

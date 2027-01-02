@@ -52,7 +52,7 @@ const WATER = byteOf("water");
 export function farGroundTexture(
   tint: GroundTint,
   palette: readonly number[],
-  anisotropy: number,
+  anisotropy = 1,
 ): THREE.DataTexture {
   const { width, height, classes } = tint;
   const w = Math.ceil(width / FAR_STEP);

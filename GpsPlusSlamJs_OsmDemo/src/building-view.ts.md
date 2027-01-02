@@ -839,6 +839,8 @@ field ask that raised the default was literally about zooming further out.
   `flatShading` on and roughness `GROUND_ROUGHNESS` (0.42). Flat shading is a
   define, so the material is marked for recompilation only when it flips:
   one more program variant on the first switch, cached by three after that.
+- `setGroundAppearance("natural")`: the same smooth and matte surface with
+  `uPaint` 0; the land-use tint draws it (`natural-ground-view.ts`).
 - `data-ground-program` on `#scene` (`"<appearance> flat=<true|false>"`) is
   written at construction and on every appearance switch, in the family of
   `data-frame-origin`, so an e2e can see a switch reach the material.

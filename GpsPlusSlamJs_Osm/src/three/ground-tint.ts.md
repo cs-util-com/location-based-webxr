@@ -86,3 +86,14 @@ the neutral ground over the last `GROUND_TINT_FADE_M` (40 m) of the window.
 - **Magnified, it matches the fixed tint**: at a weight of 1 the hand filter gives what the fixed texture's linear filter gives, across a class edge too (within the rounding of a GPU sRGB decode against a CPU one, held at 3/255 by the browser check). **Minified it does not**: the class raster has no mips (a mip would average indices), and a renderer's anisotropy cannot apply to a hand-filtered sample, so far ground aliases where the fixed tint averages. Whether that shimmer shows on a phone is a field check.
 - Why the palette is mixed on the CPU and not per fragment: one texel fetch per class sample instead of one per look, sixteen fetches for four looks against four, and no per-look uniforms (a phone stage has 256 uniform vectors).
 - Tests: `ground-tint.test.ts` ("applyGroundTint with looks"); the compile, the edge and the frame equality in a real WebGL 2 context: `looks-programs.spec.js` in the OSM demo.
+
+## Natural ground: the `natural` option
+
+- `applyGroundTint(material, tint, { natural })` draws the classes as meadow,
+  field, wood and rock (`natural-ground/`) in colours of their own. The tint's
+  looks are left out then: natural ground has one palette.
+- It defines `GROUND_NATURAL`. `groundPaint` is then natural ground past the
+  raster too, as open land, so the plain neutral shows only with the tint off.
+- Another program (`-natural` in the cache key). The caller holds and frees the
+  `NaturalGround`; disposing of the tint frees its raster.
+- Tests: `natural-ground/natural-ground.test.ts`.

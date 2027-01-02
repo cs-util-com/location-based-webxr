@@ -7,6 +7,10 @@
 - **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
   default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
   `buildCityDetails` take the result as `extras`.
+- **Natural ground** (`mesh`, `three`): meadow, field, wood, garden, sand and rock with soft
+  borders in place of one colour a class, for the climate of the place. Build the city with
+  `groundDetail: true`, make a `createNaturalGround(sun)` and hand it to `applyGroundTint` as
+  `natural`. The painted ground stays as it was.
 - **Many copies of small models near the camera** (`mesh`, `three`): `NearModelBuilder`
   packs the models and their places in a worker, `createNearModelLayer` draws them in a few
   calls, with a limit for each kind and no popping.

@@ -91,6 +91,8 @@ the patch goes after (`common` and `begin_vertex` in the vertex shader,
   are, as with the haze.
 - The framework's ground paint (the mottling) comes after this patch and
   multiplies the base too; its fine octaves leave with the pixel's footprint.
+- Under natural ground (`GROUND_NATURAL`, from `osm-h3`) the land that is not in
+  the picture is that ground as well, not the one neutral.
 - A texel with an alpha under 0 is unknown: the neutral stays. The shader
   filters the texels itself and leaves those out, since a sampler would mix
   land (1) and unknown (-1) into water (0), a dark seam beside a missing tile.
