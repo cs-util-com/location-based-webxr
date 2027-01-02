@@ -13,7 +13,6 @@ grids of equal cells (`WindowRun`), since a grid is one rectangle to draw.
   stretch nothing covers. Empty for a wall under 1.8 m.
 - `windowsOf(run) -> WindowPlace[]` - every window of a grid as a rectangle, for
   sills, shutters or balconies. A group of two or three is one place.
-- `windowInCell(run, col, row)` - one of them, as shares of its cell.
 - `cellUnit(seed, col, row, salt)` - a number in 0..1, the same here and in the
   shader. `GAP_SALT` is the one that leaves a cell empty.
 
@@ -38,7 +37,7 @@ No error modes.
 ## Invariants
 
 - No window crosses a corner, the eave, the foot, a cover or another window.
-- A grid has at most `MAX_CELLS` (255) cells each way.
+- A grid has at most 255 cells each way.
 
 ## Tests
 

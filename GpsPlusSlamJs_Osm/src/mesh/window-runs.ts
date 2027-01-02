@@ -3,7 +3,7 @@
  *
  * WHY NOT ON THE WALLS' VERTICES. A dense cell has a million building
  * vertices, and a few bytes on each are more than all windows together need.
- * A grid of windows is one rectangle and {@link RUN_BYTES} bytes, however many
+ * A grid of windows is one rectangle and 24 bytes, however many
  * windows it has.
  *
  * IN BLOCKS. The grids are sorted into squares of {@link WINDOW_BLOCK_M}, with
@@ -23,13 +23,11 @@ import {
 import { layoutFront, type WindowRun } from "./window-layout.js";
 
 /** The side of a block of grids, metres. */
-export const WINDOW_BLOCK_M = 64;
+const WINDOW_BLOCK_M = 64;
 /** Int16 values per grid in `places`. */
 export const RUN_PLACES = 6;
 /** Bytes per grid in `looks`. */
 export const RUN_LOOKS = 12;
-/** All bytes of one grid. */
-export const RUN_BYTES = RUN_PLACES * 2 + RUN_LOOKS;
 /** Float32 values per block in `blocks`. */
 export const BLOCK_VALUES = 9;
 /** Units of `places` per metre. */

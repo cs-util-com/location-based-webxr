@@ -64,7 +64,7 @@ export const FRAME_COLOURS = [
   "aluminium",
   "stone",
 ] as const;
-export type FrameColour = (typeof FRAME_COLOURS)[number];
+type FrameColour = (typeof FRAME_COLOURS)[number];
 
 /** Who switches the light on. The values are packed (2 bits). */
 export const FRONT_LIGHT = { home: 0, work: 1, shop: 2, dark: 3 } as const;
@@ -209,9 +209,6 @@ const FRONT_TYPES: readonly FrontType[] = [
  * had.
  */
 const CURVED_MODERN = FRONT_TYPES.find((t) => t.id === "office-ribbon")!;
-
-/** How many front types there are, for a consumer that reports them. */
-export const FRONT_TYPE_COUNT = FRONT_TYPES.length;
 
 /** What `building=<value>` says about the use; anything else is a guess. */
 // prettier-ignore

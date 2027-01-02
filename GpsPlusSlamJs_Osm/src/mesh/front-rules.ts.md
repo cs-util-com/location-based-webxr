@@ -14,7 +14,6 @@ this choice, so a house keeps one character.
   modes; a tag it cannot read counts as missing.
 - `GLAZING`, `FRAME_COLOURS`, `FRONT_LIGHT` - the packed values of a window's
   make, its frame's colour and who switches the light on.
-- `FRONT_TYPE_COUNT` - the number of rows.
 
 ## Rules
 

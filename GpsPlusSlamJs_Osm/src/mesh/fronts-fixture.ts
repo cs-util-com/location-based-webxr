@@ -8,7 +8,7 @@ import { layoutFront, type FrontLayout } from "./window-layout.js";
 
 export type Point = readonly [x: number, y: number];
 
-export const frame = enuFrameAt({ lat: 50, lng: 8 });
+const frame = enuFrameAt({ lat: 50, lng: 8 });
 export const flats = { building: "apartments", "building:levels": "5" };
 
 const way = (

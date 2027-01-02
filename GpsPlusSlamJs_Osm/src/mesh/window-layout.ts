@@ -112,7 +112,7 @@ const STAIR_BAYS = 6;
 /** A middle that stands out needs this many bays. */
 const AXIS_BAYS = 5;
 /** What a grid can hold in one direction. */
-export const MAX_CELLS = 255;
+const MAX_CELLS = 255;
 
 const mix = (u: number, [from, to]: Span): number => from + (to - from) * u;
 const clamp = (v: number, low: number, high: number): number =>
@@ -145,7 +145,7 @@ export function cellUnit(
 export const GAP_SALT = 1;
 
 /** A cell's window as shares of the cell, or undefined for a gap. */
-export function windowInCell(
+function windowInCell(
   run: WindowRun,
   col: number,
   row: number,

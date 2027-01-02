@@ -11,8 +11,7 @@ three buffers that a worker transfers and
 - `buildWindows(input) -> CityWindows` - `wallFronts`, laid out and packed.
 - `packWindows(fronts) -> CityWindows` - `places` (Int16, 6 per grid, cm),
   `looks` (Uint8, 12 per grid), `blocks` (Float32, 9 per block of 64 m).
-- `RUN_PLACES`, `RUN_LOOKS`, `RUN_BYTES`, `BLOCK_VALUES`, `PLACES_PER_M`,
-  `WINDOW_BLOCK_M` - the layout of the buffers.
+- `RUN_PLACES`, `RUN_LOOKS`, `BLOCK_VALUES`, `PLACES_PER_M` - the layout of the buffers.
 
 No error modes. A grid of 320 m or more in one direction is left out, as 16 bits
 do not hold it.
