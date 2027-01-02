@@ -27,14 +27,20 @@ export interface NearExtraOptions {
   readonly roadLiftM: number;
 }
 
+/** What an extra brings as a part of its own: absent where there is none. */
+export interface NearExtraParts {
+  /** The gravestones: one draw more. */
+  graves?: Graves;
+}
+
 /** Where an extra puts what it builds. */
 export interface NearExtraTarget {
   /** Lines and things that are there once. */
   readonly out: NearDetailBuilder;
   /** What stands in many places. */
   readonly models: NearModelBuilder;
-  /** The gravestones, which have a draw of their own. */
-  graves?: Graves;
+  /** Parts with a draw of their own; the page gets each under its name. */
+  readonly parts: NearExtraParts;
 }
 
 type AddNearExtra = (
@@ -51,6 +57,7 @@ export const NEAR_EXTRAS: Readonly<
   Partial<Record<CityExtraName, AddNearExtra>>
 > = {
   graves: (to, features, options) => {
-    to.graves = buildGraves(features, options);
+    const graves = buildGraves(features, options);
+    if (graves.blocks.length > 0) to.parts.graves = graves;
   },
 };

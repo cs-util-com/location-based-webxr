@@ -10,12 +10,12 @@ import type { OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import type { CityExtraName, CityExtras } from "./city-extras.js";
 import { roadColour } from "./feature-colours.js";
-import type { Graves } from "./graves.js";
 import { addLaneLines } from "./lane-lines.js";
 import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
 import {
   NEAR_EXTRAS,
   type NearExtraOptions,
+  type NearExtraParts,
   type NearExtraTarget,
 } from "./near-extras.js";
 import { NearModelBuilder, type NearModels } from "./near-models.js";
@@ -30,11 +30,9 @@ export interface CityDetailsOptions extends NearExtraOptions {
   readonly extras?: CityExtras;
 }
 
-export interface CityDetails {
+export interface CityDetails extends Readonly<NearExtraParts> {
   /** The lines, steps and decks: one draw. */
   readonly mesh: NearDetailMesh;
-  /** The gravestones: one draw more, absent where there are none. */
-  readonly graves?: Graves;
   /** Models that stand in many places, absent where none does. */
   readonly models?: NearModels;
 }
@@ -68,15 +66,18 @@ export function buildCityDetails(
       line: colours.markings,
     });
   }
-  const to: NearExtraTarget = { out, models: new NearModelBuilder() };
+  const to: NearExtraTarget = {
+    out,
+    models: new NearModelBuilder(),
+    parts: {},
+  };
   for (const name of Object.keys(NEAR_EXTRAS) as CityExtraName[]) {
     if (extras.includes(name)) NEAR_EXTRAS[name]?.(to, features, options);
   }
-  const { graves } = to;
   const standing = to.models.build();
   return {
     mesh: out.build(),
-    ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
+    ...to.parts,
     ...(standing === undefined ? {} : { models: standing }),
   };
 }
