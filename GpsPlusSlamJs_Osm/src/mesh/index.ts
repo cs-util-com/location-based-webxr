@@ -331,6 +331,13 @@ export type { CityDetails, CityDetailsOptions } from "./city-details.js";
 export { buildCityDetails } from "./city-details.js";
 export type { NearDetailMesh } from "./near-details.js";
 export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
+export type { GrassCover, GrassKind, GrassSlot } from "./grass-cover.js";
+export {
+  buildGrassCover,
+  GRASS_CLEARANCE_STEP_M,
+  GRASS_SLOTS,
+  grassAt,
+} from "./grass-cover.js";
 export type { Graves } from "./graves.js";
 export {
   GRAVE_BLOCK_FIELDS,

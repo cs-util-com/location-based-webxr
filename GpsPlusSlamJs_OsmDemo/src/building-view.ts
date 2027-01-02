@@ -43,6 +43,7 @@ import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three
 import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
+import { GrassView } from "./grass-view.js";
 import { NearView } from "./near-view.js";
 import { OpenWaterView, WATER_NEAR, type PlacedWater } from "./open-water.js";
 import {
@@ -64,6 +65,7 @@ import {
 import {
   FOREST_DETAIL_M,
   FOREST_NEAR_M,
+  GRASS_FRAME_MS,
   repackBeforeRender,
   WOODS_GOVERNOR,
   type ForestCrownSet,
@@ -414,6 +416,8 @@ export interface BuildingViewOptions {
   readonly pixelRatioCap?: PixelRatioCap;
   /** A stencil buffer, for the globe around the city. */
   readonly stencil?: boolean;
+  /** Blades of grass near the camera. Absent means none. */
+  readonly grass?: boolean;
 }
 
 /** Between two frames of a resting view with drifting cloud shadows, ms. */
@@ -638,7 +642,10 @@ export class BuildingView {
       this.setWaterColour(water);
       this.requestFrame();
     },
-    setLandUseLookWeights: (weights) => this.landUse.setLookWeights(weights),
+    setLandUseLookWeights: (weights) => {
+      this.landUse.setLookWeights(weights);
+      this.grass?.setLookWeights(weights);
+    },
   });
   /** The light dialog's settings; the shipped look by default. */
   private lightSettings: LightSettings = DEFAULT_LIGHT_SETTINGS;
@@ -650,6 +657,7 @@ export class BuildingView {
   private readonly openWater: OpenWaterView | undefined;
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
+  private readonly grass: GrassView | undefined;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -915,6 +923,7 @@ export class BuildingView {
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
     this.near = new NearView(this.content.root);
+    if (options.grass === true) this.grass = new GrassView(this.scene);
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
@@ -1306,6 +1315,7 @@ export class BuildingView {
   ): void {
     const started = performance.now();
     this.terrain = field;
+    this.grass?.setTerrain(field);
     // THE PLANE FOLLOWS THE WINDOW. The field is sampled around the USER while
     // the ENU frame stays anchored to the scene, so a plane left at the origin
     // would stop covering the ground under the user as soon as they walked
@@ -2165,6 +2175,7 @@ export class BuildingView {
     this.paintPlane ??= createGroundPaintPlane(enuFrameAt(origin));
     const [east, north] = this.paintPlane.offsetFor(origin);
     this.groundUniforms.uPaintOffset.value.set(east, north);
+    this.grass?.setOrigin(origin);
     this.requestFrame();
   }
 
@@ -2293,6 +2304,7 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    this.grass?.follow(this.camera, this.showsPaint(), atMs);
     this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
@@ -2380,9 +2392,20 @@ export class BuildingView {
       this.requestFrame();
     } else if (this.waterMoves()) {
       this.keepMoving(WATER_FRAME_MS);
+    } else if (this.grass?.moves === true) {
+      this.keepMoving(GRASS_FRAME_MS);
     } else if (this.atmosphere.castsCloudShadows) {
       this.keepMoving(CLOUD_FRAME_MS);
     }
+  }
+
+  /** Whether the painted ground is in the picture, and no camera image. */
+  private showsPaint(): boolean {
+    return (
+      this.landUse.showing() &&
+      this.ground.visible &&
+      this.arShellMaterial === undefined
+    );
   }
 
   /** Whether water that moves is near and in the picture just drawn. */
@@ -2398,11 +2421,7 @@ export class BuildingView {
   private prepareWater(atMs: number): void {
     const water = this.openWater;
     if (water === undefined) return;
-    const isPainted =
-      this.landUse.showing() &&
-      this.ground.visible &&
-      this.arShellMaterial === undefined;
-    water.follow(this.camera, isPainted);
+    water.follow(this.camera, this.showsPaint());
     this.landUse.setShore(water.isShown ? WATER_NEAR.shore : undefined);
     water.advance(atMs);
   }
@@ -2417,6 +2436,7 @@ export class BuildingView {
     withRoads: boolean,
   ): void {
     this.near.show(built, shift, withRoads);
+    this.grass?.show(built?.grass, shift);
     this.requestFrame();
   }
 
@@ -2655,6 +2675,7 @@ export class BuildingView {
     // EVERY TIME, including none (it is then dropped): the paint belongs to
     // the city on screen. The same paint again costs nothing.
     this.landUse.setTint(groundTint);
+    this.grass?.setTint(groundTint);
     // THE CITY LOOK DRAWS, so the look mix, the trees' mix, the plates'
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
@@ -3525,6 +3546,7 @@ export class BuildingView {
     this.forests = undefined;
     this.openWater?.dispose();
     this.near.dispose();
+    this.grass?.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

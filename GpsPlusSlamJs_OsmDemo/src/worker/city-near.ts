@@ -17,6 +17,7 @@ import type { CityDetail } from "../city-detail.js";
 import type { Bounds } from "../fetch-extent.js";
 import { groundLift } from "../layer-order.js";
 import { lookBuildOf, type LookChoice } from "../look-choice.js";
+import { hasOpenCountry, hasParcels } from "./city-options.js";
 
 /** What one build reads. */
 export interface CityNearJob {
@@ -53,5 +54,13 @@ export function buildCityNear(job: CityNearJob): CityDetails {
     roadLiftM: groundLift("roads"),
     laneLines: detail.laneLines,
     graves: detail.graves,
+    ...(detail.grass === "off"
+      ? {}
+      : {
+          grass: {
+            openCountry: hasOpenCountry(scheme),
+            parcels: hasParcels(scheme),
+          },
+        }),
   });
 }

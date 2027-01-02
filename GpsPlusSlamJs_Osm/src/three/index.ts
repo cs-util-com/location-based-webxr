@@ -51,6 +51,7 @@ export {
   groundPaletteTexture,
   groundTintTexture,
 } from "./ground-tint.js";
+export { GRASS_FRAME_MS, GRASS_REACH_M, GrassField } from "./grass-field.js";
 export { modelGeometry, modelMaterial } from "./model-geometry.js";
 export type { LookMix } from "./look-colours.js";
 export {

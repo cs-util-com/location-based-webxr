@@ -15,6 +15,14 @@ import { lookBuildOf, type LookChoice } from "../look-choice.js";
 /** The looks made of warm town colours: patchwork fields, green neutral. */
 const WARM_TOWNS: readonly LookChoice[] = ["oldtown", "warmworld"];
 
+/** Whether ground no land use covers is open country in a look, and not grey. */
+export const hasOpenCountry = (scheme: LookChoice): boolean =>
+  scheme === "painted" || WARM_TOWNS.includes(scheme);
+
+/** Whether fields are cut into parcels and meadows toned in a look. */
+export const hasParcels = (scheme: LookChoice): boolean =>
+  WARM_TOWNS.includes(scheme);
+
 /** The build choices of one full pass that reach `buildCity`. */
 export interface DemoCityChoices {
   /** The build window: the fetched tiles cut to the drawn ground. */
@@ -83,11 +91,11 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // FIELD PARCELS in the two old town looks only, whose fields are patches of
     // several tones. Every other look, the default's too, keeps the plain
     // class tint.
-    parcels: WARM_TOWNS.includes(scheme),
+    parcels: hasParcels(scheme),
     // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted and the old town
     // schemes only: their neutral is a meadow green, so a city block with no
     // land use mapped would stand on a lawn. Every other scheme's is a grey.
-    builtUpGround: scheme === "painted" || WARM_TOWNS.includes(scheme),
+    builtUpGround: hasOpenCountry(scheme),
     // PAVED GROUND IN DENSE TOWNS, whatever district the map names there.
     ...(cityGround === "town" || cityGround === "both"
       ? { denseTown: true }

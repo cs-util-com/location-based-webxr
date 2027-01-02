@@ -20,6 +20,9 @@ const CITY_GROUNDS: readonly CityGroundLook[] = [
   "both",
 ];
 
+/** How grass near the camera is drawn: not at all, or as cards of blades. */
+export type GrassLook = "off" | "b";
+
 /** The look a link without `cityground` shows. */
 export const DEFAULT_CITY_GROUND: CityGroundLook = "both";
 
@@ -34,6 +37,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** Blades of grass near the camera. */
+  readonly grass: GrassLook;
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -43,6 +48,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
   graves: false,
   laneLines: false,
   parkTrees: false,
+  grass: "off",
 });
 
 /**
@@ -53,6 +59,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
  * - `details=off` draws nothing near the camera, the gravestones included.
  * - `graves=off` leaves the gravestones out.
  * - `lanelines=1` and `parktrees=1`: off without them.
+ * - `grass=b`: blades near the camera, on cards (`grass-field.ts`); off without.
  */
 export function cityDetailAtBoot(
   search: string,
@@ -71,5 +78,6 @@ export function cityDetailAtBoot(
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    grass: near && params.get("grass") === "b" ? "b" : "off",
   };
 }
