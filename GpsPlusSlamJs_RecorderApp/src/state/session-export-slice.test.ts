@@ -9,6 +9,7 @@ import {
   stopReset,
   stopStepReached,
   zipDelivered,
+  zipDoubted,
   zipShared,
   zipExtended,
   type SessionExportState,
@@ -253,6 +254,21 @@ describe('sessionExport slice: packaging', () => {
     expect(sessionExportReducer(packaging(), zipShared('rec-1')).shared).toBe(
       false
     );
+  });
+
+  // Why: a written file that is not proven whole keeps Share the main button.
+  // A late answer for another recording must not cast that doubt.
+  it('notes a doubt about the ready zip of its own session only', () => {
+    const delivered = [
+      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] }),
+      zipDelivered('rec-1'),
+    ].reduce(sessionExportReducer, packaging());
+    const other = sessionExportReducer(delivered, zipDoubted('rec-0'));
+    expect(other.doubted).toBe(false);
+    const doubted = sessionExportReducer(delivered, zipDoubted('rec-1'));
+    expect(doubted).toEqual({ ...delivered, doubted: true });
+    const early = sessionExportReducer(packaging(), zipDoubted('rec-1'));
+    expect(early.doubted).toBe(false);
   });
 
   // Why: the summary shows the size and the files of the zip on the phone, also
