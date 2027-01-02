@@ -123,11 +123,11 @@ function whyNoSplat(
 ): string | null {
   switch (scanLacks(scan)) {
     case 'photos':
-      return 'It has no photos, so no splat can be made of it.';
+      return 'It has no photos to make a splat from.';
     case 'more-photos':
       return `It has only ${scan.photos} photo${scan.photos === 1 ? '' : 's'}: a splat needs at least ${MIN_SPLAT_PHOTOS}.`;
     case 'depth':
-      return 'It has no 3D data, so no splat can be made of it.';
+      return 'It has no 3D data to make a splat from.';
     default: {
       const limit = DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes;
       return zipSizeBytes !== null && zipSizeBytes > limit

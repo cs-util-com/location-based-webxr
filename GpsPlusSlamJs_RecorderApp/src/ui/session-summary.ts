@@ -366,6 +366,7 @@ export function showSessionSummary(data: SessionSummaryData): void {
     const referencePoints = data.referencePointsForMap ?? [];
 
     if (rawGpsPath.length > 0 || fusedPath.length > 0) {
+      cachedElements.mapContainer.replaceChildren();
       currentMapInstance = createSummaryMap(cachedElements.mapContainer, {
         rawGpsPath,
         fusedPath,

@@ -85,21 +85,28 @@ test.describe('Session Summary Panel', () => {
     await test.step('its buttons', async () => {
       const newRecordingBtn = page.locator('#btn-new-recording');
       await expect(newRecordingBtn).toBeVisible();
-      await expect(newRecordingBtn).toContainText('New Recording');
+      await expect(newRecordingBtn).toContainText('New recording');
 
+      // Hide the setup modal so it cannot take the click.
+      await page.evaluate(() => {
+        document.getElementById('setup-modal')?.classList.add('hidden');
+      });
+      // The logs and all other numbers are folded away.
       const viewLogsBtn = page.locator('#btn-view-logs');
+      await expect(viewLogsBtn).toBeHidden();
+      await page.locator('#summary-details summary').click();
       await expect(viewLogsBtn).toBeVisible();
-      await expect(viewLogsBtn).toContainText('View Full Logs');
+      await expect(viewLogsBtn).toContainText('View full logs');
     });
 
     await test.step('the recorded path map', async () => {
       const mapContainer = page.locator('#summary-map-container');
       await expect(mapContainer).toBeVisible();
       await expect(
-        page.locator('#session-summary-panel h2:has-text("Recorded Path")')
+        page.locator('#session-summary-panel h2:has-text("Recorded path")')
       ).toBeVisible();
       await expect(page.locator('text=Raw GPS')).toBeVisible();
-      await expect(page.locator('text=Fused Path')).toBeVisible();
+      await expect(page.locator('text=Fused path')).toBeVisible();
 
       // Leaflet adds its class directly to the container or creates internal structure.
       // Look for Leaflet's attribution control which is always present with a tile layer.
@@ -113,10 +120,6 @@ test.describe('Session Summary Panel', () => {
     });
 
     await test.step('View Full Logs opens the log panel', async () => {
-      // Hide the setup modal so it cannot take the click.
-      await page.evaluate(() => {
-        document.getElementById('setup-modal')?.classList.add('hidden');
-      });
       await page.locator('#btn-view-logs').click();
       await expect(page.locator('#log-panel')).toBeVisible();
     });

@@ -172,7 +172,7 @@ for (const vp of VIEWPORTS) {
       await more.click();
       const row = page.locator('[data-item="alignment-debug"]');
       await expect(more).toHaveAttribute('aria-expanded', 'true');
-      // The menu row is on top of the summary once the drawer has unfolded
+      // The menu row is on top of the page once the drawer has unfolded
       // (it unfolds over 220 ms, hence the poll).
       await expect
         .poll(() =>
@@ -195,6 +195,7 @@ for (const vp of VIEWPORTS) {
     await test.step('closing the menu over the summary leaves the card in place for the same tap', async () => {
       await page.keyboard.press('Escape');
       await expect(more).toHaveAttribute('aria-expanded', 'false');
+      await page.locator('#summary-details summary').click();
       const target = page.locator('#btn-view-logs');
       await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await transitionsDone(page);

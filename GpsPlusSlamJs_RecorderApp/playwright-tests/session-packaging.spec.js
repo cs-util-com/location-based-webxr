@@ -61,7 +61,7 @@ test.describe('summary while the zip packages', () => {
     page,
   }) => {
     await page.evaluate(() => window.testHooks.finishPackagingWithoutAr(false));
-    await expect(share(page)).toHaveText('🔁 Retry packaging');
+    await expect(share(page)).toHaveText('Retry packaging');
     await expect(share(page)).toBeEnabled();
     await expect(footnote(page)).toContainText('disk full');
     await expect(footnote(page)).toContainText('still stored on this device');

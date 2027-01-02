@@ -923,6 +923,29 @@ describe('hideSessionSummary (soft reset integration)', () => {
     ).toBe(false);
   });
 
+  // Why: the page lives on between recordings. "No GPS path recorded" of an
+  // earlier one would stand in the map of the next.
+  it('takes the note of a recording without GPS away before the next map', () => {
+    initSessionSummary({ onNewRecording: vi.fn() });
+    const data: SessionSummaryData = {
+      duration: { startTime: 0, endTime: 1000 },
+      gpsEventCount: 0,
+      refPointCount: 0,
+      imageCount: 0,
+      depthSampleCount: 0,
+      errors: [],
+      qrAnchors: [],
+      firstGps: null,
+      lastGps: null,
+      totalDistanceMeters: 0,
+    };
+    const box = document.getElementById('summary-map-container')!;
+    showSessionSummary(data);
+    expect(box.textContent).toBe('No GPS path recorded');
+    showSessionSummary({ ...data, rawGpsPath: [{ lat: 1, lng: 2 }] });
+    expect(box.textContent).toBe('');
+  });
+
   it('destroys the map instance immediately on hide, not deferred (Bug 11)', () => {
     // Why: When hideSessionSummary() is called during soft reset, the Leaflet
     // map instance should be destroyed immediately to free tile images, event

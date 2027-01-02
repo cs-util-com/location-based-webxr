@@ -144,6 +144,9 @@
 #summary-measurements li {
   padding: 6px 0;
 }
+#summary-measurements .start-line {
+  min-height: 0;
+}
 .end-measure {
   font-weight: 700;
   white-space: nowrap;

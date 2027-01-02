@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The whole way of a scan: recorded in the recorder, handed over by
- * "Continue", made into a splat, reloaded, saved. The recorder and the splat
+ * "Create splat", made into a splat, reloaded, saved. The recorder and the splat
  * page are the real ones on one origin, as on the site; the walk is a
  * simulated recording and the trainer a stand-in, because there is no graphics
  * card here to train on.
@@ -116,7 +116,7 @@ test('a scan goes on to its splat by itself, once, and leaves nothing behind @pr
   await context.route('**/live-trainer.worker.ts*', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: fakeWorker(ply) })
   );
-  // Told apart from the page that Continue leads to, which has the same path.
+  // Told apart from the page that Create splat leads to, which has the same path.
   const began = `${splatAt}/splat/?from=start`;
   await page.goto(began);
   ply = await makeSplat(page);
@@ -131,15 +131,14 @@ test('a scan goes on to its splat by itself, once, and leaves nothing behind @pr
   await page.evaluate(() =>
     /** @type {any} */ (window).testHooks.recordWalkWithoutAr(8)
   );
-  const onward = page.getByRole('link', { name: 'Continue' });
-  await expect(onward).toHaveAttribute('href', /^\/splat\/\?scan=[\w-]+$/);
-  const id = String(await onward.getAttribute('href')).split('=')[1];
-  expect(await stored(page, 'splat-handover')).toEqual([
-    `${id}.json.blob`,
-    `${id}.zip.blob`,
-  ]);
+  const onward = page.getByRole('button', { name: 'Create splat' });
+  await expect(onward).toBeEnabled();
+  const copy = await stored(page, 'splat-handover');
+  const id = copy[0].split('.')[0];
+  expect(copy).toEqual([`${id}.json.blob`, `${id}.zip.blob`]);
 
   await onward.click();
+  await expect(page).toHaveURL(`${splatAt}/splat/?scan=${id}`);
   // Nothing is tapped here: the scan starts by itself.
   const log = () =>
     page.evaluate(() => localStorage.getItem('splat-live.run-log'));

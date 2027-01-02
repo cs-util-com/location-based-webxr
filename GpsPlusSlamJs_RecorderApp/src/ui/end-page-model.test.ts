@@ -265,13 +265,13 @@ describe('Create splat', () => {
   });
 
   it.each([
-    ['no photos', [depth], 'It has no photos, so no splat can be made of it.'],
+    ['no photos', [depth], 'It has no photos to make a splat from.'],
     [
       'one photo',
       [photo, depth],
       `It has only 1 photo: a splat needs at least ${MIN_SPLAT_PHOTOS}.`,
     ],
-    ['no depth', photos, 'It has no 3D data, so no splat can be made of it.'],
+    ['no depth', photos, 'It has no 3D data to make a splat from.'],
   ])('keeps the button for %s and says why', (_what, recorded, why) => {
     // Already while packing: waiting would not help.
     expect(splat(...recorded, started)).toMatchObject({

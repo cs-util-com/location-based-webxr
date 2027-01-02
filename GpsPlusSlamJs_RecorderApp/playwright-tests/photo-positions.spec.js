@@ -113,7 +113,7 @@ async function open(context, address) {
 /** Records and stops; resolves once the zip of Stop is in the chosen file. */
 async function record(page) {
   await page.evaluate((n) => window.testHooks.recordWalkWithoutAr(n), PHOTOS);
-  await expect(share(page)).toHaveText(/Share Session/, { timeout: 20_000 });
+  await expect(share(page)).toBeEnabled({ timeout: 20_000 });
 }
 
 const pieceAsked = (page, n) =>
@@ -310,7 +310,7 @@ test.describe('exact photo positions after a recording', () => {
     // Nobody can start a recording or share beside the write, and each
     // button says why.
     for (const waiting of [share(page), newRecording(page)]) {
-      await expect(waiting).toHaveText('Saving, a moment');
+      await expect(waiting).toContainText('Saving, a moment');
       await expect(waiting).toBeDisabled();
     }
     await expect(lineText(page)).toHaveText('Saving, a moment');

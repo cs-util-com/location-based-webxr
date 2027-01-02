@@ -93,9 +93,10 @@ test('one line and Done while scanning, then the way on to the splat @pr', async
     await page.evaluate(() => window.testHooks.recordWalkWithoutAr(3));
     await expect(page.locator('#session-summary-panel')).toBeVisible();
     await expect(page.locator('#summary-images')).toBeVisible();
-    // The way on opens once the zip lies in its file and is handed over.
-    const onward = page.getByRole('link', { name: 'Continue' });
-    await expect(onward).toHaveAttribute('href', /^\/splat\/\?scan=[\w-]+$/);
+    // The main button opens once the zip lies in its file and is handed over.
+    const onward = page.locator('#summary-main button');
+    await expect(onward).toHaveText('Create splat');
+    await expect(onward).toBeEnabled();
     const copy = await page.evaluate(async () => {
       let dir = await navigator.storage.getDirectory();
       for (const name of ['drafts', 'splat-handover'])
@@ -104,9 +105,8 @@ test('one line and Done while scanning, then the way on to the splat @pr', async
       for await (const name of dir.keys()) names.push(name);
       return names.sort();
     });
-    const id = (await onward.getAttribute('href')).split('=')[1];
+    const id = copy[0].split('.')[0];
     expect(copy).toEqual([`${id}.json.blob`, `${id}.zip.blob`]);
-    await onward.scrollIntoViewIfNeeded();
     await expect(onward).toBeInViewport();
     await expect(page.locator('#splat-scan-reason')).toBeHidden();
   });
