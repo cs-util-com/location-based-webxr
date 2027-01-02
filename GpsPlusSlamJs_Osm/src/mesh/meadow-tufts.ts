@@ -83,8 +83,13 @@ export const TUFT_KIND = {
   leaf: 5,
 } as const;
 
-/** How far from the middle tufts are placed, metres. */
-const REACH_M = 700;
+/**
+ * How far from the middle tufts are placed, metres, thinning out from the
+ * first number on: a camera far from the user must not see the circle end.
+ * The page plants anew when the user moves, and draws no tuft farther than 90 m.
+ */
+const THIN_M = 250;
+const REACH_M = 350;
 /** The raster that says what ground is where, metres a texel. */
 const TEXEL_M = 0.8;
 /** One tuft at most per cell of this side, metres: two texels. */
@@ -255,6 +260,38 @@ function touches(
   return !(west || east || south || north);
 }
 
+/**
+ * The features with a part in the box. IN DEGREES, before anything is put into
+ * the scene's metres: a dense city has fifty thousand, and most are far away.
+ */
+function featuresNear(
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+  box: EnuBox,
+): OsmFeature[] {
+  // The widest band round a line, and what the round Earth bends on the way.
+  const growM = 20;
+  const sw = frame.toLatLng({ x: box.minX - growM, y: box.minY - growM });
+  const ne = frame.toLatLng({ x: box.maxX + growM, y: box.maxY + growM });
+  const isNear = (line: readonly LatLng[]): boolean => {
+    let [west, east, south, north] = [true, true, true, true];
+    for (const { lat, lng } of line) {
+      west &&= lng < sw.lng;
+      east &&= lng > ne.lng;
+      south &&= lat < sw.lat;
+      north &&= lat > ne.lat;
+      if (!(west || east || south || north)) return true;
+    }
+    return false;
+  };
+  return features.filter((feature) => {
+    if (feature.type === "node") return isNear([feature.position]);
+    if (feature.type === "way") return isNear(feature.geometry);
+    // ALL ITS LINES TOGETHER: a lake round the box has no line in it.
+    return isNear(feature.members.flatMap(({ geometry }) => geometry ?? []));
+  });
+}
+
 /** The value of each ground that grows something, and what it grows. */
 function growthByValue({ wild }: Weather): (Growth | undefined)[] {
   const byValue: (Growth | undefined)[] = [];
@@ -322,6 +359,7 @@ function sortedFeatures(
 function clearUnmapped(
   soft: ByteRaster,
   box: EnuBox,
+  coast: ReturnType<typeof coastOf>,
   features: readonly OsmFeature[],
   frame: EnuFrame,
 ): void {
@@ -329,7 +367,7 @@ function clearUnmapped(
   const middles = (from: number, length: number) =>
     Float64Array.from({ length }, (_, i) => from + (i + 0.5) * TEXEL_M);
   const sea = seaMask(
-    coastOf(features, frame),
+    coast,
     middles(box.minX, width),
     middles(box.minY, height),
   );
@@ -367,7 +405,8 @@ function groundOf(
       data.fill(value, r * width + c0, r * width + c1 + 1);
     });
   };
-  const { areas, walls, lines, trees } = sortedFeatures(features, frame, box);
+  const near = featuresNear(features, frame, box);
+  const { areas, walls, lines, trees } = sortedFeatures(near, frame, box);
   for (const { key, cls, polygons } of areas) {
     polygons.forEach((rings, i) => {
       // THE TONE OF THE PAINT UNDER IT: a tuft wears the colour of its meadow.
@@ -384,7 +423,9 @@ function groundOf(
       }
     });
   }
-  clearUnmapped(soft, box, features, frame);
+  // ALL OF THEM: the coast says on which side the sea is from far away.
+  const coast = coastOf(features, frame);
+  clearUnmapped(soft, box, coast, near, frame);
   // THE WIDE BANDS FIRST, so that the strong pull beside one path stays where
   // the weak one of the next crosses it.
   for (const { line, clearM, edgeM } of lines) {
@@ -451,6 +492,7 @@ function tuftOf(
   pull: number,
   row: number,
   col: number,
+  thin: number,
 ): { readonly kind: number; readonly size: number } | undefined {
   // CLUMPS AND GAPS: even spread over a lawn reads as a pattern at once.
   const clump = clamp01((patches(row, col, 6, 1) - 0.3) / 0.45);
@@ -459,7 +501,7 @@ function tuftOf(
   const share = beside
     ? growth.edge * (0.45 + 0.55 * clump)
     : Math.min(growth.edge, growth.open * near) * (0.25 + 2.4 * clump * clump);
-  if (cellRandom(row, col, 2) >= share) return undefined;
+  if (cellRandom(row, col, 2) >= share * thin) return undefined;
   const tall = clamp01(growth.tall + (pull === PULL.tree ? 0.45 : 0));
   const pick = cellRandom(row, col, 3);
   const isHigh = cellRandom(row, col, 4) < tall;
@@ -498,7 +540,7 @@ interface Placed {
 function plantBand(
   band: number,
   { soft, pull, box }: Ground,
-  { frame, groundHeightM }: BuildMeadowTuftsOptions,
+  { frame, groundHeightM, centre }: BuildMeadowTuftsOptions,
   weather: Weather,
   put: (tuft: Placed) => void,
 ): void {
@@ -531,7 +573,11 @@ function plantBand(
       const value = data[r * width + c]!;
       const growth = growths[value];
       if (growth === undefined) continue;
-      const tuft = tuftOf(growth, weather, pull.data[r * width + c]!, row, col);
+      const away = Math.hypot(x - centre.x, y - centre.y);
+      if (away >= REACH_M) continue;
+      const thin = Math.min(1, (REACH_M - away) / (REACH_M - THIN_M));
+      const beside = pull.data[r * width + c]!;
+      const tuft = tuftOf(growth, weather, beside, row, col, thin);
       if (tuft === undefined) continue;
       const h = groundHeightM?.(at) ?? 0;
       // ONE BAD NUMBER would spoil the whole block.

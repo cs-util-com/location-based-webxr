@@ -141,7 +141,8 @@ describe("buildMeadowTufts", () => {
       }));
     };
     const here = from(0, 0);
-    const there = from(211.3, -140.7);
+    // Near enough for the lawn to lie where the planted circle is still full.
+    const there = from(91.3, -60.7);
     // A cell on the very edge may fall to the other side of a texel.
     expect(Math.abs(here.length - there.length)).toBeLessThan(
       here.length * 0.01,
@@ -227,6 +228,30 @@ describe("buildMeadowTufts", () => {
   });
 
   // WHY THIS TEST MATTERS: bad input must leave a bare lawn, not a broken draw.
+  // WHY THIS TEST MATTERS: the page fades tufts by their distance to the
+  // camera, so a camera far from the user would see the planted circle end in
+  // a line, and a lawn that crosses the whole circle must not be cut off.
+  it("thins out towards the end of what is planted, round the middle given", () => {
+    const wide = rectOf(1, { landuse: "meadow" }, [2400, 2400]);
+    const centre = { x: 120, y: -60 };
+    const built = buildMeadowTufts([wide], {
+      frame: FRAME,
+      box: { minX: -600, minY: -600, maxX: 600, maxY: 600 },
+      centre,
+    });
+    const per = (from: number, to: number) =>
+      tuftsOf(built).filter(({ x, y }) => {
+        const away = Math.hypot(x - centre.x, y - centre.y);
+        return away >= from && away < to;
+      }).length /
+      (to * to - from * from);
+    expect(per(200, 240)).toBeGreaterThan(0.8 * per(0, 200));
+    expect(per(300, 320)).toBeLessThan(0.6 * per(0, 200));
+    expect(per(335, 350)).toBeLessThan(0.15 * per(0, 200));
+    expect(per(350, 900)).toBe(0);
+    expect(per(0, 200)).toBeGreaterThan(0.1);
+  });
+
   it("gives nothing without ground to plant, at a pole or for bad heights", () => {
     expect(plant([bare])).toEqual([]);
     expect(plant([lawn()], () => Number.NaN)).toEqual([]);
