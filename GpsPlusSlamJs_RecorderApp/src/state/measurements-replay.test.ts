@@ -16,7 +16,11 @@ import { originReset } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import { measurePoint } from 'gps-plus-slam-app-framework/utils/measured-point';
 import { doesPointEnd } from '../measuring/point-end';
 import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
-import { pointActions, rayFrom, raysAt } from '../test-utils/measuring-rays';
+import {
+  pointActions,
+  rayFrom,
+  raysAt,
+} from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import {
   areaClosed,
   lineFinished,
@@ -24,8 +28,9 @@ import {
   rayFired,
   retakeStarted,
   stepUndone,
-} from './measurements-slice';
-import { selectMeasurementsView } from './measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
+import { measurementsOfRecording } from 'gps-plus-slam-app-framework/state/recording-measurements';
 import { modeOpened } from './measuring-mode-slice';
 import { createRecorderStore } from './recorder-store';
 
@@ -94,6 +99,33 @@ describe('measurements in a recording', () => {
     expect(again.measurements).toEqual(live.measurements);
     expect(selectMeasurementsView(again)).toEqual(selectMeasurementsView(live));
     expect(written.map((a) => a.type)).not.toContain(modeOpened.type);
+  });
+
+  // Why: other pages read the lengths without this app's store. They must
+  // name the very numbers the person saw.
+  it('are the same for a page that only reads the recording', async () => {
+    const { store, written } = await record([
+      ...[A, B, C].flatMap((mark) => pointActions(mark)),
+      areaClosed(),
+      ...pointActions(A),
+      ...pointActions(B),
+      stray!,
+      endSession(),
+    ]);
+    const live = selectMeasurementsView(store.getState()).measurements;
+    const { measurements } = measurementsOfRecording(written);
+    expect(measurements).toMatchObject(
+      live.map(({ id, isClosed, points, segments }) => ({
+        id,
+        isClosed,
+        points: points.map(({ position, errorM }) => ({ position, errorM })),
+        segments: segments.map(({ lengthM, errorM }) => ({ lengthM, errorM })),
+      }))
+    );
+    expect(measurements.map((m) => m.areaM2)).toEqual([
+      live[0]!.area!.levelM2,
+      undefined,
+    ]);
   });
 
   // Why: the reset of the origin is not in the recorded actions. If anything

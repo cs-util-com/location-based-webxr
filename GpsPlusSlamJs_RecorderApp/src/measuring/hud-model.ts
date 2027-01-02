@@ -4,7 +4,7 @@
  *
  * @see hud-model.ts.md
  */
-import type { MeasurementsView } from '../state/measurements-view';
+import type { MeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
 import type { MeasuringNotice } from '../state/measuring-mode-slice';
 import type { Advice } from './advise';
 import type { Aim } from './aim';

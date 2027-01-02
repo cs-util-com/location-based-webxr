@@ -6,7 +6,7 @@ Works out everything that is shown of the measurements from their rays: places, 
 
 ## Public API
 
-- `selectMeasurementsView(state): MeasurementsView`, the same object for the same state:
+- `selectMeasurementsView(state): MeasurementsView` for a state with `measurements` and, for relocalizations, `arSpaceCorrection`; the same object for the same state:
   - `measurements`: each with `points`, `segments`, `totalM`, `area` (null for a line) and `isUncertain`.
   - `active`: the line new points go to. `open`: the point being aimed at, with its rays and its quality.
   - `canAddRay`, `canUndo`, and `closeProblem`: why the active line cannot become an area, or null.
@@ -29,4 +29,4 @@ active?.segments.map((s) => s.lengthM);
 
 ## Tests
 
-`measurements-view.test.ts`: known marks, a relocalization, weak and missing points, the error of a length by its direction, reuse. `measurements-replay.test.ts`: the same view after a replay.
+`measurements-view.test.ts`: known marks, a relocalization, weak and missing points, the error of a length by its direction, reuse. `measurements-replay.test.ts` of the RecorderApp: the same view after a replay.

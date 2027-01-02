@@ -10,7 +10,7 @@ import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import { wireArSpaceCorrection } from '../ar/wire-ar-space-correction';
 import type { RecorderStore } from '../state/recorder-store';
-import { pointActions } from '../test-utils/measuring-rays';
+import { pointActions } from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
 import { wireMeasurementDisplay } from './wire-measurement-display';
 

@@ -76,7 +76,7 @@ import {
   measurementList,
   type MeasurementListItem,
 } from '../measuring/measurement-list';
-import { selectMeasurementsView } from '../state/measurements-view';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
 import {
   sanitizedPageUrl,
   writeSessionMetadata,

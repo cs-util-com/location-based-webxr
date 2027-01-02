@@ -11,7 +11,7 @@ import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
   selectMeasurementsView,
   type MeasurementsView,
-} from '../state/measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import { selectMeasuringMode } from '../state/measuring-mode-slice';
 import type { RecorderStore } from '../state/recorder-store';
 import { followRecordings } from '../state/recording-counter';

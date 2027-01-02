@@ -4,9 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Vector3 } from 'gps-plus-slam-app-framework/core';
-import { areaClosed, measurementsReducer } from '../state/measurements-slice';
-import { selectMeasurementsView } from '../state/measurements-view';
-import { pointActions } from '../test-utils/measuring-rays';
+import {
+  areaClosed,
+  measurementsReducer,
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
+import { pointActions } from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { targetAt } from './target';
 
 const MARKS: Vector3[] = [

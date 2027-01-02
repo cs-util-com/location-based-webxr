@@ -10,7 +10,10 @@ import {
   meanOf,
   sub,
 } from 'gps-plus-slam-app-framework/utils/vector3';
-import type { MeasurementsView, SegmentView } from '../state/measurements-view';
+import type {
+  MeasurementsView,
+  SegmentView,
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import type { Target } from './advise';
 import type { ScreenPlace } from './sight';
 

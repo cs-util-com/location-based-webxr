@@ -8,7 +8,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { recorderActionTimestamp } from './recorder-action-timestamp';
-import { lineFinished, rayFired } from '../state/measurements-slice';
+import {
+  lineFinished,
+  rayFired,
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
 import {
   addRefPointEntry,
   type RefPointEntry,

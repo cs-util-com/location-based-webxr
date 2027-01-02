@@ -88,7 +88,7 @@ import {
   measurementsReducer,
   rayFired,
   type MeasurementsState,
-} from './measurements-slice';
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
 import {
   measuringModeReducer,
   type MeasuringModeState,
@@ -305,7 +305,7 @@ export function createRecorderStore(
       // opened with `?surveyPoints=1`, and never persisted.
       surveyPoints: surveyPointsReducer,
       // Lengths and areas measured while recording: rays only, the rest is
-      // worked out in `measurements-view.ts`.
+      // worked out in the framework's `measurements-view.ts`.
       measurements: measurementsReducer,
       // What the measuring mode has open on the screen; not persisted.
       measuringMode: measuringModeReducer,

@@ -261,6 +261,11 @@ const entryFiles = [
   'src/state/odometry-frame-slice.ts',
   'src/state/persistence-middleware.ts',
   'src/state/recording-slice.ts',
+  // Lengths and areas measured with rays: the slice, the view worked out from
+  // it, and the reader for a recording - deep-imported by apps.
+  'src/state/measurements-slice.ts',
+  'src/state/measurements-view.ts',
+  'src/state/recording-measurements.ts',
   'src/state/tracking-slice.ts',
   'src/state/tracking-quality.ts',
   'src/state/gps-event-coordinator.ts',
@@ -398,6 +403,8 @@ const entryFiles = [
   'src/test-utils/uniform-arbitrary.ts',
   // Rays with known errors, for the tests of apps that measure with rays.
   'src/test-utils/aim-rays.ts',
+  // The same as the recorded actions of the measurements slice.
+  'src/test-utils/measuring-rays.ts',
   // Synthetic revisit corrections, shared with the RecorderApp's tests of
   // the objects a drift correction re-places (reference points, the stats
   // row) so both packages build corrections the same way.

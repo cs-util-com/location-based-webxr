@@ -5,10 +5,6 @@
  */
 import type { PointQuality } from 'gps-plus-slam-app-framework/utils/measured-point';
 
-/** The last ray of a point; after it only a step back helps. It may only
- *  grow: a replay refuses rays past it, also those of an old recording. */
-export const MAX_RAYS = 6;
-
 /** Three rays are enough when none misses the point by more than this. How
  *  often a wrong one then goes unnoticed: see the sidecar. */
 const CLOSE_DEG = 0.5;

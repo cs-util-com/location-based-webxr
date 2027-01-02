@@ -7,7 +7,7 @@
 import type {
   MeasurementsView,
   OpenPointView,
-} from '../state/measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import { NEARLY_FULL, type Aim, type WalkSide } from './aim';
 import { aboutError, capital } from './measure-format';
 

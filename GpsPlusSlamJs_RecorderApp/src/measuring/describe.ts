@@ -9,7 +9,7 @@ import type {
   MeasurementView,
   PointView,
   SegmentView,
-} from '../state/measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import type { MeasuringCard } from '../state/measuring-mode-slice';
 import {
   aboutError,

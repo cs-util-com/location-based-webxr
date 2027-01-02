@@ -4,8 +4,8 @@
  *
  * @see measuring-rays.ts.md
  */
-import type { Vector3 } from 'gps-plus-slam-app-framework/core';
-import { sub, toRad } from 'gps-plus-slam-app-framework/utils/vector3';
+import type { Vector3 } from 'gps-plus-slam-js';
+import { sub, toRad } from '../utils/vector3';
 import { rayFired, type MeasuredRay } from '../state/measurements-slice';
 
 interface RayOptions {

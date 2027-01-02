@@ -35,7 +35,7 @@ import type {
   MeasurementView,
   OpenPointView,
   SegmentView,
-} from '../state/measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import { layoutLabels, type LabelBox } from './label-layout';
 
 const COLOR = {

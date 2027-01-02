@@ -13,9 +13,12 @@ import {
   measurementsReducer,
   rayFired,
   retakeStarted,
-} from '../state/measurements-slice';
-import { selectMeasurementsView } from '../state/measurements-view';
-import { pointActions, raysAt } from '../test-utils/measuring-rays';
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
+import {
+  pointActions,
+  raysAt,
+} from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { MeasurementVisualizer } from './measurement-visualizer';
 
 // The words of a label are pixels on a canvas; the stub keeps them readable.
