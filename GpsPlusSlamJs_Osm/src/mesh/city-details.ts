@@ -43,7 +43,7 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
-  /** What moves by itself, absent unless asked for. */
+  /** What moves by itself, for the extra `birds`. */
   readonly life?: CityLife;
   /** Models that stand in many places, absent where none does. */
   readonly models?: NearModels;

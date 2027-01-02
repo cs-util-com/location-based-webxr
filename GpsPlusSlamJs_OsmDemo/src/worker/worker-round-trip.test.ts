@@ -355,6 +355,15 @@ describe("a single city part across the worker boundary", () => {
       ...buffers(mesh),
       ...buffers(models),
     ]);
+    const birds = {
+      flocks: new Float32Array(10),
+      perches: new Float32Array(3),
+      groups: new Float32Array(7),
+    };
+    expect(moved({ mesh, life: { paths: [], birds } })).toEqual([
+      ...buffers(mesh),
+      ...buffers(birds),
+    ]);
     expect(moved({ mesh, graves })).toEqual([
       ...buffers(mesh),
       ...buffers(graves),

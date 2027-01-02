@@ -410,6 +410,20 @@ forest.setEye(parentLocalEye);
   layer.setTarget(cameraTarget);
   ```
 
+- **What moves by itself:** `buildCityDetails` with the extra `birds` says where a city's
+  birds are, and `LifeView` (`osm-h3/three`) moves them. A view that draws on demand asks it
+  for the next frame; it wants one only while something moves near the camera and in the
+  picture. Other kinds of life join the same way (`src/mesh/city-life.ts.md`,
+  `src/three/life-view.ts.md`).
+
+  ```ts
+  const life = new LifeView(scene);
+  life.show(details.life);
+  // Per frame, before it is drawn; false where the city's ground is not (AR).
+  life.follow(camera, atMs, true);
+  if (life.wantsFrame()) requestFrame();
+  ```
+
 - `distanceMetres(from, to)` (root entry) is the great-circle distance in
   metres the layer ranks tiles by.
 

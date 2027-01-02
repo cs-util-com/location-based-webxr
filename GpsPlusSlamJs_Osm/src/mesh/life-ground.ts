@@ -155,6 +155,57 @@ export function buildLifeGround(
   };
 }
 
+/** The least of a list of any length; Infinity for none. */
+const least = (numbers: readonly number[]): number =>
+  numbers.reduce((low, number) => Math.min(low, number), Infinity);
+
+/**
+ * The rows of texels whose middles lie in a straight stroke, which reaches
+ * `half` beyond both of its ends. Worked out from its four edges: as a general
+ * polygon the many short pieces of a city's streets took most of a build.
+ */
+function strokeRows(
+  { width, height, texelM }: GroundTintPlan,
+  box: EnuBox,
+  a: EnuPoint,
+  b: EnuPoint,
+  half: number,
+  each: (row: number, from: number, to: number) => void,
+): void {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  if (length === 0) return;
+  const [ux, uy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+  const reach = half * (Math.abs(ux) + Math.abs(uy));
+  const rowOf = (y: number): number => (y - box.minY) / texelM - 0.5;
+  const last = Math.min(height - 1, rowOf(Math.max(a.y, b.y) + reach));
+  for (
+    let r = Math.max(0, Math.ceil(rowOf(Math.min(a.y, b.y) - reach)));
+    r <= last;
+    r += 1
+  ) {
+    const dy = box.minY + (r + 0.5) * texelM - a.y;
+    let low = -Infinity;
+    let high = Infinity;
+    /** Keeps the dx for which `slope` * dx + `offset` is in min..max. */
+    const cut = (slope: number, offset: number, min: number, max: number) => {
+      if (Math.abs(slope) < 1e-9) {
+        if (offset < min || offset > max) high = -Infinity;
+        return;
+      }
+      const [p, q] = [(min - offset) / slope, (max - offset) / slope];
+      low = Math.max(low, Math.min(p, q));
+      high = Math.min(high, Math.max(p, q));
+    };
+    cut(ux, uy * dy, -half, length + half);
+    cut(-uy, ux * dy, -half, half);
+    const columnOf = (dx: number): number =>
+      (a.x + dx - box.minX) / texelM - 0.5;
+    const from = Math.max(0, Math.ceil(columnOf(low)));
+    const to = Math.min(width - 1, Math.floor(columnOf(high)));
+    if (from <= to) each(r, from, to);
+  }
+}
+
 function paint(
   features: readonly OsmFeature[],
   frame: EnuFrame,
@@ -163,18 +214,41 @@ function paint(
   cover: Uint8Array,
   tops: Uint8Array,
 ): void {
+  const mark = (
+    r: number,
+    from: number,
+    to: number,
+    bit: number,
+    topM: number,
+  ): void => {
+    const end = r * plan.width + to;
+    for (let at = r * plan.width + from; at <= end; at += 1) {
+      cover[at]! |= bit;
+      if (topM > tops[at]!) tops[at] = Math.min(HIGHEST_M, Math.ceil(topM));
+    }
+  };
   const fill = (
     polygon: readonly (readonly EnuPoint[])[],
     bit: number,
     topM = 0,
   ): void => {
-    fillPolygon(cover, plan, box, polygon, (_, r, from, to) => {
-      const end = r * plan.width + to;
-      for (let at = r * plan.width + from; at <= end; at += 1) {
-        cover[at]! |= bit;
-        if (topM > tops[at]!) tops[at] = Math.min(HIGHEST_M, Math.ceil(topM));
-      }
-    });
+    // ITS OWN ROWS ALONE: the fill starts at the plan's first row, and a city
+    // has thousands of houses that lie far from it.
+    const ys = (polygon[0] ?? []).map(({ y }) => y);
+    const first = Math.max(
+      0,
+      Math.floor((least(ys) - box.minY) / plan.texelM) - 1,
+    );
+    const beyond = Math.min(
+      plan.height,
+      Math.ceil((-least(ys.map((y) => -y)) - box.minY) / plan.texelM) + 1,
+    );
+    if (first >= beyond) return;
+    const rows = { ...plan, height: beyond - first };
+    const part = { ...box, minY: box.minY + first * plan.texelM };
+    fillPolygon(cover, rows, part, polygon, (_, r, from, to) =>
+      mark(first + r, from, to, bit, topM),
+    );
   };
   const stroke = (
     line: readonly EnuPoint[],
@@ -185,24 +259,8 @@ function paint(
     // A stroke thinner than a texel would fall between the texels' middles.
     const half = Math.max(halfM, plan.texelM * 0.75);
     for (let k = 1; k < line.length; k += 1) {
-      const [a, b] = [line[k - 1]!, line[k]!];
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      if (length === 0) continue;
-      const [ux, uy] = [
-        ((b.x - a.x) / length) * half,
-        ((b.y - a.y) / length) * half,
-      ];
-      fill(
-        [
-          [
-            { x: a.x - ux - uy, y: a.y - uy + ux },
-            { x: b.x + ux - uy, y: b.y + uy + ux },
-            { x: b.x + ux + uy, y: b.y + uy - ux },
-            { x: a.x - ux + uy, y: a.y - uy - ux },
-          ],
-        ],
-        bit,
-        topM,
+      strokeRows(plan, box, line[k - 1]!, line[k]!, half, (r, from, to) =>
+        mark(r, from, to, bit, topM),
       );
     }
   };

@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Birds** (`mesh`, `three`): gulls and terns over water, ducks and swans on it, pigeons that
+  fly up from squares, herons on banks, by the climate. `buildCityDetails` places them for
+  `extras: ["birds"]`, and `LifeView` moves them, with frames only while they are in view.
 - **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
   default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
   `buildCityDetails` take the result as `extras`.

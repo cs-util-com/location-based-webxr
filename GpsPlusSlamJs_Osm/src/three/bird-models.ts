@@ -145,7 +145,7 @@ const flying =
           move,
         };
         const below = {
-          ...tinted(isTip ? LIFE_TINT.third : LIFE_TINT.first, 0xd8d8d8),
+          ...tinted(isTip ? LIFE_TINT.third : LIFE_TINT.first, 0xf0f0f0),
           move,
         };
         const [a, b, c, d] = corners;
@@ -348,11 +348,11 @@ const HERON_GREY: LifeColours = [0xb9c0c6, 0x8b959e, 0xe4e6e6, 0xc79a4a];
 
 export const BIRD_LOOKS: Readonly<Record<Bird, BirdLook>> = {
   gull: {
-    ...{ inAir: IN_AIR.gull, atRest: AT_REST.duck, scale: [0.95, 0.78] },
+    ...{ inAir: IN_AIR.gull, atRest: AT_REST.duck, scale: [1.3, 0.85] },
     ...GULL_LOOKS,
   },
   tern: {
-    ...{ inAir: IN_AIR.gull, atRest: AT_REST.duck, scale: [0.66, 0.6] },
+    ...{ inAir: IN_AIR.gull, atRest: AT_REST.duck, scale: [0.95, 0.65] },
     air: [
       [0xf7f7f5, 0xd5dadd, 0x6c737a, 0xd9693c],
       [0xf7f7f5, 0xc7cdd2, 0x555c63, 0xd9a53c],

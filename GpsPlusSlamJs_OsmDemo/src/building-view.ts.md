@@ -407,6 +407,9 @@ map scored.
   over. Drawn only where the painted ground is, never in AR. A view at rest draws
   a frame every 33 ms while moving water or a jet is near and in the picture, and
   none for it otherwise.
+- What moves by itself (`osm-h3/three` `LifeView`, so far birds) comes with the details:
+  `renderNear` hands it over. It is drawn only on the city's ground, never in AR, and a view
+  at rest draws a frame every 33 ms while some of it moves near by and in the picture.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
   tagged casters on. With a city tier on, the city's controller keeps the

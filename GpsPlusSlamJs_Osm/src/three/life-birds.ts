@@ -230,7 +230,7 @@ function putInAir(
         out,
       );
     }
-    const spread = isTight ? 3 : 14;
+    const spread = isTight ? 3 : 9;
     const high =
       flock.y +
       flock.heightM +

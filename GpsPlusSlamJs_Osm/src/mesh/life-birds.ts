@@ -159,18 +159,21 @@ export function buildBirds(
   };
 }
 
+/** A flock wider than this is single birds, each too small to be seen. */
+const OVER_WATER_RADII = [36, 26, 17] as const;
+
 function addOverWater(aviary: Aviary, { ground, climate }: BirdOptions): void {
-  for (const { at, seed } of gridPlaces(ground.box, ground.frame, 130)) {
+  for (const { at, seed } of gridPlaces(ground.box, ground.frame, 95)) {
     if ((ground.at(at) & water) === 0) continue;
     // FAR OUT AT SEA is little to eat: birds keep to the shore.
     const isFarOut = ground.isAll(at, 90, water, 0);
-    if (lifeRandom(seed, 3) > (isFarOut ? 0.2 : 0.62)) continue;
+    if (lifeRandom(seed, 3) > (isFarOut ? 0.25 : 0.75)) continue;
     const bird = birdOf("over-water", climate, seed);
-    const flight = flightOver(ground, at, [55, 38, 26, 17], 36);
+    const flight = flightOver(ground, at, OVER_WATER_RADII, 36);
     if (bird === undefined || flight === undefined) continue;
     // Few in a narrow canal, now and then a crowd over a harbour.
-    const room = flight.radiusM / 55;
-    const count = 2 + Math.floor(lifeRandom(seed, 4) ** 2 * 14 * room);
+    const room = flight.radiusM / OVER_WATER_RADII[0];
+    const count = 3 + Math.floor(lifeRandom(seed, 4) ** 2 * 15 * room);
     aviary.flock(at, flight, bird, count, seed);
   }
 }
@@ -185,7 +188,7 @@ function addOnWater(aviary: Aviary, { ground, climate }: BirdOptions): void {
       addOnBank(aviary, ground, climate, at, seed);
       continue;
     }
-    if (lifeRandom(seed, 3) > 0.34) continue;
+    if (lifeRandom(seed, 3) > 0.5) continue;
     const roamM = [12, 8, 5, 3.5].find((m) =>
       ground.isAll(at, m, water, bridge | house),
     );
@@ -210,9 +213,9 @@ function addOnBank(
   at: EnuPoint,
   seed: number,
 ): void {
-  if (ground.share(at, 30, water) === 0) return;
+  // THE CHEAP QUESTION FIRST: most places of a city are far from any water.
   const bird = birdOf("bank", climate, seed);
-  if (bird === undefined) return;
+  if (bird === undefined || ground.share(at, 30, water) === 0) return;
   // The nearest bank, looked for in steps of a texel all round.
   for (let away = 2; away <= 30; away += 2) {
     for (let k = 0; k < 12; k += 1) {

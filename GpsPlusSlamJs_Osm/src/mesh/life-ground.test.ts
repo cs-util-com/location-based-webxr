@@ -41,6 +41,37 @@ describe("buildLifeGround", () => {
     }
   });
 
+  // Why this test matters: streets are filled by arithmetic of their own, and
+  // most are neither north nor east. One that is filled beside its line leaves
+  // pigeons on the lane.
+  it("fills a street at any angle over its width, and no more", () => {
+    for (let degrees = 0; degrees < 360; degrees += 17) {
+      const a = (degrees * Math.PI) / 180;
+      const [ux, uy] = [Math.sin(a), Math.cos(a)];
+      const { at } = ground([
+        wayOf(1, { highway: "residential", width: "10" }, [
+          [-100 * ux, -100 * uy],
+          [100 * ux, 100 * uy],
+        ]),
+      ]);
+      for (let along = -95; along <= 95; along += 5) {
+        for (const [aside, cover] of [
+          [0, LIFE_COVER.road],
+          [3.4, LIFE_COVER.road],
+          [-3.4, LIFE_COVER.road],
+          [6.6, 0],
+          [-6.6, 0],
+        ] as const) {
+          const place = {
+            x: along * ux + aside * uy,
+            y: along * uy - aside * ux,
+          };
+          expect(at(place), `${degrees} ${along} ${aside}`).toBe(cover);
+        }
+      }
+    }
+  });
+
   // Why this test matters: a tunnel or a cellar is in the map like a street
   // or a house. Nothing on the ground has to keep clear of it.
   it("leaves out what lies below the surface", () => {
