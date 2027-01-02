@@ -560,6 +560,12 @@ accuracy.
   fit sees closer to its saved spot than 0.75 times the fit's accuracy is
   kept (`keep` / `stored-good`, no re-mint, no new stamp): that offset is
   mostly the fit's own GPS error. It is still logged through the fit.
+- **What came after a Finish that failed with its zip written** keeps the
+  alignment that zip ended with (`joinsZip`) instead of the fit. The zip's
+  items stand on the stored code, which is not improved any more, so through
+  the fit a later pin or new code out of the code's reach would be off from
+  them by all that the GPS and the code disagree. A new code is still stamped
+  with the fit's quality.
 - **The visit's own objects, stations and late photos** settle through the
   fit too (`throughDevice`: every object's pick, and the end alignment,
   are the fit), so they move with the codes corrected through it. Objects

@@ -90,7 +90,8 @@ lives here.
 - `picksHeldAt(then, now, through)` - `now`'s picks once a zip holds what was
   settled through `then`: an event `then` had (the same id or code and the
   same `atMs`) keeps the pick it had. A later one in the odometry frame of
-  `then` goes through `through` (an alignment with its quality); one in another frame keeps its own pick, as `through` says
+  `then` goes through `through` (an alignment with its quality) and is marked
+  `joinsZip`; one in another frame keeps its own pick, as `through` says
   nothing of it. Walked distances stay `now`'s. Pure.
 
 ## Invariants & assumptions

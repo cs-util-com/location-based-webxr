@@ -157,6 +157,7 @@ export function picksHeldAt(
     alignment: through.alignment,
     alignmentInfo: through.alignmentInfo,
     gpsExtentM: through.gpsExtentM,
+    joinsZip: true as const,
   };
   const held = <T extends TimedAlignment>(
     t: T,

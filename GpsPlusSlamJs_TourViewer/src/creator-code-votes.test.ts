@@ -16,7 +16,11 @@
  * creator's vote path, or with votes counted as fixes.
  */
 import fc from "fast-check";
-import { setLevelTexts, setLevels } from "./test-support/open-tour.js";
+import {
+  setLevelTexts,
+  setLevels,
+  tourManifestIs,
+} from "./test-support/open-tour.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   buildObjectPoints,
@@ -26,6 +30,10 @@ import {
 } from "gps-plus-slam-app-framework/ar/qr";
 import { buildQrGpsVotes } from "gps-plus-slam-app-framework/ar/qr/qr-gps-vote";
 import { mintQrGeoPose } from "gps-plus-slam-app-framework/ar/qr/qr-geo-pose-minting";
+import {
+  createEmptyTourManifest,
+  serializeTourManifest,
+} from "gps-plus-slam-app-framework/ar/tour-manifest";
 import type { QrLevel } from "gps-plus-slam-app-framework/ar/qr/qr-level";
 import type {
   QrDetectionEvent,
@@ -43,6 +51,7 @@ import {
   setZeroPos,
   type RecordGpsEventPayload,
 } from "gps-plus-slam-app-framework/state";
+import { packFilesAsZip } from "gps-plus-slam-app-framework/storage";
 import { qrCodeId } from "gps-plus-slam-app-framework/utils/qr-payload/qr-code-id";
 import { Group, Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
@@ -59,6 +68,7 @@ import {
 } from "./tour-viewer-session.js";
 import { odomNueFromWebXr, throughAlignment } from "./visit-anchoring.js";
 import { createViewerPlacement } from "./viewer-placement.js";
+import { finishErrorLine, finishRunning } from "./finish-status.js";
 import type * as QrCodeIdModule from "gps-plus-slam-app-framework/utils/qr-payload/qr-code-id";
 import type * as VisitLogModule from "./visit-log.js";
 import type { VisitLog } from "./visit-log.js";
@@ -427,9 +437,14 @@ async function indoorCreator(
     encodeFrameJpeg: () =>
       Promise.resolve({ blob: new Blob([]), width: 4, height: 3 }),
   } as unknown as TourViewerSeams;
+  /** The browser refuses to end the session (`refusesEnd`). */
+  const device = { refusesEnd: false };
   const arController = {
     getState: () => ({ status: "running" }),
-    disable: () => Promise.resolve(),
+    disable: () =>
+      device.refusesEnd
+        ? Promise.reject(new Error("the session did not end"))
+        : Promise.resolve(),
   } as never;
   const viewer = createViewerPlacement({
     ctx,
@@ -625,6 +640,7 @@ async function indoorCreator(
     setup,
     hooks,
     levelId,
+    device,
     timers,
     graceEnds,
     configs: captured.configs,
@@ -1675,6 +1691,112 @@ describe(
         );
       },
       24 * 60 * 60 * 1000,
+    );
+  },
+);
+
+describe(
+  "what comes after a Finish that failed with its zip written, in a visit a stored code lined up",
+  { timeout: SLOW_MS },
+  () => {
+    // Why: the zip's items stand at their relation to the stored code, which
+    // keeps its place. Walked out of that code's reach, a pin placed since and
+    // a new code went through the visit's own GPS: off from the items in the
+    // zip by all that the GPS and the stored code disagree.
+    it.each([3, 6, 10])(
+      "stands beside the zip's items, out of the code's reach too (GPS and code %s m apart)",
+      async (apartM) => {
+        const origin = MIX_ORIGIN;
+        const byCode = [...MIX_TRUTH];
+        byCode[12] = byCode[12]! + apartM;
+        // Measured by a good walk: no later visit's GPS moves it.
+        const level = storedCode(byCode, origin, { extentM: 80, accuracyM: 3 });
+        const c = await indoorCreator(level);
+        const text = JSON.stringify(level);
+        const name = `qr/${c.levelId}.json`;
+        const zip = await packFilesAsZip([
+          {
+            path: "tour.json",
+            data: serializeTourManifest(createEmptyTourManifest()),
+          },
+          { path: name, data: text },
+        ]);
+        c.ctx.session = {
+          archive: { url: "https://example.test/tour.zip", size: zip.size },
+          hostedFileName: () => null,
+          entries: [{ filename: "tour.json" }, { filename: name }],
+          manifestWrap: "",
+          integrity: { kind: "none" },
+          readWholeArchive: () => Promise.resolve(zip),
+          loadEntry: () => Promise.resolve(new Blob([text])),
+          loadEntryText: () => Promise.resolve(text),
+        } as never;
+        tourManifestIs(c.ctx, "settled");
+        c.ctx.tourDocument.open(createEmptyTourManifest());
+
+        const nue = (x: number, z: number): [number, number, number] => {
+          const n = webxrToNUE(roomToRaw(origin, x, z));
+          return [n[0], n[1], n[2]];
+        };
+        /** A fix a metre from one corner to the next. */
+        const walk = (...corners: readonly [number, number][]) => {
+          for (const [k, [x2, z2]] of corners.slice(1).entries()) {
+            const [x1, z1] = corners[k]!;
+            const n = Math.round(Math.hypot(x2 - x1, z2 - z1));
+            for (let j = 1; j <= n; j += 1) {
+              const at = (from: number, to: number) =>
+                from + ((to - from) * j) / n;
+              c.deviceFix(
+                MIX_TRUTH,
+                roomToRaw(origin, at(x1, x2), at(z1, z2)),
+                5,
+              );
+            }
+          }
+        };
+        await c.look(origin);
+        const near = nue(0.6, 1);
+        await c.placePin("Near", near);
+        walk([0, 1], [0, 31], [30, 31], [30, 1], [0, 1]);
+
+        c.device.refusesEnd = true;
+        c.dom.finishButton.click();
+        await vi.waitFor(() => {
+          expect(finishRunning(c.ctx.tourDocument.state())).toBe(false);
+          expect(finishErrorLine(c.ctx.tourDocument.state())).not.toBeNull();
+        });
+        c.device.refusesEnd = false;
+        expect(c.ctx.tourDocument.entries(), "in the zip").toHaveLength(0);
+
+        walk([0, 1], [0, 51]);
+        const late = nue(0, 51);
+        await c.placePin("Late", late);
+        // A new code there, 2 m to the side of the pin.
+        const there = origin
+          .clone()
+          .multiply(new Matrix4().makeTranslation(2, 0, 51));
+        await c.look(there, 12, OTHER, 2_000);
+        expect(c.votes(), "the code still holds the visit").toBeGreaterThan(0);
+        c.endVisit();
+        await pageSettled();
+
+        expect(
+          c.settledAt("Late").distanceTo(truthAt(byCode, late)),
+          "the pin",
+        ).toBeLessThan(0.3);
+        const saved = c.setup.codes.savedText(await qrCodeId(OTHER));
+        const other = (JSON.parse(saved!) as QrLevel).qr;
+        const truth = truthAt(
+          byCode,
+          odomNueFromWebXr(inOrigin(TRUE_CODE, there)).position,
+        );
+        expect(
+          distM(northEast(other.geo!), [truth.x, truth.z]),
+          "the new code",
+        ).toBeLessThan(0.3);
+        // Its stamp is still the device's own walk.
+        expect(other.mintQuality?.gpsAccuracyM).toBe(5);
+      },
     );
   },
 );

@@ -171,6 +171,9 @@ export interface TimedAlignment {
    *  alignment says nothing of an event in another, and no distance is known
    *  between the two. Absent: the one frame of a caller that knows none. */
   readonly odometryFrame?: number | undefined;
+  /** It came after a zip holds the visit, and `alignment` is the one that
+   *  zip's settle ended with (`picksHeldAt`). */
+  readonly joinsZip?: true;
 }
 
 /** A stable sighting of the code in hand, at its moment. */

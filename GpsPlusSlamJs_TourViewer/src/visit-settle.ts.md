@@ -62,7 +62,8 @@ draft and logs `tourAuthoring/settled`.
   shares the code's alignment through a code event (R1, R3); its sweep is
   under Invariants.
 - `interface TimedAlignment` (`atMs`, `alignment` or null, `walkedM?`,
-  `alignmentInfo?`, `gpsExtentM?`, `odometryFrame?`),
+  `alignmentInfo?`, `gpsExtentM?`, `odometryFrame?`, `joinsZip?`: it came
+  after a zip and goes through the alignment that zip ended with),
   `TimedSighting` (+ `sighting`; module-internal, the element type of
   `sightings`), `VisitAlignmentPicks` (`objects` by id,
   `measurement`, `sightings` oldest first, `odometryFrame?`: the frame now) -

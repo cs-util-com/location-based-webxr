@@ -1771,8 +1771,11 @@ export function wireCreatorSettle(deps: {
    * when votes hold its alignment: with a fit, every object's and
    * measurement's pick goes through the fit (the measurements stamped with
    * the fit's quality); without one, a measurement's pick keeps its
-   * alignment but claims no quality. Sightings are left alone: they place
-   * objects relative to a code, whatever frame they were seen in.
+   * alignment but claims no quality. What came after a zip keeps the
+   * alignment that zip ended with (`joinsZip`), which stands on the stored
+   * code: through the fit it would be off from the zip's items by all that
+   * the two disagree. Sightings are left alone: they place objects relative
+   * to a code, whatever frame they were seen in.
    */
   function throughDevice(
     picks: VisitAlignmentPicks,
@@ -1786,7 +1789,7 @@ export function wireCreatorSettle(deps: {
         ? t
         : {
             ...t,
-            alignment: [...fit.alignment],
+            alignment: t.joinsZip === true ? t.alignment : [...fit.alignment],
             alignmentInfo: info,
             gpsExtentM: extentM,
           };
