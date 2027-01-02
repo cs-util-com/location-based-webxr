@@ -235,12 +235,12 @@ Read-only link keys, read once at boot and never written back:
   also corrects the tone curve for dark colours, which made the night black and
   garish. Deep in the night the sky glows a little too. Not in AR; no draw call
   more.
-- `season=off` leaves out the time of year, which is otherwise shown by the scene's
-  date and place: leaves turn in autumn and flower in spring, snow lies above its
-  line on roofs, meadows and crowns, meadows are pale above the trees, and cold
-  clear mornings are white with frost. In a town below the snow line snow lies
-  only after reported snowfall (`weather=live`). `season=snow` and `season=frost`
-  force theirs, to look at them. Not in AR; no draw call more.
+- `season=snow` and `season=frost` force snow in a town and frost on a morning, to
+  look at them. Without the key the scene's date and place decide (the extra
+  `season`): leaves turn in autumn and flower in spring, snow lies above its line on
+  roofs, meadows and crowns, meadows are pale above the trees, and cold clear
+  mornings are white with frost. In a town below the snow line snow lies only after
+  reported snowfall (`weather=live`). Not in AR; no draw call more.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
   ground, the woods and the buildings. The clouds drift then, and are smaller
   than without the key, so that a shadow has an outline a camera near the
@@ -258,7 +258,7 @@ Read-only link keys, read once at boot and never written back:
   some that are off by default; `all` stands for every one, so `without=all&with=graves`
   shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
   unknown one is ignored with a warning. So far: `graves`, the gravestones in cemeteries
-  (also `graves=off`).
+  (also `graves=off`), and `season`, the time of year.
 - `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the

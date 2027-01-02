@@ -1,8 +1,8 @@
 /**
  * The year on the city and the land around it: reads the link, asks the
  * library's season rules for the scene's day and hands the answer to its look
- * (`createSeasonLook` in `osm-h3`). On by default; snow in a low town shows
- * only where a weather report says so.
+ * (`createSeasonLook` in `osm-h3`). One of the city's usual extras; snow in a
+ * low town shows only where a weather report says so.
  *
  * @see city-season.ts.md
  */
@@ -19,10 +19,10 @@ import type * as THREE from "three";
 
 import { smoothstep } from "./easing.js";
 
-/** `off` draws no season, `snow` and `frost` force theirs, to look at them. */
-export type CitySeasonMode = "auto" | "off" | "snow" | "frost";
+/** By the date, or `snow` and `frost` forced, to look at them. */
+export type CitySeasonMode = "auto" | "snow" | "frost";
 
-const MODES: readonly string[] = ["auto", "off", "snow", "frost"];
+const MODES: readonly string[] = ["auto", "snow", "frost"];
 const HOUR_MS = 3_600_000;
 /** Snow that fell longer ago is not asked after. */
 const SNOW_REMEMBERED_MS = 48 * HOUR_MS;
@@ -37,7 +37,7 @@ export function citySeasonAtBoot(
   const raw = new URLSearchParams(search).get("season");
   if (raw === null) return "auto";
   if (MODES.includes(raw)) return raw as CitySeasonMode;
-  warn(`season "${raw}" ignored: it is auto, off, snow or frost`);
+  warn(`season "${raw}" ignored: it is auto, snow or frost`);
   return "auto";
 }
 
@@ -53,7 +53,7 @@ export interface SeasonWeather {
 }
 
 export interface CitySeasonOptions {
-  readonly mode: Exclude<CitySeasonMode, "off">;
+  readonly mode: CitySeasonMode;
   /** The scene's moment and place, asked before each frame. */
   readonly now: () => { readonly instantMs: number; readonly place: Place };
   /** The sun's height there, radians. */

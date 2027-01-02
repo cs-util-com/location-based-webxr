@@ -745,7 +745,7 @@ async function main(): Promise<void> {
   const baseLight = nightBaseAtBoot(window.location.search);
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
-  // THE SEASON (?season=off leaves it out): by the scene's date and place, and
+  // THE SEASON (?without=season leaves it out): by the scene's date and place, and
   // by the weather's reports where the link asks for the live weather.
   const weatherSource = liveWeatherAtBoot(window.location.search)
     ? createWeatherSource({
@@ -758,16 +758,14 @@ async function main(): Promise<void> {
         random: Math.random,
       })
     : undefined;
-  const seasonMode = citySeasonAtBoot(window.location.search);
-  const season =
-    seasonMode === "off"
-      ? undefined
-      : createCitySeason({
-          mode: seasonMode,
-          now: () => selectSun(store.getState()),
-          sunHeight: (ms, place) => sunAnglesAt(ms, place).elevationRad,
-          weather: weatherSource,
-        });
+  const season = cityDetail.extras.includes("season")
+    ? createCitySeason({
+        mode: citySeasonAtBoot(window.location.search),
+        now: () => selectSun(store.getState()),
+        sunHeight: (ms, place) => sunAnglesAt(ms, place).elevationRad,
+        weather: weatherSource,
+      })
+    : undefined;
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion,
   });

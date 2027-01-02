@@ -26,10 +26,10 @@ const at = (
 });
 
 describe("citySeasonAtBoot", () => {
-  it("is on without a key, reads the four words and warns of others", () => {
+  it("goes by the date without a key, reads its words and warns of others", () => {
     const warn = vi.fn();
     expect(citySeasonAtBoot("", warn)).toBe("auto");
-    expect(citySeasonAtBoot("?season=off", warn)).toBe("off");
+    expect(citySeasonAtBoot("?season=frost", warn)).toBe("frost");
     expect(citySeasonAtBoot("?season=snow", warn)).toBe("snow");
     expect(warn).not.toHaveBeenCalled();
     expect(citySeasonAtBoot("?season=mars", warn)).toBe("auto");
@@ -112,14 +112,14 @@ describe("createCitySeason", () => {
 
   it("takes a report that arrives while the clock stands still", () => {
     // Why: the page opens at a fixed moment, and the report comes later.
-    let hour: { temperatureC: number } | undefined;
+    const reports: { temperatureC: number }[] = [];
     const range = vi.fn(() => []);
     const season = createCitySeason({
       ...at("2026-01-20T07:00:00Z"),
-      weather: { at: () => hour, range },
+      weather: { at: () => reports[0], range },
     });
     season.prepareFrame(frame());
-    hour = { temperatureC: -5 };
+    reports.push({ temperatureC: -5 });
     season.prepareFrame(frame());
     expect(range).toHaveBeenCalledTimes(2);
   });

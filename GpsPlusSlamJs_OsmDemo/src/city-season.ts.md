@@ -9,7 +9,7 @@ place and weather reports.
 ## Public API
 
 - `citySeasonAtBoot(search, warn?) -> CitySeasonMode`: `season=`: `auto` (also
-  without the key), `off`, `snow`, `frost`. Anything else is `auto` with one
+  without the key), `snow`, `frost`. Anything else is `auto` with one
   warning.
 - `citySeasonDay(options, datumM) -> SeasonDay`: the day to show. `snow` and
   `frost` force theirs.
@@ -21,6 +21,7 @@ datumM })`, `onTile`, `matchGlobe(matrix)`, `setEnabled(on)`.
 
 ## Invariants and assumptions
 
+- It is the extra `season` in `CITY_EXTRAS`: usual, left out by `without=season`.
 - **Snow in a low town needs a report.** The reported hours of the last two days
   count (`weather=live`); without that key a town below the snow line has none.
   Nothing is requested here: it reads what the weather source has.
