@@ -280,7 +280,7 @@ describe("a walk kept on the phone", () => {
     "@entry null",
     '@entry {"atMs":"now","stations":{"a":"done"}}',
     '@entry {"atMs":@now,"stations":[1]}',
-    '@entry {"atMs":@now,"stations":{"a":"flying","zzz":"done"},"shown":{"a":3},"chosenId":7}',
+    '@entry {"atMs":@now,"stations":{"a":"flying","zzz":"done"},"shownBlocks":{"a":3},"chosenId":7}',
   ])("reads %s as no walk", (raw) => {
     const storage = memoryStorage();
     const before = page(storage);
@@ -304,6 +304,33 @@ describe("a walk kept on the phone", () => {
     const third = page(storage);
     third.open(tour());
     expect(third.states()).toEqual(["waiting", "done", "waiting"]);
+  });
+
+  // Why: one broken part must not take the readable marks with it, nor reach
+  // the store in another shape than its readers expect.
+  it("keeps the readable marks beside broken parts", () => {
+    const storage = memoryStorage();
+    const before = page(storage);
+    before.open(tour());
+    before.start(tour());
+    before.steps(...visited("a"));
+    const all = JSON.parse(storage.held.get(WALK_KEEP_KEY)!) as Record<
+      string,
+      object
+    >;
+    for (const [key, walk] of Object.entries(all)) {
+      all[key] = {
+        ...walk,
+        chosenId: 7,
+        shownBlocks: { a: ["sign", 3], b: 3 },
+      };
+    }
+    storage.held.set(WALK_KEEP_KEY, JSON.stringify(all));
+    const after = page(storage);
+    after.open(tour());
+    expect(after.states()).toEqual(["done", "waiting", "waiting"]);
+    expect(after.walk().chosenId).toBeNull();
+    expect(after.walk().shownBlocks).toEqual({ a: ["sign"] });
   });
 
   it("drops walks past the limit from the storage at the next write", () => {
