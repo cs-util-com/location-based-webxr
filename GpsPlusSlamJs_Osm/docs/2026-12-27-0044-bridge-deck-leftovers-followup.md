@@ -47,6 +47,10 @@ follow yet.
 - **The feet of the piers in a mapped outline end level with the deck.** They have a
   pier under them now ([`bridge-piers.ts.md`](../src/mesh/bridge-piers.ts.md)), but a real
   one ends lower, with a sloped top. One over a street on land still has none.
+- **Towers that the map does not name as a bridge's support stay solid** over the
+  road ([`tower-passages.ts.md`](../src/mesh/tower-passages.ts.md)): the towers of
+  Tower Bridge, whose `bridge:support` is on the pier below them, and gate towers
+  at a bridge's end. Openings have a flat top, not an arch.
 - **A way that crosses a bridge inside its outline** keeps its own height and can
   lie under the surface: one footway in Hamburg, 2 m under it.
 - **The surface has creases near the banks**, where ways side by side end at

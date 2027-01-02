@@ -25,6 +25,7 @@ import { triangulate } from "./triangulate.js";
 import type { RoofShape } from "./building-heights.js";
 import type { MeshData } from "./mesh-data.js";
 import { MeshBuilder } from "./mesh-data.js";
+import { addPassage, type Passage } from "./passage-walls.js";
 import { buildRoof, type RoofMesh, type RoofMethod } from "./roof.js";
 import { addWalls } from "./walls.js";
 
@@ -55,6 +56,11 @@ export interface ExtrudeOptions {
    * a volume tagged `wall=no` is a plate one looks under.
    */
   readonly omitWalls?: boolean;
+  /**
+   * Openings from face to face between two heights (`passage-walls.ts`), for a
+   * tower that a road runs through. The roof is the same with and without.
+   */
+  readonly passage?: Passage | undefined;
 }
 
 /**
@@ -154,7 +160,10 @@ export function extrudeBuilding(
   // WALLS. Every ring contributes walls, holes included — a courtyard has
   // inner-facing walls, and omitting them leaves a building you can see through
   // from inside the yard.
-  for (let r = 0; r < rings.length; r++) {
+  if (options.passage !== undefined) {
+    addPassage(builder, rings, cap, base, eave, options.passage);
+  }
+  for (let r = 0; options.passage === undefined && r < rings.length; r++) {
     const ring = rings[r];
     if (ring === undefined) continue;
     // Outer rings face outward, holes face inward. Getting this wrong makes a

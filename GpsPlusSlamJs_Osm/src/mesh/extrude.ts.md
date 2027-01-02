@@ -15,7 +15,9 @@ Footprint plus heights to a triangle mesh: walls, roof, and optionally a floor.
   `roofShape`, `roofDirectionDeg?`, `roofOrientation?` (passed to `buildRoof`
   as `directionDeg` and `orientation`), `groundHeightM?`, `includeFloor?`,
   `omitWalls?` (the roof's surface alone, from both sides, with no gables, walls
-  or floor: a part tagged `wall=no`)
+  or floor: a part tagged `wall=no`), `passage?` (openings from face to face,
+  [`passage-walls.ts`](passage-walls.ts.md); the roof is the same with and
+  without)
 
 ## Invariants & assumptions
 

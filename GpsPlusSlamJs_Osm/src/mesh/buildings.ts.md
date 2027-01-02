@@ -7,7 +7,10 @@ OSM features to building volumes, honouring `building:part`.
 ## Public API
 
 - `buildBuildingsSteps` is the same in steps ([`steps.ts`](steps.ts.md)), one per building.
-- `buildBuildings(features, { frame, groundHeightM?, inventedRoofs? }): BuildingVolume[]`
+- `buildBuildings(features, { frame, groundHeightM?, heightFor?, inventedRoofs? }): BuildingVolume[]`
+  - **`heightFor`** (optional, from `withBridgeDecks`): the towers of a bridge
+    are open where its roads and tracks run through them
+    ([`tower-passages.ts`](tower-passages.ts.md)). Without it they are solid.
   - **`inventedRoofs`** (default false; `buildCity` passes true): every
     building the map says nothing about takes an invented roof or a flat lid
     at an invented height ([`invented-roofs.ts`](invented-roofs.ts.md)). A
@@ -364,6 +367,7 @@ const batch = mergeMeshes(volumes.map((v) => v.mesh));
 
 ## Tests
 
+- `tower-passages.test.ts` - a bridge tower is open for its road; all else stays.
 - `../testdata/sites/site-invented-roofs.test.ts` - with `inventedRoofs`: the
   roofed counts (Meggen 225 of 226; Heidelberg 197, 195 ways and 2
   relations; Midtown and Park Slope 0), every other volume byte-identical to

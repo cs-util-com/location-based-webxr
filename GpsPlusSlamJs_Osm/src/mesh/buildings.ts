@@ -54,6 +54,9 @@ import {
 } from "./building-heights.js";
 import type { BuildingHeights } from "./building-heights.js";
 import { extrudeBuilding, mergeMeshes } from "./extrude.js";
+import type { HeightAt } from "./ground-for.js";
+import type { Passage } from "./passage-walls.js";
+import { towerPassages, type PassageOf } from "./tower-passages.js";
 import type { ExtrudedBuilding, VertexRange } from "./extrude.js";
 import { wallArea } from "./sloped-walls.js";
 import { runSteps, type Steps } from "./steps.js";
@@ -163,6 +166,12 @@ export interface BuildBuildingsOptions {
   /** Ground elevation per feature, metres. Defaults to 0 everywhere. */
   readonly groundHeightM?: (position: LatLng) => number;
   /**
+   * The height of a bridge's deck (`GroundHeights.heightFor`). Given, the
+   * towers of a bridge are open where its roads and tracks run through them
+   * (`tower-passages.ts`); absent, they are solid.
+   */
+  readonly heightFor?: (feature: OsmFeature) => HeightAt | undefined;
+  /**
    * The share of an outline its parts must cover before the outline is hidden.
    * Defaults to {@link PART_COVERAGE_TO_HIDE_OUTLINE}; an option so the corpus
    * sweep and the lab can vary it, not for production callers.
@@ -203,6 +212,7 @@ function* outlineVolumes(
   claimed: ReadonlySet<OsmFeatureKey>,
   partsByOutline: ReadonlyMap<OsmFeatureKey, readonly Footprint[]>,
   options: BuildBuildingsOptions,
+  passageOf: PassageOf,
 ): Steps<BuildingVolume[]> {
   const volumes: BuildingVolume[] = [];
   const report = reportOncePerKey(options.onFallback);
@@ -248,7 +258,13 @@ function* outlineVolumes(
       options,
     );
     const plain = (): BuildingVolume =>
-      volumeFor(outline.feature, outline.polygons, undefined, options, ground);
+      volumeFor(
+        outline.feature,
+        outline.polygons,
+        undefined,
+        ground,
+        passageOf,
+      );
     const plan = invented?.get(key);
     const onError =
       report === undefined ? undefined : (error: unknown) => report(error, key);
@@ -408,6 +424,8 @@ export function* buildBuildingsSteps(
     (p) => p,
   );
 
+  const passageOf = towerPassages(all, options);
+
   options.onTownRoofs?.(
     townRoofsReadFlat(
       inventedFootprints(outlines, parts, partsByOutline, claimed),
@@ -420,6 +438,7 @@ export function* buildBuildingsSteps(
     claimed,
     partsByOutline,
     options,
+    passageOf,
   );
 
   // INDEXED ONCE, for the same reason as `placed` below. `outlineOf` did
@@ -465,7 +484,7 @@ export function* buildBuildingsSteps(
     const airIsMeant = outline.some((o) => gapIsMeant(o.feature.tags));
     for (const part of list) {
       volumes.push(
-        volumeFor(part.feature, part.polygons, outlineKey, options, group, {
+        volumeFor(part.feature, part.polygons, outlineKey, group, passageOf, {
           baseM: bases.get(part),
           raised: airIsMeant || isCarried(part, below),
         }),
@@ -494,8 +513,8 @@ export function* buildBuildingsSteps(
         part.feature,
         part.polygons,
         undefined,
-        options,
         groundUnder([part], options),
+        passageOf,
         { baseM: bases.get(part) },
       ),
     );
@@ -517,8 +536,8 @@ export function* buildBuildingsSteps(
         feature,
         polygons,
         undefined,
-        options,
         groundUnder([{ feature, polygons }], options),
+        passageOf,
         { heightM },
       ),
     );
@@ -1333,7 +1352,6 @@ function volumeFor(
    */
   polygons: EnuPoint[][][],
   parentFeature: OsmFeatureKey | undefined,
-  options: BuildBuildingsOptions,
   /**
    * The ground for the whole BUILDING this volume belongs to.
    *
@@ -1342,6 +1360,8 @@ function volumeFor(
    * the parts of one building relative to each other.
    */
   ground: { lowest: number; rise: number },
+  /** Where a bridge runs through it, when it is the tower of one. */
+  passageOf: PassageOf,
   /**
    * `baseM`: where the walls start when not at the tagged `min_height`, for a
    * part that would float (`loweredBases`).
@@ -1397,7 +1417,21 @@ function volumeFor(
     !gapIsMeant(feature.tags);
   const baseRise = hangs ? 0 : ground.rise;
   const meshes = polygons.map((rings) =>
-    extrudeOne(rings, heights, ground, omitWalls, baseRise),
+    extrudeOne(
+      rings,
+      heights,
+      ground,
+      omitWalls,
+      baseRise,
+      passageOf(feature, rings, {
+        baseM:
+          ground.lowest +
+          heights.minHeightM +
+          (heights.minHeightM > 0 ? baseRise : 0),
+        eaveM: ground.lowest + heights.eaveHeightM + ground.rise,
+        reliefM: ground.rise,
+      }),
+    ),
   );
   return assembleVolume(feature, polygons, parentFeature, heights, meshes, {
     ground,
@@ -1633,9 +1667,11 @@ function extrudeOne(
   ground: { lowest: number; rise: number },
   omitWalls = false,
   baseRise = ground.rise,
+  passage?: Passage,
 ): ExtrudedBuilding {
   return extrudeBuilding(rings, {
     omitWalls,
+    passage,
     // A PART THAT STARTS HIGHER UP IS RAISED AS THE ROOFS ARE: left at its
     // height over the lowest ground it reached down over the wall of the part
     // below, by the whole rise, and the two walls flickered in one plane.
