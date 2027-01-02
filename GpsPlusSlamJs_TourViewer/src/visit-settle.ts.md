@@ -114,6 +114,9 @@ draft and logs `tourAuthoring/settled`.
     `PoseSource`, the type of the two, has no pair of `facing: "geo"` and
     `place: "geo"`: such an item was not touched by the visit, and a settle
     that had to choose could move an item that was only turned.
+  - `hungTurnIn` - the odometry frame in which `local`'s turn was drawn
+    through a code's frame, for the next Move (`ar-pose-write.ts.md`); no
+    settle reads it.
   - `pointsStay` - how the settle tells a viewpoint it moves from one it
     leaves (`station-points.ts`; an aim point goes by the same rule). It is
     asked once, when the visit first places the item (`ar-pose-write.ts`):

@@ -6817,6 +6817,79 @@ describe(
       },
     );
 
+    // Why: an item that faces by compass is drawn through the code whose frame
+    // it hung in. Moved beside another code, its next Move took the turn from
+    // that one: under the finger the sign turned by what the two disagree, and
+    // back again on the way back. The heading the tour stores never changed.
+    it.each([2, 5, 10, 20, 30])(
+      "draws an item that faces by compass as before when it is moved beside another code, again there, and back: codes %s degrees apart",
+      async (apartDeg) => {
+        const { a, id, geo, drawnDeg } = await betweenTwoCodes(apartDeg);
+        const facing = headingOfGeo(geo());
+        const was = drawnDeg();
+        for (const position of [
+          [1, 0, 19],
+          [3, 0, 21],
+          [2, 0, -1],
+          [1, 0, 1],
+        ] as const) {
+          a.setup.gestures.editPose(
+            id,
+            { to: { position: [...position] } },
+            "move",
+          );
+          expect(
+            angleDiffDeg(drawnDeg(), was),
+            `at ${position.join(" ")}`,
+          ).toBeCloseTo(0, 2);
+          expect(angleDiffDeg(headingOfGeo(geo()), facing)).toBeCloseTo(0, 2);
+          // A lift between two Moves is no reason to turn either.
+          a.setup.gestures.editPose(id, { liftM: 0.2 }, "lift");
+          expect(angleDiffDeg(drawnDeg(), was)).toBeCloseTo(0, 2);
+        }
+        a.endVisit();
+        await flush();
+        expect(angleDiffDeg(headingOfGeo(geo()), facing)).toBeCloseTo(0, 2);
+      },
+    );
+
+    // Why: a tracking reset turns the odometry, so a turn drawn before it says
+    // nothing in the new one. Kept, the sign would be drawn turned by the whole
+    // reset after the creator put it back.
+    it("takes the drawn turn of such an item anew when it is moved after a tracking reset", async () => {
+      const { a, id, geo, drawnDeg } = await betweenTwoCodes(10);
+      const move = (position: [number, number, number]) => {
+        a.setup.gestures.editPose(id, { to: { position } }, "move");
+      };
+      move([1, 0, 1]);
+      const facing = headingOfGeo(geo());
+      a.resetTracking();
+      // The codes, seen again where the new origin has them.
+      const reset = new Matrix4().makeRotationY(Math.PI / 2);
+      a.setAlignment(yawAlignment(-70, [3, 400, 0]));
+      a.seeTheCode(reset, TEXT, 50_000);
+      await flush();
+      move([1, 0, 1]);
+      const there = new Quaternion()
+        .setFromRotationMatrix(
+          new Matrix4().fromArray(
+            a.setup.gestures.drawn(id)!.drawnThrough as number[],
+          ),
+        )
+        .multiply(
+          new Quaternion(
+            ...a.setup.gestures.drawn(id)!.placement!.local.rotation,
+          ),
+        );
+      expect(
+        angleDiffDeg(
+          headingOfGeo({ ...geo(), rotation: there.toArray() }),
+          facing,
+        ),
+      ).toBeCloseTo(0, 1);
+      expect(Number.isFinite(drawnDeg())).toBe(true);
+    });
+
     // Why this test matters (code book plan M5c): the position of a stored
     // code was decided for the code IN HAND only, so a creator who walked
     // past two posters improved one of them. Every stored code the visit

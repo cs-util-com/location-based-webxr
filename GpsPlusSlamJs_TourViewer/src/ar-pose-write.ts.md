@@ -17,7 +17,8 @@ visit's settle rebuilds that geo from are always two views of one pose.
 - `writeArPose(input): ArPoseWrite | null` - pure. `input` is what the
   settle knows now (`SettleAlignmentInput`, `visit-settle.ts`), the `object`,
   its `placement` (of any visit, or none), `drawnThrough` (the code's frame
-  it hangs in, `visit-drawn-pose.ts`) and the `change`.
+  it hangs in, `visit-drawn-pose.ts`), `odometryFrame` (the count of the
+  odometry's origin moves) and the `change`.
   - `object` - the item with its new geo, else unchanged.
   - `placement` - the item's placement from now on; null when the change is
     one of the geo alone, and the item keeps the placement it has, if any.
@@ -48,6 +49,12 @@ visit's settle rebuilds that geo from are always two views of one pose.
   heading too, for the view it may be switched to, and its placement is
   drawn with that heading, so the station's frame hung from it
   (`creator-previews.ts`) is turned as the station is.
+- **An item once drawn in a code's frame keeps that drawn heading through
+  every later Move of the visit** (`hungTurnIn` on its placement). Two codes
+  disagree by some degrees, so taken anew beside another code the turn would
+  jump under the finger, and back on the way back. The stored heading is the
+  same either way. It ends with the odometry frame: after a tracking reset a
+  turn drawn before it says nothing, and the next Move takes it anew.
 - **A turn makes the facing the room's**: the creator set it against what
   stands around it, so a later correction turns it with the room.
 - **A Move leaves a viewpoint and an aim point where they are**
@@ -93,8 +100,8 @@ visit's settle rebuilds that geo from are always two views of one pose.
     difference; what is left is the odometry's own drift over the seconds of
     the gesture. The stored height keeps the error it had. A settle of the
     height would put today's error in its place.
-- **An item that faces by its compass keeps that heading when it is moved
-  again**, even where the alignment turned meanwhile and it then turns
+- **An item that faces by its compass and was never drawn in a code's frame
+  keeps that heading when it is moved again**, even where the alignment turned meanwhile and it then turns
   against the room: a compass heading says nothing about the room, so
   nothing in the room can say how far to turn it, and the turn handle is the
   way to change it.
@@ -131,4 +138,6 @@ if (written.placement === null && written.unplaced !== true) {
 - `authoring-settle.test.ts` - a placed pin and a moved sign keep their
   heading through a code seen later or out of reach, a photo turns with the
   room; an item turned in one code's frame keeps that heading through
-  another, 2 to 30 degrees apart.
+  another, 2 to 30 degrees apart; an item drawn in one code's frame is drawn
+  with the same heading through Moves beside another and back, over the same
+  angles, and takes its turn anew after a tracking reset.

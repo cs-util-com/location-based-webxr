@@ -123,6 +123,10 @@ export type VisitPlacement = PoseSource & {
    *  Absent: whatever it has was made in this visit, from where the item
    *  stood in it, and is corrected with the item. */
   readonly pointsStay?: true;
+  /** `local`'s turn shows the item's own heading as the frame of a code drew
+   *  it, in this odometry frame (`selectOdometryFrameMoves`): a later Move in
+   *  it keeps that turn. Absent: a Move takes the turn anew. */
+  readonly hungTurnIn?: number;
 };
 
 /** The code measurement a mint made in this page, with its raw input. */

@@ -134,6 +134,9 @@ export function writeArPose(
     /** The code's frame it hangs in while it stands at its geo
      *  (`DrawnItemInput`); absent or null: none, it is drawn plainly. */
     readonly drawnThrough?: readonly number[] | null;
+    /** The odometry frame now (`selectOdometryFrameMoves`); absent: a Move
+     *  keeps no drawn turn (`VisitPlacement.hungTurnIn`). */
+    readonly odometryFrame?: number;
     readonly change: ArPoseChange;
   },
 ): ArPoseWrite | null {
@@ -152,6 +155,7 @@ export function writeArPose(
     local: NuePose,
     source: PoseSource,
     item: TourObject = object,
+    hungTurnIn?: number,
   ): ArPoseWrite | null => {
     const planned = planMove({ ...input, object: item, local, ...source });
     if (planned === null) return null;
@@ -163,6 +167,7 @@ export function writeArPose(
         local,
         ...source,
         ...(pointsStay === true ? { pointsStay } : {}),
+        ...(hungTurnIn === undefined ? {} : { hungTurnIn }),
       },
       choice,
     };
@@ -174,6 +179,13 @@ export function writeArPose(
       const { rotation } = placement.local;
       return written({ position, rotation }, { facing: "room" });
     }
+    const frame = input.odometryFrame;
+    if (placement?.hungTurnIn !== undefined && placement.hungTurnIn === frame) {
+      // Beside another code its heading would be drawn through that one: the
+      // item would turn under the finger by what the two codes disagree.
+      const { rotation } = placement.local;
+      return written({ position, rotation }, { facing: "geo" }, object, frame);
+    }
     const choice = settleAlignment(input);
     if (choice === null) return null;
     // Drawn as the geo faces, in every view: the station's frame is hung
@@ -183,9 +195,15 @@ export function writeArPose(
     const facing =
       geo.rotation ?? turnedAboutUp([0, 0, 0, 1], headingOfGeo(geo));
     // Through the frame it hung in, so letting go does not turn it.
-    const through = input.drawnThrough ?? choice.alignment;
+    const hung = input.drawnThrough ?? null;
+    const through = hung ?? choice.alignment;
     const rotation = drawnFacing(facing, position, through);
-    return written({ position, rotation }, { facing: "geo" });
+    return written(
+      { position, rotation },
+      { facing: "geo" },
+      object,
+      hung === null ? undefined : frame,
+    );
   }
   if ("turnDeg" in change) {
     const { turnDeg } = change;
@@ -224,5 +242,6 @@ export function writeArPose(
     { ...placement.local, position: [north, up + liftM, east] },
     { facing: placement.facing },
     lifted,
+    placement.hungTurnIn,
   );
 }

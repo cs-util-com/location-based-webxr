@@ -34,6 +34,7 @@ import {
   selectAlignmentMatrix,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
+import { selectOdometryFrameMoves } from "gps-plus-slam-app-framework/state/odometry-frame-slice";
 import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 import { Vector3, type Object3D } from "three";
 
@@ -803,6 +804,7 @@ export function wireObjectEditing(deps: ObjectEditingDeps): ObjectEditing {
       object: found.object,
       placement: found.placed?.placement,
       drawnThrough: deps.drawnThrough?.(found.object.geo) ?? null,
+      odometryFrame: selectOdometryFrameMoves(state),
       change,
     });
     if (planned === null || zero === null) return null;
