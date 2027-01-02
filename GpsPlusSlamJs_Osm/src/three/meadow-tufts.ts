@@ -217,10 +217,11 @@ function tuftMaterial(uniforms: TuftUniforms): THREE.MeshStandardMaterial {
     const fragment = [
       ["#include <common>", "\nvarying vec3 vTuftColour;"],
       ["#include <color_fragment>", "\ndiffuseColor.rgb *= vTuftColour;"],
-      // A blade seen from behind is lit as from the front.
+      // UP, from the front and from behind. Not `vNormal`: without an
+      // attribute of normals three shades flat and never declares it.
       [
         "#include <normal_fragment_begin>",
-        "\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;",
+        "\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\nnonPerturbedNormal = normal;",
       ],
     ] as const;
     for (const [anchor, code] of vertex) {
