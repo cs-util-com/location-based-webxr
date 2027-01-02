@@ -302,6 +302,28 @@ function placeIn(field: string) {
   that is no finite number, a slope below 0 and the like, and `decide` throws one
   for a wrong number of `rowFor`. "Not known yet" is `undefined`.
 
+## Regions of the Earth: climate and building
+
+What grows at a place and how its houses look follow from where it lies, with no
+list of cities. Every answer is coarse, the same at every visit, and mixed near
+a border, so no line runs through a town.
+
+```ts
+import { buildingRegionAt, climateAt, drynessAt } from "osm-h3";
+
+climateAt({ lat: 36.17, lng: -115.14 }); // "desert"
+buildingRegionAt({ lat: 35.68, lng: 139.77 }); // "japan"
+drynessAt({ lat: 51.51, lng: -0.13 }); // 0: a lawn is green without water
+```
+
+- Ask `climateAt` and `buildingRegionAt` per tree or house. For an area as a
+  whole take `climateSharesAt`, `buildingRegionSharesAt` or `drynessAt`: they
+  change smoothly.
+- `climateAt` takes an `elevationM` where the height above the sea is known:
+  above the tree line it answers `"polar"`.
+- The climates come from a published raster under the BSD 3-Clause License. An
+  app that bundles this package passes on its `THIRD-PARTY-NOTICES.txt`.
+
 ## Forests: tiles and their renderer
 
 Trees are generated per zoom-16 tile, off the main thread, and drawn by one
