@@ -23,6 +23,14 @@
   a measured point in one direction, read from its new field `covariance`.
   `measurePoint` now raises both when the rays miss the point by more than the
   assumed aiming error explains.
+- **`state/recording-measurements`** (deep import): `measurementsOfRecording`
+  gives the lengths and areas measured in a recording as plain data, and
+  `measurementsInPhotoFrame` puts them where the recording's photos are.
+- **`state/measurements-slice`** and **`state/measurements-view`** (deep
+  imports): the recorder's slice of rays and what is worked out from it, for an
+  app that records or edits measurements. Recordings keep their action types.
+- **`test-utils/measuring-rays`** (deep import): the recorded actions of points
+  at known places, for tests.
 
 ### Changed
 

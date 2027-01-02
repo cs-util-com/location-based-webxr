@@ -6,12 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { UnknownAction } from '@reduxjs/toolkit';
-import { MAX_RAYS } from '../measuring/point-end';
 import { rayFrom } from '../test-utils/measuring-rays';
 import {
   areaClosed,
   lineFinished,
   lineReopened,
+  MAX_RAYS,
   measurementsReducer,
   measuringLeft,
   openRaysDropped,

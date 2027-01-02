@@ -14,7 +14,7 @@ import {
   payloadEpochTimestamp,
   type ReplayAction,
 } from 'gps-plus-slam-app-framework/state/replay-engine';
-import { rayFired } from '../state/measurements-slice';
+import { rayFired } from 'gps-plus-slam-app-framework/state/measurements-slice';
 import { addRefPointEntry } from '../state/ref-points-slice';
 
 /**

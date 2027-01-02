@@ -24,11 +24,11 @@ import {
   rayFired,
   retakeStarted,
   stepUndone,
-} from '../state/measurements-slice';
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
 import {
   selectMeasurementsView,
   type MeasurementsView,
-} from '../state/measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import {
   cardClosed,
   cardOpened,

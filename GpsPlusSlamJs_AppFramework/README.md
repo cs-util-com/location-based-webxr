@@ -470,6 +470,9 @@ Everything needed to turn a printed QR code into a position observation for the 
   - `qrDetectedReducer`: Wire it yourself via `extraReducers: { qrDetected: qrDetectedReducer }`; it is not a built-in of `createSlamAppStore`.
   - `recordQrDetection`, `recordQrSizeEstimate`, `pruneQrDetections`, `clearQrMarker`, `clearAllQrMarkers`, `setQrMaxHistory`: Actions.
   - `selectQrMarkers`, `selectStableQrPose`, `selectDerivedQrPlacement`, `selectResolvedQrSizeM`, `selectQrPoseStability`, …: Selectors.
+- **Measured lengths and areas (opt-in, deep imports)**
+  - `measurementsOfRecording(actions)` (`…/state/recording-measurements`): What was measured in a recording, as plain data. `measurementsInPhotoFrame(measurements)` puts it where the recording's photos are.
+  - `measurementsReducer` and its actions (`…/state/measurements-slice`), `selectMeasurementsView` (`…/state/measurements-view`): The slice of rays behind it, for an app that measures.
 - **Selectors over the fused state**
   - `selectAlignmentMatrix`, `selectGpsPositions`, `selectOdometryPositions`, `selectOdometryRotations`, `selectZeroReference`, `selectFrameTilesInWebXR`.
 

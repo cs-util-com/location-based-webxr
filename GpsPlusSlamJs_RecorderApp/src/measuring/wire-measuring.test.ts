@@ -12,7 +12,7 @@ import {
   poseReceived,
 } from 'gps-plus-slam-app-framework/state/tracking-slice';
 import { stopReset, stopStepReached } from '../state/session-export-slice';
-import { selectMeasurementsView } from '../state/measurements-view';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
 import { selectMeasuringMode } from '../state/measuring-mode-slice';
 import type { RecorderStore } from '../state/recorder-store';
 import { createMeasuringPhone } from '../test-utils/measuring-phone';

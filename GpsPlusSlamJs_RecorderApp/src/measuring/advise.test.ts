@@ -15,9 +15,12 @@ import {
   rayFired,
   retakeStarted,
   type MeasuredRay,
-} from '../state/measurements-slice';
-import { selectMeasurementsView } from '../state/measurements-view';
-import { pointActions, rayFrom } from '../test-utils/measuring-rays';
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
+import {
+  pointActions,
+  rayFrom,
+} from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { advise, type Target } from './advise';
 import { readAim } from './aim';
 import { doesPointEnd } from './point-end';

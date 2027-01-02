@@ -24,7 +24,8 @@ import {
   sub,
   toRad,
 } from 'gps-plus-slam-app-framework/utils/vector3';
-import { doesPointEnd, MAX_RAYS } from './point-end';
+import { MAX_RAYS } from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { doesPointEnd } from './point-end';
 
 const TRIES = 400;
 const HAND_DEG = 0.3;

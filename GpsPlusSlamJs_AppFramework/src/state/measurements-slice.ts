@@ -13,9 +13,12 @@
  * @see measurements-slice.ts.md
  */
 import { createAction, type UnknownAction } from '@reduxjs/toolkit';
-import type { Vector3 } from 'gps-plus-slam-app-framework/core';
-import { endSession } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { MAX_RAYS } from '../measuring/point-end';
+import type { Vector3 } from 'gps-plus-slam-js';
+import { endSession } from './recording-slice';
+
+/** The last ray of a point; after it only a step back helps. It may only
+ *  grow: a replay refuses rays past it, also those of an old recording. */
+export const MAX_RAYS = 6;
 
 export interface MeasuredRay {
   /** Raw WebXR, like every pose in a recording. */

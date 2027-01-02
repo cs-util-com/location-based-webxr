@@ -4,14 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { UnknownAction } from '@reduxjs/toolkit';
-import type { Vector3 } from 'gps-plus-slam-app-framework/core';
-import { endSession } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { MAX_RAYS } from '../measuring/point-end';
+import type { Vector3 } from 'gps-plus-slam-js';
+import { endSession } from './recording-slice';
 import { pointActions, raysAt } from '../test-utils/measuring-rays';
 import {
   areaClosed,
   lineFinished,
   lineReopened,
+  MAX_RAYS,
   measurementsReducer,
   measuringLeft,
   openRaysDropped,

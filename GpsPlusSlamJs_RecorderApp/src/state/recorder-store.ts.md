@@ -66,7 +66,8 @@ exposes a _different_, nullable variant from `sensors/gps.ts` (see
   incomplete) is NOT persisted either: it would write other sessions' names
   into a recording.
 - `measurements` (lengths and areas measured while recording, see
-  [measurements-slice.ts](measurements-slice.ts.md)) IS persisted;
+  the framework's
+  [measurements-slice.ts](../../../GpsPlusSlamJs_AppFramework/src/state/measurements-slice.ts.md)) IS persisted;
   `measuringMode` (what that mode has open on the screen) is not.
 - `surveyPoints` (official boundary points around the user, see
   [survey-points-slice.ts](survey-points-slice.ts.md)) is NOT persisted: no

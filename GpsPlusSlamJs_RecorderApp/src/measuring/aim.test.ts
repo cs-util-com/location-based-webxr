@@ -9,7 +9,7 @@ import {
   type AimRay,
 } from 'gps-plus-slam-app-framework/utils/measured-point';
 import { turnedBy } from 'gps-plus-slam-app-framework/test-utils/aim-rays';
-import { rayFrom } from '../test-utils/measuring-rays';
+import { rayFrom } from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { NEARLY_FULL, readAim } from './aim';
 
 const MARK: Vector3 = [0, 1, 0];

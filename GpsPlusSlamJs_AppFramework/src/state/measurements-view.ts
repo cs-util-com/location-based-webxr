@@ -9,22 +9,19 @@
  * @see measurements-view.ts.md
  */
 import { createSelector } from '@reduxjs/toolkit';
-import {
-  composeRigid,
-  epochAt,
-} from 'gps-plus-slam-app-framework/ar/ar-space-correction';
-import { webxrToNUE, type Vector3 } from 'gps-plus-slam-app-framework/core';
+import { composeRigid, epochAt } from '../ar/ar-space-correction';
+import { webxrToNUE, type Vector3 } from 'gps-plus-slam-js';
 import {
   selectArSpaceObservations,
   selectCorrectionTrack,
   type ArSpaceCorrectionState,
-} from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
+} from './ar-space-correction-slice';
 import {
   errorAlongM,
   measurePoint,
   type MeasuredPoint,
   type PointQuality,
-} from 'gps-plus-slam-app-framework/utils/measured-point';
+} from '../utils/measured-point';
 import {
   heightDifferenceM,
   levelDistanceM,
@@ -32,11 +29,11 @@ import {
   outlineArea,
   outlineCrossesItself,
   type OutlineArea,
-} from 'gps-plus-slam-app-framework/utils/measured-shape';
-import { distance } from 'gps-plus-slam-app-framework/utils/spacing';
-import { addScaled, dot, sub } from 'gps-plus-slam-app-framework/utils/vector3';
-import { MAX_RAYS } from '../measuring/point-end';
+} from '../utils/measured-shape';
+import { distance } from '../utils/spacing';
+import { addScaled, dot, sub } from '../utils/vector3';
 import {
+  MAX_RAYS,
   selectMeasurements,
   type MeasuredPointRays,
   type MeasuredRay,

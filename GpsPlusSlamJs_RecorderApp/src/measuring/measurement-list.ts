@@ -8,7 +8,7 @@ import type {
   MeasurementsView,
   MeasurementView,
   SegmentView,
-} from '../state/measurements-view';
+} from 'gps-plus-slam-app-framework/state/measurements-view';
 import { describeMeasurement } from './describe';
 import {
   aboutError,

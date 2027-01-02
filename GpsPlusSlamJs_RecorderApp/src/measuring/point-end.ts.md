@@ -7,7 +7,6 @@ Decides when a measured point is done. The app sets it by itself and asks for th
 ## Public API
 
 - `doesPointEnd(quality, rayCount): boolean`: `quality` is `measurePoint(rays)`. Never throws.
-- `MAX_RAYS` (6): the last ray of a point.
 
 ## The rule
 
@@ -15,7 +14,7 @@ Decides when a measured point is done. The app sets it by itself and asks for th
 - **A good point** sets itself with three rays when none misses it by more than 0.5 degrees, otherwise with four. A ray that is left out does not count.
 - **Every ray counts, from any place.** How little a repeated place adds is in the expected error already, so there is no rule about angles beside it. Below 10 degrees in total there is no point at all (`measurePoint`).
 - **A weak point** sets itself on the 5th ray and stays marked weak.
-- **Rays that disagree or do not meet** never set a point. After the 6th only taking one back helps.
+- **Rays that disagree or do not meet** never set a point. After the 6th (`MAX_RAYS` of the framework's `state/measurements-slice`) only taking one back helps.
 
 ## Invariants and assumptions
 

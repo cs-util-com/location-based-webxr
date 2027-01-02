@@ -476,8 +476,8 @@ import {
 import { pickedZipHandles } from '../storage/picked-zip-handles';
 import { selectPhotoPositions } from '../state/photo-positions-slice';
 import type { PhotoPositionsRequest } from './photo-positions-job';
-import { measurementsReducer } from '../state/measurements-slice';
-import { pointActions } from '../test-utils/measuring-rays';
+import { measurementsReducer } from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { pointActions } from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 

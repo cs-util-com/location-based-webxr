@@ -9,7 +9,8 @@ import {
   turnedBy,
 } from 'gps-plus-slam-app-framework/test-utils/aim-rays';
 import { measurePoint } from 'gps-plus-slam-app-framework/utils/measured-point';
-import { doesPointEnd, MAX_RAYS } from './point-end';
+import { MAX_RAYS } from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { doesPointEnd } from './point-end';
 
 type Rays = ReturnType<typeof raysOnArc>;
 

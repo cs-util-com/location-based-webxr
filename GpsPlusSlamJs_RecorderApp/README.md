@@ -331,7 +331,7 @@ While a recording runs, the **Measure** button (a ruler, beside Mark Point or ab
 - **How exact it is:** centimeters, not millimeters. With three shots over 60 degrees and an aiming error of 0.3 degrees, a point 5 m away is expected within 8 cm; with five shots in small steps over 30 degrees within about 15 cm. That aiming error is assumed, not measured, and the drift of the tracking over a long way comes on top.
 - **In the recording:** the shots and steps as `measurements/*` actions, so a replay shows the same marks and a better calculation also improves old recordings. There is no separate file; the summary lists everything and copies it as text.
 
-The code is in [`src/measuring/`](src/measuring/); start with [`wire-measuring.ts`](src/measuring/wire-measuring.ts.md). The stored form is in [`src/state/measurements-slice.ts`](src/state/measurements-slice.ts.md).
+The code is in [`src/measuring/`](src/measuring/); start with [`wire-measuring.ts`](src/measuring/wire-measuring.ts.md). The stored form is in the framework's [`state/measurements-slice.ts`](../GpsPlusSlamJs_AppFramework/src/state/measurements-slice.ts.md).
 
 ### Map and markers
 

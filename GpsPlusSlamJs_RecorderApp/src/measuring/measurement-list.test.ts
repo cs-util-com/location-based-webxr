@@ -9,9 +9,9 @@ import {
   areaClosed,
   lineFinished,
   measurementsReducer,
-} from '../state/measurements-slice';
-import { selectMeasurementsView } from '../state/measurements-view';
-import { pointActions } from '../test-utils/measuring-rays';
+} from 'gps-plus-slam-app-framework/state/measurements-slice';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
+import { pointActions } from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { measurementList, measurementsAsText } from './measurement-list';
 
 const A: Vector3 = [0, 0, -4];

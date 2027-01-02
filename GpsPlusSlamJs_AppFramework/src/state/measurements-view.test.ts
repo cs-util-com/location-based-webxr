@@ -4,20 +4,20 @@
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { UnknownAction } from '@reduxjs/toolkit';
-import { webxrToNUE, type Vector3 } from 'gps-plus-slam-app-framework/core';
-import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
+import { combineReducers, type UnknownAction } from '@reduxjs/toolkit';
+import { webxrToNUE, type Vector3 } from 'gps-plus-slam-js';
 import {
-  bellCurve,
-  turnedBy,
-} from 'gps-plus-slam-app-framework/test-utils/aim-rays';
-import { distance } from 'gps-plus-slam-app-framework/utils/spacing';
-import { dot, sub, unitOf } from 'gps-plus-slam-app-framework/utils/vector3';
-import { createSurveyPointTestStore } from '../test-utils/survey-point-store';
+  arSpaceCorrectionReducer,
+  relocalizationObserved,
+} from './ar-space-correction-slice';
+import { bellCurve, turnedBy } from '../test-utils/aim-rays';
+import { distance } from '../utils/spacing';
+import { dot, sub, unitOf } from '../utils/vector3';
 import { pointActions, raysAt } from '../test-utils/measuring-rays';
 import {
   areaClosed,
   lineFinished,
+  measurementsReducer,
   rayFired,
   retakeStarted,
 } from './measurements-slice';
@@ -30,11 +30,16 @@ const CORNERS: Vector3[] = [
   [0, 1, -4],
 ];
 
-function viewAfter(...actions: UnknownAction[]) {
-  const store = createSurveyPointTestStore();
-  actions.forEach((action) => store.dispatch(action));
-  return selectMeasurementsView(store.getState());
-}
+/** The two slices the view reads, as any app's store holds them. */
+const reduce = combineReducers({
+  measurements: measurementsReducer,
+  arSpaceCorrection: arSpaceCorrectionReducer,
+});
+const stateAfter = (...actions: UnknownAction[]) =>
+  actions.reduce(reduce, reduce(undefined, { type: 'start' }));
+
+const viewAfter = (...actions: UnknownAction[]) =>
+  selectMeasurementsView(stateAfter(...actions));
 
 /** The phone believes from `t` on that it is 3 m further to the right. */
 const jumpRight = (t: number) =>
@@ -129,13 +134,12 @@ describe('selectMeasurementsView', () => {
 
   // Why: every listener asks for this at 60 frames a second.
   it('is worked out once for the same state', () => {
-    const store = createSurveyPointTestStore();
-    pointActions(CORNERS[0]!).forEach((action) => store.dispatch(action));
-    const first = selectMeasurementsView(store.getState());
-    store.dispatch({ type: 'something/else' });
-    expect(selectMeasurementsView(store.getState())).toBe(first);
-    store.dispatch(lineFinished());
-    expect(selectMeasurementsView(store.getState())).not.toBe(first);
+    const state = stateAfter(...pointActions(CORNERS[0]!));
+    const first = selectMeasurementsView(state);
+    const same = reduce(state, { type: 'something/else' });
+    expect(selectMeasurementsView(same)).toBe(first);
+    const finished = reduce(state, lineFinished());
+    expect(selectMeasurementsView(finished)).not.toBe(first);
   });
 
   describe('the error of a length', () => {

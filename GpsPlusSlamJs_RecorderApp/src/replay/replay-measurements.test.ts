@@ -10,9 +10,9 @@ import {
   endSession,
   startSession,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { selectMeasurementsView } from '../state/measurements-view';
+import { selectMeasurementsView } from 'gps-plus-slam-app-framework/state/measurements-view';
 import { loadRecording } from '../storage/recording-loader';
-import { pointActions } from '../test-utils/measuring-rays';
+import { pointActions } from 'gps-plus-slam-app-framework/test-utils/measuring-rays';
 import { startReplayMode } from './replay-mode';
 
 const world = vi.hoisted((): { group: unknown } => ({ group: null }));
