@@ -23,7 +23,7 @@ export const CONTACT_LIGHT = Object.freeze({
    */
   wallGain: 1.5,
   /** The sky light left where no sky is seen at all. */
-  floor: 0.24,
+  floor: 0.36,
   /** The part of the loss that the sun's own light takes too. */
   direct: 0.4,
   /** The line where a wall meets the ground: how deep, how high, metres. */

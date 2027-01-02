@@ -34,9 +34,11 @@ void main() {
   vec2 at = gl_FragCoord.xy;
   vec4 here = texelFetch( from, ivec2( at ), 0 );
   float floorM = here.g;
-  // A roof's rim takes the roof's height, or the lane below would darken it.
+  // The ground beside a house takes the roof's height here, or the lane would
+  // darken the rim of the roof; a roof keeps its own, or a tower on it would
+  // stand in a pale ring.
   float roofM = here.r;
-  for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ )
+  if ( roofM - floorM < 1.5 ) for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ )
     roofM = max( roofM, topAt( at + vec2( x, y ) ) );
   // Each texel looks in directions of its own, or the steps show as stars.
   float turn = fract( 52.9829189 * fract( dot( floor( at ), vec2( 0.06711056, 0.00583715 ) ) ) );
