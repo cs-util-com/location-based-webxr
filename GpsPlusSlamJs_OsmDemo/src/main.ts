@@ -229,6 +229,7 @@ import {
   nightBaseAtBoot,
   type NightBase,
 } from "./night-base.js";
+import { contactShadeAtBoot } from "./contact-shade-at-boot.js";
 import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
 import {
   createCitySurroundings,
@@ -740,6 +741,7 @@ async function main(): Promise<void> {
   const baseLight = nightBaseAtBoot(window.location.search);
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
+  const contactShade = contactShadeAtBoot(window.location.search);
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion,
   });
@@ -769,6 +771,7 @@ async function main(): Promise<void> {
     hazeAlongView: worldShown,
     nightStreets: nightLights,
     nightBase,
+    contactShade,
     surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);

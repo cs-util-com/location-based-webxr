@@ -85,3 +85,9 @@ export type {
   ForestLayerStats,
 } from "./forest-layer.js";
 export { createForestLayer } from "./forest-layer.js";
+export type {
+  ChainPatch,
+  ContactShade,
+  ContactShadeOptions,
+} from "./contact-shade.js";
+export { createContactShade } from "./contact-shade.js";

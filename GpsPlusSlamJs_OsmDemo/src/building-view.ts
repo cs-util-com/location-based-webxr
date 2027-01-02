@@ -66,6 +66,7 @@ import {
   FOREST_NEAR_M,
   repackBeforeRender,
   WOODS_GOVERNOR,
+  type ContactShade,
   type ForestCrownSet,
 } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
@@ -390,6 +391,8 @@ export interface BuildingViewOptions {
   readonly nightStreets?: NightStreets | undefined;
   /** The base light at night (`night-base.ts`), if any. */
   readonly nightBase?: NightBase | undefined;
+  /** Darker lanes and wall feet (`osm-h3/three`), if any. */
+  readonly contactShade?: ContactShade | undefined;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
@@ -804,6 +807,8 @@ export class BuildingView {
   private readonly nightStreets: NightStreets | undefined;
   /** The base light at night, on a link that tries it. */
   private readonly nightBase: NightBase | undefined;
+  /** Darker lanes and wall feet. */
+  private readonly contactShade: ContactShade | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -957,6 +962,7 @@ export class BuildingView {
     if (this.nightStreets) this.content.add(this.nightStreets.lights);
     this.nightBase = options.nightBase;
     this.nightBase?.addTo(this.scene);
+    this.contactShade = options.contactShade;
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
     // (or a lost context) that fell back would measure the wrong sky and
@@ -1975,6 +1981,8 @@ export class BuildingView {
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
     this.nightBase?.applyTo(this.scene);
+    this.contactShade?.applyTo(this.group);
+    this.contactShade?.applyTo(this.ground);
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -2112,6 +2120,7 @@ export class BuildingView {
     this.world?.release();
     this.atmosphere.setCloudShadows(false);
     this.nightBase?.setEnabled(false);
+    this.contactShade?.setEnabled(false);
     this.nightStreets?.setEnabled(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
@@ -2148,6 +2157,7 @@ export class BuildingView {
     this.suspended = false;
     this.atmosphere.setCloudShadows(true);
     this.nightBase?.setEnabled(true);
+    this.contactShade?.setEnabled(true);
     this.nightStreets?.setEnabled(true);
     this.cityShadows.resume();
     this.container.style.visibility = "";
@@ -2303,6 +2313,12 @@ export class BuildingView {
     const shadowPlan = this.cityShadows.frame({
       target: [target.x, target.y, target.z],
       cameraDistanceM: this.camera.position.distanceTo(target),
+    });
+    this.contactShade?.follow({
+      renderer: this.renderer,
+      target,
+      ground: this.ground,
+      city: this.group,
     });
     const renderStartMs = performance.now();
     const worldDrew = this.world?.draw(atMs) === true;
@@ -3561,6 +3577,7 @@ export class BuildingView {
     // use-after-free three does not report: it silently stops drawing the
     // materials that sample it.
     this.nightBase?.dispose();
+    this.contactShade?.dispose();
     this.nightStreets?.dispose();
     // The globe's land read its map too; `world.release()` above ended that.
     this.surroundings?.dispose();
