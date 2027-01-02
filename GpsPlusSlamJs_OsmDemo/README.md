@@ -252,7 +252,8 @@ Read-only link keys, read once at boot and never written back:
   some that are off by default; `all` stands for every one, so `without=all&with=graves`
   shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
   unknown one is ignored with a warning. So far: `graves`, the gravestones in cemeteries
-  (also `graves=off`).
+  (also `graves=off`), and `dry-plants`, the bushes, dry grass, stones and cacti of dry
+  country.
 - `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the

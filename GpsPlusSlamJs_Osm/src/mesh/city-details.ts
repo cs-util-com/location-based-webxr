@@ -10,6 +10,7 @@ import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import type { CityColourScheme } from "./colour-scheme.js";
 import type { CityExtras } from "./city-extras.js";
+import { addDryPlants } from "./dry-plants.js";
 import type { EnuFrame } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
 import { buildGraves, type Graves } from "./graves.js";
@@ -78,6 +79,9 @@ export function buildCityDetails(
   const models = new NearModelBuilder();
   // AN EXTRA IS ONE LINE HERE: `if (extras.includes("name")) addIt(...)`, into
   // `out` what is there once and into `models` what stands in many places.
+  if (extras.includes("dry-plants")) {
+    addDryPlants(models, features, { ...plain, box });
+  }
   const graves = extras.includes("graves")
     ? buildGraves(features, { ...plain, box })
     : undefined;
