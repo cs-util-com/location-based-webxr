@@ -27,7 +27,8 @@ import { createTerrainLoads } from "./worker/terrain-loads.js";
 import { createTerrainUpgradeSink } from "./worker/terrain-upgrade-sink.js";
 
 const PLACE: LatLng = { lat: 49.4118, lng: 8.7106 };
-const NEXT_PLACE: LatLng = { lat: 49.4168, lng: 8.7106 };
+/** In another map cell: inside one the ground stays where it is. */
+const NEXT_PLACE: LatLng = { lat: 49.4418, lng: 8.7106 };
 const NEAR_M = 96;
 const FAR_M = 192;
 /** What every tile of the fake network says: 32768 is the encoding's zero. */
@@ -374,9 +375,11 @@ describe("height tiles that come late", () => {
 describe("near tiles that do not come together", () => {
   /**
    * The corner where four near tiles meet, inside one far tile: these are its
-   * numbers at AWS's zoom 13, and at Mapterhorn's 12 it is a corner as well.
+   * numbers at AWS's zoom 13, and at Mapterhorn's 12 it is a corner as well. It
+   * is also the middle of its map cell, to 2 m: the ground lies around that
+   * point, and this small square of it would not reach a user elsewhere.
    */
-  const CORNER = { x: 4294, y: 2798 };
+  const CORNER = { x: 858, y: 3114 };
   const CROSSING = fromWorldPixel({ x: CORNER.x * 256, y: CORNER.y * 256 }, 13);
   /** Which near tile at the crossing `url` is: NW 0, NE 1, SW 2, SE 3. */
   const quarterOf = (url: string): number | undefined => {
@@ -515,11 +518,11 @@ describe("near tiles that do not come together", () => {
   });
 
   // Why this test matters: a gap is asked for at the place where it is. At
-  // the next place, whole and far from it, more tries would only redraw.
+  // the next place, whole and in another map cell, more tries would only redraw.
   it("asks for nothing at a whole place after one with a gap was left", async () => {
     const page = openAtCrossing((url) => (inA(url) ? "gone" : 1000));
     await seconds(10);
-    void page.go({ lat: CROSSING.lat - 0.01, lng: CROSSING.lng }, CROSSING);
+    void page.go({ lat: CROSSING.lat - 0.02, lng: CROSSING.lng }, CROSSING);
     await seconds(600);
     expect(page.askedAtS()).toEqual([0]);
     expect(page.applied).toHaveLength(2);
