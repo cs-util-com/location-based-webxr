@@ -30,6 +30,7 @@ effect draws the whole scene again in every frame.
   `EXT_color_buffer_half_float`). Without either it stays off and `square.z` is 0.
 - **Heights are kept relative to the view's level:** a half float is exact to 6 cm up to
   128 m from it and to 12 cm up to 256 m.
+- **A lost graphics context:** the next `follow` after its return draws the picture again.
 - **Memory:** 3.3 MB at rest, 6.6 MB while drawing.
 - **Cost of one drawing:** the buildings in the square without their colours, and 72 reads for
   each of 410,000 texels. It happens as each part of the city arrives, and then every 96 m.
@@ -40,5 +41,6 @@ effect draws the whole scene again in every frame.
 ## Tests
 
 `town-plan.test.ts`, with a renderer that only notes: the order of the three passes and their
-targets, when it draws again, the renderer's state, no support, no houses, dispose. The shader
+targets, when it draws again, the renderer's state, no support, no houses, a
+restored context, dispose. The shader
 text runs only in a browser.

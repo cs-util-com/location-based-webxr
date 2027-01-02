@@ -20,6 +20,7 @@ function recorder(extensions = ["EXT_color_buffer_float"]) {
     fails: false,
   };
   const renderer = {
+    domElement: new EventTarget(),
     autoClear: false,
     shadowMap: { autoUpdate: true, needsUpdate: true },
     extensions: { has: (name: string) => extensions.includes(name) },
@@ -147,6 +148,18 @@ describe("town plan", () => {
       expect(plan.square.value.z).toBe(0);
       expect(rec.drawn).toHaveLength(0);
     }
+  });
+
+  // WHY: a phone takes the graphics context away from a page in the
+  // background. The picture comes back empty, which reads as no sky at all.
+  it("draws again after the graphics context was lost", () => {
+    const rec = recorder();
+    const plan = createTownPlan();
+    const view = town(rec);
+    plan.follow(view);
+    rec.renderer.domElement.dispatchEvent(new Event("webglcontextrestored"));
+    expect(plan.follow(view)).toBe(true);
+    expect(plan.follow(view)).toBe(false);
   });
 
   // WHY: a disposed texture that is still read fails silently in three.js.

@@ -203,6 +203,11 @@ export function createTownPlan(): TownPlan {
   );
   camera.up.set(0, 0, -1);
   let drawn: number | undefined;
+  // A restored graphics context brings the picture back empty.
+  const forget = () => {
+    drawn = undefined;
+  };
+  let canvas: EventTarget | undefined;
 
   const twin = (mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh => {
     const copy = new THREE.Mesh(mesh.geometry, material);
@@ -275,6 +280,10 @@ export function createTownPlan(): TownPlan {
         return false;
       }
       drawn = key;
+      if (canvas === undefined) {
+        canvas = view.renderer.domElement;
+        canvas.addEventListener("webglcontextrestored", forget);
+      }
       levelM.value = Math.round(at.y);
       camera.position.set(x, 10_000, z);
       camera.lookAt(x, 0, z);
@@ -287,7 +296,8 @@ export function createTownPlan(): TownPlan {
     dispose() {
       picture.value = null;
       square.value.z = 0;
-      drawn = undefined;
+      forget();
+      canvas?.removeEventListener("webglcontextrestored", forget);
       for (const made of [kept, between, house, land]) made.dispose();
       for (const quad of [shares, soften]) {
         quad.geometry.dispose();
