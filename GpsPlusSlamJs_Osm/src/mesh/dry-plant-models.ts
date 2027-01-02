@@ -293,7 +293,7 @@ export function addDryPlantModels(
 }
 
 /** The tones a copy of each kind takes one of. */
-export const DRY_PLANT_TONES: Readonly<Record<DryPlantKind, readonly Rgb[]>> = {
+const DRY_PLANT_TONES: Readonly<Record<DryPlantKind, readonly Rgb[]>> = {
   bush: [0xa09d68, 0x8d945c, 0xada477, 0x868d5f, 0x9a8f70],
   tuft: [0xcdb877, 0xbfa668, 0xd6c78c, 0xb3a06a],
   stone: [0x9a8970, 0x877a69, 0xa8957a, 0x957f67],

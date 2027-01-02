@@ -9,7 +9,7 @@ agave, prickly pear, barrel cactus and tall cactus.
 - `addDryPlantModels(models) -> Record<kind, ids>`: adds every shape to a
   `NearModelBuilder`, in two kinds of their own: the large ones seen from 260 m and
   casting a shadow, tufts, stones and barrels seen from 90 m.
-- `DRY_PLANT_TONES`, `toneOf(kind, pick, t)`: a tone of a kind, `pick` and `t` in
+- `toneOf(kind, pick, t)`: a tone of a kind, `pick` and `t` in
   [0, 1).
 
 ## Invariants & assumptions
