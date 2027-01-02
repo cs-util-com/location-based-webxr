@@ -1367,12 +1367,14 @@ export class BuildingView {
    * Draws the ground or hides it.
    *
    * HIDDEN, NOT REMOVED: the plane keeps its geometry, so the way back is a
-   * visibility flip, and the mesh layers are untouched either way.
+   * visibility flip, and the mesh layers are untouched either way. The small
+   * models go with it, so the shadow maps are drawn again.
    */
   setGroundDisplacement(mode: GroundStrategy): void {
     if (mode === this.displacement) return;
     this.displacement = mode;
     this.ground.visible = mode !== "none";
+    this.cityShadows.castersChanged();
     this.requestFrame();
   }
 
@@ -2289,10 +2291,11 @@ export class BuildingView {
     // than where it was one frame ago.
     const walking = this.advanceWalk();
     this.near.setGain(this.cityLook.neutralSurfaceFactor);
-    this.near.follow(
+    const hasNewCasters = this.near.follow(
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    if (hasNewCasters) this.cityShadows.castersChanged();
     this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);

@@ -43,6 +43,9 @@ const GROUND_LAYER = "ground";
 /** The userData key a mesh layer's objects carry (`drawMeshLayers`). */
 export const CITY_LAYER_KEY = "cityLayer";
 
+/** The models near the camera (`near-view.ts`): each kind says if it casts. */
+export const NEAR_MODELS_SHADOW_LAYER = "nearModels";
+
 /**
  * The forests' layer tag (`view-forests.ts` puts it on the renderer's root):
  * their near crowns and stand-ins receive the city's shadows, and cast none.
@@ -59,7 +62,8 @@ const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
 
 /**
  * OsmDemo's layer table. In `city`: buildings (barriers are part of their
- * mesh) cast and receive; the ground, roads, trees and the forests receive;
+ * mesh) and the small models near the camera cast and receive, of the models
+ * only the kinds that say so; the ground, roads, trees and the forests receive;
  * heat cells, plates, areas, furniture and POI pins neither (the heat ramp
  * stays the loudest thing). Trees do not cast: their cost was never
  * measured. In `ar` and `off` the rows reproduce the flags from before the
@@ -72,6 +76,7 @@ export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
     roads: { ...NOT_IN_CITY, city: RECEIVE },
     trees: { ...NOT_IN_CITY, city: RECEIVE },
     [FORESTS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
+    [NEAR_MODELS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: CAST },
     [GROUND_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
     [AR_CASTER_LAYER]: { off: NONE, ar: ONLY_CAST, city: NONE },
     [AR_SHADOW_PLANE_LAYER]: { off: RECEIVE, ar: RECEIVE, city: RECEIVE },
@@ -198,7 +203,10 @@ export interface CityShadows {
   groundChanged(relief: GroundRelief, halfExtentM: number): void;
   suspend(): void;
   resume(): void;
-  /** The casters were rebuilt or added (a build, props, beacons). */
+  /**
+   * The casters were rebuilt, added or taken away (a build, props, beacons,
+   * another choice of the models near the camera, the ground they stand on).
+   */
   castersChanged(): void;
   /** The view placed the sun along this unit direction. */
   sunChanged(sunDir: Vec3): void;

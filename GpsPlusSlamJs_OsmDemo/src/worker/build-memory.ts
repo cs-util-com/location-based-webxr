@@ -55,12 +55,8 @@ export class BuildMemoryLog {
   }
 }
 
-/**
- * The bytes of every buffer reachable in a plain value, each buffer once and
- * whole (a posted view takes its whole buffer along). Moved and copied ones
- * alike, unlike `transferablesOf`, which lists only what moves.
- */
-export function bufferBytes(value: unknown): number {
+/** Every buffer reachable in a plain value without cycles, each once. */
+export function buffersOf(value: unknown): ReadonlySet<ArrayBufferLike> {
   const buffers = new Set<ArrayBufferLike>();
   const visit = (v: unknown): void => {
     if (typeof v !== "object" || v === null) return;
@@ -69,7 +65,16 @@ export function bufferBytes(value: unknown): number {
     else for (const inner of Object.values(v)) visit(inner);
   };
   visit(value);
+  return buffers;
+}
+
+/**
+ * The bytes of every buffer reachable in a plain value, each buffer once and
+ * whole (a posted view takes its whole buffer along). Moved and copied ones
+ * alike, unlike `transferablesOf`, which lists only what moves.
+ */
+export function bufferBytes(value: unknown): number {
   let bytes = 0;
-  for (const buffer of buffers) bytes += buffer.byteLength;
+  for (const buffer of buffersOf(value)) bytes += buffer.byteLength;
   return bytes;
 }

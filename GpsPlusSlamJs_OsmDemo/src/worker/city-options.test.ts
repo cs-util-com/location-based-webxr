@@ -158,5 +158,8 @@ describe("demoCityOptions", () => {
     expect(options.roads).toEqual({ markings: false });
     expect(options.furniture).toEqual(["lamp", "bollard"]);
     expect(options.colours).toBeDefined();
+    expect(options.extras).toEqual([]);
+    const detail = { ...NO_CITY_DETAIL, extras: ["graves"] as const };
+    expect(demoCityOptions({ ...choices, detail }).extras).toEqual(["graves"]);
   });
 });

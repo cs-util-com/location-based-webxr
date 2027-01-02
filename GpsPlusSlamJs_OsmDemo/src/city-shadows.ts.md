@@ -14,7 +14,10 @@ the globe city can wire the same pieces with its own table.
 
 - `CITY_SHADOW_LAYERS: ShadowLayerTable`: per layer and caster mode, the
   mesh's `castShadow` and `receiveShadow`.
-  - `city`: `buildings` (barriers are part of their mesh) cast and receive;
+  - `city`: `buildings` (barriers are part of their mesh) cast and receive, and so do the
+    small models near the camera (`NEAR_MODELS_SHADOW_LAYER`, `nearModels`, the tag
+    `near-view.ts` puts on them). Which of their kinds cast is said by each kind
+    (`castsShadow`) and decided in the shadow's shader;
     `ground`, `roads`, `trees` and the forests (`FORESTS_SHADOW_LAYER`, the tag `view-forests.ts` puts on the forest renderer) receive; furniture, plates, areas,
     cells, POI pins and untagged meshes neither. Trees do not cast: their
     map cost was never measured.
@@ -73,7 +76,9 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
     measured again, unless both are the ones it holds. The far map spans the
     ground, so on ground that reaches 5568 m its texels are 2.3 times as wide
     as on 2400 m. `RangeError` for a reach that is not > 0.
-  - `castersChanged()`: a build, AR props or beacons: bumps the build
+  - `castersChanged()`: a build, AR props or beacons, a new choice of the models near the
+    camera (`NearView.follow` answered true) or the ground hidden or shown, which takes
+    those models with it: bumps the build
     generation and re-writes the flags. The forests cast nothing, so their
     tiles and the governor's steps are no caster change.
   - `sunChanged(dir)`: the unit direction the view placed the sun along.
@@ -134,4 +139,5 @@ again, as does ground that reaches farther, and the same ground neither
 measuring nor rendering; the refusals;
 `parseCityShadows`; `followCityShadows` reaches the view once per change of
 the tier in effect, never on a sun step. `building-view-city-shadows.test.ts`:
-`setTerrain` hands the shadows each field's relief.
+`setTerrain` hands the shadows each field's relief, and hiding or showing the ground
+is a caster change.

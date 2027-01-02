@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
+  default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
+  `buildCityDetails` take the result as `extras`. No extra of the list changes `buildCity`
+  yet.
+- **Many copies of small models near the camera** (`mesh`, `three`): `NearModelBuilder`
+  packs the models and their places in a worker, `createNearModelLayer` draws them in a few
+  calls, with a limit for each kind. Copies shrink away at the end of their reach.
+
 ### Changed
 
+- **Gravestones are an extra** (`mesh`). **Breaking:** `buildCityDetails` builds them for
+  `extras: ["graves"]`; its option `graves`, on by default, is gone.
 - **The shipped rule table is the published sheet of 2026-12-31** (`rules`), used
   when the sheet cannot be fetched. Fences, hedges, kerbs, bollards and retaining
   walls no longer take `walkable` to 0 but to a tenth, walls to a hundredth, so a footway beside a fence or a kerb

@@ -15,6 +15,7 @@ import type {
   WorkerCallKind,
   WorkerCalls,
 } from "./protocol.js";
+import { buffersOf } from "./build-memory.js";
 
 /** The city news in a reply of either kind that carries some. */
 function cityOf(kind: WorkerCallKind, value: unknown): CityUpdate | undefined {
@@ -68,8 +69,6 @@ export function transferablesOf(
   // out is silently COPIED instead of moved, which is invisible except as the
   // thing this list exists to avoid.
   const water = city?.openWater?.built?.surface;
-  const near = city?.near?.built;
-  const { mesh, graves } = near ?? {};
   return [
     ...partBuffers(parts),
     ...areaBuffers(kind, value),
@@ -86,16 +85,9 @@ export function transferablesOf(
           water.indices,
           water.blocks,
         ].map(({ buffer }) => buffer)),
-    ...(mesh === undefined
-      ? []
-      : [mesh.positions, mesh.paint, mesh.indices, mesh.blocks].map(
-          ({ buffer }) => buffer,
-        )),
-    ...(graves === undefined
-      ? []
-      : [graves.places, graves.looks, graves.blocks].map(
-          ({ buffer }) => buffer,
-        )),
+    // WHATEVER IT HOLDS: all of it is built anew and kept by nothing, and a
+    // detail that brings another buffer needs no line here.
+    ...buffersOf(city?.near?.built),
   ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
 }
 

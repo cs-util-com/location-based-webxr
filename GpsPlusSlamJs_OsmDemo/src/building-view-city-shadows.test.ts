@@ -278,6 +278,29 @@ describe("BuildingView.switchCityShadows, the switch's recompile", () => {
   });
 });
 
+describe("BuildingView.setGroundDisplacement and the city shadows", () => {
+  // Why this test matters: the small models stand on the ground and go with it.
+  // The shadow maps are kept between frames, so without a word of it the
+  // shadows of cars lay on the houses until the camera had moved 24 m.
+  it("has the shadows drawn again when the ground is hidden or shown", () => {
+    const castersChanged = vi.fn();
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      {
+        ground: new THREE.Mesh(),
+        displacement: "cpu",
+        requestFrame: () => undefined,
+        cityShadows: { castersChanged },
+      },
+    );
+    const calls = (["none", "none", "cpu"] as const).map((mode) => {
+      BuildingView.prototype.setGroundDisplacement.call(view, mode);
+      return castersChanged.mock.calls.length;
+    });
+    expect(calls).toEqual([1, 1, 2]);
+  });
+});
+
 describe("BuildingView.setTerrain and the city shadows", () => {
   // Why this test matters: the shadow fit needs the terrain's relief in its
   // city box (a hill above the tallest building, a valley below the

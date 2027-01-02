@@ -38,6 +38,7 @@ const build = (more: Partial<CityDetailsOptions> = {}, which = features) =>
     box: BOX,
     colours: DEFAULT_CITY_COLOUR_SCHEME,
     roadLiftM: 0.08,
+    extras: ["graves"],
     ...more,
   });
 
@@ -55,7 +56,15 @@ describe("buildCityDetails", () => {
     // Lane lines are a trial: they come only when asked for.
     expect(sizeOf(build())).toBeLessThan(all);
     expect(build().graves?.blocks.length).toBeGreaterThan(0);
-    expect(build({ graves: false }).graves).toBeUndefined();
+    // No extra is built that nobody asked for.
+    expect(build({ extras: [] }).graves).toBeUndefined();
+    expect(build().models).toBeUndefined();
+  });
+
+  // Why this test matters: a name given twice would put everything of that
+  // extra in the same place twice, where the two flicker through each other.
+  it("builds an extra once, however often it is named", () => {
+    expect(build({ extras: ["graves", "graves"] })).toEqual(build());
   });
 
   // Why this test matters: far outside the drawn ground there is no height to

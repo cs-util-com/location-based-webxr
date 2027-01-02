@@ -55,7 +55,7 @@ function coloursFor({
 /** The `buildCity` options of a full pass with these choices. */
 export function demoCityOptions(choices: DemoCityChoices): CityOptions {
   const { window, scheme, groundTint, inventedRoofs, markings } = choices;
-  const { cityGround } = choices.detail ?? NO_CITY_DETAIL;
+  const { cityGround, extras } = choices.detail ?? NO_CITY_DETAIL;
   return {
     window,
     // LAMPS AND BOLLARDS ONLY: the POI
@@ -104,5 +104,6 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // The obstacle index follows it (`planRoute`), so agents walk the drawn
     // city.
     inventedRoofs,
+    extras,
   };
 }
