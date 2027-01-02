@@ -67,7 +67,7 @@ struct GroundPlace {
 float groundHash( float a, float b ) { return fract( sin( a * 12.9898 + b * 78.233 ) * 43758.5453 ); }
 // Lush and dry: what water does to everything that grows.
 vec3 groundLife( vec3 c, float damp ) {
-  c *= mix( vec3( 1.0 ), vec3( 0.74, 0.86, 0.72 ), smoothstep( 0.05, 0.85, damp ) );
+  c *= mix( vec3( 1.0 ), vec3( 0.76, 0.87, 0.78 ), smoothstep( 0.05, 0.85, damp ) );
   return c * mix( vec3( 1.0 ), vec3( 1.26, 1.11, 1.02 ), smoothstep( 0.05, 0.85, -damp ) );
 }
 // Blades and tufts; they leave with the noise's own small pictures.

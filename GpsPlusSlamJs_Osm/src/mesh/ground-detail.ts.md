@@ -27,8 +27,9 @@ beside a path is. `three/natural-ground` draws from both.
 - A garden reaches 13 m from its house. A house over 450 m2 has none. Where
   two reach one place, the later key wins, so the order of the data is no
   matter.
-- Cost: one byte a texel, so 5.8 MB for 4.8 km at 2 m, and one pass over the
-  raster.
+- Cost: one byte a texel, so 5.8 MB for 4.8 km at 2 m, and about 0.11 s in the
+  worker for 12,000 houses and 2,750 ways in such a window. Houses are painted
+  as bands, not polygons, for that.
 
 ## Example
 

@@ -35,7 +35,8 @@ function mixed(a: Rgb, b: Rgb, t: number): Rgb {
 
 /** A colour that is `green` to this share in a land this dry. */
 function dried(rgb: Rgb, green: number, dryness: number): Rgb {
-  const straw = mixed(rgb, STRAW, Math.min(1, dryness * 1.25) * green * 0.85);
+  // A land with one dry season of the year already stands in straw by then.
+  const straw = mixed(rgb, STRAW, Math.min(1, dryness * 2.4) * green * 0.85);
   return mixed(straw, DESERT, Math.max(0, dryness - 0.6) * 1.6 * green);
 }
 

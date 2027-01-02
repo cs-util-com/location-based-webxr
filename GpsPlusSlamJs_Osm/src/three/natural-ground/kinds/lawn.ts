@@ -22,7 +22,8 @@ export const LAWN: GroundKind = {
   softM: 0.25,
   wear: 1,
   rockFrom: 0.24,
-  green: 1,
+  // Watered, so it stays green longer than a meadow.
+  green: 0.6,
   glsl: /* glsl */ `
 vec3 ground_lawn( GroundPlace g ) {
   // Watered and cut, so the land's damp shows half as much as in a meadow.

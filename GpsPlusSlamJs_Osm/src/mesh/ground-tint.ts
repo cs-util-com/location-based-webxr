@@ -609,9 +609,11 @@ export function fillPolygon(
       );
     }
   }
-  for (let r = 0; r < rows.length; r++) {
-    const xs = rows[r];
-    if (xs === undefined) continue;
+  // ONLY THE ROWS WITH A CROSSING (the keys of an array come in order): walking
+  // up to a garden at the raster's north end is thousands of empty ones.
+  for (const key of Object.keys(rows)) {
+    const r = Number(key);
+    const xs = rows[r] as number[];
     xs.sort((p, q) => p - q);
     for (let k = 0; k + 1 < xs.length; k += 2) {
       // Columns whose centre x = minX + (c + 0.5) * texel lies in [x0, x1).

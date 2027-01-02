@@ -20,7 +20,11 @@ import {
   GROUND_CLASS_NAMES,
   type GroundDetailInput,
 } from "./ground-tint.js";
-import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
+import {
+  fillPolylineBand,
+  fillSegmentBand,
+  type ByteRaster,
+} from "./raster-band.js";
 import { mixedUnit } from "./stable-jitter.js";
 
 /** What the byte of a texel means. */
@@ -74,8 +78,18 @@ const PAVED_REACH_M = 1.7;
 /** A larger building has no garden of its own. */
 const GARDEN_HOUSE_MAX_M2 = 450;
 
-/** The ring's box along its longest edge, `growM` larger on each side. */
-function boxAround(ring: readonly EnuPoint[], growM: number): EnuPoint[] {
+/** A box as `fillSegmentBand` takes it: its middle line and half its width. */
+interface HouseBox {
+  readonly key: string;
+  readonly middle: EnuPoint;
+  /** Along its longer side, one metre long. */
+  readonly along: EnuPoint;
+  readonly halfLengthM: number;
+  readonly halfWidthM: number;
+}
+
+/** The box of a footprint along its longest edge. */
+function boxOf(key: string, ring: readonly EnuPoint[]): HouseBox {
   const i = longestEdgeIndex(ring);
   const a = ring[i]!;
   const b = ring[(i + 1) % ring.length]!;
@@ -90,22 +104,35 @@ function boxAround(ring: readonly EnuPoint[], growM: number): EnuPoint[] {
     v0 = Math.min(v0, v);
     v1 = Math.max(v1, v);
   }
-  const at = (u: number, v: number) => ({
-    x: u * ux - v * uy,
-    y: u * uy + v * ux,
-  });
-  return [
-    at(u0 - growM, v0 - growM),
-    at(u1 + growM, v0 - growM),
-    at(u1 + growM, v1 + growM),
-    at(u0 - growM, v1 + growM),
-  ];
+  const [u, v] = [(u0 + u1) / 2, (v0 + v1) / 2];
+  const [halfU, halfV] = [(u1 - u0) / 2, (v1 - v0) / 2];
+  return {
+    key,
+    middle: { x: u * ux - v * uy, y: u * uy + v * ux },
+    along: halfU >= halfV ? { x: ux, y: uy } : { x: -uy, y: ux },
+    halfLengthM: Math.max(halfU, halfV),
+    halfWidthM: Math.min(halfU, halfV),
+  };
 }
 
-const areaOf = ([a, b, c]: readonly EnuPoint[]): number =>
-  a === undefined || b === undefined || c === undefined
-    ? 0
-    : Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y);
+/** Paints the box, `growM` larger on each side. */
+function fillBox(
+  raster: ByteRaster,
+  { middle, along, halfLengthM, halfWidthM }: HouseBox,
+  growM: number,
+  byte: number,
+): void {
+  // The band ends half its width beyond the line; a square's line is a point,
+  // which would paint nothing, so it keeps a millimetre.
+  const half = Math.max(halfLengthM - halfWidthM, 5e-4);
+  fillSegmentBand(
+    raster,
+    { x: middle.x - along.x * half, y: middle.y - along.y * half },
+    { x: middle.x + along.x * half, y: middle.y + along.y * half },
+    halfWidthM + growM,
+    byte,
+  );
+}
 
 /** 1..255 for the direction of the ring's longest edge, 0 to 180 degrees. */
 function rowsAlong(ring: readonly EnuPoint[]): number {
@@ -117,13 +144,13 @@ function rowsAlong(ring: readonly EnuPoint[]): number {
   return 1 + Math.round((half - Math.floor(half)) * 254);
 }
 
-/** The footprints that stand on the ground, each with its key. */
-function footprintsOf({ features, frame }: GroundDetailInput) {
+/** The boxes of the buildings that stand on the ground. */
+function houseBoxes({ features, frame }: GroundDetailInput): HouseBox[] {
   return features.flatMap((feature) => {
     if (feature.type === "node" || isBelowSurface(feature)) return [];
     if (!isBuilding(feature)) return [];
     const rings = enuPolygons(feature, frame).flatMap((p) => p.slice(0, 1));
-    return rings.map((ring) => ({ ring, key: featureKey(feature) }));
+    return rings.map((ring) => boxOf(featureKey(feature), ring));
   });
 }
 
@@ -131,8 +158,7 @@ function footprintsOf({ features, frame }: GroundDetailInput) {
 function paintWear(
   raster: ByteRaster,
   { features, frame }: GroundDetailInput,
-  footprints: readonly { readonly ring: readonly EnuPoint[] }[],
-  fill: (ring: readonly EnuPoint[], byte: number) => void,
+  houses: readonly HouseBox[],
 ): void {
   const ways = features.flatMap((feature) => {
     if (feature.type !== "way" || isBelowSurface(feature)) return [];
@@ -153,62 +179,59 @@ function paintWear(
       fillPolylineBand(raster, line, false, halfM, Math.round(worn * share));
     }
   }
-  for (const { ring } of footprints) fill(boxAround(ring, WORN_FREE_M), 0);
+  for (const house of houses) fillBox(raster, house, WORN_FREE_M, 0);
+}
+
+/** Every house's garden and the paving at its walls. */
+function paintGardens(raster: ByteRaster, boxes: readonly HouseBox[]): void {
+  // BY KEY: two gardens overlap, and the data's order must not say whose it is.
+  const houses = boxes
+    .filter((h) => 4 * h.halfLengthM * h.halfWidthM <= GARDEN_HOUSE_MAX_M2)
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  for (const house of houses) {
+    const garden = 1 + Math.floor(mixedUnit(house.key, "garden") * 254);
+    fillBox(raster, house, GARDEN_REACH_M, garden);
+  }
+  for (const house of houses) {
+    fillBox(raster, house, PAVED_REACH_M, GARDEN_PAVED);
+  }
 }
 
 /** One byte a texel, laid out as `classes`; see `groundDetailMeaning`. */
 export function buildGroundDetail(input: GroundDetailInput): Uint8Array {
   const { plan, box, classes, areas } = input;
   const { width, height, texelM } = plan;
-  const out = new Uint8Array(width * height);
-  const fillWhere =
-    (mayFill: (cls: number) => boolean) =>
-    (polygon: readonly (readonly EnuPoint[])[], byte: number) => {
-      fillPolygon(out, plan, box, polygon, (data, r, c0, c1) => {
-        for (let i = r * width + c0; i <= r * width + c1; i++) {
-          if (mayFill(classes[i]!)) data[i] = byte;
-        }
-      });
-    };
   const meaning = Array.from({ length: 256 }, (_, v) => groundDetailMeaning(v));
-  const fillAll = fillWhere(() => true);
-  const fillRows = fillWhere((cls) => meaning[cls] === "rows");
-  const fillGarden = fillWhere((cls) => meaning[cls] === "garden");
-  const footprints = footprintsOf(input);
-
-  // THE WEAR FIRST AND EVERYWHERE, then the other two over their own classes.
-  paintWear(
-    {
-      data: out,
-      width,
-      height,
-      texelM,
-      originX: box.minX,
-      originY: box.minY,
-    },
-    input,
-    footprints,
-    (ring, byte) => fillAll([ring], byte),
-  );
+  const empty = (): ByteRaster => ({
+    data: new Uint8Array(width * height),
+    width,
+    height,
+    texelM,
+    originX: box.minX,
+    originY: box.minY,
+  });
+  // WEAR AND GARDENS EVERYWHERE, each on its own, then each texel takes the
+  // one its class has a use for.
+  const houses = houseBoxes(input);
+  const wear = empty();
+  paintWear(wear, input, houses);
+  const gardens = empty();
+  paintGardens(gardens, houses);
+  const out = wear.data;
   for (let i = 0; i < out.length; i++) {
-    if (meaning[classes[i]!] !== "worn") out[i] = 0;
+    const means = meaning[classes[i]!];
+    if (means !== "worn") out[i] = means === "garden" ? gardens.data[i]! : 0;
   }
   for (const { cls, polygons } of areas) {
     if (cls !== "farmland") continue;
     for (const polygon of polygons) {
-      fillRows(polygon, rowsAlong(polygon[0] ?? []));
+      const rows = rowsAlong(polygon[0] ?? []);
+      fillPolygon(out, plan, box, polygon, (data, r, c0, c1) => {
+        for (let i = r * width + c0; i <= r * width + c1; i++) {
+          if (meaning[classes[i]!] === "rows") data[i] = rows;
+        }
+      });
     }
-  }
-  // BY KEY: two gardens overlap, and the data's order must not say whose it is.
-  const houses = footprints
-    .filter(({ ring }) => areaOf(boxAround(ring, 0)) <= GARDEN_HOUSE_MAX_M2)
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  for (const { ring, key } of houses) {
-    const garden = 1 + Math.floor(mixedUnit(key, "garden") * 254);
-    fillGarden([boxAround(ring, GARDEN_REACH_M)], garden);
-  }
-  for (const { ring } of houses) {
-    fillGarden([boxAround(ring, PAVED_REACH_M)], GARDEN_PAVED);
   }
   return out;
 }
