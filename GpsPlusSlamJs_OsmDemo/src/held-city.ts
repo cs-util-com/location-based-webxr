@@ -109,8 +109,8 @@ export interface PlacedCity {
  */
 export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
   const byCell = new Map(held.parts.map((part) => [part.cell, part]));
-  const part = update.part && withHouses(update.part, byCell);
-  if (part !== undefined) byCell.set(part.cell, part);
+  const built = update.part && withHouses(update.part, byCell);
+  if (built !== undefined) byCell.set(built.cell, built);
   const ordered = update.cells.flatMap((cell) => byCell.get(cell) ?? []);
   const named = new Set(update.cells);
   // A failed cell can still be in view when nothing is owed. Its last

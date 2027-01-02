@@ -396,7 +396,8 @@ export function* buildCitySteps(
   let fallbackBuildings = 0;
   // ASKED ONLY BY A SCHEME with roof tones for a flat town.
   let flatTown = false;
-  const asksTownRoofs = [colours, ...(looks ?? [])].some(
+  const schemes = [colours, ...(looks ?? [])];
+  const asksTownRoofs = schemes.some(
     (scheme) => scheme.flatTownRoofs.length > 0,
   );
   const built = yield* buildBuildingsSteps(all, {
@@ -444,9 +445,7 @@ export function* buildCitySteps(
   // reads the mapped colours as house colours.
   const colourOfBuilding = buildingColourTags(knownVolumes, tagsByKey);
   // Asked only by such a scheme too: what the mapped roofs nearby are made of.
-  const readsHouseColours = [colours, ...(looks ?? [])].some(
-    (scheme) => scheme.houseColours,
-  );
+  const readsHouseColours = schemes.some((scheme) => scheme.houseColours);
   const tonesNearby = readsHouseColours
     ? roofTonesNearby(built, tagsByKey, ground.frame)
     : (): undefined => undefined;
