@@ -5,7 +5,8 @@
   "type": "module",
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.txt"
   ],
   "exports": {
     ".": "./dist/index.js",
@@ -46,6 +47,7 @@
     "test:watch": "vitest --config config/vitest.config.ts",
     "bench": "vitest bench --run --config config/vitest.bench.config.ts",
     "import:rule-table": "node scripts/import-rule-table.mjs",
+    "import:climate-grid": "node scripts/import-climate-grid.mjs",
     "import:geoid-grid": "node scripts/import-geoid-grid.mjs",
     "capture:fixtures": "node --experimental-strip-types scripts/capture-fixtures.mjs",
     "capture:sites": "node --experimental-strip-types scripts/capture-fixtures.mjs --sites"
