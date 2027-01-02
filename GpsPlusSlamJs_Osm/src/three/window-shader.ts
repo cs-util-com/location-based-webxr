@@ -104,7 +104,8 @@ vec3 winFrame(int i) {
  * the wall, `q` on the glass; `size` the window's. Leaves `winGlass` (share of
  * glass), `winGlow` (light from inside) for the later steps.
  */
-const FRAGMENT_BODY = /* glsl */ `
+const FRAGMENT_BODY = [
+  /* glsl */ `
 float winGlass = 0.0;
 vec3 winGlow = vec3(0.0);
 {
@@ -136,8 +137,9 @@ vec3 winGlow = vec3(0.0);
   float left = 0.5 - 0.5 * w + (cell.y % 2 == 1 ? (vWinC.z - 128.0) / 127.0 : 0.0);
   float low = high - h;
   if (strip) { low = 0.0; h = 1.0; }
-  float there = winUnit(seed, cell.x, cell.y, ${GAP_SALT}) < gaps ? 0.0 : 1.0;
+  float there = winUnit(seed, cell.x, cell.y, ${GAP_SALT}) < gaps ? 0.0 : 1.0;`,
   // One window of a group: its own left edge and width.
+  /* glsl */ `
   float between = 0.16 / cellM.x;
   float one = (w - float(parts - 1) * between) / float(parts);
   int part = int(clamp(floor((f.x - left) / (one + between)), 0.0, float(parts - 1)));
@@ -150,8 +152,9 @@ vec3 winGlow = vec3(0.0);
     vec2(band ? 1.0 : winSpanOf(p.x, pix.x, 0.0, size.x), winSpanOf(p.y, pix.y, 0.0, size.y)),
     vec2(meanW, strip ? 1.0 : share.y), many);
   float all = max(many.x, many.y);
-  float hole = cover.x * cover.y * mix(there, 1.0 - gaps, all);
+  float hole = cover.x * cover.y * mix(there, 1.0 - gaps, all);`,
   // How far the look goes aside on its way to the glass.
+  /* glsl */ `
   vec3 look = normalize(vWinPos - vWinEye);
   vec3 outward = vec3(-vWinT.z, 0.0, vWinT.x);
   float into = max(0.12, -dot(look, outward));
@@ -170,8 +173,9 @@ vec3 winGlow = vec3(0.0);
     vec2 back = vec2(q.x - r, max(0.0, q.y - size.y + r));
     if (length(back) > r) { side = 1.0; when = vec2(1.0, q.y > size.y - 0.4 * r ? 2.0 : 0.0); }
   }
-  q = clamp(q, vec2(0.0), size);
+  q = clamp(q, vec2(0.0), size);`,
   // FRAME AND BARS, each as wide as it is made.
+  /* glsl */ `
   float rim = 0.06, tall = 0.06;
   float bars = 0.0;
   vec2 mid = q / size;
@@ -218,8 +222,9 @@ vec3 winGlow = vec3(0.0);
   float edgeX = min(q.x, size.x - q.x);
   float edgeY = min(q.y, size.y - q.y);
   bars = max(bars, max(winSpanOf(edgeX, pix.x, -1.0, rim), tall > 0.0 ? winSpanOf(edgeY, pix.y, -1.0, tall) : 0.0));
-  bars = mix(bars, clamp(2.2 * rim / size.x + 2.0 * tall / size.y + 0.05, 0.0, 0.5), all);
+  bars = mix(bars, clamp(2.2 * rim / size.x + 2.0 * tall / size.y + 0.05, 0.0, 0.5), all);`,
   // WHAT IS BEHIND THE GLASS differs from window to window.
+  /* glsl */ `
   float u = winUnit(seed, cell.x * 4 + part, cell.y, 2);
   float v = winUnit(seed, cell.x * 4 + part, cell.y, 3);
   vec3 frame = winFrame(frameId);
@@ -242,9 +247,10 @@ vec3 winGlow = vec3(0.0);
   drawn = mix(drawn, 0.13, all);
   pane = mix(pane, vec3(0.44, 0.42, 0.38) * (0.75 + 0.4 * v), drawn);
   float mirror = (band || strip) ? 1.0 : 0.0;
-  pane = mix(pane, vec3(0.05, 0.075, 0.095) * (0.75 + 0.6 * u), 0.7 * mirror * (1.0 - drawn));
+  pane = mix(pane, vec3(0.05, 0.075, 0.095) * (0.75 + 0.6 * u), 0.7 * mirror * (1.0 - drawn));`,
   // WHAT THE GLASS MIRRORS: the sky for a look from below, the houses across
   // the street for a level one. No two panes hang quite alike.
+  /* glsl */ `
   float slant = look.y + 0.09 * (v - 0.5);
   float facing = 1.0 - clamp(-dot(look, outward), 0.0, 1.0);
   float mirrored = (band || strip ? 0.3 : 0.16) + 0.6 * pow(facing, 4.0);
@@ -254,8 +260,9 @@ vec3 winGlow = vec3(0.0);
   pane *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.35 + deep, size.y - q.y), sharp);
   float glassy = 1.0 - bars;
   vec3 colour = mix(pane, frame, bars);
-  if (strip) {
-    // The plate between the glass of two floors.
+  if (strip) {`,
+  // The plate between the glass of two floors.
+  /* glsl */ `
     float glassAt = winSpanOf(f.y, d.y, share.z, high);
     glassAt = mix(glassAt, share.y, many.y);
     colour = mix(frame * 0.7 + 0.01, colour, glassAt);
@@ -266,8 +273,9 @@ vec3 winGlow = vec3(0.0);
     float rib = mod(q.y, 0.5);
     colour = mix(frame, vec3(0.3, 0.31, 0.32), 0.55) * (1.0 - 0.35 * mix(winBar(rib, pix.y, 0.25, 0.035), 0.05, all));
     glassy = 0.0;
-  }
+  }`,
   // THE SIDES OF THE OPENING: the wall behind, darker above, lighter below.
+  /* glsl */ `
   float opacity = 1.0;
   side *= sharp;
   bool upper = when.y >= when.x;
@@ -275,8 +283,9 @@ vec3 winGlow = vec3(0.0);
   colour = mix(colour, vec3(0.0), side);
   opacity = mix(opacity, shade, side);
   glassy *= 1.0 - side;
-  float alpha = hole * opacity;
+  float alpha = hole * opacity;`,
   // A SILL under each window that has one, and its shadow on the wall.
+  /* glsl */ `
   bool hasSill = !band && !strip && glazing != ${GLAZING.shop} && glazing != ${GLAZING.gate} && glazing != ${GLAZING.open} && low * cellM.y > 0.3;
   if (hasSill) {
     float along = winSpanOf(p.x, pix.x, -0.07, size.x + 0.07) * there * (1.0 - all);
@@ -286,8 +295,9 @@ vec3 winGlow = vec3(0.0);
     colour = sum > 0.0 ? (colour * alpha + vec3(0.5, 0.48, 0.44) * sill * 0.75) / sum : colour;
     glassy *= sum > 0.0 ? alpha / sum : 0.0;
     alpha = sum;
-  }
+  }`,
   // LIGHT FROM INSIDE: homes one by one, work floor by floor.
+  /* glsl */ `
   if (windowLit.w > 0.0 && lightKind != ${FRONT_LIGHT.dark}) {
     float lit = windowLit[lightKind];
     float pick = winUnit(seed, lightKind == ${FRONT_LIGHT.work} ? cell.x / 3 : cell.x, cell.y, 6);
@@ -300,8 +310,8 @@ vec3 winGlow = vec3(0.0);
   diffuseColor.rgb *= colour;
   diffuseColor.a = clamp(alpha, 0.0, 1.0) * ends;
   if (diffuseColor.a < 0.004) discard;
-}
-`;
+}`,
+].join("");
 
 /**
  * Patches a standard material's program into the windows'.
