@@ -11,7 +11,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
@@ -28,12 +28,26 @@ const NOTICE_FILE = /^notice(?:\.(?:txt|md))?$/i;
 const THIRD_PARTY_FILE = /^third[-_]party[-_](?:notices|licen[cs]es)(?:\.(?:txt|md))?$/i;
 
 /**
- * The project's own packages that are installed from npm; the workspace's are
- * outside `node_modules`.
+ * The project's own packages: those installed from npm, and the workspace's
+ * that {@link workspaceDir} finds.
  *
  * @param {string} name
  */
-const isOwn = (name) => name.startsWith('gps-plus-slam');
+const isOwn = (name) => name.startsWith('gps-plus-slam') || name === 'osm-h3';
+
+/**
+ * The workspace package a file belongs to when that package holds other
+ * authors' work, which its `THIRD-PARTY-NOTICES.txt` says; null otherwise.
+ *
+ * @param {string} file
+ * @returns {string | null}
+ */
+function workspaceDir(file) {
+  const [folder, ...rest] = relative(repoRoot, file).replaceAll('\\', '/').split('/');
+  if (folder === undefined || rest.length === 0) return null;
+  const dir = join(repoRoot, folder);
+  return existsSync(join(dir, 'THIRD-PARTY-NOTICES.txt')) ? dir : null;
+}
 
 /**
  * Other authors' code inside a package whose own licence file does not say
@@ -399,7 +413,7 @@ export function thirdPartyLicences() {
 
   /** @param {string} file */
   const add = (file) => {
-    const dir = packageDir(file);
+    const dir = packageDir(file) ?? workspaceDir(file);
     if (dir !== null) dirs.add(dir);
   };
 
