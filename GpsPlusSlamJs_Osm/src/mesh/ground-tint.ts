@@ -696,12 +696,30 @@ export interface BuildGroundTintOptions extends GroundTintLook {
    */
   readonly shore?: boolean;
   /**
+   * Reads, or paints, what lies beside the classes before the shore is marked,
+   * and gives one byte a texel for `GroundTint.detail` (`ground-detail.ts`,
+   * which a natural ground is drawn from). Absent: no detail.
+   */
+  readonly detail?: (input: GroundDetailInput) => Uint8Array;
+  /**
    * The colours per look (`GroundTint.lookPalettes`); the caller passes
    * the options' own colours as entry 0. Absent: no look palettes. The
    * raster does not depend on the colours, so it is painted once whatever
    * the count.
    */
   readonly looks?: readonly GroundTintLook[];
+}
+
+/** What `BuildGroundTintOptions.detail` is given. */
+export interface GroundDetailInput {
+  readonly features: readonly OsmFeature[];
+  readonly frame: EnuFrame;
+  readonly plan: GroundTintPlan;
+  readonly box: EnuBox;
+  /** The painted classes, without a shore mark; the detail may add to them. */
+  readonly classes: Uint8Array;
+  /** The painted areas in paint order. */
+  readonly areas: readonly GroundTintEntry[];
 }
 
 /** The colours of one look of the tint. */
@@ -738,6 +756,8 @@ export interface GroundTint {
    * which is the value above the base.
    */
   readonly classes: Uint8Array;
+  /** One byte a texel beside `classes` (`BuildGroundTintOptions.detail`). */
+  readonly detail?: Uint8Array;
   /** Present and true when `classes` holds shore marks. */
   readonly hasShore?: true;
   /**
@@ -1011,8 +1031,17 @@ export function buildGroundTint(
       shares[cls] = (shares[cls] ?? 0) + n / classes.length;
     }
   });
+  const detail = options.detail?.({
+    features,
+    frame: options.frame,
+    plan,
+    box,
+    classes,
+    areas: ordered,
+  });
   if (options.shore === true) markShore(classes, plan);
   return {
+    ...(detail === undefined ? {} : { detail }),
     width: plan.width,
     height: plan.height,
     texelM: plan.texelM,

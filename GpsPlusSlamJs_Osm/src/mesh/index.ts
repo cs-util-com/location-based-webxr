@@ -299,6 +299,7 @@ export {
   PAINTED_TONES,
   validateCityColourScheme,
 } from "./colour-scheme.js";
+export { BARE_GROUND } from "./bare-ground.js";
 export type {
   BuildGroundTintOptions,
   GroundClass,

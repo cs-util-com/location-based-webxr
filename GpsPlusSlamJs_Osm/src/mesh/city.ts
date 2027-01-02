@@ -46,6 +46,7 @@ import { withoutDoubledFaces } from "./doubled-faces.js";
 import { signedArea2, type EnuFrame, type EnuPoint } from "./enu.js";
 import { roofTonesNearby } from "./roof-colours-nearby.js";
 import { roadColour } from "./feature-colours.js";
+import { naturalGroundDetail } from "./ground-detail.js";
 import {
   buildGroundTint,
   type GroundTint,
@@ -209,6 +210,12 @@ export interface CityOptions {
    * water over the paint (`BuildGroundTintOptions.shore`). Default false.
    */
   readonly shore?: boolean;
+  /**
+   * With `groundTint`: also what a natural ground is drawn from, bare rock and
+   * earth in the classes and the detail beside them (`ground-detail.ts`).
+   * Default false.
+   */
+  readonly groundDetail?: boolean;
   /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
@@ -690,7 +697,12 @@ function cityLooks(
 /** The options of the paint itself, beside its colours. */
 type GroundPaintOptions = Pick<
   CityOptions,
-  "window" | "parcels" | "builtUpGround" | "denseTown" | "shore"
+  | "window"
+  | "parcels"
+  | "builtUpGround"
+  | "denseTown"
+  | "shore"
+  | "groundDetail"
 >;
 
 /** The land use painted over the window in the colours of the scheme. */
@@ -712,6 +724,7 @@ function groundTintOf(
       ? {}
       : { denseTown: options.denseTown }),
     ...(options.shore === undefined ? {} : { shore: options.shore }),
+    ...(options.groundDetail === true ? { detail: naturalGroundDetail } : {}),
     ...tintLook(colours),
     ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });
