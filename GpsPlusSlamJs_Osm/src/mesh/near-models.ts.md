@@ -20,7 +20,12 @@ plain buffers, in the worker. `three/near-model-layer.ts` draws them.
   per copy `places` (`NEAR_COPY_FIELDS` numbers), `modelOf` and `tints`.
 
 ```ts
-const car = models.kind("car", { reachM: 180, most: 600, castsShadow: true, isOnRoad: true });
+const car = models.kind("car", {
+  reachM: 180,
+  most: 600,
+  castsShadow: true,
+  isOnRoad: true,
+});
 const shapes = [car(drawHatchback), car(drawVan)];
 for (const { p, along, id } of bays) {
   models.put(shapes[pickOf(id)]!, p, { facing: along, tint: paintOf(id) });
