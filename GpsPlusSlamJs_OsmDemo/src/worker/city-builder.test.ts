@@ -580,7 +580,6 @@ describe("what a cell leaves to an earlier one", () => {
     // WHY: a held neighbour the user walks into can come from the server
     // again, newer, in its old place. The cells behind it left out what its
     // old file drew, and must draw what the new one does not.
-    // One step over the border.
     const make = featureMaker();
     const x = [...Array(500).keys()].find(
       (x) => cellUnder(at(x + 1, -150)) !== own,
@@ -613,6 +612,22 @@ describe("what a cell leaves to an earlier one", () => {
     world.settle();
     expect(drawers()).toEqual([second, holders[1]]);
     expect(volumes(world)).toBe(2);
+  });
+
+  it("has another key behind a newer file of an earlier cell", () => {
+    // WHY: what a cell draws depends on what the files before it hold. Were only
+    // its own file in its key, a part that leaves out a house no longer drawn
+    // elsewhere would pass for the right one.
+    const keys = [1, 2].map((fetchedAt) => {
+      const world = cityWorld();
+      world.startUpdate();
+      world.finishUpdate(fileOf(own, [], fetchedAt));
+      world.arrive(fileOf(world.wanted()[0]!, []));
+      world.settle();
+      return world.held().parts.map((part) => part.buildKey);
+    });
+    expect(keys.map((of) => of.length)).toEqual([2, 2]);
+    expect(keys[0]![1]).not.toBe(keys[1]![1]);
   });
 
   it("draws a building whose parts are spread over two files once each", () => {
