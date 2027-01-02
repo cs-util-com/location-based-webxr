@@ -39,7 +39,7 @@ number.
   pace); an event between two fixes reads the earlier fix's length.
 - **No odometry segments.** A tracking restart or loop closure would jump
   the odometry and add a spurious step; the Tour Viewer dispatches neither
-  (`visit-alignment-picks.ts.md`, R8).
+  (`visit-alignment-picks.ts.md`).
 
 ## Examples
 

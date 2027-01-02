@@ -140,10 +140,10 @@ the book, not only the one in hand.
     it would take the zip's items along from where they are right. A poster
     that was really moved still moves, as that leaves items where they are.
     "The same view" ends in that settle's own end alignment, corrected onto
-    the code it saw, not in the raw GPS one. When the odometry's origin moved since the zip
-    (`odometryFrame.moves`), the zip's alignment says nothing of what came
-    after: that settles as in any visit, and only what the zip has keeps
-    its picks. A Finish tapped on the page settles
+    the code it saw, not in the raw GPS one. When the odometry's origin moved
+    since the zip (`odometryFrame.moves`), the zip's alignment says nothing of
+    what came after the move: that settles as in any visit. What came between
+    the zip and the move still joins the zip's items. A Finish tapped on the page settles
     nothing and records nothing: `arSessionGeneration` is bumped at the
     session END, so between visits it already names the NEXT visit, and
     marking that number is what once kept the next visit from settling.

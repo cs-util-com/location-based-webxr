@@ -49,7 +49,9 @@ code, this is where they will live.
 - Every noted moment syncs first, so a pick never opens at an alignment the
   tracker has not seen yet.
 - The walked distance (R1, R3 of D33) is the device fixes' and odometry's,
-  stamped on each alignment.
+  stamped on each alignment, and so is the odometry frame
+  (`selectOdometryFrameMoves`): a move of the origin is noted even when no fix
+  and no new alignment came with it.
 - The extent reads the raw stored odometry within one odometry frame
   (`updateFromState`), the walked distance the revisit-corrected poses. Both
   are folded once per fix and never revisit a pose a later correction

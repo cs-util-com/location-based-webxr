@@ -103,8 +103,9 @@ export interface CodePositionPlan {
 /**
  * @returns null when there is nothing to decide: no stored code in hand, a
  *   code measured in THIS visit (its own settle re-mints it), no sighting
- *   of it, no readable alignment or zero, or a print the creator called a
- *   second copy.
+ *   of it, no readable alignment or zero, a print the creator called a
+ *   second copy, or one last seen in an earlier odometry frame with no
+ *   alignment of that frame.
  */
 export function planCodePosition(
   input: CodePositionSettleInput,
@@ -128,7 +129,15 @@ export function planCodePosition(
   const source =
     input.deviceFit !== undefined
       ? fitSource(input.deviceFit, sighting, latest)
-      : pickSource(end, input.endQuality, sighting, latest);
+      : pickSource(
+          end,
+          input.endQuality,
+          sighting,
+          latest,
+          latest !== undefined &&
+            latest.odometryFrame !== input.picks?.odometryFrame,
+        );
+  if (source === null) return null;
   const { alignment, candidate } = source;
   const offset = sightedCodeOffset({
     visit: input.visit,
@@ -257,13 +266,16 @@ interface PlanSource {
 /** The latest sighting through its own pick when the pick carries its
  *  quality block and its walk is reliable (least drift since the
  *  sighting), else through the end alignment - the pick then keeps the
- *  sighting's moment and walked distance but no alignment. */
+ *  sighting's moment and walked distance but no alignment. One of an
+ *  `earlierFrame` of the odometry never goes through the end alignment,
+ *  which says nothing of it: its own pick then, or null without one. */
 function pickSource(
   end: number[],
   endQuality: PositionQuality,
   sighting: CodeSighting,
   latest: KeptSighting | undefined,
-): PlanSource {
+  earlierFrame: boolean,
+): PlanSource | null {
   const picked = readAlignment(latest?.alignment ?? null);
   const pickQuality: PositionQuality | null =
     picked !== null && latest?.alignmentInfo !== undefined
@@ -272,7 +284,11 @@ function pickSource(
           accuracyM: latest.alignmentInfo.gpsAccuracyM ?? null,
         }
       : null;
-  if (picked !== null && pickQuality !== null && isReliable(pickQuality)) {
+  if (
+    picked !== null &&
+    pickQuality !== null &&
+    (earlierFrame || isReliable(pickQuality))
+  ) {
     return {
       alignment: picked,
       candidate: pickQuality,
@@ -280,6 +296,7 @@ function pickSource(
       pick: latest ?? null,
     };
   }
+  if (earlierFrame) return null;
   return {
     alignment: end,
     candidate: endQuality,
@@ -290,6 +307,7 @@ function pickSource(
         : {
             atMs: latest.atMs,
             alignment: null,
+            odometryFrame: latest.odometryFrame,
             ...(latest.walkedM === undefined
               ? {}
               : { walkedM: latest.walkedM }),
@@ -316,6 +334,7 @@ function fitSource(
       atMs: latest?.atMs ?? Number.NaN,
       alignment: [...fit.alignment],
       alignmentInfo: fit.alignmentInfo,
+      odometryFrame: latest?.odometryFrame,
       ...(fit.quality.extentM === null
         ? {}
         : { gpsExtentM: fit.quality.extentM }),

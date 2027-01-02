@@ -22,7 +22,7 @@ import {
   picksHeldAt,
 } from "./visit-alignment-picks.js";
 import { stationKey } from "./station-key.js";
-import { CODE_EVENT_REACH_M, type CodeSighting } from "./visit-settle.js";
+import type { CodeSighting } from "./visit-settle.js";
 
 const ZERO = { lat: 47.5, lon: 8.7 };
 
@@ -464,20 +464,41 @@ describe("picksHeldAt", () => {
   // Why this test matters: after a tracking reset the zip's alignment says
   // nothing about where a later event was, and a code event from before it is
   // no neighbour of a later item, however little was walked between them.
-  it("leaves later events their own pick without an end", () => {
+  it("leaves the events of another odometry frame their own pick", () => {
     const t = createVisitAlignmentTracker();
-    t.noteAlignment({ ...moment(1, 5), walkedM: 3 });
+    t.noteAlignment({ ...moment(1, 5), walkedM: 3, odometryFrame: 0 });
     t.notePlacement("early", 1_000);
     t.noteMeasurement(1_200, "a");
     const then = t.picks();
-    t.noteAlignment({ ...moment(2, 90), walkedM: 4 });
+    t.notePlacement("between", 1_500);
+    t.noteAlignment({ ...moment(2, 90), walkedM: 4, odometryFrame: 1 });
     t.notePlacement("late", 9_000);
-    const { objects, measurement } = picksHeldAt(then, t.picks(), null);
-    expect(objects.get("late")?.walkedM).toBe(4);
-    expect(4 - measurement!.walkedM!).toBeGreaterThan(CODE_EVENT_REACH_M);
-    expect(objects.get("early")?.walkedM).toBe(measurement?.walkedM);
+    const held = picksHeldAt(then, t.picks(), { alignment: matrix(3) });
+    const { objects, measurement } = held;
     expect(tagOf(objects.get("early")?.alignment)).toBe(1);
+    expect(tagOf(objects.get("between")?.alignment)).toBe(3);
     expect(tagOf(objects.get("late")?.alignment)).toBe(2);
+    expect(
+      ["early", "between", "late"].map((id) => objects.get(id)?.odometryFrame),
+    ).toEqual([0, 0, 1]);
+    expect(measurement?.odometryFrame).toBe(0);
+    expect(held.odometryFrame).toBe(1);
+  });
+
+  // Why this test matters: the alignment of a new odometry frame is no
+  // better-known version of the old one's, so it must not carry on what was
+  // measured before the origin moved, however young that pick still is.
+  it("stops moving a pick once its odometry frame is over", () => {
+    const t = createVisitAlignmentTracker();
+    t.noteAlignment({ ...moment(1, 5), odometryFrame: 0 });
+    t.notePlacement("early", 1_000);
+    t.noteAlignment({ ...moment(2, 10), odometryFrame: 0 });
+    t.noteAlignment({ ...moment(3, 15), odometryFrame: 1 });
+    t.notePlacement("late", 2_000);
+    t.noteAlignment({ ...moment(4, 20), odometryFrame: 1 });
+    const { objects } = t.picks();
+    expect(tagOf(objects.get("early")?.alignment)).toBe(2);
+    expect(tagOf(objects.get("late")?.alignment)).toBe(4);
   });
 
   it("changes nothing when nothing came since", () => {

@@ -17,6 +17,7 @@ import {
   selectOdometryPositions,
   selectZeroReference,
 } from "gps-plus-slam-app-framework/state";
+import { selectOdometryFrameMoves } from "gps-plus-slam-app-framework/state/odometry-frame-slice";
 import type { TourViewerStore } from "./tour-viewer-session.js";
 import type { CreatorCodes } from "./creator-codes.js";
 import {
@@ -82,9 +83,9 @@ export function wireCreatorAlignmentPicks(deps: {
   const gpsExtent = createGpsExtentTracker();
   /** How far the author has walked, each event's stamp (R1, R3 of D33). */
   const walkedDistance = createWalkedDistanceTracker();
-  /** What the picks last saw: the alignment and zero references and the
-   *  fix count. */
-  let pickedFrom: readonly [unknown, unknown, number] | null = null;
+  /** What the picks last saw: the alignment and zero references, the fix
+   *  count and the odometry frame. */
+  let pickedFrom: readonly [unknown, unknown, number, number] | null = null;
 
   /** Hand the picks the alignment as it stands now, when it changed. */
   function syncAlignmentPicks(): void {
@@ -92,16 +93,19 @@ export function wireCreatorAlignmentPicks(deps: {
     const alignmentMatrix = selectAlignmentMatrix(state);
     const zero = selectZeroReference(state);
     const positions = selectGpsPositions(state);
+    const odometryFrame = selectOdometryFrameMoves(state);
     if (
       pickedFrom !== null &&
       pickedFrom[0] === alignmentMatrix &&
       pickedFrom[1] === zero &&
-      pickedFrom[2] === positions.length
+      pickedFrom[2] === positions.length &&
+      pickedFrom[3] === odometryFrame
     ) {
       return;
     }
-    pickedFrom = [alignmentMatrix, zero, positions.length];
+    pickedFrom = [alignmentMatrix, zero, positions.length, odometryFrame];
     alignmentPicks.noteAlignment({
+      odometryFrame,
       alignmentMatrix,
       zero,
       gpsExtentM: gpsExtent.updateFromState(state),

@@ -9493,6 +9493,197 @@ describe(
       },
     );
 
+    /** Where `alignment` puts an odometry point. */
+    const through = (
+      alignment: number[],
+      at: readonly [number, number, number],
+    ) => new Vector3(...at).applyMatrix4(new Matrix4().fromArray(alignment));
+    /** A turn and a shift of the odometry's origin by a tracking reset. */
+    const RESETS = [
+      [2, 1],
+      [10, 5],
+      [30, 10],
+      [170, 40],
+    ] as const;
+
+    // Why: a tracking reset gives the odometry a new origin. What a code
+    // measured before it says of the room is said in the old one: a pin placed
+    // after it, a few steps on, stood off by the whole reset, and a code still
+    // waiting for a better alignment was moved by it.
+    describe.each(RESETS)(
+      "a tracking reset in the visit (turned %s degrees, moved %s m)",
+      (turnDeg, shiftM) => {
+        const recovered = yawAlignment(turnDeg, [shiftM, 400, -shiftM]);
+
+        // Walked 5 m the alignment is still open, 60 m it is settled.
+        it.each([5, 60])(
+          "leaves what was measured and placed before it, and settles what comes after through the new origin (walked %s m)",
+          async (walkedM) => {
+            const a = authoring();
+            const before = yawAlignment(0, [0, 400, 0]);
+            a.setWalk(walked(walkedM));
+            a.setAlignment(before);
+            await a.mint();
+            const code = codeWorldOf(a.codes.inHand()!.json);
+            await a.placePin("Gate", [2, 0, -1]);
+
+            a.resetTracking();
+            a.setAlignment(recovered);
+            await a.placePin("Mill", [4, 0, 4]);
+            a.endVisit();
+            await flush();
+
+            expect(
+              worldOf(itemsBy(a, "Mill")).distanceTo(
+                through(recovered, [4, 0, 4]),
+              ),
+              "placed after it",
+            ).toBeLessThan(1e-2);
+            expect(
+              worldOf(itemsBy(a, "Gate")).distanceTo(
+                through(before, [2, 0, -1]),
+              ),
+              "placed before it",
+            ).toBeLessThan(1e-2);
+            expect(
+              codeWorldOf(a.codes.inHand()!.json).distanceTo(code),
+              "the code",
+            ).toBeLessThan(1e-2);
+          },
+        );
+
+        // Stamped by a walk of 60 m the stored code keeps its place, by none
+        // it is improved.
+        it.each([60, 0])(
+          "settles a pin and a late photo after it by the new origin, though a stored code was seen just before (stamped by a walk of %s m)",
+          async (stampM) => {
+            const a = authoring();
+            if (stampM > 0) a.setWalk(walked(stampM));
+            a.setAlignment(yawAlignment(0, [0, 400, 0]));
+            await a.mint();
+            a.endVisit();
+            await flush();
+            a.beginVisit();
+            a.setWalk(walked(60));
+            // The visit's GPS is 1 m off what the code says.
+            a.setAlignment(yawAlignment(0, [1, 400, 0]));
+            a.seeTheCode(undefined, TEXT, 20_000);
+            await flush();
+            a.resetTracking();
+            a.setAlignment(recovered);
+            await a.placePin("Mill", [4, 0, 4]);
+            a.encodes.hold = true;
+            const pose: Pose = { position: [1, 1.5, 2], rotation: yawQ(0) };
+            a.tapPhoto(pose);
+            a.endVisit();
+            for (const land of a.encodes.waiting.splice(0)) land();
+            await flush();
+            await flush();
+            expect(
+              worldOf(itemsBy(a, "Mill")).distanceTo(
+                through(recovered, [4, 0, 4]),
+              ),
+              "the pin",
+            ).toBeLessThan(1e-2);
+            const photo = a.ctx.tourDocument
+              .entries()
+              .find((e) => e.object.kind === "picture")!;
+            expect(
+              worldOf(photo.object.geo).distanceTo(
+                through(recovered, odomNueFromWebXr(pose).position),
+              ),
+              "the photo",
+            ).toBeLessThan(1e-2);
+          },
+        );
+
+        // Why: how far was walked between two odometry frames is unknown, so
+        // a code seen before the reset can look nearer to a pin than the one
+        // the pin really stands by. Chosen, it left the pin to its own GPS, off
+        // from its code.
+        it("settles a pin after it beside the code seen after it, though one from before looks nearer", async () => {
+          const a = authoring();
+          a.setWalk(walked(5));
+          a.setAlignment(yawAlignment(0, [0, 400, 0]));
+          await a.mint();
+          a.resetTracking();
+          a.setWalk(walked(15));
+          a.setAlignment(recovered);
+          await a.placePin("Mill", [4, 0, 4]);
+          // The pin's own alignment settles; the code is measured through a
+          // later one.
+          a.setWalk(walked(50));
+          // A store change, as a fix's.
+          a.setZero(ZERO);
+          a.setWalk(walked(53));
+          const later = yawAlignment(turnDeg, [shiftM + 2, 400, -shiftM]);
+          a.setAlignment(later);
+          await a.mint(
+            new Matrix4(),
+            "https://gps.csutil.com/tour/?qr=second",
+            40_000,
+          );
+          a.endVisit();
+          await flush();
+          expect(
+            worldOf(itemsBy(a, "Mill")).distanceTo(through(later, [4, 0, 4])),
+          ).toBeLessThan(1e-2);
+        });
+
+        // Why: the origin moves before the first fix after it. A pin placed in
+        // that second counted as one of the old odometry and never followed
+        // the new one's alignment.
+        it("settles a pin placed before the first fix after it by the new origin", async () => {
+          const a = authoring();
+          a.setAlignment(yawAlignment(0, [0, 400, 0]));
+          await a.placePin("Gate", [2, 0, -1]);
+          a.resetTracking();
+          await a.placePin("Mill", [4, 0, 4]);
+          a.setAlignment(recovered);
+          a.endVisit();
+          await flush();
+          expect(
+            worldOf(itemsBy(a, "Mill")).distanceTo(
+              through(recovered, [4, 0, 4]),
+            ),
+          ).toBeLessThan(1e-2);
+        });
+
+        // Why: what is placed between a Finish that wrote its zip and a reset
+        // stands in the odometry of the zip's items. It followed the new
+        // origin's alignment, tens of metres from them.
+        it("keeps a pin placed between a failed Finish and the reset beside the zip's items", async () => {
+          const a = authoring();
+          await openFinishableTour(a);
+          a.setAlignment(yawAlignment(0, [0, 400, 0]));
+          await a.mint();
+          a.endVisit();
+          await flush();
+          a.beginVisit();
+          a.setAlignment(yawAlignment(3, [2, 400, 1]));
+          a.seeTheCode(undefined, TEXT, 20_000);
+          await flush();
+          await a.placePin("Gate", [2, 0, -1]);
+          a.device.refusesEnd = true;
+          a.dom.finishButton.click();
+          await finished(a.ctx);
+          a.device.refusesEnd = false;
+          expect(finishErrorLine(a.ctx.tourDocument.state())).not.toBeNull();
+          const gate = itemsBy(a, "Gate");
+
+          await a.placePin("Mill", [4, 0, 4]);
+          a.resetTracking();
+          a.setAlignment(recovered);
+          a.endVisit();
+          await flush();
+
+          expect(itemsBy(a, "Gate"), "in the zip as it was").toEqual(gate);
+          const apart = worldOf(itemsBy(a, "Mill")).sub(worldOf(gate));
+          expect(apart.distanceTo(new Vector3(2, 0, 5))).toBeLessThan(1e-2);
+        });
+      },
+    );
+
     // Why these tests matter: a settle that throws leaves the visit's items
     // where the first metres of GPS put them, metres off. Unsaid, the
     // creator publishes a tour that sends its visitors to the wrong spots.

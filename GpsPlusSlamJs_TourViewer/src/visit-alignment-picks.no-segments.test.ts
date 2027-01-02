@@ -1,19 +1,20 @@
 /**
- * The authoring picks have no odometry SEGMENTS (review R8 of D33).
+ * The Tour Viewer puts no odometry SEGMENT into its store.
  *
  * Why this test matters: `visit-alignment-picks.ts` keeps one pick per
  * object, measurement and sighting, each an odometry-to-GPS alignment, and
- * `walked-distance-tracker.ts` sums odometry steps. Both are only correct
- * while the visit's odometry is ONE continuous frame: a tracking restart or
- * a loop closure starts a new segment, after which an older pick maps the
- * new odometry wrongly and the walked distance gains a jump. Nothing in the
- * tracker models that, and it is safe today only because the Tour Viewer
+ * `walked-distance-tracker.ts` sums odometry steps. A pick knows the
+ * odometry frame it belongs to, so a move of the origin is told apart. The
+ * walked distance is only correct while a restart or a loop closure is no
+ * segment of the store: after one it gains a jump. Nothing in the tracker
+ * models that, and it is safe only because the Tour Viewer
  * never puts a restart or a loop closure into its store: it neither
  * dispatches the two actions nor wires the session hooks that would
  * (`onRestarted`, the framework's live loop-closure handler; the Recorder
  * does both). No type check or behavioural test sees that invariant, so
  * the source is read: the day the Tour Viewer starts handling either, this
- * fails, and the picks need a segment notion first (see the sidecar).
+ * fails, and the walked distance needs a segment notion first (see the
+ * sidecar).
  *
  * Narrowed with the owner's yes (2026-10-13, follow-up F11): the session
  * hook `onRestarted` may be wired in `ar-mode.ts` alone, where it only

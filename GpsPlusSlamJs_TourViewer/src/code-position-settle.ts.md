@@ -37,6 +37,9 @@ offsetNorthM, offsetEastM, measurement, pick }`; `measurement` and
   returned pick has no alignment but keeps the sighting's moment and
   walked distance, so the code event of R1/R3 of D33 still ties this
   visit's nearby notes to the code.
+- **A code last seen in an earlier odometry frame** is never judged through
+  the end alignment, which maps another odometry: its own pick is the source
+  whatever its walk, and without one there is nothing to decide (null).
 - The offset is measured through the same source.
 - **Far** for a silent replace is the smaller of 15 m and the code
   correction's plausibility bound (`correctionBoundM` of the two
@@ -77,7 +80,7 @@ well-walked saved position kept, a far code left to the code-spot rule,
 an automatic move applied (and kept from an unreliable walk), the offset
 north and east, the null cases, the
 end-alignment fallback without a quality block and for a frozen pick that
-is not reliable, the reachability sweep over accuracy 3-20 m (a walk just
+is not reliable, a code last seen before a tracking reset, the reachability sweep over accuracy 3-20 m (a walk just
 past the need replaces, just short keeps), the plausibility bound below
 15 m. The composed behaviour is in `authoring-settle.test.ts` "the
 code's saved position, decided at the settle" and "the automatic code

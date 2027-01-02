@@ -33,7 +33,6 @@ import {
 
 import { stationKey } from "./station-key.js";
 import {
-  CODE_EVENT_REACH_M,
   type CodeSighting,
   type TimedAlignment,
   type VisitAlignmentPicks,
@@ -62,6 +61,9 @@ interface PickedAlignmentMoment extends AlignmentMoment {
   /** How far the author has walked in the visit by now
    *  (`walked-distance-tracker.ts`); absent when the caller does not know. */
   readonly walkedM?: number | undefined;
+  /** The odometry frame this is the alignment of (`selectOdometryFrameMoves`);
+   *  absent when the caller does not know. */
+  readonly odometryFrame?: number | undefined;
 }
 
 /** The entry a move replaced (none for an item without one), kept while an
@@ -107,6 +109,8 @@ interface Timed {
   readonly atMs: number;
   /** The walked distance at the event's own moment (R1, R3 of D33). */
   readonly walkedM: number | undefined;
+  /** The odometry frame it happened in: no alignment of another moves it. */
+  readonly odometryFrame: number | undefined;
   pick: MatureAlignmentPick<PickedAlignmentMoment>;
 }
 
@@ -123,11 +127,16 @@ function timedAlignment(t: Timed): TimedAlignment {
     alignmentInfo,
     gpsExtentM,
   } = t.pick.alignment;
-  const walked = t.walkedM === undefined ? {} : { walkedM: t.walkedM };
-  if (matrix === null) return { atMs: t.atMs, alignment: null, ...walked };
-  return {
+  const event = {
     atMs: t.atMs,
-    ...walked,
+    ...(t.walkedM === undefined ? {} : { walkedM: t.walkedM }),
+    ...(t.odometryFrame === undefined
+      ? {}
+      : { odometryFrame: t.odometryFrame }),
+  };
+  if (matrix === null) return { ...event, alignment: null };
+  return {
+    ...event,
     ...(gpsExtentM === undefined ? {} : { gpsExtentM }),
     alignment: Array.from(matrix),
     ...(alignmentInfo === undefined
@@ -137,16 +146,14 @@ function timedAlignment(t: Timed): TimedAlignment {
 }
 
 /** `now` with the picks `then` settled a zip's items through: an event
- *  `then` had keeps its pick, every later one goes through `end`. `end` is
- *  null once the odometry's origin moved: later events keep their own pick,
- *  and the earlier ones count as walked out of their reach, as no distance
- *  is known across the move. */
+ *  `then` had keeps its pick, every later one in the odometry frame of
+ *  `then` goes through `through`, and one in another keeps its own. */
 export function picksHeldAt(
   then: VisitAlignmentPicks,
   now: VisitAlignmentPicks,
-  through: Omit<TimedAlignment, "atMs"> | null,
+  through: Pick<TimedAlignment, "alignment" | "alignmentInfo" | "gpsExtentM">,
 ): VisitAlignmentPicks {
-  const end = through && {
+  const end = {
     alignment: through.alignment,
     alignmentInfo: through.alignmentInfo,
     gpsExtentM: through.gpsExtentM,
@@ -155,11 +162,8 @@ export function picksHeldAt(
     t: T,
     was?: TimedAlignment | null,
   ): T => {
-    if (was?.atMs !== t.atMs) return { ...t, ...end };
-    const { walkedM } = was;
-    return end !== null || walkedM === undefined
-      ? { ...t, ...was }
-      : { ...t, ...was, walkedM: walkedM - CODE_EVENT_REACH_M - 1 };
+    if (was?.atMs === t.atMs) return { ...t, ...was };
+    return t.odometryFrame === then.odometryFrame ? { ...t, ...end } : t;
   };
   const each = (
     map?: ReadonlyMap<string, TimedAlignment>,
@@ -174,6 +178,7 @@ export function picksHeldAt(
     measurement: now.measurement && held(now.measurement, then.measurement),
     measurements: each(now.measurements, then.measurements),
     sightings: now.sightings.map((t) => held(t, sightingAs(t))),
+    odometryFrame: now.odometryFrame,
   };
 }
 
@@ -198,9 +203,11 @@ export function createVisitAlignmentTracker(): VisitAlignmentTracker {
       typeof current.walkedM === "number" && Number.isFinite(current.walkedM)
         ? current.walkedM
         : undefined,
+    odometryFrame: current.odometryFrame,
     pick: openMatureAlignmentPick(current),
   });
   const advance = (t: Timed): void => {
+    if (t.odometryFrame !== current.odometryFrame) return;
     t.pick = advanceMatureAlignmentPick(t.pick, current);
   };
 
@@ -280,6 +287,9 @@ export function createVisitAlignmentTracker(): VisitAlignmentTracker {
           sighting: t.sighting,
           ...(t.otherSize === true ? { otherSize: true as const } : {}),
         })),
+        ...(current.odometryFrame === undefined
+          ? {}
+          : { odometryFrame: current.odometryFrame }),
       };
     },
     forgetCode(levelId) {

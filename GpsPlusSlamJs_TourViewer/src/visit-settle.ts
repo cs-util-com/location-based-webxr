@@ -167,6 +167,10 @@ export interface TimedAlignment {
   /** The session GPS extent that alignment rests on (m), when the caller
    *  knew it: the D31 heading marker of a code re-minted through it. */
   readonly gpsExtentM?: number | undefined;
+  /** The odometry frame it happened in (`selectOdometryFrameMoves`): its
+   *  alignment says nothing of an event in another, and no distance is known
+   *  between the two. Absent: the one frame of a caller that knows none. */
+  readonly odometryFrame?: number | undefined;
 }
 
 /** A stable sighting of the code in hand, at its moment. */
@@ -191,6 +195,9 @@ export interface VisitAlignmentPicks {
   readonly measurements?: ReadonlyMap<string, TimedAlignment> | undefined;
   /** The code in hand's sightings, oldest first. */
   readonly sightings: readonly TimedSighting[];
+  /** The odometry frame now: that of what has no moment of its own (a photo
+   *  that lands late). */
+  readonly odometryFrame?: number | undefined;
 }
 
 export type SettleBasis =
@@ -493,9 +500,21 @@ export const CODE_EVENT_REACH_M = 40;
 const finite = (v: number | undefined): v is number =>
   typeof v === "number" && Number.isFinite(v);
 
-/** The moment of an object: when it was placed and how far the author had
- *  walked by then; null for "at the visit's end". */
-type Moment = Pick<TimedAlignment, "atMs" | "walkedM"> | null;
+/** The moment of an object: when it was placed, how far the author had
+ *  walked by then and in which odometry frame; null for "at the visit's
+ *  end". */
+type Moment = Pick<TimedAlignment, "atMs" | "walkedM" | "odometryFrame"> | null;
+
+/** Of `events`, those in the odometry frame of `at`: the only ones that can
+ *  say where something at that moment is. */
+function inFrameOf<T extends Pick<TimedAlignment, "odometryFrame">>(
+  at: Moment,
+  picks: VisitAlignmentPicks | null | undefined,
+  events: readonly T[],
+): T[] {
+  const frame = at === null ? picks?.odometryFrame : at.odometryFrame;
+  return events.filter((e) => e.odometryFrame === frame);
+}
 
 /** Of `kept`, the one nearest `at` by `metric`; a tie goes to the later. */
 function nearestBy<T extends object>(
@@ -535,7 +554,8 @@ function walkedOf(
  *   walked, not with time), and none past {@link CODE_EVENT_REACH_M};
  * - when the object's or any sighting's walked distance is unknown (a
  *   caller that kept none), the one nearest in time, uncapped, as before;
- * - `at` null (the visit's end): the latest.
+ * - `at` null (the visit's end): the latest;
+ * - none from another odometry frame than `at`'s.
  * Without a kept sighting of that code, the input's `sighting` through
  * `end` (the settle as before D33).
  */
@@ -550,14 +570,16 @@ function nearestSighting(
   turnLimit: number | null;
 } | null {
   const levelId = input.mintedLevel?.id;
-  const kept = (input.picks?.sightings ?? []).filter(
+  const ofCode = (input.picks?.sightings ?? []).filter(
     (s) => s.sighting.levelId === levelId && Number.isFinite(s.atMs),
   );
-  if (kept.length === 0) {
+  if (ofCode.length === 0) {
     return input.sighting === null
       ? null
       : { sighting: input.sighting, alignment: end, turnLimit: null };
   }
+  const kept = inFrameOf(at, input.picks, ofCode);
+  if (kept.length === 0) return null;
   let best = kept[kept.length - 1]!;
   const walkedAt = walkedOf(at, kept);
   if (walkedAt !== null) {
@@ -636,31 +658,36 @@ type CodeEvent =
       readonly alignment: number[];
     };
 
-/** Of the measurement and the kept sightings of the measured code, the one
- *  nearest `at` in walked distance (a tie goes to the measurement), or null
- *  past {@link CODE_EVENT_REACH_M} or when a walked distance is unknown. */
+/** Of the measurement and the kept sightings of the measured code in `at`'s
+ *  odometry frame, the one nearest `at` in walked distance (a tie goes to the
+ *  measurement), or null past {@link CODE_EVENT_REACH_M} or when a walked
+ *  distance is unknown. */
 function nearestCodeEvent(
   input: VisitSettleInput,
   end: number[],
   at: Moment,
   code: { readonly level: { readonly id: string } },
 ): CodeEvent | null {
-  const measuredAt = input.picks?.measurement?.walkedM;
+  const measured = input.picks?.measurement;
   const sightings = (input.picks?.sightings ?? []).filter(
     (s) => s.sighting.levelId === code.level.id,
   );
   const walkedAt = walkedOf(at, sightings);
-  if (walkedAt === null || !finite(measuredAt)) return null;
+  if (walkedAt === null || !finite(measured?.walkedM)) return null;
   const events: CodeEvent[] = [
-    ...sightings.map((s) => ({
+    ...inFrameOf(at, input.picks, sightings).map((s) => ({
       kind: "sighting" as const,
       walkedM: s.walkedM!,
       sighting: s.sighting,
       alignment: readAlignment(s.alignment) ?? end,
     })),
     // Last, so a tie goes to the measurement.
-    { kind: "measurement" as const, walkedM: measuredAt },
+    ...inFrameOf(at, input.picks, [measured]).map((m) => ({
+      kind: "measurement" as const,
+      walkedM: m.walkedM!,
+    })),
   ];
+  if (events.length === 0) return null;
   const near = nearestBy(events, (e) => e.walkedM, walkedAt);
   return near.gap > CODE_EVENT_REACH_M ? null : near.best;
 }
@@ -1180,7 +1207,7 @@ function codeViews(input: VisitSettleInput): VisitSettleInput[] {
  *  this visit) and its kept sightings. */
 function eventsOf(
   view: VisitSettleInput,
-): readonly Pick<TimedAlignment, "atMs" | "walkedM">[] {
+): readonly Pick<TimedAlignment, "atMs" | "walkedM" | "odometryFrame">[] {
   const pick = measuredHere(view) ? view.picks?.measurement : null;
   return [
     ...(pick === null || pick === undefined ? [] : [pick]),
@@ -1190,9 +1217,9 @@ function eventsOf(
 
 /**
  * Of several codes, the one whose event is nearest `at` in walked distance
- * (D2; a tie goes to the later event); the first code when there is one
- * code, no moment, or a walked distance is unknown (the code in hand, as
- * before M4b).
+ * (a tie goes to the later event), of those in its odometry frame; the first
+ * code when there is one code, no moment, no such event, or a walked distance
+ * is unknown (the code in hand).
  */
 function nearestCode(views: readonly VisitSettleInput[], at: Moment): number {
   if (views.length <= 1 || at === null || !finite(at.walkedM)) return 0;
@@ -1201,7 +1228,7 @@ function nearestCode(views: readonly VisitSettleInput[], at: Moment): number {
   let bestGap = Number.POSITIVE_INFINITY;
   let bestAt = Number.NEGATIVE_INFINITY;
   for (const [i, view] of views.entries()) {
-    for (const e of eventsOf(view)) {
+    for (const e of inFrameOf(at, view.picks, eventsOf(view))) {
       if (!finite(e.walkedM)) return 0;
       const gap = Math.abs(e.walkedM - walkedAt);
       if (gap < bestGap || (gap === bestGap && e.atMs > bestAt)) {

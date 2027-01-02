@@ -62,11 +62,11 @@ draft and logs `tourAuthoring/settled`.
   shares the code's alignment through a code event (R1, R3); its sweep is
   under Invariants.
 - `interface TimedAlignment` (`atMs`, `alignment` or null, `walkedM?`,
-  `alignmentInfo?`, `gpsExtentM?`),
+  `alignmentInfo?`, `gpsExtentM?`, `odometryFrame?`),
   `TimedSighting` (+ `sighting`; module-internal, the element type of
   `sightings`), `VisitAlignmentPicks` (`objects` by id,
-  `measurement`, `sightings` oldest first) - the D33 picks, as
-  `visit-alignment-picks.ts` hands them over. An unreadable `alignment`
+  `measurement`, `sightings` oldest first, `odometryFrame?`: the frame now) -
+  as `visit-alignment-picks.ts` hands them over. An unreadable `alignment`
   counts as none (the end alignment is used).
 - `interface SettleChoice` - `{ basis, alignment, refused }`: what one
   object settles through, and why.
@@ -219,6 +219,13 @@ draft and logs `tourAuthoring/settled`.
     through its own pick, so the summary's path and its pins can differ
     slightly (about the drift between a pin's pick and the visit's end).
     Filed in the authoring plan's D33 follow-ups.
+- **Only a code event of the same odometry frame places an item.** A tracking
+  reset gives the odometry a new origin: a sighting or measurement from before
+  it says where things stood in the old one, and how far was walked between
+  the two is unknown. So an item placed after the reset settles through a code
+  seen after it, else through its own pick, and one placed before it through
+  the codes of before. What has no moment (a late photo) belongs to the frame
+  the visit ended in.
 - **The code event reach is 40 m walked** (`CODE_EVENT_REACH_M`; reviews R1
   and R3 of D33). Measured in `visit-settle.left-behind.test.ts`
   (`VISIT_SETTLE_RELATION_SWEEP`, `VISIT_SETTLE_SIGHTING_SWEEP`; 30 visits

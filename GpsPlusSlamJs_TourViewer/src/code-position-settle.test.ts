@@ -334,6 +334,30 @@ describe("planCodePosition", () => {
     expect(plan?.pick?.alignment).toBeNull();
   });
 
+  // Why: after a tracking reset the end alignment maps another odometry.
+  // Through it the code was seen off by the whole reset, and a walk made after
+  // the reset moved a code only seen before it.
+  it("judges a code last seen in an earlier odometry frame through its own pick, or not at all", () => {
+    const base = input({ extentM: 6 });
+    const seen = { ...base.picks!.sightings[0]!, odometryFrame: 0 };
+    const after = (sighting: typeof seen) =>
+      planCodePosition({
+        ...base,
+        picks: { ...base.picks!, sightings: [sighting], odometryFrame: 1 },
+        alignment: yawAlignment(40, [12, 400, 5]),
+        endQuality: { extentM: 60, accuracyM: 4 },
+      });
+    const plan = after(seen);
+    expect(plan?.decision).toMatchObject({
+      kind: "keep",
+      reason: "not-walked",
+    });
+    expect(plan?.candidate).toEqual({ extentM: 6, accuracyM: 4 });
+    expect(plan?.offsetM).toBeLessThan(3);
+    // Seen before the visit had any alignment.
+    expect(after({ ...seen, alignment: null })).toBeNull();
+  });
+
   it("can always be reached by walking: swept over GPS accuracy 3-20 m with the pick frozen at 40 m", () => {
     // The verdict across the range the plan named (§7 #4), not at one
     // accuracy: a walk just past the need replaces, just short keeps.

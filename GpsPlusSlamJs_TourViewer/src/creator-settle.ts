@@ -883,23 +883,23 @@ export function wireCreatorSettle(deps: {
   let settledView: SettledView | null = null;
 
   function viewOf(visit: number, state: VisitView["state"]): VisitView {
-    const picks = deps.alignmentPicks.picks();
+    const own = deps.alignmentPicks.picks();
+    const zip = zipView?.visit === visit ? zipView : null;
+    const picks =
+      zip === null
+        ? own
+        : picksHeldAt(zip.picks, own, { ...zip, alignment: zip.end });
     if (
-      zipView?.visit !== visit ||
-      selectOdometryFrameMoves(zipView.state) !==
-        selectOdometryFrameMoves(state)
+      zip !== null &&
+      selectOdometryFrameMoves(zip.state) === selectOdometryFrameMoves(state)
     ) {
-      const gpsExtentM = deps.alignmentPicks.gpsExtent();
-      const alignmentInfo = deps.alignmentInfo();
-      const now = { visit, state, picks, gpsExtentM, alignmentInfo };
-      // The zip's alignment says nothing of an odometry whose origin moved
-      // since: only what the zip has keeps it.
-      return zipView?.visit === visit
-        ? { ...now, picks: picksHeldAt(zipView.picks, picks, null) }
-        : now;
+      return { ...zip, picks };
     }
-    const through = { ...zipView, alignment: zipView.end };
-    return { ...zipView, picks: picksHeldAt(zipView.picks, picks, through) };
+    // Without a zip, or with one whose alignment says nothing of an odometry
+    // whose origin moved since.
+    const gpsExtentM = deps.alignmentPicks.gpsExtent();
+    const alignmentInfo = deps.alignmentInfo();
+    return { visit, state, picks, gpsExtentM, alignmentInfo };
   }
 
   /** `settleVisit` for a visit that has no record yet; `logs` gets

@@ -87,14 +87,11 @@ lives here.
     through one settles through it - while the code is decided from none of
     them (the 2026-10-08 field test, F2; owner decision D-F2). A sighting
     after the adoption is unmarked.
-- `picksHeldAt(then, now, end)` - `now`'s picks once a zip holds what was
+- `picksHeldAt(then, now, through)` - `now`'s picks once a zip holds what was
   settled through `then`: an event `then` had (the same id or code and the
-  same `atMs`) keeps the pick it had, every other goes through `end` (an
-  alignment with its quality), or keeps its own pick when `end` is null
-  (the odometry's origin moved since the zip). Walked distances stay `now`'s;
-  with a null `end` the earlier events' are set back by more than
-  `CODE_EVENT_REACH_M`, so no later item is placed beside a code through a
-  sighting from before the move. Pure.
+  same `atMs`) keeps the pick it had. A later one in the odometry frame of
+  `then` goes through `through` (an alignment with its quality); one in another frame keeps its own pick, as `through` says
+  nothing of it. Walked distances stay `now`'s. Pure.
 
 ## Invariants & assumptions
 
@@ -119,22 +116,22 @@ lives here.
   under the world group as placed.
 - **Bounded enough.** One sighting entry per second of looking; an hour of
   looking is 3,600 small entries.
-- **One odometry frame per visit, by the caller's guarantee (review R8 of
-  D33).** The tracker has no odometry-segment notion: every pick maps the
-  visit's odometry, and the walked distances it stamps are one path. A
-  tracking restart or a loop closure would start a new segment, after which
-  older picks map the new odometry wrongly and the walked distance gains a
-  jump. It is safe only because the Tour Viewer never puts either into its
-  store: it neither dispatches `odometryTrackingRestarted` /
-  `arLoopClosureDetected` nor wires the framework's live loop-closure
-  handler. The session hook `onRestarted` is wired in `ar-mode.ts` only,
-  and only TELLS (the mesh cursor clears its raw-WebXR grid -
-  follow-up F11, owner 2026-10-13): it drops the restart's payload and
-  hands the app a `() => void`, so no action can be built from it, and the
-  two actions stay banned by name (r837 review #4).
-  Guarded by `visit-alignment-picks.no-segments.test.ts` (a source scan);
-  the day the Tour Viewer dispatches either action, the picks need
-  segments first.
+- **Each pick belongs to the odometry frame it was opened in**
+  (`odometryFrame` of `noteAlignment`, the count of origin moves). A tracking
+  reset gives the odometry a new origin, so the alignment of the new frame is
+  no better version of an old pick: the pick stays as the last alignment of
+  its own frame left it. `picks()` hands out each event's frame and the frame
+  now, and the settle looks for a code event in the same frame only
+  (`visit-settle.ts.md`). A caller that passes no frame has one.
+- **No tracking restart or loop closure in the store.** The Tour Viewer
+  neither dispatches `odometryTrackingRestarted` / `arLoopClosureDetected` nor
+  wires the framework's live loop-closure handler. The session hook
+  `onRestarted` is wired in `ar-mode.ts` only, and only tells the app (the
+  mesh cursor clears its raw-WebXR grid): it drops the restart's payload, so
+  no action can be built from it. Guarded by
+  `visit-alignment-picks.no-segments.test.ts` (a source scan): a loop closure
+  rewrites poses of a frame that goes on, which the walked distance here does
+  not model.
 
 ## Examples
 
@@ -159,7 +156,9 @@ picks.reset();
   their pick; each event
   stamped with the walked distance of its own moment; reset; copies; a property test against the search
   over the alignment history.
-  `picksHeldAt`: earlier picks kept, later events through the end, nothing
+  A pick stands still once its odometry frame is over.
+  `picksHeldAt`: earlier picks kept, later events through the end, those of
+  another odometry frame through their own pick, nothing
   changed when nothing came since, and a property test over random visits
   split at a zip, held once and twice.
 - `visit-settle.test.ts` ("each object at its own moment") and
@@ -167,4 +166,4 @@ picks.reset();
   cells, and the `SHIPPED` sweep columns).
 - `authoring-settle.test.ts` - the wiring through the real creator setup.
 - `visit-alignment-picks.no-segments.test.ts` - no Tour Viewer source
-  dispatches a tracking restart or loop closure or wires their hooks (R8).
+  dispatches a tracking restart or loop closure or wires their hooks.
