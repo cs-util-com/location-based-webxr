@@ -85,7 +85,7 @@ describe("dryPlantsOf", () => {
   it("leaves watered and paved ground alone", () => {
     // WHY: a golf course in the desert is green, and a cactus in a car park
     // or on a pitch contradicts the map.
-    for (const tags of [
+    const watered: readonly Record<string, string>[] = [
       { leisure: "park" },
       { leisure: "golf_course" },
       { landuse: "grass" },
@@ -93,7 +93,8 @@ describe("dryPlantsOf", () => {
       { leisure: "pitch" },
       { natural: "water" },
       { landuse: "farmland" },
-    ]) {
+    ];
+    for (const tags of watered) {
       const found = plantsAt(VEGAS, (f) => [square(f, 1, tags, [0, 0], 100)]);
       const inside = found.filter(
         ({ x, y }) => Math.abs(x) < 97 && Math.abs(y) < 97,
@@ -145,7 +146,7 @@ describe("dryPlantsOf", () => {
     const frame = enuFrameAt(VEGAS);
     const box = { minX: -2400, minY: -2400, maxX: 2400, maxY: 2400 };
     for (const { x, y } of dryPlantsOf([], { frame, box })) {
-      expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(1000);
+      expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(800);
     }
   });
 

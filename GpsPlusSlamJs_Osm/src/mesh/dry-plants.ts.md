@@ -36,7 +36,7 @@ No error modes: a height that is not a number reads as 0.
 
 - The same from every frame, box and visit: places come from a grid over the
   whole Earth, 8 m a square, and all about a plant from its square.
-- At most 1 km from the middle of the box.
+- At most 800 m east, west, north and south of the middle of the box.
 - Climate and region are asked once for each hundredth of a degree.
 - In the same place at the border of two climates both kinds of country mix: the
   density and the shares are smooth, the pick is each plant's own.
@@ -44,9 +44,10 @@ No error modes: a height that is not a number reads as 0.
 
 ## Cost
 
-A dense city set into a desert, 2 km wide: about 40,000 copies in 1.4 MB and about
-0.1 s in the worker. In damp country under a millisecond. Drawn: two draws,
-at most 700 plants of up to 64 and 600 tufts and stones of up to 32 triangles.
+A dense city (Manhattan, Shinjuku) set into a desert: about 40,000 copies in
+1.5 MB and about 0.1 s in the worker. In damp country under a millisecond. Drawn:
+two draws, at most 1,000 plants of up to 64 and 600 tufts and stones of up to 32
+triangles, about 55,000 together.
 
 ## Tests
 

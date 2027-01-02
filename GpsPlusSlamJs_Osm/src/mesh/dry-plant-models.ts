@@ -173,23 +173,36 @@ function stem(
 
 const O: Point3 = { x: 0, y: 0, h: 0 };
 
+/**
+ * Forked twigs from one foot, each with two uneven tips: a ragged outline that
+ * light shows through. A solid clump of so few faces is a rock.
+ */
 function drawBush(out: NearDetailBuilder, salt: number): void {
-  lump(out, O, 6, [0.62, 0.85], [0.45, 0.32], salt);
-  const beside = { x: 0.5 * wobble(3, salt), y: 0.5, h: 0 };
-  lump(out, beside, 4, [0.4, 0.55], [0.5, 0.35], salt + 7);
+  const count = 20;
+  for (let i = 0; i < count; i += 1) {
+    // FROM FLAT TO UPRIGHT, each a golden angle on from the last.
+    const tilt = 0.25 + 1.2 * ((i + 0.5) / count);
+    const angle = i * 2.4 + 0.5 * wobble(i, salt);
+    const at = (along: number, across: number): Point3 => ({
+      x: along * Math.cos(tilt) * Math.cos(angle) - across * Math.sin(angle),
+      y: along * Math.cos(tilt) * Math.sin(angle) + across * Math.cos(angle),
+      h: 0.9 * along * Math.sin(tilt),
+    });
+    const long = 0.9 + 0.2 * wobble(i, salt + 1);
+    const short = long * (0.72 + 0.16 * wobble(i, salt + 2));
+    const side = i % 2 === 0 ? 1 : -1;
+    const twig = [at(0.04, 0), at(long, 0.15 * side), at(short, -0.19 * side)];
+    out.face(twig, COPY_TINT);
+    out.face([...twig].reverse(), COPY_TINT);
+  }
 }
 
 function drawTuft(out: NearDetailBuilder, salt: number): void {
-  for (let i = 0; i < 7; i += 1) {
-    const angle = (i / 7) * TURN + 0.35 * wobble(i, salt);
-    const height = 0.42 + 0.16 * wobble(i, salt + 1);
-    leaf(
-      out,
-      O,
-      angle,
-      [0.2 + 0.1 * wobble(i, salt + 2), height, 0.05],
-      COPY_TINT,
-    );
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (i / 6) * TURN + 0.35 * wobble(i, salt);
+    const height = 0.36 + 0.14 * wobble(i, salt + 1);
+    const reach = 0.2 + 0.1 * wobble(i, salt + 2);
+    leaf(out, O, angle, [reach, height, 0.075], COPY_TINT);
   }
 }
 
@@ -240,11 +253,12 @@ function drawColumn(
   out: NearDetailBuilder,
   arms: readonly (readonly [h: number, angle: number, length: number])[],
 ): void {
-  stem(out, 6, [
-    [O, 0.17],
-    [{ ...O, h: 2.4 }, 0.22],
-    [{ ...O, h: 4 }, 0.16],
-  ]);
+  // RIBS: every other point lies deeper, so that the sides catch the light.
+  const ribbed = (h: number, radius: number): Point3[] =>
+    ring({ ...O, h }, 10, (i) => radius * (i % 2 === 0 ? 1 : 0.68));
+  const top = ribbed(3.8, 0.19);
+  wall(out, ribbed(0, 0.23), top, COPY_TINT);
+  cap(out, top, { ...O, h: 4 }, COPY_TINT);
   for (const [h, angle, length] of arms) {
     const at = (away: number, up: number): Point3 => ({
       x: away * Math.cos(angle),
@@ -260,7 +274,7 @@ function drawColumn(
 }
 
 /** How far the large and the small ones are seen, and how many at most. */
-const LARGE = { reachM: 260, most: 700, castsShadow: true } as const;
+const LARGE = { reachM: 260, most: 1000, castsShadow: true } as const;
 const SMALL = { reachM: 90, most: 600 } as const;
 
 /** The shapes of each kind, added to `models`. */
@@ -293,7 +307,7 @@ export function addDryPlantModels(
 
 /** The tones a copy of each kind takes one of. */
 export const DRY_PLANT_TONES: Readonly<Record<DryPlantKind, readonly Rgb[]>> = {
-  bush: [0x8d8b5c, 0x7c7f50, 0x9c956b, 0x747a50, 0x8a8067],
+  bush: [0xa09d68, 0x8d945c, 0xada477, 0x868d5f, 0x9a8f70],
   tuft: [0xcdb877, 0xbfa668, 0xd6c78c, 0xb3a06a],
   stone: [0xa99b87, 0x94887a, 0xb8a78e, 0xa58f78],
   agave: [0x7f9480, 0x8b9c84, 0x76896f],

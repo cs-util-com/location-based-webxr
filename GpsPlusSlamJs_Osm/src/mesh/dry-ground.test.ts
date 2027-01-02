@@ -70,7 +70,7 @@ describe("dryGroundLook", () => {
             dryNeutral(rgb, dryness),
             dryNeutral(rgb, dryness + 0.01),
           ];
-          expect(Math.abs(rgbToLab(a).l - rgbToLab(rgb).l)).toBeLessThan(6);
+          expect(Math.abs(rgbToLab(a).l - rgbToLab(rgb).l)).toBeLessThan(11);
           // IN LAB, where the eye's steps are even: near black one step of
           // the eye is many of the screen's.
           const [p, q] = [rgbToLab(a), rgbToLab(b)];

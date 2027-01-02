@@ -70,9 +70,9 @@ const STEP_M = 8;
 const PATCH_M = 34;
 /**
  * Plants stand this far from the middle of a box at most, metres. They are seen
- * from a quarter of it, and the whole box would hold six times as many.
+ * from a third of it, and the whole box would hold nine times as many.
  */
-const REACH_M = 1000;
+const REACH_M = 800;
 /** The raster of what is taken. */
 const TEXEL_M = 1.5;
 /** Free beside a house, a road's edge and a rail, metres: a footway's width. */
@@ -87,9 +87,9 @@ const FILLS: ReadonlyMap<GroundClass | "open", number> = new Map<
   GroundClass | "open",
   number
 >([
-  ["open", 0.55],
-  ["scrub", 0.85],
-  ["meadow", 0.6],
+  ["open", 0.85],
+  ["scrub", 1.2],
+  ["meadow", 0.8],
   ["sand", 0.25],
   ["residential", 0.2],
   ["institutional", 0.1],
@@ -364,7 +364,7 @@ function companionsOf(
   kind: DryPlantKind,
   seed: number,
 ): DryPlant[] {
-  const count = Math.floor(drawn(seed, 1) * (kind === "tuft" ? 4 : 2.6));
+  const count = Math.floor(drawn(seed, 1) * (kind === "tuft" ? 4.5 : 3.5));
   return Array.from({ length: count }, (_, k) => {
     const own = seed ^ Math.imul(k + 1, 0x1b873593);
     const angle = 2 * Math.PI * drawn(own, 2);
