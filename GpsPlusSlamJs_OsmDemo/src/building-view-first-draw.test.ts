@@ -127,8 +127,9 @@ describe("BuildingView's sky before the first frame", () => {
 
   // Why: the lamps and the base light know the time of day from here alone.
   // Without these calls the night stays dark, and no error says so.
-  it("tells the lamps and the base light where the sun is, at every step", () => {
+  it("tells the lamps, the cars and the base light where the sun is, at every step", () => {
     const setSunHeight = vi.fn();
+    const setSunOfCars = vi.fn();
     const setSun = vi.fn();
     const sun = {
       position: { set: vi.fn(), copy: vi.fn() },
@@ -139,6 +140,7 @@ describe("BuildingView's sky before the first frame", () => {
       {
         cityShadows: { sunChanged: vi.fn() },
         nightStreets: { setSunHeight },
+        near: { traffic: { setSun: setSunOfCars } },
         nightBase: { setSun },
         sunAngles: { elevationRad: -0.2, azimuthRad: 1 },
         sunSteps: 0,
@@ -161,6 +163,10 @@ describe("BuildingView's sky before the first frame", () => {
     step(new Vector3(0.6, 0.4, 0.7));
     expect(setSunHeight.mock.calls).toEqual([[-0.2], [0.4]]);
     expect(setSun.mock.calls).toEqual([[-0.2], [0.4]]);
+    expect(setSunOfCars.mock.calls).toEqual([
+      [0.6, -0.2, 0.7],
+      [0.6, 0.4, 0.7],
+    ]);
   });
 
   // Why: a lost context can make the one draw of the sky throw. Counted as

@@ -195,10 +195,18 @@ describe("the exact water near the camera", () => {
   // frame asked for without it is the endless loop this view must not have.
   it("asks for the next frame of a resting view only while water moves in it", () => {
     expect(SOURCE).toMatch(
-      /\} else if \(this\.waterMoves\(\)\) \{\s*this\.keepMoving\(WATER_FRAME_MS\);/,
+      /\} else if \(this\.waterMoves\(\) \|\| this\.trafficMoves\(\)\) \{\s*this\.keepMoving\(WATER_FRAME_MS\);/,
     );
     expect(SOURCE).toMatch(
       /private waterMoves\(\): boolean \{\s*if \(this\.world\?\.showsCity\(\) === false\) return false;\s*return this\.openWater\?\.wantsFrame\(this\.camera\) === true;/,
+    );
+  });
+
+  // WHY: cars that drive are the other reason a resting view goes on drawing.
+  // Asked without the layer's own answer it would draw for ever in a desert.
+  it("asks for it for cars only while the traffic moves in the picture", () => {
+    expect(SOURCE).toMatch(
+      /private trafficMoves\(\): boolean \{\s*if \(this\.world\?\.showsCity\(\) === false\) return false;\s*return this\.near\.object\.visible && this\.near\.traffic\.moves;/,
     );
   });
 
@@ -226,7 +234,7 @@ describe("the details near the camera", () => {
   // Without the third a shadow stays where its model stood.
   it("follow the camera over the drawn ground, and are freed", () => {
     expect(SOURCE).toMatch(
-      /this\.near\.setGain\(this\.cityLook\.neutralSurfaceFactor\);\s*const hasNewCasters = this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);\s*if \(hasNewCasters\) this\.cityShadows\.castersChanged\(\);/,
+      /this\.near\.setGain\(this\.cityLook\.neutralSurfaceFactor\);\s*const hasNewCasters = this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*atMs,\s*this\.stillTraffic,\s*\);\s*if \(hasNewCasters\) this\.cityShadows\.castersChanged\(\);/,
     );
     expect(SOURCE).toMatch(
       /dispose\(\): void \{[\s\S]*?this\.near\.dispose\(\)/,

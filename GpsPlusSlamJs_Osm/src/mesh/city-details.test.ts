@@ -59,6 +59,9 @@ describe("buildCityDetails", () => {
     // No extra is built that nobody asked for.
     expect(build({ extras: [] }).graves).toBeUndefined();
     expect(build().models).toBeUndefined();
+    expect(build().traffic).toBeUndefined();
+    const { traffic } = build({ extras: ["cars"] });
+    expect(traffic?.network.lanes.length).toBeGreaterThan(0);
   });
 
   // Why this test matters: far outside the drawn ground there is no height to

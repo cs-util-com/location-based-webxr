@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { NearModelBuilder, type CityDetails } from "osm-h3";
+import {
+  buildCityTraffic,
+  enuFrameAt,
+  NearModelBuilder,
+  type CityDetails,
+  type OsmFeature,
+} from "osm-h3";
 
 import { GRAVES_REACH_M, NearView } from "./near-view.js";
 
@@ -214,6 +220,42 @@ describe("NearView", () => {
     expect(near.drawn.models.copies).toBe(0);
     near.show(undefined, undefined);
     near.follow(eyeAt(-300), true);
+    expect(near.object.visible).toBe(false);
+  });
+
+  // Why this test matters: the cars come in the same build. They stand on the
+  // roads, so they go with them, and a person who wants no movement gets none.
+  it("drives the cars of a build, on its roads only", () => {
+    const street = {
+      type: "way",
+      id: 1,
+      tags: { highway: "primary" },
+      geometry: [
+        { lat: 50, lng: 7 },
+        { lat: 50, lng: 7.01 },
+      ],
+    } as unknown as OsmFeature;
+    const traffic = buildCityTraffic([street], {
+      frame: enuFrameAt({ lat: 50, lng: 7.005 }),
+      groundHeightM: () => 0,
+      box: { minX: -500, minY: -500, maxX: 500, maxY: 500 },
+      roadLiftM: 0,
+    })!;
+    const built = { mesh: linesAt(), traffic };
+    const near = view(built);
+    const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 3000);
+    eye.position.set(-150, 30, 0);
+    eye.lookAt(0, 0, 0);
+    near.follow(eye, true, 0);
+    expect(near.traffic.drawn.moving).toBeGreaterThan(0);
+    expect(near.traffic.moves).toBe(true);
+    near.follow(eye, true, 40, true);
+    expect(near.traffic.moves).toBe(false);
+    near.show(built, STILL, false);
+    near.follow(eye, true, 80);
+    expect(near.traffic.drawn.draws).toBe(0);
+    near.show(undefined, undefined);
+    near.follow(eye, true, 120);
     expect(near.object.visible).toBe(false);
   });
 

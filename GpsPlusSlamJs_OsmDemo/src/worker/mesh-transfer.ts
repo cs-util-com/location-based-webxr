@@ -103,9 +103,10 @@ export function transferablesOf(
         )),
     ...(traffic === undefined
       ? []
-      : [...Object.values(traffic.network), traffic.parked].map(
-          ({ buffer }) => buffer,
-        )),
+      : [
+          ...Object.values<Float32Array>({ ...traffic.network }),
+          traffic.parked,
+        ].map(({ buffer }) => buffer)),
   ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
 }
 

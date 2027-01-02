@@ -171,7 +171,7 @@ function obstaclesOf(
     } else if (
       feature.type === "way" &&
       tags["highway"] !== undefined &&
-      !driven.has(feature as TrafficRoad["way"])
+      !driven.has(feature)
     ) {
       for (const place of feature.geometry) clear(place, DRIVE_CLEAR_M);
     }

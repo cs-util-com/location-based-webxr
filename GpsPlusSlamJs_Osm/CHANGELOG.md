@@ -7,6 +7,13 @@
 - **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
   default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
   `buildCityDetails` take the result as `extras`.
+- **Traffic** (`mesh`, `three`), the extra `cars`: cars, vans, lorries, buses and cyclists
+  that drive in the lanes of the map, on the side of the road the place keeps to, stop at
+  red lights, at crossings and for each other, and cars that stand at the kerb.
+  `buildCityTraffic` makes the lanes and the parked cars in a worker, `createTrafficLayer`
+  drives and draws them in three calls, with lamps at night. What is usual in a part of the
+  world decides the kinds and paints. Every wheel stands on the drawn road, also on slopes
+  and bridges.
 - **Many copies of small models near the camera** (`mesh`, `three`): `NearModelBuilder`
   packs the models and their places in a worker, `createNearModelLayer` draws them in a few
   calls, with a limit for each kind and no popping.

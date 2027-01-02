@@ -92,4 +92,4 @@ export type {
   TrafficFrame,
   TrafficLayer,
 } from "./traffic-layer.js";
-export { createTrafficLayer, TRAFFIC_FRAME_MS } from "./traffic-layer.js";
+export { createTrafficLayer } from "./traffic-layer.js";

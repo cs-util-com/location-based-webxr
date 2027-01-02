@@ -359,6 +359,17 @@ describe("a single city part across the worker boundary", () => {
       ...buffers(mesh),
       ...buffers(graves),
     ]);
+    const network = {
+      points: new Float32Array(3),
+      lanes: new Float32Array(4),
+      links: new Float32Array(5),
+    };
+    const traffic = { network, parked: new Float32Array(8), left: false };
+    expect(moved({ mesh, traffic })).toEqual([
+      ...buffers(mesh),
+      ...buffers(network),
+      traffic.parked.buffer,
+    ]);
   });
 });
 

@@ -48,8 +48,11 @@ export interface CityTraffic {
   readonly livery: number;
 }
 
-/** Traffic is built so far from the middle of the box, metres. */
-const REACH_M = 1000;
+/**
+ * Traffic is built so far from the middle of the box, metres: the camera is up
+ * to 480 m from there before the next build, and sees cars for 370 m.
+ */
+const REACH_M = 850;
 
 function innerBox({ minX, minY, maxX, maxY }: EnuBox): EnuBox {
   const [x, y] = [(minX + maxX) / 2, (minY + maxY) / 2];

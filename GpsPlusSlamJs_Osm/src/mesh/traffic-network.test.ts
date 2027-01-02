@@ -29,7 +29,7 @@ const LIFT_M = 0.05;
 
 function networkOf(
   features: readonly OsmFeature[],
-  height = (_x: number, _y: number) => 0,
+  height = (_x: number, _y: number): number => 0,
 ): TrafficNetwork {
   const options = {
     frame: FRAME,

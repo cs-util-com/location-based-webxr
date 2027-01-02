@@ -37,8 +37,6 @@ const GROUND_MOST = 260;
 const FADE_FROM = 0.86;
 /** At night a part of the traffic stays at home. */
 const NIGHT_SHARE = 0.55;
-/** Between two frames of a view with traffic in it, ms. */
-export const TRAFFIC_FRAME_MS = 33;
 
 /** What the layer needs to know of a frame. */
 export interface TrafficFrame {
@@ -507,7 +505,7 @@ class Layer implements TrafficLayer {
     const out: Candidate[] = [];
     const { center } = this.sphere;
     for (let at = 0; at < length; at += fields) {
-      center.set(from[at]!, from[at + 1]! + 1, from[at + 2]!);
+      center.set(from[at]!, from[at + 1]! + 1, from[at + 2]);
       const awayM = center.distanceTo(this.eye);
       if (awayM > FAR_M) continue;
       this.sphere.radius = 7;

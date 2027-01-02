@@ -9,7 +9,7 @@ Everything a city shows near the camera only, from one call.
 - `buildCityDetails(features, options) -> { mesh, graves?, models? }`. `options`: `frame`,
   `groundHeightM?`, `box`, `colours`, `roadLiftM`, `laneLines?` (default false),
   `extras?` (`city-extras.ts`, default none). `graves` and `models`
-  (`near-models.ts`) are absent where there are none.
+  (`near-models.ts`) are absent where there are none, and so is `traffic` (`city-traffic.ts`).
 - No error modes of its own; `features` holds every feature once.
 
 ## Invariants & assumptions

@@ -29,7 +29,7 @@ const ROAD_LIFT_M = 0.05;
 
 function networkOf(
   features: readonly OsmFeature[],
-  { left = false, height = (_x: number, _y: number) => 0 } = {},
+  { left = false, height = (_x: number, _y: number): number => 0 } = {},
 ) {
   const options = {
     frame: FRAME,

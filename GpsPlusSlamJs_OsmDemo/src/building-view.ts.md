@@ -401,6 +401,9 @@ map scored.
 - `BuildingViewOptions.cloudShadow` (`?cloudshadow`, 1 to 3): the shadows of
   the sky's clouds (`atmosphere-rig.ts`). They drift, so a view at rest draws
   a frame every 100 ms; `suspend()` (AR) switches them off, `resume()` on.
+- `BuildingViewOptions.stillTraffic`: cars and cyclists stand where they are (the page sets
+  it for who asked for less movement). Otherwise a resting view asks for a frame every
+  33 ms while traffic moves in the picture.
 - `BuildingViewOptions.waterLook` (`?water`): `still` or `moving` draws the exact
   water near the camera and the fountains' jets (`open-water.ts`), `paint` and
   absent none; `data-water` names it. `renderWater(built, placed, withModels)` hands them

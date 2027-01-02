@@ -557,9 +557,9 @@ class Flow implements TrafficFlow {
         this.holdAtMerge(car, next, into, startM + next.lengthM, holdAt);
       }
       if (!leader) {
-        leader = next.cars.at(-1);
-        if (leader === car) leader = undefined;
-        if (leader) {
+        const last = next.cars.at(-1);
+        if (last !== undefined && last !== car) {
+          leader = last;
           holdAt(gapM + leader.atM - leader.lengthM / 2, leader.speed);
         }
       }
@@ -710,7 +710,7 @@ class Flow implements TrafficFlow {
     junction: number,
     held: readonly Track[],
   ): boolean {
-    if (!hasRoom(held.at(-1)!, car)) return false;
+    if (!hasRoom(held.at(-1), car)) return false;
     const over = held.slice(0, -1);
     for (const other of this.crossing.get(junction) ?? []) {
       if (other !== car && this.meets(over, other)) return false;
