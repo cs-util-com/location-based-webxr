@@ -4,6 +4,10 @@
 
 ### Added
 
+- **Windows** (`mesh`, `three`): the extra `windows` gives `City.windows`, grids of windows
+  on the walls, guessed from a building's use, age, height and region: about 45 kinds of
+  front, and plain walls where nothing plausible is known. `windowObjects` draws them near
+  the camera with frames, bars and depth; `setWindowsSunHeight` lights them at night.
 - **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
   default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
   `buildCityDetails` take the result as `extras`.

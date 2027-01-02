@@ -243,6 +243,14 @@ vec3 winGlow = vec3(0.0);
   pane = mix(pane, vec3(0.44, 0.42, 0.38) * (0.75 + 0.4 * v), drawn);
   float mirror = (band || strip) ? 1.0 : 0.0;
   pane = mix(pane, vec3(0.05, 0.075, 0.095) * (0.75 + 0.6 * u), 0.7 * mirror * (1.0 - drawn));
+  // WHAT THE GLASS MIRRORS: the sky for a look from below, the houses across
+  // the street for a level one. No two panes hang quite alike.
+  float slant = look.y + 0.09 * (v - 0.5);
+  float facing = 1.0 - clamp(-dot(look, outward), 0.0, 1.0);
+  float mirrored = (band || strip ? 0.3 : 0.16) + 0.6 * pow(facing, 4.0);
+  vec3 across = mix(vec3(0.07, 0.072, 0.07), vec3(0.2, 0.19, 0.17), 0.5 + 0.5 * sin(9.0 * v + 2.0 * mid.y));
+  vec3 seen = mix(across * (slant < 0.0 ? 1.0 - min(0.6, -slant) : 1.0), vec3(0.42, 0.52, 0.62), smoothstep(0.12, 0.45, slant));
+  pane = mix(pane, seen, mirrored * (1.0 - 0.5 * drawn));
   pane *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.35 + deep, size.y - q.y), sharp);
   float glassy = 1.0 - bars;
   vec3 colour = mix(pane, frame, bars);

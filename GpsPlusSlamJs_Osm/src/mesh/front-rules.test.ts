@@ -173,6 +173,22 @@ describe("chooseFront", () => {
   );
 
   // Why this test matters: who is at home in the evening is what lights a town.
+  // Why this test matters: bands of office glass under the tiled roof of an old
+  // square are what a viewer sees first; where the map names the roof it says
+  // more about the age than any guess.
+  it("reads the age of a house in a row from its roof", () => {
+    const old = (roof: string): number => {
+      const tags = { building: "office", "roof:shape": roof };
+      const all = choices({ tags, attached: true, heightM: 14 });
+      const isOld = all.filter(
+        ({ era }) => era === "old" || era === "interwar",
+      );
+      return isOld.length / all.length;
+    };
+    expect(old("gabled")).toBeGreaterThan(0.85);
+    expect(old("flat")).toBeLessThan(0.4);
+  });
+
   it("lights homes, work and shops apart, and churches not at all", () => {
     const light = (building: string): number | undefined =>
       chooseFront(subject({ tags: { building } }))?.light;

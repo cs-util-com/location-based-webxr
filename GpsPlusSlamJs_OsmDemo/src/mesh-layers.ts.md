@@ -35,6 +35,8 @@ the counters and the layers only OsmDemo draws.
 - `drawMeshLayers(mesh, layers?) → { objects, stats }` — builds every enabled
   layer. No error modes: an empty layer yields no objects, and an unknown key in
   `layers` is ignored because the loop is driven by the table, not by the input.
+  The buildings' row also draws the windows on their walls (`windowObjects`), so
+  both go and come together.
   Every built object carries `userData.cityLayer` set to its row's layer
   unless its builder set one (the furniture's): the city shadows' layer table
   (`city-shadows.ts`) reads it.

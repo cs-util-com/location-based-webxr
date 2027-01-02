@@ -62,6 +62,7 @@ function city() {
   scene.add(content, ground);
   const meshes = {
     buildings: tagged("buildings"),
+    windows: tagged("windows"),
     nearModels: tagged("nearModels"),
     roads: tagged("roads"),
     trees: tagged("trees"),
@@ -150,6 +151,7 @@ describe("CITY_SHADOW_LAYERS", () => {
     expect(c.shadows.mode).toBe("city");
     expect(flags(c)).toEqual({
       buildings: [true, true],
+      windows: [false, true],
       nearModels: [true, true],
       roads: [false, true],
       trees: [false, true],

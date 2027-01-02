@@ -36,6 +36,9 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   `options.furniture` (default all four; `[]` builds none, which the globe
   passes), kept within the window and `withinM`. Never obstacles, and they
   change nothing else the city builds (pinned).
+- `windows`, only with `windows` among `options.extras`: the windows on the walls of
+  `volumes`, packed ([`window-runs.ts`](window-runs.ts.md)). They read `knownVolumes` too,
+  so a wall against a house another cell draws has none.
 - `volumes` and `barriers` are the builders' own results (a caller
   that needs them, OsmDemo for its POI hosts and counters, does not build
   twice); `buildings` are `MeshChunk`s with per-vertex `colors` (LINEAR light,

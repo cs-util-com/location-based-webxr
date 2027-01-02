@@ -6,6 +6,7 @@ import type { TreePlacement } from "../mesh/trees.js";
 import { repackBeforeRender, repackInstancesFor } from "./before-render.js";
 import { streetFurnitureObjects } from "./street-furniture.js";
 import { trunkTreeObjects } from "./trunk-trees.js";
+import { windowObjects } from "./window-layer.js";
 
 /**
  * WHY THESE TESTS MATTER. three uploads a mesh's instance buffers when it
@@ -137,6 +138,21 @@ describe("repackInstancesFor", () => {
     parent.add(...streetFurnitureObjects([lamp(0), lamp(310)]));
     scene.add(parent);
     expect(renderer.render(scene, camera)).toEqual([[310]]);
+  });
+
+  // Windows are no `InstancedMesh`: a walk that only looks for those leaves
+  // every wall plain until the camera moves.
+  it("chooses the windows too", () => {
+    const { scene, camera } = setUp();
+    const windows = windowObjects({
+      places: new Int16Array(6),
+      looks: new Uint8Array(12),
+      blocks: new Float32Array([0, 0, 0, 0, 0, 0, 5, 0, 1]),
+    });
+    scene.add(...windows);
+    expect(repackInstancesFor(scene, camera)).toBe(1);
+    const geometry = windows[0]!.geometry as THREE.InstancedBufferGeometry;
+    expect(geometry.instanceCount).toBe(1);
   });
 
   // What is hidden (the lamps in AR) must cost no sort.

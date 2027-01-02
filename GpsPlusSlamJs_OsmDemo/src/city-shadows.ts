@@ -62,7 +62,7 @@ const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
 
 /**
  * OsmDemo's layer table. In `city`: buildings (barriers are part of their
- * mesh) cast and receive; the ground, roads, trees and the forests receive;
+ * mesh) cast and receive; their windows, the ground, roads, trees and the forests receive;
  * heat cells, plates, areas, furniture and POI pins neither (the heat ramp
  * stays the loudest thing). Trees do not cast: their cost was never
  * measured. In `ar` and `off` the rows reproduce the flags from before the

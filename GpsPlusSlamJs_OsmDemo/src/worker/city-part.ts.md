@@ -19,6 +19,7 @@ bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
     (`buildStreetLights` of `osm-h3`) and each road vertex its `glow`. The lights
     are all that this part's data give, also those `skip` names: the page joins
     the parts and draws each once.
+    With the extra `windows` in `choices.detail` it has `windows`.
   - `skip(key)`: true for a feature another part draws. It is left out of the
     geometry and still read as a neighbour and as a marker's host.
   - `settles(key)`: true for a skipped node whose surroundings this part's data

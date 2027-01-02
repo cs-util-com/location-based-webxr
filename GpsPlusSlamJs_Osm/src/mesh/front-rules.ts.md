@@ -26,6 +26,8 @@ this choice, so a house keeps one character.
   map does not name, a third of the towers above 14 floors of unnamed use, and a
   round building that is old.
 - **Round and modern** always gets bands of glass.
+- **Without a year the age is a guess** from height, size and neighbours; a roof
+  the map names counts: under slopes a house in a row is hardly ever modern.
 - **The period gives way before the use does,** and a building too tall for its
   use takes flats or an office, so no named building stays bare by a hole in
   the table.

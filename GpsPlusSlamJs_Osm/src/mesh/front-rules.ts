@@ -358,44 +358,27 @@ function weighted<T>(
   return items.at(-1)?.[0];
 }
 
+/** How many of each period there are, in the order of `ANY`. */
+type EraShares = readonly [number, number, number, number];
+
+/** A roof with slopes, or a flat one, where the map names it. */
+const PITCHED = /^(gabled|half-hipped|hipped|mansard|gambrel|saltbox)$/;
+
 /**
  * How likely each period is when the map gives no year, which is nine
  * buildings of ten: a house in a closed row is mostly old, a long free block
- * mostly post-war, a tower never old.
+ * mostly post-war, a tower never old. A roof the map names moves a house in a
+ * row: under slopes it is hardly ever modern, under a flat one seldom old.
  */
-function eraWeights(
-  subject: FrontSubject,
-  floors: number,
-): readonly (readonly [FrontEra, number])[] {
-  if (floors > 12) {
-    return [
-      ["interwar", 1],
-      ["postwar", 4],
-      ["new", 5],
-    ];
-  }
+function eraShares(subject: FrontSubject, floors: number): EraShares {
+  if (floors > 12) return [0, 1, 4, 5];
   if (subject.attached) {
-    return [
-      ["old", 6],
-      ["interwar", 1.5],
-      ["postwar", 2],
-      ["new", 1],
-    ];
+    const roof =
+      subject.tags["roof:shape"] ?? subject.outline?.["roof:shape"] ?? "";
+    if (PITCHED.test(roof)) return [8, 2, 0.5, 0.3];
+    return roof === "flat" ? [1, 1.5, 4, 3] : [6, 1.5, 2, 1];
   }
-  if (subject.areaM2 > 400) {
-    return [
-      ["old", 1],
-      ["interwar", 1],
-      ["postwar", 4],
-      ["new", 3],
-    ];
-  }
-  return [
-    ["old", 2],
-    ["interwar", 2],
-    ["postwar", 3.5],
-    ["new", 2],
-  ];
+  return subject.areaM2 > 400 ? [1, 1, 4, 3] : [2, 2, 3.5, 2];
 }
 
 /** Too small to live in, or a low hut in a garden; in a row that is a house. */
@@ -509,7 +492,8 @@ const weightOf = (type: FrontType, region: FrontRegion): number =>
 function eraOf(subject: FrontSubject): FrontEra {
   const year = yearOf(subject.tags) ?? yearOf(subject.outline);
   if (year !== undefined) return eraOfYear(year);
-  const weights = eraWeights(subject, floorsOf(subject, FALLBACK_FLOOR_M));
+  const shares = eraShares(subject, floorsOf(subject, FALLBACK_FLOOR_M));
+  const weights = ANY.map((era, i) => [era, shares[i]!] as const);
   return weighted(weights, unit(subject.key, "front-era")) ?? "postwar";
 }
 

@@ -1,6 +1,7 @@
 /**
  * Repacks every instanced mesh that draws a choice made from the camera (the
- * trunk-form trees, the street furniture, the windows) before three uploads its buffers.
+ * trunk-form trees, the street furniture, the windows) before three uploads its
+ * buffers.
  *
  * WHY NOT ONLY IN THE MESHES' OWN `onBeforeRender`. three uploads instance
  * buffers when it collects what to draw, and calls that hook after. A sort
@@ -23,8 +24,8 @@ function isInstanced(object: THREE.Object3D): object is THREE.InstancedMesh {
 }
 
 /**
- * Repacks the visible trunk-form trees and street furniture under `root` for
- * `camera`, whose world matrices and `root`'s must be up to date. Returns how
+ * Repacks the visible trunk-form trees, street furniture and windows under
+ * `root` for `camera`, whose world matrices and `root`'s must be up to date. Returns how
  * many repacks ran; 0 for a camera that has not moved far enough.
  */
 export function repackInstancesFor(

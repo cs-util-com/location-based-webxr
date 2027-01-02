@@ -15,6 +15,7 @@ the globe city can wire the same pieces with its own table.
 - `CITY_SHADOW_LAYERS: ShadowLayerTable`: per layer and caster mode, the
   mesh's `castShadow` and `receiveShadow`.
   - `city`: `buildings` (barriers are part of their mesh) cast and receive;
+    the `windows` on them receive, or they would shine in a wall's shade;
     `ground`, `roads`, `trees` and the forests (`FORESTS_SHADOW_LAYER`, the tag `view-forests.ts` puts on the forest renderer) receive; furniture, plates, areas,
     cells, POI pins and untagged meshes neither. Trees do not cast: their
     map cost was never measured.

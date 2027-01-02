@@ -323,6 +323,20 @@ describe("a single city part across the worker boundary", () => {
     );
   });
 
+  // WHY: a dense city has two megabytes of windows.
+  it("moves the windows' buffers", () => {
+    const windows = {
+      places: new Int16Array(6),
+      looks: new Uint8Array(12),
+      blocks: new Float32Array(9),
+    };
+    const none = { buildings: [], plates: [], roads: [] };
+    const city = { part: { ...none, windows } };
+    expect(transferablesOf("cityPart", { kind: "built", city })).toEqual(
+      Object.values(windows).map(({ buffer }) => buffer),
+    );
+  });
+
   // WHY: a harbour city has some megabytes of steps and jetties, a city with a
   // large cemetery as much again in stones.
   it("moves the buffers of the details near the camera", () => {
