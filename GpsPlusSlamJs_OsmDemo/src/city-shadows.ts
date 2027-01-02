@@ -62,7 +62,8 @@ const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
 
 /**
  * OsmDemo's layer table. In `city`: buildings (barriers are part of their
- * mesh) cast and receive; the ground, roads, trees and the forests receive;
+ * mesh) and the small models near the camera cast and receive, of the models
+ * only the kinds that say so; the ground, roads, trees and the forests receive;
  * heat cells, plates, areas, furniture and POI pins neither (the heat ramp
  * stays the loudest thing). Trees do not cast: their cost was never
  * measured. In `ar` and `off` the rows reproduce the flags from before the
@@ -202,7 +203,10 @@ export interface CityShadows {
   groundChanged(relief: GroundRelief, halfExtentM: number): void;
   suspend(): void;
   resume(): void;
-  /** The casters were rebuilt or added (a build, props, beacons). */
+  /**
+   * The casters were rebuilt, added or taken away (a build, props, beacons,
+   * another choice of the models near the camera, the ground they stand on).
+   */
   castersChanged(): void;
   /** The view placed the sun along this unit direction. */
   sunChanged(sunDir: Vec3): void;

@@ -350,7 +350,9 @@ map scored.
   change, a re-centre or a zoom step; never an orbit); a split frame asks
   for one more frame. `data-city-shadow-renders` counts the map renders.
   `finishSunStep` hands the sun direction over, the mesh build and the
-  woods governor's step count as caster events, `suspend` releases the maps
+  woods governor's step count as caster events, as do a new choice of the
+  small models near the camera and hiding or showing the ground
+  (`setGroundDisplacement`), which takes those models with it. `suspend` releases the maps
   and `resume` renders them once. `?perf=1`'s log carries the tier, the
   map renders and the CPU ms of the last frame that rendered a map.
 - `switchCityShadows(tier) -> Promise<string | null>`: the light dialog's
