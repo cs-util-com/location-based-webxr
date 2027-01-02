@@ -242,6 +242,7 @@ const BOOLEAN_FIELDS = [
   "houseColours",
   "honourBarrierTags",
   "roadsBySurface",
+  "variedRoads",
   "honourMaterialTags",
 ] as const;
 const COLOUR_FIELDS = [

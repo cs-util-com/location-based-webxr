@@ -29,13 +29,15 @@ function highestRise(
   const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / PROBE_M);
   let mostM = maxRiseM;
   let highest: EnuPoint | undefined;
+  if (count < 2) return undefined;
+  const [fromM, toM] = [heightAt(from), heightAt(to)];
   for (let k = 1; k < count; k += 1) {
     const t = k / count;
     const corner = {
       x: from.x + (to.x - from.x) * t,
       y: from.y + (to.y - from.y) * t,
     };
-    const lineM = heightAt(from) * (1 - t) + heightAt(to) * t;
+    const lineM = fromM * (1 - t) + toM * t;
     const riseM = heightAt(corner) - lineM;
     if (riseM > mostM) [highest, mostM] = [corner, riseM];
   }

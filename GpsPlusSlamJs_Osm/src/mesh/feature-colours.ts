@@ -26,6 +26,7 @@
  */
 
 import type { OsmTags } from "../model/osm-feature.js";
+import { mappedSurfaceColour, streetTone } from "./road-tones.js";
 
 /** Packed `0xrrggbb`. */
 export type Rgb = number;
@@ -228,23 +229,33 @@ export function roadColour(
   colours: RoadColours = DEFAULT_ROAD_COLOURS,
 ): Rgb {
   const highway = tags["highway"] ?? "";
+  const { variedRoads } = colours;
+  const mapped =
+    variedRoads && highway !== "footway"
+      ? mappedSurfaceColour(tags["surface:colour"])
+      : undefined;
+  if (typeof mapped === "number") return mapped;
   if (highway === "footway" && tags["footway"] === "sidewalk") {
     return colours.sidewalk;
   }
   if (PEDESTRIAN.has(highway)) {
     return colours.roads.get(highway) ?? colours.defaultRoad;
   }
-  return (
+  const tone =
     surfaceColour(tags, colours) ??
     colours.roads.get(highway) ??
-    colours.defaultRoad
-  );
+    colours.defaultRoad;
+  return variedRoads ? streetTone(tone, tags) : tone;
 }
 
 /** A car road's surface colour, when the colours rank surface first. */
 function surfaceColour(tags: OsmTags, colours: RoadColours): Rgb | undefined {
+  const surface = tags["surface"] ?? "";
   if (!colours.roadsBySurface) return undefined;
-  return colours.roadSurfaces.get(tags["surface"] ?? "");
+  if (!colours.variedRoads) return colours.roadSurfaces.get(surface);
+  if (surface === "asphalt") return undefined;
+  // BY ITS KIND: `concrete:plates`, `unhewn_cobblestone`.
+  return colours.roadSurfaces.get(surface.replace(/:.*|^unhewn_/, ""));
 }
 
 /**
@@ -254,6 +265,11 @@ function surfaceColour(tags: OsmTags, colours: RoadColours): Rgb | undefined {
  */
 export interface RoadColours {
   readonly roadsBySurface: boolean;
+  /**
+   * Streets differ: by name, by `smoothness`, by a mapped `surface:colour`, and
+   * asphalt has the tone of its class (`road-tones.ts`).
+   */
+  readonly variedRoads: boolean;
   readonly roads: ReadonlyMap<string, Rgb>;
   readonly roadSurfaces: ReadonlyMap<string, Rgb>;
   readonly sidewalk: Rgb;
@@ -291,6 +307,7 @@ const TRACK_RAIL_RGB: Rgb = 0x2b2826;
 /** Today's road colours, the default scheme's (built from the tables above). */
 export const DEFAULT_ROAD_COLOURS: RoadColours = {
   roadsBySurface: true,
+  variedRoads: false,
   roads: ROAD_CLASS_RGB,
   roadSurfaces: SURFACE_RGB,
   sidewalk: SIDEWALK_RGB,

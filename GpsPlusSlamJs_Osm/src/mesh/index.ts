@@ -143,6 +143,8 @@ export {
   streetGlow,
 } from "./street-light.js";
 
+export { withRoadTones } from "./road-tones.js";
+
 export type { BuildRoadsOptions, RoadRibbon } from "./roads.js";
 export {
   buildRoads,

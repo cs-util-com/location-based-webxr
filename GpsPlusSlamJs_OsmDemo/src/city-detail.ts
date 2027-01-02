@@ -69,7 +69,7 @@ export function cityDetailAtBoot(
     cityGround: asked ?? DEFAULT_CITY_GROUND,
     near,
     graves: near && params.get("graves") !== "off",
-    laneLines: near && params.get("lanelines") === "1",
+    laneLines: near && !["0", "off"].includes(params.get("lanelines") ?? ""),
     parkTrees: params.get("parktrees") === "1",
   };
 }

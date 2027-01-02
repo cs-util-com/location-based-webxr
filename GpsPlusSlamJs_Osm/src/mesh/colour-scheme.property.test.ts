@@ -30,6 +30,7 @@ const scheme: fc.Arbitrary<CityColourScheme> = fc
     houseColours: fc.boolean(),
     tagSoftening: fc.double({ min: 0, max: 1, noNaN: true }),
     roadsBySurface: fc.boolean(),
+    variedRoads: fc.boolean(),
     ground: rgb,
     sidewalk: rgb,
     defaultRoad: rgb,

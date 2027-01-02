@@ -24,6 +24,7 @@ import {
   deriveMeadowTones,
   PAINTED_CITY_PALETTE,
   PAINTED_TONES,
+  withRoadTones,
   type CityColourScheme,
 } from "osm-h3";
 
@@ -798,6 +799,7 @@ export const PAINTED: ColourScheme = {
   city: {
     ...D,
     ...PAINTED_CITY_PALETTE,
+    ...withRoadTones(D),
     houseColours: true,
   },
   // The plates read as lighter patches on the base: the village tone.
