@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splatCamera } from "../splat-trainer/splat-inputs.js";
 import type { SplatLayer } from "../splat-view/splat-layer.js";
 import { viewerStore } from "../test-support/splat-viewer-fixtures.js";
-import { viewerActions as V } from "../splat-viewer/viewer-slice.js";
+import { hasLines, viewerActions as V } from "../splat-viewer/viewer-slice.js";
 import type { ViewerStage } from "../splat-viewer/viewer-stage.js";
+import { LINE } from "../test-support/measured-line.js";
 import { gaussiansToPly } from "./splat-js/ply.js";
 import { createLiveView } from "./live-view.js";
 
@@ -54,8 +55,9 @@ function setup() {
     },
     remove: (n: number) => void held.push(`remove ${String(n)}`),
   } as unknown as SplatLayer;
+  const marks = { set: vi.fn(), show: vi.fn() };
   const stage = {
-    ...{ layer, draw, resize() {}, paint() {}, dispose() {} },
+    ...{ layer, marks, draw, resize() {}, paint() {}, dispose() {} },
     halfView: () => ({ side: 0.3, up: 0.7 }),
   } as unknown as ViewerStage;
   const heard = new Set<() => void>();
@@ -92,7 +94,7 @@ function setup() {
     void store.dispatch(
       V.movedFreely({ view: { position: [0, 0, 0], yaw, pitch: 0 } }),
     );
-  return { view, draw, held, moves, batch, turn, store };
+  return { view, draw, held, moves, batch, turn, store, marks };
 }
 
 describe("createLiveView", () => {
@@ -138,6 +140,26 @@ describe("createLiveView", () => {
     await second;
     expect(moves.at(-1)).toBe(false);
     expect(held.slice(2)).toEqual(["add 2", "drawn 2", "remove 1"]);
+  });
+
+  // Why this test matters: the splat is renewed for minutes while somebody looks.
+  // The lines must not blink then, the switch must hold for them, and at the
+  // next piece they would hang in the air.
+  it("shows the measured lines until it begins elsewhere", async () => {
+    const { view, marks, store, turn } = setup();
+    view.measure([LINE]);
+    expect(marks.set).toHaveBeenLastCalledWith(1, [LINE]);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(marks.show).toHaveBeenLastCalledWith([1]);
+    expect(hasLines(store.getState())).toBe(true);
+    store.dispatch(V.linesSwitched());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(marks.show).toHaveBeenLastCalledWith([]);
+    turn(0.5);
+    view.begin({ close() {} } as ImageBitmap, POSE, CAMERA);
+    expect(marks.set).toHaveBeenLastCalledWith(1, []);
+    expect(hasLines(store.getState())).toBe(false);
+    expect(store.getState().linesHidden).toBe(true);
   });
 
   // Why this test matters: the next piece of a walk is somewhere else. The

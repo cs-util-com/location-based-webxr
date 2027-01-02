@@ -68,7 +68,7 @@ function mounted(itsScan: ScanState = noScan) {
     onGoOn: vi.fn(() => void store.dispatch(A.wentOn())),
     onFile: vi.fn(),
     ...{ onHome() {}, onCopyLog() {}, onTrouble() {} },
-    ...{ onPlay() {}, onSlide() {} },
+    ...{ onPlay() {}, onSlide() {}, onLines() {} },
     viewer: () => initialViewerState(1),
     ...{
       scan: () => itsScan,

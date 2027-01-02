@@ -164,9 +164,10 @@ export function createLiveFiles(deps: LiveFilesDeps) {
         { census, line, settings: deps.settings },
         pieces.map((p) => {
           if (!("source" in p)) return { ...p, splat: null };
-          const { stretch, positions, poses, file } = p.source;
+          const { stretch, positions, poses, file, measurements } = p.source;
           return {
             ...{ stretch, positions, poses, positionsFile: file },
+            ...(measurements === undefined ? {} : { measurements }),
             ...{ result: p.result, splat: { file: p.ply, kind: "ply" } },
           };
         }),
@@ -204,11 +205,12 @@ export function createLiveFiles(deps: LiveFilesDeps) {
           continue;
         }
         const { source, ply, result } = piece;
-        const { stretch, positions, poses, file } = source;
+        const { stretch, positions, poses, file, measurements } = source;
         walk ??= source;
         const spz = await spzOf(ply);
         all.push({
           ...{ stretch, positions, poses, positionsFile: file, result },
+          ...(measurements === undefined ? {} : { measurements }),
           splat:
             spz === null
               ? { file: ply, kind: "ply" }

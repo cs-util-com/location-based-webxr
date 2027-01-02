@@ -19,6 +19,7 @@ import {
 import { type PlyView, readPly } from "../splat-trainer/ply-crop.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import { type SplatBounds, splatBounds } from "./splat-bounds.js";
+import { measurementsIn } from "./package-measurements.js";
 import type { DecodedSplat, DecodeSplat } from "./splat-layer.js";
 import {
   isWalkedLine,
@@ -189,6 +190,8 @@ function stretchOf(
     v === null ||
     v === stretchPath(number) ||
     (version >= PACKAGE_VERSIONS.spz && v === stretchPath(number, "spz"));
+  // Damaged ones are left out: the splat, hours of training, is good.
+  const measurements = measurementsIn(s.measurements) ?? [];
   return {
     number,
     fromM,
@@ -207,6 +210,7 @@ function stretchOf(
       ? { positions: s.positions }
       : {}),
     splat: checked(s.splat, isOwnFile, `${at}.splat`),
+    ...(measurements.length > 0 ? { measurements } : {}),
   };
 }
 

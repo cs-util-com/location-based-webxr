@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { PackageStretch } from "../splat-view/splat-package-format.js";
 import { splatViewActions as V } from "../splat-view/splat-view-slice.js";
+import { LINE } from "../test-support/measured-line.js";
 import {
   FILE,
   viewerStore,
@@ -13,6 +15,7 @@ import {
 } from "../test-support/splat-viewer-fixtures.js";
 import {
   goesByItself,
+  hasLines,
   hereOf,
   isAtEnd,
   phaseOf,
@@ -181,6 +184,33 @@ describe("opening a walk", () => {
 /** A walk that goes by itself from `atM`. */
 const walking = (setup: Parameters<typeof viewerStore>[0] = {}, atM = 0) =>
   viewerStore({ ...setup, from: { atM, walking: true } });
+
+describe("the measured lines", () => {
+  const measured = walkStretch(1, { measurements: [LINE] });
+
+  // Why: a switch for nothing is in the way, and a stretch that cannot be shown
+  // has nothing to hang its lines on.
+  it("have a switch only where something shown was measured", () => {
+    const of = (...stretches: PackageStretch[]) =>
+      hasLines(viewerStore({ stretches }).getState());
+    expect(of(measured, walkStretch(2))).toBe(true);
+    expect(of(walkStretch(1))).toBe(false);
+    expect(of({ ...measured, splat: null }, walkStretch(2))).toBe(false);
+  });
+
+  // Why: they are on at first. Who hid them and opens the next file wants them
+  // hidden there too, but that file may have none.
+  it("stay hidden in the next file", () => {
+    const store = viewerStore({ stretches: [measured] });
+    expect(store.getState().linesHidden).toBe(false);
+    store.dispatch(A.linesSwitched());
+    store.dispatch(A.linesFound(true));
+    store.dispatch(A.opening({ file: "f2" }));
+    expect(store.getState()).toMatchObject({
+      ...{ linesHidden: true, linesFound: false },
+    });
+  });
+});
 
 describe("walking", () => {
   it("moves along the line, never past its end, and stops there", () => {

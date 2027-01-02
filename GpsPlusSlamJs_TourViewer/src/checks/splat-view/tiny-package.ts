@@ -108,12 +108,14 @@ const goodStretch = (index: number, hasSplat: boolean): PackageStretch => ({
 /**
  * A package of these PLYs, one stretch per entry; null is a finished stretch
  * without a splat. `trainer` "practice" makes the placeholder file that earlier
- * versions could save; `line` is the walked line, none if absent.
+ * versions could save; `line` is the walked line, none if absent; `measured`
+ * are the lines measured in a stretch, by its number.
  */
 export function tinyPackage(
   plys: readonly (ArrayBuffer | null)[],
   trainer: PackageManifest["trainer"] = "gpu",
   line: WalkedLine | null = null,
+  measured: Readonly<Record<number, PackageStretch["measurements"]>> = {},
 ): Promise<Blob> {
   const splats = new Map(
     plys.flatMap((ply, i) =>
@@ -128,7 +130,13 @@ export function tinyPackage(
       placeholder: trainer === "practice",
       walk: null,
       line,
-      stretches: plys.map((ply, i) => goodStretch(i, ply !== null)),
+      stretches: plys.map((ply, i) => {
+        const measurements = measured[i + 1];
+        const stretch = goodStretch(i, ply !== null);
+        return measurements === undefined
+          ? stretch
+          : { ...stretch, measurements };
+      }),
     },
     splats,
   );

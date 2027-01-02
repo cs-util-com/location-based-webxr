@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { PlacePiece } from "../splat-trainer/piece-positions.js";
 import { keptBed } from "../test-support/kept-run-bed.js";
+import { measuredLine } from "../test-support/measured-line.js";
+import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
 import { idle, LIVE_DIR } from "../test-support/live-run-bed.js";
 import {
   type LiveVisit,
@@ -17,6 +19,7 @@ import {
   visit,
   type Visit,
 } from "../test-support/live-visit-bed.js";
+import type { PackageManifest } from "../splat-view/splat-package-format.js";
 import { withZipBlobDirectory } from "../zip-blob.js";
 import { controlOf } from "./live-control.js";
 import { liveActions as A, progressOf } from "./live-slice.js";
@@ -98,6 +101,45 @@ describe("before the minutes start", () => {
 });
 
 describe("the pieces of a walk", () => {
+  // Why this test matters: a line belongs to the one splat that shows its place.
+  // In the picture of another piece it would hang in the air, and after a crash
+  // the file must still have it.
+  it("show and keep the lines measured in each, also after a crash", async () => {
+    const at = (second: number) => 1_700_000_000_000 + second * 1000;
+    const { file } = await buildSyntheticRecording({
+      frames: 48,
+      moreActions: [
+        ...measuredLine([1, 1, -3], [2, 1, -3], at(2)),
+        ...measuredLine([22, 1, -3], [24, 1, -3], at(45)),
+      ],
+    });
+    const bed = keptBed(LIVE_DIR);
+    const v = await settled(visit(bed));
+    await v.run.open(new File([file], "walk.zip"));
+    v.run.choose("all");
+    await idle();
+    const shown = (of: LiveVisit) =>
+      of.measure.mock.lastCall?.[0].map((m) => m.segments[0]?.lengthM ?? 0);
+    expect(shown(v)).toEqual([expect.closeTo(1, 3)]);
+    await trained(v);
+    expect(shown(v)).toEqual([]);
+    await trained(v);
+    expect(shown(v)).toEqual([expect.closeTo(2, 3)]);
+    await v.splat(500);
+    v.run.hidden();
+    await v.dies();
+
+    const back = await settled(visit(bed));
+    expect(shown(back)).toEqual([expect.closeTo(2, 3)]);
+    await back.run.resume();
+    await back.end(STEPS);
+    const { manifest } = await saved(back);
+    const { stretches } = JSON.parse(manifest) as PackageManifest;
+    expect(stretches.map((s) => s.measurements?.length)).toEqual([
+      ...[1, undefined, 1],
+    ]);
+  });
+
   // Why this test matters: this is the whole promise. Each piece has its own
   // whole plan, photos and positions, two trainers never share the card, and
   // one file has it all.

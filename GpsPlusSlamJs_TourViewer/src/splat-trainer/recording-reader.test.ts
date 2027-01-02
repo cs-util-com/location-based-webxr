@@ -19,6 +19,7 @@ import {
   SYNTHETIC_LAST_MODIFIED,
   SYNTHETIC_PROJECTION,
 } from "../test-support/synthetic-recording.js";
+import { measuredLine } from "../test-support/measured-line.js";
 import { readZipBlobEntry } from "../zip-blob.js";
 import {
   readRecordingPhotos,
@@ -58,6 +59,18 @@ function nudged(index: number, delta: number): Matrix4 {
 }
 
 describe("readSplatInputs on the synthetic walk", () => {
+  it("keeps the actions only where something was measured", async () => {
+    // Why: the measured lines are worked out from them for each piece; of any
+    // other recording they would fill a phone's memory for nothing.
+    const plain = await buildSyntheticRecording();
+    expect((await readOk(plain.file)).measuredActions).toEqual([]);
+    const moreActions = measuredLine([0, 1, -3], [1, 1, -3], 1000);
+    const { file } = await buildSyntheticRecording({ moreActions });
+    expect((await readOk(file)).measuredActions).toEqual(
+      expect.arrayContaining(moreActions),
+    );
+  });
+
   it("gives back every capture's recorded pose, time and photo entry, in walk order", async () => {
     // Why: the trainer's cameras are these poses; a reordered, converted
     // or dropped pose puts every photo in the wrong place.

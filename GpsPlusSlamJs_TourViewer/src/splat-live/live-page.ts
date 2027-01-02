@@ -16,7 +16,11 @@ import {
   type ControlIcon,
   controlOf,
 } from "./live-control.js";
-import { phaseOf, type ViewerState } from "../splat-viewer/viewer-slice.js";
+import {
+  hasLines,
+  phaseOf,
+  type ViewerState,
+} from "../splat-viewer/viewer-slice.js";
 import type { TroubleAction } from "../splat-viewer/viewer-words.js";
 import type { SplatFileKind } from "../splat-view/splat-package-format.js";
 import {
@@ -111,6 +115,7 @@ ${COVER_HTML}
   <div class="live-say" data-ref="say">
     <p role="status"><strong data-ref="words"></strong><span data-ref="line"></span></p>
     <div class="live-switch" data-ref="switch" role="group" aria-label="Which splat" hidden><button class="live-other" data-ref="first" type="button">First</button><button class="live-other" data-ref="sharper" type="button">Sharper</button></div>
+    <button class="live-other" data-ref="lines" type="button" hidden></button>
     <button class="live-other" data-ref="sharpen" type="button" hidden></button>
     <button class="live-other" data-ref="now" type="button" hidden>Save now</button>
     <button class="live-other" data-ref="instead" type="button" hidden></button>
@@ -169,6 +174,8 @@ export interface LivePageDeps {
   readonly onSharpen: () => void;
   /** Shows the other one of the first splat and the sharper one. */
   readonly onSwitch: () => void;
+  /** Hides the measured lines, or shows them again. */
+  readonly onLines: () => void;
   /** Back to where the first photo was taken, or out of a saved splat. */
   readonly onHome: () => void;
   /** Packs and hands over the file: false when the person closed the
@@ -225,6 +232,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     now: ref<HTMLButtonElement>("now"),
     sharpen: ref<HTMLButtonElement>("sharpen"),
     ...{ switch: ref("switch"), sharper: ref("sharper"), first: ref("first") },
+    lines: ref<HTMLButtonElement>("lines"),
     log: ref<HTMLButtonElement>("log"),
   };
   const { store } = deps;
@@ -358,6 +366,21 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     const shows = s.sharper?.shows ?? "first";
     for (const which of ["first", "sharper"] as const)
       els[which].setAttribute("aria-pressed", String(shows === which));
+  }
+  els.lines.addEventListener("click", () => {
+    deps.onLines();
+    // Who switches once may want to switch back.
+    wake(TAP_MS);
+  });
+  /** The switch for the measured lines, where there are any. */
+  function renderLines(s: ViewerState): void {
+    const appears = els.lines.hidden && hasLines(s);
+    els.lines.hidden = !hasLines(s);
+    setText(
+      els.lines,
+      s.linesHidden ? "Show measurements" : "Hide measurements",
+    );
+    if (appears) wake(READ_MS);
   }
   els.now.addEventListener("click", save);
   els.main.addEventListener("click", tap("main"));
@@ -553,7 +576,8 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
     els.results.hidden = true;
     walkLine.render(lineOf(s));
     const note = wordsOfSaved(s);
-    els.say.hidden = note === null;
+    renderLines(s);
+    els.say.hidden = note === null && els.lines.hidden;
     say(note ?? { head: "", line: "" });
   }
   const render = (): void => {
@@ -581,6 +605,7 @@ export function mountLivePage(root: HTMLElement, deps: LivePageDeps): LivePage {
       s.save === "saving" ||
       scan.busy === "opening" ||
       control?.main?.does === "save";
+    renderLines(deps.viewer());
     renderSharper(s);
     renderAr(s);
     renderControl(control, progressOf(s));

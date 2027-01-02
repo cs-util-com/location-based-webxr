@@ -67,6 +67,8 @@ export interface SyntheticRecordingOptions {
   readonly missingPhotos?: readonly number[];
   /** An action type written once in the middle of the walk. */
   readonly midWalkActionType?: string;
+  /** Actions written at the end of the walk, such as measured rays. */
+  readonly moreActions?: readonly unknown[];
   /** Extra entries written beside the recording. */
   readonly extraEntries?: readonly ZipEntryInput[];
 }
@@ -213,6 +215,7 @@ export async function buildSyntheticRecording(
       data: JSON.stringify(era === undefined ? {} : { odomCoordVersion: era }),
     });
   }
+  actions.push(...(options.moreActions ?? []));
   entries.push(...actionEntries(actions, folder));
   entries.push(...(options.extraEntries ?? []));
 

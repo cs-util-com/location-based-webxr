@@ -13,6 +13,7 @@ import type {
   Verdict,
   VersionName,
 } from "../splat-trainer/trainer-adapter.js";
+import type { SplatMeasurement } from "./package-measurements.js";
 
 export const PACKAGE_MANIFEST = "splat-package.json";
 export const PACKAGE_FORMAT = "splat-package";
@@ -70,6 +71,10 @@ export interface PackageStretch {
   readonly heldOutDb: number | null;
   /** The stretch's splat file in the zip, or null when it has none. */
   readonly splat: string | null;
+  /** The lines and areas measured here, in the frame of the splat; absent
+   *  without any. A page that does not know them passes over them, so they
+   *  raise no version. */
+  readonly measurements?: readonly SplatMeasurement[];
 }
 
 export interface PackageManifest {

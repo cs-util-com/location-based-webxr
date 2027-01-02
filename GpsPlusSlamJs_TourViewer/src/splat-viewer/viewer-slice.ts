@@ -70,6 +70,11 @@ export interface ViewerState {
   } | null;
   /** Null on the walk. */
   readonly free: Free | null;
+  /** Something was measured in what is shown without stretches, the splat that
+   *  is being made. */
+  readonly linesFound: boolean;
+  /** The person wants to see no measured lines, in whatever opens next too. */
+  readonly linesHidden: boolean;
 }
 
 export const initialViewerState = (keep: number): ViewerState => ({
@@ -84,6 +89,8 @@ export const initialViewerState = (keep: number): ViewerState => ({
   walking: false,
   leap: null,
   free: null,
+  linesFound: false,
+  linesHidden: false,
 });
 
 /** Kept from the end before a stretch that cannot be shown, metres. */
@@ -260,6 +267,10 @@ export function phaseOf(s: ViewerState): Phase {
 export const lookAt = (s: ViewerState, stretch: PackageStretch): Look =>
   lookOf(stretch, canShow(s, stretch));
 
+/** Whether there are measured lines to show or hide. */
+export const hasLines = (s: ViewerState): boolean =>
+  s.linesFound || shownStretches(s).some((x) => x.measurements !== undefined);
+
 /** The metres the line at the bottom spans. Its slider and what it says go by
  *  this one scale. */
 export function scaleOf({ stretches }: ViewerState): {
@@ -339,6 +350,7 @@ const viewerSlice = createSlice({
       const { view, ...fresh } = initialViewerState(payload.keep ?? s.keep);
       return {
         ...fresh,
+        linesHidden: s.linesHidden,
         view: splatViewReducer(
           view,
           splatViewActions.fileOpening({ file: payload.file }),
@@ -390,6 +402,14 @@ const viewerSlice = createSlice({
       for (const stretch of s.view.stretches) {
         if (stretch.status === "loading") stretch.status = "waiting";
       }
+    },
+    /** Whether the splat that is being made has measured lines. */
+    linesFound(s, { payload }: PayloadAction<boolean>) {
+      s.linesFound = payload;
+    },
+    /** The switch that hides the measured lines and shows them again. */
+    linesSwitched(s) {
+      s.linesHidden = !s.linesHidden;
     },
     /** A frame held the stretch stood in. */
     seen(s) {

@@ -13,7 +13,9 @@ import {
 import { TRAINER_DEFAULTS } from "../splat-trainer/trainer-defaults.js";
 import { windowPlanner } from "../splat-trainer/window-plan.js";
 import { buildSyntheticRecording } from "../test-support/synthetic-recording.js";
+import { measuredLine } from "../test-support/measured-line.js";
 import {
+  type PackageManifest,
   type SplatFileKind,
   stretchPath,
 } from "../splat-view/splat-package-format.js";
@@ -26,6 +28,7 @@ import {
 import { liveActions, liveReducer } from "./live-slice.js";
 import { liveSwitches } from "./live-switches.js";
 import type { FromLive, ToLive } from "./live-trainer.js";
+import type { LiveView } from "./live-view.js";
 
 /** What a splat brings along for a run that goes on from it. */
 const CARRY = { radius: 3, lastRefine: 0 };
@@ -60,7 +63,7 @@ function bed(over: Partial<LiveRunDeps> = {}) {
     line: () => [],
     decode: () => Promise.resolve({ close() {} } as ImageBitmap),
     makeView: () => ({
-      ...{ begin() {}, home() {}, repaint() {}, dispose() {} },
+      ...{ begin() {}, home() {}, repaint() {}, dispose() {}, measure() {} },
       show: (ply) => {
         shown.push(ply);
         return Promise.resolve();
@@ -226,7 +229,13 @@ describe("createLiveRun", () => {
       makeView: (hooks) => {
         move = hooks.onMoving;
         return {
-          ...{ begin() {}, home() {}, repaint() {}, dispose() {} },
+          ...{
+            begin() {},
+            home() {},
+            repaint() {},
+            dispose() {},
+            measure() {},
+          },
           show: () => Promise.resolve(),
         };
       },
@@ -428,6 +437,49 @@ describe("the photos' positions", () => {
     const failing: LineUp = () =>
       Promise.resolve({ kind: "recorded", why: "too few points" });
     expect(await packed(placing(null, failing))).toBeNull();
+  });
+
+  // Why this test matters: a splat on corrected positions stands elsewhere than
+  // the recorded walk. Its lines must have moved like the photos, by the whole
+  // way through the page, and be in the file that is saved.
+  it("move the measured lines with them, into the picture and the file", async () => {
+    const UP = 0.25;
+    const raised: LineUp = async ({ job }, hooks) => {
+      const photos = job.photos.map((p) => {
+        const [x, y, z] = p.pose.position;
+        return { ...p, pose: { ...p.pose, position: [x, y + UP, z] as const } };
+      });
+      return lineUp({ job: { ...job, photos } } as never, hooks);
+    };
+    const from = [1, 1, -3] as const;
+    const to = [2.87, 1, -3] as const;
+    const moreActions = measuredLine(from, to, 1_700_000_005_000);
+    const { file } = await buildSyntheticRecording({ frames: 40, moreActions });
+    const heights = async (place: LiveRunDeps["place"]) => {
+      const measure = vi.fn<LiveView["measure"]>();
+      const b = bed({
+        ...(place === undefined ? {} : { place }),
+        makeView: () => ({
+          ...{ begin() {}, home() {}, repaint() {}, dispose() {}, measure },
+          show: () => Promise.resolve(),
+        }),
+      });
+      await b.run.open(file);
+      b.say({ type: "step", step: 3000, from: 0, until: 8000 });
+      b.say(ENDED);
+      const zip = await b.run.pack();
+      const text = await withZipBlobDirectory(zip!, async (dir) =>
+        (await dir.read("splat-package.json")).text(),
+      );
+      const { stretches } = JSON.parse(text) as PackageManifest;
+      const [line] = measure.mock.lastCall![0];
+      expect(stretches[0]?.measurements).toEqual([line]);
+      expect(line!.segments[0]!.lengthM).toBeCloseTo(1.87, 3);
+      return line!.points.map((p) => p.position[1]);
+    };
+    for (const y of await heights(undefined)) expect(y).toBeCloseTo(1, 4);
+    for (const y of await heights(placing(null, raised)))
+      expect(y).toBeCloseTo(1 + UP, 4);
   });
 
   async function openedToTheEnd(place: LiveRunDeps["place"]) {

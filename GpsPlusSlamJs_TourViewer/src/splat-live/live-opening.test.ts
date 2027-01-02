@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plyOf, tinyPackage } from "../checks/splat-view/tiny-package.js";
 import type { GpuProbe } from "../splat-trainer/trainer-adapter.js";
 import type { WalkedLine } from "../splat-view/splat-package-format.js";
+import { viewerActions as V } from "../splat-viewer/viewer-slice.js";
 import type { ViewerStage } from "../splat-viewer/viewer-stage.js";
 import { TROUBLES } from "../splat-viewer/viewer-words.js";
 import { keptBed } from "../test-support/kept-run-bed.js";
@@ -27,6 +28,7 @@ import {
   type AddStretch,
   fakeStage,
 } from "../test-support/viewer-stage-fake.js";
+import { LINE as MEASURED } from "../test-support/measured-line.js";
 import { createLiveOpening, type LiveOpening } from "./live-opening.js";
 import { type LivePage, mountLivePage } from "./live-page.js";
 import { liveActions as A } from "./live-slice.js";
@@ -105,6 +107,7 @@ async function onPage(
     ...{ onContinue: v.run.goOn, onChoose: v.run.choose },
     ...{ onGoOn: () => void v.run.resume(), onEnough: v.run.goodEnough },
     ...{ onSharpen: () => void v.run.sharpen(), onSwitch: v.run.switchSplat },
+    onLines: () => void store.dispatch(V.linesSwitched()),
     onSave: () => Promise.resolve(true),
     onExportFiles: () => Promise.reject(new Error("not here")),
     onExport: () => Promise.resolve(true),
@@ -156,6 +159,35 @@ async function died() {
   await first.dies();
   return bed;
 }
+
+describe("the measured lines of a saved splat", () => {
+  // Why: the switch is the only way to see a splat without them, and it has to
+  // stay where it is: the card has no words of its own here.
+  it("are in the picture until the switch hides them", async () => {
+    const p = await onPage(visit(keptBed(LIVE_DIR)));
+    const measured = { 1: [MEASURED] };
+    await p.open(await tinyPackage([splat(), splat()], "gpu", LINE, measured));
+    await p.phase("view");
+    const { marks } = p.stages[0]!;
+    expect(marks.set).toHaveBeenCalledWith(1, [MEASURED]);
+    expect(marks.show).toHaveBeenLastCalledWith([1]);
+    expect(p.shows("lines")).toBe(true);
+    expect(p.ref("lines").textContent).toBe("Hide measurements");
+    p.ref("lines").click();
+    expect(p.ref("lines").textContent).toBe("Show measurements");
+    await vi.waitFor(() => expect(marks.show).toHaveBeenLastCalledWith([]));
+    p.ref("lines").click();
+    await vi.waitFor(() => expect(marks.show).toHaveBeenLastCalledWith([1]));
+  });
+
+  it("have no switch where nothing was measured", async () => {
+    const p = await onPage(visit(keptBed(LIVE_DIR)));
+    await p.open(await walk());
+    await p.phase("view");
+    expect(p.shows("lines")).toBe(false);
+    expect(p.shows("say")).toBe(false);
+  });
+});
 
 describe("a saved splat over a run that was never saved", () => {
   it("leaves the run as it was, and on the disk", async () => {

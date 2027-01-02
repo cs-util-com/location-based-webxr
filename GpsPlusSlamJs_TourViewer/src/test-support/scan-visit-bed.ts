@@ -117,6 +117,7 @@ export function scanVisit(
     onTrouble: () => opening.again(),
     onHome: () => void opening.leave(),
     onPlay: () => opening.play(),
+    onLines() {},
     onSlide: (atM) => opening.slideTo(atM),
     ...{ onAr() {}, onCopyLog() {}, onPause: () => v.run.pause() },
     onContinue: () => v.run.goOn(),

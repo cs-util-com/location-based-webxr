@@ -27,6 +27,7 @@ import {
 } from "gps-plus-slam-app-framework/ar/photo-positions-file";
 import type { Matrix4 } from "gps-plus-slam-app-framework/core";
 import type { DepthSample } from "gps-plus-slam-app-framework/state";
+import { measurementsOfRecording } from "gps-plus-slam-app-framework/state/recording-measurements";
 import {
   ArchiveLimitError,
   DecompressionBudget,
@@ -106,6 +107,9 @@ export interface SplatInputs {
   readonly projectionMatrix: Matrix4;
   /** Every depth sample carrying a projection matrix, in recorded order. */
   readonly depthSamples: readonly DepthSample[];
+  /** All actions of a recording in which something was measured, for
+   *  `pieceMeasurements`; none of any other, so that they are let go. */
+  readonly measuredActions: readonly RecordedAction[];
   readonly census: SplatCensus;
   readonly fingerprint: SplatFingerprint;
 }
@@ -318,6 +322,8 @@ async function readEntries(
     intrinsics: lens.intrinsics,
     projectionMatrix: reference,
     depthSamples,
+    measuredActions:
+      measurementsOfRecording(actions).measurements.length > 0 ? actions : [],
     census: {
       frames: captures.length,
       skippedFrames: selected.skipped,

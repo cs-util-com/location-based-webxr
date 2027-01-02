@@ -33,6 +33,7 @@ import { type GpuLike, probeWebGpu } from "../splat-trainer/trainer-adapter.js";
 import { isHandheld } from "../splat-trainer/trainer-device.js";
 import {
   initialViewerState,
+  viewerActions,
   viewerReducer,
 } from "../splat-viewer/viewer-slice.js";
 import { attachFileDrop } from "../splat-viewer/file-drop.js";
@@ -185,6 +186,7 @@ if (root !== null) {
     onEnough: () => making?.run.goodEnough(),
     onSharpen: () => void making?.run.sharpen(),
     onSwitch: () => making?.run.switchSplat(),
+    onLines: () => void store.dispatch(viewerActions.linesSwitched()),
     onAr: () => {
       if (requestAr) void making?.run.startAr(requestAr);
     },

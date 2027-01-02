@@ -26,6 +26,10 @@ import type { WindowJob, WindowPhoto } from "../splat-trainer/splat-inputs.js";
 import type { SplatCameraEntry } from "../splat-trainer/splat-js.js";
 import type { StretchSummary } from "../splat-trainer/window-plan.js";
 import {
+  measurementsIn,
+  type SplatMeasurement,
+} from "../splat-view/package-measurements.js";
+import {
   isWalkedLine,
   type WalkedLine,
 } from "../splat-view/splat-package-format.js";
@@ -50,6 +54,9 @@ export interface RunSource {
   readonly file: string | null;
   /** The photos' poses as a file for it. */
   readonly poses: string;
+  /** What was measured in the piece, where its splat shows it; absent without
+   *  any, and in a run stored by an older page. */
+  readonly measurements?: readonly SplatMeasurement[];
 }
 
 /** What one piece was begun with: enough to go on without the recording. */
@@ -310,6 +317,8 @@ const isStart = shaped<StartText>({
     positions: oneOf("recorded", "corrected"),
     file: orNull(isText),
     poses: isText,
+    // Judged by `readStart`: damaged ones must not cost the splat.
+    measurements: () => true,
   }),
   photoBytes: listOf(isPositive),
 });
@@ -354,5 +363,12 @@ export async function readStart(
   let at = textBytes;
   const photos = photoBytes.map((size) => file.slice(at, (at += size)));
   const whole = at === file.size && photos.length === rest.job.photos.length;
-  return whole && photos.length > 0 ? { ...rest, photos } : null;
+  if (!whole || photos.length === 0) return null;
+  const { measurements: stored, ...source } = rest.source;
+  const measurements = measurementsIn(stored);
+  return {
+    ...rest,
+    source: { ...source, ...(measurements === null ? {} : { measurements }) },
+    photos,
+  };
 }

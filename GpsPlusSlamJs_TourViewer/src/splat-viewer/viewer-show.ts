@@ -144,7 +144,9 @@ export function startShow(deps: ShowDeps): Show {
     onChange: wake,
     onLost: () => dispatch(A.stopped({ file: deps.file, kind: "lost" })),
   });
-  const { layer } = stage;
+  const { layer, marks } = stage;
+  for (const { number, measurements = [] } of state().stretches)
+    marks.set(number, measurements);
 
   function repaint(): void {
     stage.resize();
@@ -230,6 +232,7 @@ export function startShow(deps: ShowDeps): Show {
     const s = state();
     const here = hereOf(s);
     const path = pathNow();
+    const inView: number[] = [];
     for (const { number } of layer.stats().stretches) {
       const stretch = s.stretches.find((x) => x.number === number);
       if (stretch === undefined) continue;
@@ -238,7 +241,9 @@ export function startShow(deps: ShowDeps): Show {
           ? Math.max(Number(stretch === here), roamed)
           : opacityAt(stretch, camera, roamed);
       layer.setOpacity(number, seen);
+      if (seen >= 0.5) inView.push(number);
     }
+    marks.show(s.linesHidden ? [] : inView);
   }
 
   /** The view the walk gives, or a stretch from outside. */

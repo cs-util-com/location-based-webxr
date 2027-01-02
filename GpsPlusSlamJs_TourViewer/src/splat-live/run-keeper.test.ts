@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { keptBed } from "../test-support/kept-run-bed.js";
-import { startFile } from "./kept-run-format.js";
+import { LINE } from "../test-support/measured-line.js";
+import { readStart, startFile } from "./kept-run-format.js";
 import {
   idle,
   keeperIn,
@@ -74,6 +75,22 @@ describe("what an earlier visit left", () => {
     expect(await part.splat.ply.text()).toBe("splat 3000");
     expect(run.log).toMatch(/stored 3 photos.*\n?.*/);
     expect(await bed.keys()).toHaveLength(3);
+  });
+
+  // Why this test matters: a run that goes on after a crash saves its file from
+  // what is stored: lines left out here are lost. Damaged ones must not cost
+  // the splat.
+  it("keeps the measured lines, and the run where they are damaged", async () => {
+    const back = async (measurements: unknown) => {
+      const start = runStart();
+      const source = { ...start.source, measurements } as typeof start.source;
+      const { file, textBytes } = startFile({ ...start, source });
+      return (await readStart(file, textBytes))?.source;
+    };
+    const { source } = runStart();
+    expect(await back([LINE])).toEqual({ ...source, measurements: [LINE] });
+    expect(await back([{ id: "m1" }])).toEqual(source);
+    expect(await back(undefined)).toEqual(source);
   });
 
   // Why this test matters: a run that ended is not to be calculated again, and

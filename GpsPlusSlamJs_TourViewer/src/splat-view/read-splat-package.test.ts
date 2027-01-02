@@ -22,6 +22,7 @@ import {
   readSplatPackage,
   type SplatPackageRead,
 } from "./read-splat-package.js";
+import { LINE as MEASURED } from "../test-support/measured-line.js";
 import type { PackageManifest, WalkedLine } from "./splat-package-format.js";
 
 const splatAt = (x: number, y: number, z: number): TinySplat => ({
@@ -136,6 +137,31 @@ describe("reading a saved package", () => {
       { ...old[0], version: "sharper" },
       { ...old[1], positions: "corrected" },
     ]);
+  });
+
+  // Why: the lines must come back as they were saved. They raise no version, so
+  // that a page from before them opens the file and passes over them, and a
+  // file from before them opens as it did.
+  it("hands out the measured lines, and has none in a file without", async () => {
+    const file = await tinyPackage([PLY_A, PLY_B], "gpu", null, {
+      2: [MEASURED],
+    });
+    const { manifest } = await opened(file);
+    expect(manifest.version).toBe(1);
+    expect(manifest.stretches[1]?.measurements).toEqual([MEASURED]);
+    expect(manifest.stretches[0]).not.toHaveProperty("measurements");
+    const old = await goodManifest();
+    const { measurements: _, ...rest } = manifest.stretches[1]!;
+    expect([manifest.stretches[0], rest]).toEqual(old.stretches);
+  });
+
+  // Why: hours of training must not be refused for a damaged line.
+  it("opens with its splats where the measured lines are damaged", async () => {
+    const m = await goodManifest();
+    const stretches = m.stretches.map((s) => ({ ...s, measurements: [1] }));
+    const read = await opened(await zipOf({ ...m, stretches }));
+    expect(read.manifest).toEqual(m);
+    expect((await read.readStretch(1)).kind).toBe("read");
   });
 
   // Why: a package holds up to hundreds of MB; opening it must not inflate

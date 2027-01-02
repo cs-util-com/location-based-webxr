@@ -19,6 +19,10 @@ import {
 } from "three";
 
 import {
+  createMeasurementMarks,
+  type MeasurementMarks,
+} from "../splat-view/measurement-marks.js";
+import {
   createSplatLayer,
   type SplatLayer,
 } from "../splat-view/splat-layer.js";
@@ -32,6 +36,8 @@ export interface StageColours {
 
 export interface ViewerStage {
   readonly layer: SplatLayer;
+  /** The measured lines; the stage keeps them at one size on the screen. */
+  readonly marks: Omit<MeasurementMarks, "group" | "fit" | "dispose">;
   /** The name WebGL gives the graphics card, for the log. */
   readonly graphics: string;
   /** The picture's size in the pixels that are drawn. */
@@ -105,7 +111,8 @@ export function createStage(
   const camera = new PerspectiveCamera(60, 1, 0.05, FAR_M);
   camera.rotation.order = "YXZ";
   const layer = createSplatLayer({ renderer, onChange });
-  scene.add(layer.group);
+  const marks = createMeasurementMarks();
+  scene.add(layer.group, marks.group);
 
   const skyColours = {
     high: { value: new Color() },
@@ -127,7 +134,7 @@ export function createStage(
   scene.add(sky);
 
   return {
-    layer,
+    ...{ layer, marks },
     graphics:
       readBrowserDevice(null, renderer.getContext()).gpuRenderer ?? "unknown",
     drawnSize: () => {
@@ -143,6 +150,7 @@ export function createStage(
       // they did, a wide one must not stretch at its sides.
       camera.fov = w < h ? 72 : 56;
       camera.updateProjectionMatrix();
+      marks.fit((2 * Math.tan((camera.fov * Math.PI) / 360)) / h);
     },
     narrowFov: () => {
       const tall = (camera.fov * Math.PI) / 180;
@@ -165,6 +173,7 @@ export function createStage(
     dispose: () => {
       disposed = true;
       layer.dispose();
+      marks.dispose();
       sky.geometry.dispose();
       sky.material.dispose();
       renderer.dispose();

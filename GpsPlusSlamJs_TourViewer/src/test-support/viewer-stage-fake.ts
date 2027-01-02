@@ -39,6 +39,7 @@ export function fakeStage(
       }),
       dispose: () => held.clear(),
     },
+    marks: { set: vi.fn(), show: vi.fn() },
     graphics: "a stand-in",
     drawnSize: () => ({ width: 618, height: 1373 }),
     resize: () => undefined,

@@ -17,6 +17,7 @@ import {
   Texture,
 } from "three";
 
+import type { SplatMeasurement } from "../splat-view/package-measurements.js";
 import { splatOf } from "../splat-view/read-splat-package.js";
 import type { SplatCameraEntry } from "../splat-trainer/splat-js.js";
 import type { CameraPose } from "../splat-trainer/splat-inputs.js";
@@ -38,6 +39,8 @@ const FILE = "live";
 const PHOTO_AT_M = 2;
 /** Still for this long, the view is at rest and training goes on, ms. */
 const REST_MS = 350;
+/** The one set of measured lines this page has. */
+const LINES = 1;
 
 export interface LiveViewDeps {
   readonly host: HTMLElement;
@@ -64,6 +67,8 @@ export interface LiveView {
    *  while the view moves waits for it to rest, but for the first. Rejects
    *  where it cannot be drawn. */
   show(ply: Blob): Promise<void>;
+  /** The lines measured where it stands, in the place of those before. */
+  measure(measurements: readonly SplatMeasurement[]): void;
   /** Goes back to where it began. */
   home(): void;
   repaint(): void;
@@ -145,7 +150,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
     asked = win.requestAnimationFrame(frame);
   }
   const stage = deps.makeStage({ onChange: wake, onLost: deps.onLost });
-  const { layer } = stage;
+  const { layer, marks } = stage;
   const hands = attachFreeHands({
     ...{ view: deps.host, glide: deps.glide, win },
     store: {
@@ -188,6 +193,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
     }
     drawn = next;
     setMoving(now - lastMoved < REST_MS);
+    marks.show(store.getState().linesHidden ? [] : [LINES]);
     stage.draw(drawn);
     if (moving) wake();
     else lastAt = null;
@@ -249,6 +255,7 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
       if (inPicture !== null) layer.remove(inPicture);
       inPicture = null;
       dropBoard();
+      marks.set(LINES, []);
       board = photoBoard(photo, pose, camera);
       layer.group.add(board);
       drawn = start = viewOf(camera, pose);
@@ -274,6 +281,12 @@ export function createLiveView(deps: LiveViewDeps): LiveView {
       const shown = queue.then(() => swapIn(ply, from));
       queue = shown.catch(() => {});
       return shown;
+    },
+    measure(measurements) {
+      if (disposed) return;
+      marks.set(LINES, measurements);
+      store.dispatch(V.linesFound(measurements.length > 0));
+      wake();
     },
     home,
     repaint,

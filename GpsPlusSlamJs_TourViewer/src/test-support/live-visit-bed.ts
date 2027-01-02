@@ -13,6 +13,7 @@ import {
 } from "../splat-live/live-run.js";
 import { liveActions as A, liveReducer } from "../splat-live/live-slice.js";
 import { liveSwitches } from "../splat-live/live-switches.js";
+import type { LiveView } from "../splat-live/live-view.js";
 import type { FromLive, RunCarry, ToLive } from "../splat-live/live-trainer.js";
 import { scanReducer } from "../splat-live/scan-slice.js";
 import { createRunKeeper } from "../splat-live/run-keeper.js";
@@ -93,6 +94,7 @@ export function visit(
   /** The places the view stood at. */
   const stood: (readonly number[])[] = [];
   const disposed: () => void = vi.fn();
+  const measure = vi.fn<LiveView["measure"]>();
   const read: LiveRunDeps["read"] = vi.fn((file: Blob) =>
     readSplatInputs(file),
   );
@@ -133,7 +135,7 @@ export function visit(
     makeView: (hooks) => {
       onMoving?.(hooks.onMoving);
       return {
-        ...{ home() {}, repaint() {}, dispose: disposed },
+        ...{ home() {}, repaint() {}, dispose: disposed, measure },
         begin: (_, pose) => void stood.push(pose.position),
         show: async (ply) => {
           if (cannotShow?.test(await ply.text())) throw new Error("no memory");
@@ -181,6 +183,7 @@ export function visit(
       shown,
       stood,
       disposed,
+      measure,
       read,
       run,
       workers,

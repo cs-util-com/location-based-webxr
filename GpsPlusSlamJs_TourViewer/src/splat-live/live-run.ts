@@ -9,6 +9,7 @@
  */
 
 import { jobForCard } from "../splat-trainer/gpu-trainer.js";
+import { pieceMeasurements } from "../splat-trainer/piece-measurements.js";
 import type { PlacePiece } from "../splat-trainer/piece-positions.js";
 import type {
   ReadProgress,
@@ -755,6 +756,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       }
     }
     standsAt = part.number;
+    showLines();
     log.resume(found.run.log);
     for (const line of said) log.line(line);
     const waits = stopped > 0;
@@ -1020,8 +1022,16 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
     }
     log.line(`going on from step ${String(splat.step)}`);
     ({ source } = start);
+    showLines();
     keeper?.next(start);
     train({ ...start, setup: setupOf(start) }, splat);
+  }
+
+  /** Gives the view the lines measured in the piece it stands at, once they are
+   *  worked out. */
+  function showLines(): void {
+    if (source === null || source.stretch.index + 1 !== standsAt) return;
+    view?.measure(source.measurements ?? []);
   }
 
   /** Puts the view where the piece begins, at its first photo. */
@@ -1057,6 +1067,7 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       const isPast = (): boolean => view !== mine || begins !== at;
       if (isPast()) return photo.close();
       mine.begin(photo, at.first.pose, at.first.camera);
+      showLines();
       // One that comes meanwhile was shown before the view began.
       for (let shown: Blob | null = null; kept !== null && kept !== shown;) {
         shown = kept;
@@ -1241,13 +1252,23 @@ export function createLiveRun(deps: LiveRunDeps): LiveRun {
       ...{ photos: message.job.photos, folder: inputs.folder, positions },
       ...("bend" in message ? { bend: message.bend } : {}),
     });
+    const measurements = pieceMeasurements({
+      actions: inputs.measuredActions,
+      captures: inputs.captures,
+      windows: pieces.map(({ window }) => window),
+      index: planned.index,
+      recorded: job.photos,
+      trained: positions === "corrected" ? message.job.photos : null,
+    });
     const { frames, pathM, frameWidth, frameHeight } = inputs.census;
     source = {
       census: { frames, pathM, frameWidth, frameHeight },
       line: deps.line(inputs.captures),
       stretch: summaryOf(planned),
       ...{ positions, file: positionsFile, poses },
+      ...(measurements.length > 0 ? { measurements } : {}),
     };
+    showLines();
     const { scan } = store.getState();
     const start: RunStart = {
       ...{ name: recording, ...message, source, plan, pieces: pieces.length },

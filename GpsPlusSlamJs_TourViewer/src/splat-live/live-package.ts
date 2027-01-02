@@ -40,6 +40,8 @@ export interface LivePiece {
   readonly poses: string;
   /** Its photos' positions, as text; null without corrected ones. */
   readonly positionsFile: string | null;
+  /** What was measured in it; absent without any. */
+  readonly measurements?: RunSource["measurements"];
 }
 /** One that has none, and why. */
 export interface MissingPiece {
@@ -83,7 +85,11 @@ function stretchOf(
     reasons,
     ...{ atCameraDb, heldOutDb },
     ...(isMade(p)
-      ? { splat: stretchPath(number, p.splat.kind), positions: p.positions }
+      ? {
+          splat: stretchPath(number, p.splat.kind),
+          positions: p.positions,
+          ...(p.measurements?.length ? { measurements: p.measurements } : {}),
+        }
       : { splat: null }),
   };
 }
