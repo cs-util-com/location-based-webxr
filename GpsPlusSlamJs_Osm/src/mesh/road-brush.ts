@@ -36,7 +36,7 @@ export interface RoadBrush {
   strip(along: Stretch, across: Stretch, paint: Paint): boolean;
   /** Paints a convex shape, its corners in either order. */
   shape(corners: readonly Spot[], paint: Paint): boolean;
-  /** Where a spot lies in plan. */
+  /** Where a spot lies, seen from above. */
   at(spot: Spot): EnuPoint;
 }
 

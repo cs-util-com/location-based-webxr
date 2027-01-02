@@ -11,7 +11,7 @@ Paints strips and flat shapes on a road in the road's own metres: along it, acro
   - `strip([from, to], [a, b], paint) -> boolean`: whether anything was painted.
   - `shape(corners, paint) -> boolean`: a convex shape, corners in either order; false
     when one lies beyond an end of the road.
-  - `at([along, across])`: the place in plan. `lengthM`: the road's length.
+  - `at([along, across])`: the place seen from above. `lengthM`: the road's length.
   - `paint`: `rgb`, `reachM` (how far it is seen), `overM` (over other paint).
 
 ## Invariants & assumptions
