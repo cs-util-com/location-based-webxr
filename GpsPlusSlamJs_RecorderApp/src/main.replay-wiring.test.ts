@@ -40,6 +40,7 @@ const { liveStore, replayStore, controller, wired } = vi.hoisted(() => {
     };
     wheel?: { store: unknown };
     sunCheck?: { store: unknown };
+    permissionsChanged?: (result: unknown) => void;
   } = {};
   return {
     liveStore: storeOf(false),
@@ -222,7 +223,10 @@ vi.mock('./state/recording-options', () => ({
 }));
 
 // Import after all mocks are set up
-import { checkAllPermissions } from 'gps-plus-slam-app-framework/sensors/permission-checker';
+import {
+  checkAllPermissions,
+  subscribePermissionChanges,
+} from 'gps-plus-slam-app-framework/sensors/permission-checker';
 import { stopGpsWatch } from 'gps-plus-slam-app-framework/sensors/gps';
 import { initReplayUI } from './ui/replay-ui';
 import { hideSetupModal, showError, updateStatus } from './ui/hud';
@@ -241,6 +245,11 @@ window.history.replaceState(null, '', '/?debug=1');
 
 vi.mocked(initNavigation).mockImplementation((_handlers, getStore) => {
   wired.navigationStore = getStore as () => unknown;
+});
+
+vi.mocked(subscribePermissionChanges).mockImplementation((onChange) => {
+  wired.permissionsChanged = onChange as (result: unknown) => void;
+  return { unsubscribe: vi.fn() };
 });
 
 const NO_AR = {
@@ -356,6 +365,34 @@ describe('main.ts replay mode wiring', () => {
       expect(wired.menu?.isRecording()).toBe(false);
       expect(wired.wheel?.store).toBe(liveStore);
       expect(wired.sunCheck?.store).toBe(liveStore);
+    }
+  );
+
+  // Why this test matters: the permissions are checked again whenever the page
+  // gets the focus. Once the page gave up recording, a check that now finds AR
+  // must not say "Ready" above a page that only replays.
+  it(
+    'does not say it is ready once it gave up recording',
+    { timeout: 30_000 },
+    async () => {
+      await startPageInReplayMode();
+      await vi.waitFor(() => expect(wired.permissionsChanged).toBeDefined(), {
+        timeout: 15_000,
+      });
+      const before = liveStore.getState();
+      const checkedWith = (recordingGivenUp: boolean) => {
+        vi.mocked(updateStatus).mockClear();
+        liveStore.getState.mockReturnValueOnce({
+          ...before,
+          startScreen: { ...initialStartScreenState, recordingGivenUp },
+        } as never);
+        wired.permissionsChanged!({ ...NO_AR, allMandatoryReady: true });
+      };
+
+      checkedWith(true);
+      expect(updateStatus).not.toHaveBeenCalled();
+      checkedWith(false);
+      expect(updateStatus).toHaveBeenCalledWith('Ready - Configure scenario');
     }
   );
 
