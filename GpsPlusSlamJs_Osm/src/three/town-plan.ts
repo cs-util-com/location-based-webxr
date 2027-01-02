@@ -24,7 +24,16 @@ const NOTHING_M = -4096;
 const QUAD_VERTEX = `
 void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
 
-/** Heights in, shares of the sky out. */
+/**
+ * Heights in, shares of the sky out. The notes stand here because a comment
+ * inside the text would ship with the package.
+ *
+ * - `roofM`: the ground beside a house takes the roof's height, or the lane
+ *   would darken the rim of the roof; a roof keeps its own, or a tower on it
+ *   would stand in a pale ring.
+ * - `turn`: each texel looks in directions of its own, or the steps show as
+ *   stars.
+ */
 const SHARES = `
 uniform highp sampler2D from;
 float topAt( vec2 at ) {
@@ -34,13 +43,9 @@ void main() {
   vec2 at = gl_FragCoord.xy;
   vec4 here = texelFetch( from, ivec2( at ), 0 );
   float floorM = here.g;
-  // The ground beside a house takes the roof's height here, or the lane would
-  // darken the rim of the roof; a roof keeps its own, or a tower on it would
-  // stand in a pale ring.
   float roofM = here.r;
   if ( roofM - floorM < 1.5 ) for ( int x = -1; x <= 1; x ++ ) for ( int y = -1; y <= 1; y ++ )
     roofM = max( roofM, topAt( at + vec2( x, y ) ) );
-  // Each texel looks in directions of its own, or the steps show as stars.
   float turn = fract( 52.9829189 * fract( dot( floor( at ), vec2( 0.06711056, 0.00583715 ) ) ) );
   float open = 0.0;
   float roof = 0.0;

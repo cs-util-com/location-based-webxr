@@ -60,7 +60,14 @@ ${CONTACT_LIGHT_GLSL}`;
 
 /**
  * After the light has fallen on the surface, so nothing else of the material
- * has to know. `contactLook`: x on or off, y the dirt.
+ * has to know. `contactLook`: x on or off, y the dirt. The notes stand here
+ * because a comment inside the text would ship with the package.
+ *
+ * - `along`: along the wall, so that no two metres of it are alike.
+ * - `reachM`: a garden wall is no house, it has hardly a foot.
+ * - `near`: close to a wall the ground sees a good deal less than half a lane
+ *   away.
+ * - `dirt`: brown-grey where the sky dries it, greener where it hardly does.
  */
 const BODY = `
 if ( contactLook.x > 0.0 && contactSquare.z > 0.0 ) {
@@ -85,10 +92,8 @@ if ( contactLook.x > 0.0 && contactSquare.z > 0.0 ) {
       share = shareAtHeight( min( 1.0, town.r * ${CONTACT_LIGHT.wallGain.toFixed(2)} ), town.g, highM );
       dark = footLine( highM );
       if ( contactLook.y > 0.0 && highM < 4.0 ) {
-        // Along the wall, so that no two metres of it are alike.
         float along = dot( contactAt.xz, vec2( -up.z, up.x ) );
         float where = contactNoise( contactAt.xz / 9.0 );
-        // A garden wall is no house: it has hardly a foot.
         float reachM = ( 0.15 + 1.2 * where * where + 0.45 * contactNoise( vec2( along * 1.3, where * 7.0 ) ) ) * smoothstep( 1.0, 5.0, town.g );
         float grain = contactNoise( vec2( along * 3.1, contactAt.y * 2.3 ) );
         damp = ( 1.0 - smoothstep( 0.45 * reachM, reachM * ( 0.8 + 0.4 * grain ) + 0.01, highM ) ) * ( 0.2 + 0.6 * where );
@@ -98,14 +103,12 @@ if ( contactLook.x > 0.0 && contactSquare.z > 0.0 ) {
     }
     #else
     if ( contactLook.y > 0.0 && highM < 1.0 && up.y > 0.7 ) {
-      // Near a wall the ground sees a good deal less than half a lane away.
       float near = 1.0 - smoothstep( 0.3, 0.62, town.r );
       float spot = 0.6 * contactNoise( contactAt.xz * 0.45 ) + 0.4 * contactNoise( contactAt.xz * 1.7 );
       damp = near * smoothstep( 0.4, 0.75, spot ) * 0.35;
     }
     #endif
     dark = mix( 1.0, dark * contactDark( share ), contactIn );
-    // Brown-grey where the sky dries it, greener where it hardly does.
     vec3 dirt = mix( vec3( 0.62, 0.66, 0.53 ), vec3( 0.70, 0.65, 0.58 ), smoothstep( 0.25, 0.6, town.r ) );
     dirt = mix( vec3( 1.0 ), dirt, damp * contactLook.y * contactIn );
     reflectedLight.indirectDiffuse *= dark * dirt;
