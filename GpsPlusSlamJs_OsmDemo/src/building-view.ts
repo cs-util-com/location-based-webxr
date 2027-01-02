@@ -2297,10 +2297,11 @@ export class BuildingView {
     // than where it was one frame ago.
     const walking = this.advanceWalk();
     this.near.setGain(this.cityLook.neutralSurfaceFactor);
-    this.near.follow(
+    const hasNewCasters = this.near.follow(
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    if (hasNewCasters) this.cityShadows.castersChanged();
     this.life.setGain(this.cityLook.neutralSurfaceFactor);
     this.life.follow(
       this.camera,

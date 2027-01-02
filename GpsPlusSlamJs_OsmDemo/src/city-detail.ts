@@ -6,6 +6,8 @@
  * @see city-detail.ts.md
  */
 
+import { chooseCityExtras, cityExtrasInAr, type CityExtras } from "osm-h3";
+
 /**
  * The ground between a city's houses: `off` leaves it as the map's land use
  * paints it, `town` gives dense towns a paved ground of their own, `pavement`
@@ -28,24 +30,31 @@ export interface CityDetail {
   readonly cityGround: CityGroundLook;
   /** Lines of sports grounds, steps, jetties: whatever is seen near by only. */
   readonly near: boolean;
-  /** Gravestones in cemeteries that name none, and a few trees there. */
-  readonly graves: boolean;
-  /** Birds over water, squares and parks. */
-  readonly birds: boolean;
+  /** The extras shown, by their names in the library's list. */
+  readonly extras: CityExtras;
   /** Lines between the lanes of larger roads, and stop lines. */
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
 }
 
-/** Nothing of it: AR, and a request that names none. */
+/** Nothing of it: a request that names none. */
 export const NO_CITY_DETAIL: CityDetail = Object.freeze({
   cityGround: "off",
   near: false,
-  graves: false,
-  birds: false,
+  extras: [],
   laneLines: false,
   parkTrees: false,
+});
+
+/**
+ * What of a page's choices is left in AR: no ground and nothing near the
+ * camera, for the real street is in the picture, and the extras that may stand
+ * there.
+ */
+export const cityDetailInAr = (detail: CityDetail): CityDetail => ({
+  ...NO_CITY_DETAIL,
+  extras: cityExtrasInAr(detail.extras),
 });
 
 /**
@@ -53,9 +62,10 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
  *
  * - `cityground=off|town|pavement|both`; an unknown value is ignored with one
  *   warning. Without one `both`.
- * - `details=off` draws nothing near the camera, the gravestones included.
- * - `graves=off` leaves the gravestones out.
- * - `without=birds` leaves the birds out.
+ * - `with=a,b` and `without=a,b` add extras and leave them out, by name or
+ *   `all` (`chooseCityExtras`).
+ * - `details=off` draws nothing near the camera and no extra at all.
+ * - `graves=off` is `without=graves`, from before there was a list.
  * - `lanelines=1` and `parktrees=1`: off without them.
  */
 export function cityDetailAtBoot(
@@ -69,11 +79,16 @@ export function cityDetailAtBoot(
     warn(`cityground "${raw}" ignored: it is off, town, pavement or both`);
   }
   const near = params.get("details") !== "off";
+  const without = [
+    params.get("without") ?? "",
+    params.get("graves") === "off" ? "graves" : "",
+  ].join(",");
   return {
     cityGround: asked ?? DEFAULT_CITY_GROUND,
     near,
-    graves: near && params.get("graves") !== "off",
-    birds: near && !(params.get("without") ?? "").split(",").includes("birds"),
+    extras: near
+      ? chooseCityExtras({ with: params.get("with"), without }, warn)
+      : [],
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
   };

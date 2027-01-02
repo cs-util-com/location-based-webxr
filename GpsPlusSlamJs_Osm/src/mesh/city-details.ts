@@ -1,6 +1,7 @@
 /**
  * Everything a city shows near the camera only, from one call: the lines of
- * its sports grounds, its steps, jetties, lane lines and gravestones.
+ * its sports grounds, its steps, jetties, lane lines and gravestones, and the
+ * extras that are asked for (`city-extras.ts`).
  *
  * @see city-details.ts.md
  */
@@ -9,12 +10,14 @@ import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import { buildCityLife, type CityLife } from "./city-life.js";
 import type { CityColourScheme } from "./colour-scheme.js";
+import type { CityExtras } from "./city-extras.js";
 import type { EnuFrame } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
 import { buildGraves, type Graves } from "./graves.js";
 import type { EnuBox } from "./ground-tint.js";
 import { addLaneLines } from "./lane-lines.js";
 import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
+import { NearModelBuilder, type NearModels } from "./near-models.js";
 import { addPierDecks } from "./pier-decks.js";
 import { addSportsMarks } from "./sports-marks.js";
 import { addStairSteps } from "./stair-steps.js";
@@ -31,10 +34,8 @@ export interface CityDetailsOptions {
   readonly roadLiftM: number;
   /** Lines between lanes, and stop lines. Default false. */
   readonly laneLines?: boolean;
-  /** Gravestones. Default true. */
-  readonly graves?: boolean;
-  /** Birds over water, squares and parks. Default false. */
-  readonly birds?: boolean;
+  /** The extras to build (`city-extras.ts`). Absent: none. */
+  readonly extras?: CityExtras;
 }
 
 export interface CityDetails {
@@ -44,6 +45,8 @@ export interface CityDetails {
   readonly graves?: Graves;
   /** What moves by itself, absent unless asked for. */
   readonly life?: CityLife;
+  /** Models that stand in many places, absent where none does. */
+  readonly models?: NearModels;
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -51,7 +54,7 @@ export function buildCityDetails(
   features: readonly OsmFeature[],
   options: CityDetailsOptions,
 ): CityDetails {
-  const { frame, box, colours, roadLiftM } = options;
+  const { frame, box, colours, roadLiftM, extras = [] } = options;
   const plain = {
     frame,
     ...(options.groundHeightM && { groundHeightM: options.groundHeightM }),
@@ -75,17 +78,20 @@ export function buildCityDetails(
       line: colours.markings,
     });
   }
-  const graves =
-    options.graves === false
-      ? undefined
-      : buildGraves(features, { ...plain, box });
-  const life =
-    options.birds === true
-      ? buildCityLife(features, { ...plain, box, roadLiftM })
-      : undefined;
+  const models = new NearModelBuilder();
+  // AN EXTRA IS ONE LINE HERE: `if (extras.includes("name")) addIt(...)`, into
+  // `out` what is there once and into `models` what stands in many places.
+  const graves = extras.includes("graves")
+    ? buildGraves(features, { ...plain, box })
+    : undefined;
+  const life = extras.includes("birds")
+    ? buildCityLife(features, { ...plain, box, roadLiftM })
+    : undefined;
+  const standing = models.build();
   return {
     mesh: out.build(),
     ...(life === undefined ? {} : { life }),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
+    ...(standing === undefined ? {} : { models: standing }),
   };
 }
