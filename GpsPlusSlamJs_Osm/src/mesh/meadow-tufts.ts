@@ -107,9 +107,9 @@ const HEDGE_CLEAR_M = 0.7;
 /** A texel's centre can be this far from a tuft in it, metres. */
 const TEXEL_SLACK_M = TEXEL_M / 2;
 /** How far beside a path grass grows thicker, metres: a lot, and a little. */
-const EDGE_M = 2;
-const NEAR_EDGE_M = 5;
-const TREE_EDGE_M = 1.5;
+const EDGE_M = 2.8;
+const NEAR_EDGE_M = 6;
+const TREE_EDGE_M = 2.1;
 const BARRIER_EDGE_M = 1;
 
 /** How thick the grass stands at a place. */
@@ -128,8 +128,8 @@ interface Growth {
 }
 
 const GROWTH: ReadonlyMap<GroundClass, Growth> = new Map<GroundClass, Growth>([
-  ["grass", { open: 0.18, edge: 0.95, tall: 0.15, bloom: 0.5 }],
-  ["park", { open: 0.22, edge: 1, tall: 0.25, bloom: 0.55 }],
+  ["grass", { open: 0.23, edge: 1, tall: 0.15, bloom: 0.5 }],
+  ["park", { open: 0.27, edge: 1, tall: 0.25, bloom: 0.55 }],
   ["cemetery", { open: 0.12, edge: 0.6, tall: 0.1, bloom: 0.3 }],
   ["meadow", { open: 0.5, edge: 0.8, tall: 0.75, bloom: 0.65 }],
   ["orchard", { open: 0.3, edge: 0.5, tall: 0.5, bloom: 0.4 }],
@@ -499,7 +499,7 @@ function tuftOf(
   const beside = pull === PULL.edge || pull === PULL.tree;
   const near = pull === PULL.near ? 1.7 : 1;
   const share = beside
-    ? growth.edge * (0.45 + 0.55 * clump)
+    ? growth.edge * (0.6 + 0.4 * clump)
     : Math.min(growth.edge, growth.open * near) * (0.25 + 2.4 * clump * clump);
   if (cellRandom(row, col, 2) >= share * thin) return undefined;
   const tall = clamp01(growth.tall + (pull === PULL.tree ? 0.45 : 0));
