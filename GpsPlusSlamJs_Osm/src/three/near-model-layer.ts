@@ -10,6 +10,9 @@
  *
  * NOTHING POPS: over the last quarter of its reach a copy shrinks into its
  * foot, and a crowd over its limit draws the reach in, for all of it alike.
+ * THE LIMIT OF THAT is a crowd whose reach is drawn in to under about 24 m: the
+ * quarter is then shorter than the 6 m from one choice to the next, and some of
+ * its copies come and go at part of their size.
  *
  * @see near-model-layer.ts.md
  */
@@ -37,7 +40,7 @@ const SHRINK_FROM = 0.75;
 /** The corners of the smallest draw: 32 triangles. */
 const SMALLEST = 96;
 
-/** Corners in a row of the texture, two texels each. */
+/** Corners in a row of the texture, one texel each. */
 const ROW = 512;
 
 /** What the last choice draws. */
@@ -73,18 +76,10 @@ attribute vec3 copySize;
 attribute vec3 copyRun;
 attribute vec4 copyTint;
 varying vec3 vCopyColour;
-vec4 copyTexel(int part) {
-  int i = (int(copyRun.x) + gl_VertexID) * 2 + part;
-  return texelFetch(copyCorners, ivec2(i % ${String(ROW * 2)}, i / ${String(ROW * 2)}), 0);
-}
 vec3 copyTurn(vec3 v) {
   float c = cos(copyPlace.w), s = sin(copyPlace.w);
   return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
 }`;
-
-/** Each face has its own normal: smooth shading of it is flat. */
-const NORMAL = `
-objectNormal = copyTurn(copyTexel(1).xyz / copySize);`;
 
 /**
  * Corners the model does not have all lie in its foot, where they make no
@@ -92,7 +87,8 @@ objectNormal = copyTurn(copyTexel(1).xyz / copySize);`;
  * is the sun.
  */
 const placed = (isShown: string): string => `
-vec4 copyCorner = copyTexel(0);
+int copyAt = int(copyRun.x) + gl_VertexID;
+vec4 copyCorner = texelFetch(copyCorners, ivec2(copyAt % ${String(ROW)}, copyAt / ${String(ROW)}), 0);
 float copyGrown = 1.0 - smoothstep(${String(SHRINK_FROM)} * copyRun.z, copyRun.z, distance(copyPlace.xyz, copyEye));
 transformed = copyPlace.xyz;
 if (gl_VertexID < int(copyRun.y)${isShown}) transformed += copyTurn(copyCorner.xyz * copySize * copyGrown);`;
@@ -119,7 +115,12 @@ const patched = (
   );
 
 function copyMaterial(uniforms: Uniforms): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  // FLAT: the light of a face comes from its slope on the screen, so the
+  // corners need no normals.
+  const material = new THREE.MeshStandardMaterial({
+    roughness: 0.8,
+    flatShading: true,
+  });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = patched(
@@ -127,7 +128,6 @@ function copyMaterial(uniforms: Uniforms): THREE.MeshStandardMaterial {
       "near models: the vertex shader",
       [
         ["#include <common>", HEAD],
-        ["#include <beginnormal_vertex>", NORMAL],
         ["#include <begin_vertex>", placed("") + COLOUR],
       ],
     );
@@ -162,34 +162,15 @@ function shadowMaterial(uniforms: Uniforms): THREE.MeshDepthMaterial {
   return material;
 }
 
-/** Two texels for each corner: its place and colour, and its face's normal. */
+/** One texel for each corner: its place and colour. */
 function cornerTexture(corners: Float32Array): THREE.DataTexture {
   const count = corners.length / NEAR_CORNER_FIELDS;
   const rows = Math.max(1, Math.ceil(count / ROW));
-  const texels = new Float32Array(rows * ROW * 8);
-  const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()) as [
-    THREE.Vector3,
-    THREE.Vector3,
-    THREE.Vector3,
-  ];
-  for (let i = 0; i < count; i += 3) {
-    [a, b, c].forEach((p, k) =>
-      p.fromArray(corners, (i + k) * NEAR_CORNER_FIELDS),
-    );
-    b.sub(a);
-    c.sub(a);
-    const normal = b.cross(c).normalize();
-    // A sliver has no direction of its own.
-    if (normal.lengthSq() === 0) normal.set(0, 1, 0);
-    for (let k = i; k < i + 3; k += 1) {
-      const at = k * NEAR_CORNER_FIELDS;
-      texels.set(corners.subarray(at, at + NEAR_CORNER_FIELDS), k * 8);
-      normal.toArray(texels, k * 8 + 4);
-    }
-  }
+  const texels = new Float32Array(rows * ROW * NEAR_CORNER_FIELDS);
+  texels.set(corners);
   const texture = new THREE.DataTexture(
     texels,
-    ROW * 2,
+    ROW,
     rows,
     THREE.RGBAFormat,
     THREE.FloatType,

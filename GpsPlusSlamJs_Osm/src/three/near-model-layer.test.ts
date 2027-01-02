@@ -1,70 +1,13 @@
-import fc from "fast-check";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 import {
-  NearModelBuilder,
-  type NearModelKindOptions,
-  type NearModels,
-} from "../mesh/near-models.js";
-import { createNearModelLayer, NEAR_MODEL_STEP_M } from "./near-model-layer.js";
-
-const at = (x: number, z = 0) => new THREE.Vector3(x, 0, z);
-
-/** A fan of `triangles` triangles at each place, east of the middle. */
-function city(
-  kinds: readonly {
-    readonly triangles: number;
-    readonly east: readonly number[];
-    readonly options?: Partial<NearModelKindOptions>;
-  }[],
-): NearModels {
-  const all = new NearModelBuilder();
-  kinds.forEach(({ triangles, east, options }, i) => {
-    const model = all.kind(`kind${String(i)}`, {
-      reachM: 100,
-      most: 1000,
-      ...options,
-    })((b) => {
-      for (let k = 0; k < triangles; k += 1) {
-        b.face(
-          [
-            { x: 0, y: 0, h: 0 },
-            { x: 1, y: 0, h: 0 },
-            { x: 0, y: 0, h: k + 1 },
-          ],
-          0x808080,
-        );
-      }
-    });
-    for (const x of east) all.put(model, { x, y: 0, h: 0 }, { tint: i + 1 });
-  });
-  return all.build()!;
-}
-
-const shown = (models: NearModels) => {
-  const layer = createNearModelLayer();
-  layer.show(models);
-  return layer;
-};
-
-const meshes = (layer: ReturnType<typeof shown>) =>
-  layer.object.children as THREE.Mesh<THREE.InstancedBufferGeometry>[];
-
-/** What the visible draws hold: each copy's place, run and tint. */
-const copiesOf = (layer: ReturnType<typeof shown>) =>
-  meshes(layer)
-    .filter(({ visible }) => visible)
-    .flatMap(({ geometry }) =>
-      Array.from({ length: geometry.instanceCount }, (_, i) => ({
-        x: geometry.getAttribute("copyPlace").getX(i),
-        first: geometry.getAttribute("copyRun").getX(i),
-        count: geometry.getAttribute("copyRun").getY(i),
-        reachM: geometry.getAttribute("copyRun").getZ(i),
-        kind: Math.round(geometry.getAttribute("copyTint").getZ(i) * 255) - 1,
-        casts: geometry.getAttribute("copyTint").getW(i) === 1,
-      })),
-    );
+  at,
+  city,
+  copiesOf,
+  meshes,
+  shown,
+} from "../test-utils/near-model-layers.js";
 
 describe("createNearModelLayer", () => {
   // Why this test matters: thirty details each bring a few models. One draw
@@ -117,47 +60,6 @@ describe("createNearModelLayer", () => {
     expect(copiesOf(layer).map(({ x }) => x)).toEqual([300]);
     layer.follow(at(900));
     expect(layer.drawn).toEqual({ copies: 0, triangles: 0, draws: 0 });
-  });
-
-  // Why this test matters: a market square may hold ten times what a phone can
-  // draw. Cutting the list would take things away in the middle of the view;
-  // drawing the reach in takes the far ones, already shrunk to nothing.
-  it("sees a crowd less far, and nothing of it beyond its limit", () => {
-    const kind = fc.record({
-      triangles: fc.integer({ min: 1, max: 80 }),
-      east: fc.array(fc.double({ min: -200, max: 200, noNaN: true }), {
-        minLength: 1,
-        maxLength: 60,
-      }),
-      options: fc.record({
-        most: fc.integer({ min: 1, max: 40 }),
-        reachM: fc.integer({ min: 10, max: 150 }),
-      }),
-    });
-    fc.assert(
-      fc.property(fc.array(kind, { minLength: 1, maxLength: 3 }), (kinds) => {
-        const layer = shown(city(kinds));
-        layer.follow(at(0));
-        const copies = copiesOf(layer);
-        expect(copies).toHaveLength(layer.drawn.copies);
-        kinds.forEach(({ east, options }, i) => {
-          const mine = copies.filter((copy) => copy.kind === i);
-          const wanted = east
-            .map((x) => Math.abs(x))
-            .filter((away) => away - NEAR_MODEL_STEP_M <= options.reachM)
-            .sort((p, q) => p - q);
-          expect(mine).toHaveLength(Math.min(options.most, wanted.length));
-          // THE FIRST ONE LEFT OUT must not be seen before the next choice,
-          // or it would stand there at once. A crowd within a few steps is
-          // the exception: cut, it is still better than gone.
-          const reachM = mine[0]?.reachM ?? 0;
-          expect(reachM).toBeLessThanOrEqual(options.reachM);
-          const out = wanted[options.most];
-          if (out === undefined || out < 2 * NEAR_MODEL_STEP_M) return;
-          expect(reachM).toBeCloseTo(out - NEAR_MODEL_STEP_M, 2);
-        });
-      }),
-    );
   });
 
   // Why this test matters: who stands in the middle of more chairs than the
@@ -297,5 +199,17 @@ describe("createNearModelLayer", () => {
       expect(Object.keys(uniforms)).toEqual(["copyCorners", "copyEye"]);
     }
     expect(look.fragmentShader).toContain("diffuseColor.rgb *= vCopyColour");
+  });
+
+  // Why this test matters: the corners bring no normals, so the faces get their
+  // light only from flat shading. Asked for by name, it does not hang on what
+  // three.js does with a geometry that has none.
+  it("shades its faces flat, for it has no normals", () => {
+    const layer = shown(city([{ triangles: 1, east: [0] }]));
+    const [mesh] = meshes(layer);
+    expect(mesh!.geometry.hasAttribute("normal")).toBe(false);
+    expect((mesh!.material as THREE.MeshStandardMaterial).flatShading).toBe(
+      true,
+    );
   });
 });

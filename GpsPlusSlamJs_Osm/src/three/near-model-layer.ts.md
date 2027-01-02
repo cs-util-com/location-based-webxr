@@ -22,10 +22,16 @@ A shader part that three.js renamed throws when the material is compiled.
 - **One draw for models of like size:** up to 32, 64, 128... triangles. The vertex shader
   reads the corners from a texture, so a draw holds any number of models. A smaller model's
   spare corners make no triangle; they cost less than twice its own.
-- **One vertex texture,** none in the fragment shader. One program for all sizes, and one for
+- **One vertex texture,** a texel for each corner, and none in the fragment shader. One program for all sizes, and one for
   the shadows; materials are kept over builds.
+- **No normals.** The material shades flat, from the slope of each face on the screen. The
+  place where a copy looks up its shadow is then not moved along the normal
+  (`shadow.normalBias`): three.js does that only for a geometry with normals.
 - **Nothing pops.** A copy shrinks into its foot over the last quarter of its reach. Copies
   are chosen again after 6 m, with 6 m to spare.
+  - **Not true for a crowd whose reach is drawn in to under about 24 m:** a quarter of that
+    is less than the 6 m between two choices, so some of its copies come and go at part of
+    their size. A kind that stands that close together needs a higher `most`.
 - **A kind over its limit is seen less far:** up to the first copy left out. The other kinds
   keep their reach. Only a crowd that is all within 12 m is cut in view.
 - **All round the eye,** also behind it: a turn of the camera chooses nothing and uploads
@@ -41,5 +47,6 @@ A shader part that three.js renamed throws when the material is compiled.
 
 ## Tests
 
-`near-model-layer.test.ts`: draws and runs, the room to spare, limits for any crowd, roads,
-shadows, freed buffers, bounds, picks and shader parts.
+`near-model-layer.test.ts`: draws and runs, the room to spare, crowds, roads, shadows,
+freed buffers, bounds, picks, shader parts and flat shading.
+`near-model-layer.property.test.ts`: limits for any crowd.
