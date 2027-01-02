@@ -462,8 +462,8 @@ describe('any other address', () => {
         visualization: { frameTiles: true },
       });
       expect(deps.quietGps).toBe(false);
-      // It writes nothing for the splat page, and does not look there.
-      expect(deps.handOverScan).toBeUndefined();
+      // Every recording can go to the splat page, once the person asks.
+      expect(deps.handOverScan).toBeTypeOf('function');
       expect(clearBroken).not.toHaveBeenCalled();
       expect(wiredCoverage()).toBe(false);
       expect(scenario.set).not.toHaveBeenCalled();

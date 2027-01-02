@@ -1,7 +1,6 @@
 /**
- * `scanHandover` slice: how far the finished scan is on its way to the page
- * that makes a splat of it, and whether a splat can be made of it at all. Only
- * a scan for a splat ever leaves `none`.
+ * `scanHandover` slice: how far the finished recording is on its way to the
+ * page that makes a splat of it, and whether a splat can be made of it at all.
  *
  * Not persisted into recordings, and gone with the next recording.
  *
@@ -13,38 +12,54 @@ import { CAPTURE_ACTION } from 'gps-plus-slam-app-framework/ar/walk-captures';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
 
 export interface ScanHandoverState {
-  /** `ready`: the recording is safe in its file, and the way on is open. */
-  status: 'none' | 'saving' | 'ready';
+  /** `offered`: the recording lies in its file, and its copy for that page is
+   *  made once the person asks. `ready`: the way on is open. */
+  status: 'none' | 'offered' | 'saving' | 'ready';
   scanId: string | null;
-  /** The recording has one photo at least, and one depth sample. */
-  hasPhotos: boolean;
+  /** The photos of the recording so far. */
+  photos: number;
+  /** The recording has one depth sample at least. */
   hasDepth: boolean;
 }
+
+/**
+ * Fewest photos a splat is offered for. The splat page itself trains on
+ * anything; from one or two views there is no shape to find. PROVISIONAL: no
+ * walk this short was ever trained to compare.
+ */
+export const MIN_SPLAT_PHOTOS = 3;
 
 const initialState: ScanHandoverState = {
   status: 'none',
   scanId: null,
-  hasPhotos: false,
+  photos: 0,
   hasDepth: false,
 };
 
-const waitsFor = (state: ScanHandoverState, scanId: string): boolean =>
-  state.status === 'saving' && state.scanId === scanId;
+const isOnItsWay = (state: ScanHandoverState, scanId: string): boolean =>
+  state.scanId === scanId &&
+  (state.status === 'offered' || state.status === 'saving');
 
 const scanHandoverSlice = createSlice({
   name: 'scanHandover',
   initialState,
   reducers: {
+    handoverOffered(state, action: PayloadAction<string>) {
+      state.status = 'offered';
+      state.scanId = action.payload;
+    },
     handoverBegun(state, action: PayloadAction<string>) {
       state.status = 'saving';
       state.scanId = action.payload;
     },
     handoverEnded(state, action: PayloadAction<string>) {
-      if (waitsFor(state, action.payload)) state.status = 'ready';
+      if (state.status === 'saving' && state.scanId === action.payload) {
+        state.status = 'ready';
+      }
     },
     /** The zip is not proven whole: there is nothing to go on with. */
     handoverRefused(state, action: PayloadAction<string>) {
-      if (!waitsFor(state, action.payload)) return;
+      if (!isOnItsWay(state, action.payload)) return;
       state.status = 'none';
       state.scanId = null;
     },
@@ -52,7 +67,7 @@ const scanHandoverSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(CAPTURE_ACTION, (state) => {
-        state.hasPhotos = true;
+        state.photos += 1;
       })
       .addCase(recordDepthSample, (state) => {
         state.hasDepth = true;
@@ -60,8 +75,12 @@ const scanHandoverSlice = createSlice({
   },
 });
 
-export const { handoverBegun, handoverEnded, handoverRefused } =
-  scanHandoverSlice.actions;
+export const {
+  handoverOffered,
+  handoverBegun,
+  handoverEnded,
+  handoverRefused,
+} = scanHandoverSlice.actions;
 export const scanHandoverReducer = scanHandoverSlice.reducer;
 
 /** The slice; a store without it (replay, tests) reads as none. */
@@ -69,9 +88,12 @@ export const selectScanHandover = (state: {
   scanHandover?: ScanHandoverState;
 }): ScanHandoverState => state.scanHandover ?? initialState;
 
-/** What this recording has none of although a splat needs it, or null. */
+/** What this recording has too little of for a splat, or null. */
 export const scanLacks = ({
-  hasPhotos,
+  photos,
   hasDepth,
-}: ScanHandoverState): 'photos' | 'depth' | null =>
-  hasPhotos ? (hasDepth ? null : 'depth') : 'photos';
+}: ScanHandoverState): 'photos' | 'more-photos' | 'depth' | null => {
+  if (photos === 0) return 'photos';
+  if (photos < MIN_SPLAT_PHOTOS) return 'more-photos';
+  return hasDepth ? null : 'depth';
+};

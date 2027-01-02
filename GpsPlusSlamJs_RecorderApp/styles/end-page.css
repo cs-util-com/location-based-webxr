@@ -1,0 +1,288 @@
+/* The page after a recording (ui/end-page.ts, ui/session-summary.ts), in the
+   look of the start screen: its colours, rows and buttons are those of
+   start-screen.css, which comes before this file. */
+.end-page.is-away {
+  visibility: hidden;
+}
+
+/* ==== one column: result, rows, the scrolling rest, the pinned button ==== */
+.end-grid {
+  display: grid;
+  grid-template:
+    'head' auto
+    'rows' auto
+    'body' minmax(0, 1fr)
+    'foot' auto
+    / minmax(0, 1fr);
+  height: 100%;
+}
+.end-head,
+.end-actions,
+.end-body,
+.end-foot {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto !important;
+  padding-inline: var(--side);
+}
+.end-head {
+  grid-area: head;
+  padding-top: calc(18px + env(safe-area-inset-top));
+}
+.end-facts {
+  display: flex;
+  gap: 10px 28px;
+  padding: 10px 0 6px;
+}
+.end-facts dt {
+  color: var(--ink-dim);
+  font-size: 14px;
+}
+.end-facts dd {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.end-reason {
+  padding: 4px 0;
+  color: var(--accent-ink);
+}
+.end-actions {
+  grid-area: rows;
+}
+.end-body {
+  grid-area: body;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 12px;
+  border-top: 1px solid var(--edge);
+  user-select: text;
+}
+.end-foot {
+  grid-area: foot;
+  padding-top: 2px;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  background: var(--lift);
+  box-shadow: 0 -6px 30px rgb(0 0 0 / 16%);
+}
+
+/* ==== the exact photo positions, under the title ==== */
+#summary-positions:not([data-phase='off']) {
+  padding: 8px 0 2px;
+}
+.end-positions-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#summary-positions-text {
+  color: var(--ink-dim);
+  font-size: 15px;
+  outline: none;
+  text-wrap: balance;
+}
+#summary-positions-track {
+  height: 6px;
+  margin: 6px 0;
+  border-radius: 3px;
+  background: var(--edge);
+  overflow: hidden;
+}
+#summary-positions-bar {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--good);
+  transition: width 200ms;
+}
+
+/* ==== an action whose work runs: its ring turns ==== */
+.end-actions [aria-busy='true'] .start-dot {
+  position: relative;
+}
+.end-actions [aria-busy='true'] .start-dot::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: end-turn 900ms linear infinite;
+}
+.end-actions .start-row:disabled {
+  cursor: default;
+}
+@keyframes end-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* ==== the scrolling rest ==== */
+.end-body h2 {
+  padding: 14px 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.end-body pre {
+  font: inherit;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#summary-errors-block h2,
+#summary-errors {
+  color: var(--poor);
+}
+#summary-measurements {
+  padding: 0;
+  list-style: none;
+}
+#summary-measurements li {
+  padding: 6px 0;
+}
+.end-measure {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.end-note {
+  color: var(--ink-dim);
+  font-size: 14px;
+}
+.end-legend {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  color: var(--ink-dim);
+  font-size: 14px;
+}
+.end-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  margin-right: 4px;
+  border-radius: 2px;
+  outline: 1px solid var(--edge);
+  vertical-align: middle;
+}
+.end-empty {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  color: var(--ink-dim);
+}
+.end-details {
+  margin-top: 8px !important;
+  border-top: 1px solid var(--edge);
+}
+.end-details summary {
+  cursor: pointer;
+  user-select: none;
+}
+.end-details summary::-webkit-details-marker {
+  display: none;
+}
+.end-details summary::after {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border: solid var(--ink-dim);
+  border-width: 0 2.2px 2.2px 0;
+  rotate: 45deg;
+  transition: rotate 200ms;
+}
+.end-details[open] summary::after {
+  rotate: 225deg;
+}
+.end-details div.start-line {
+  min-height: 34px;
+}
+
+/* ==== the map, and its full size over the whole page ==== */
+.end-page .end-map-full {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  color: #1b1b20;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+.end-page .start-map.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  height: auto;
+  margin: 0;
+  border-radius: 0;
+}
+
+/* ==== low and narrow: everything scrolls, the button stays ==== */
+@container (width < 600px) and (height < 560px) {
+  .end-grid {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden auto;
+  }
+  .end-grid > * {
+    flex: none;
+  }
+  .end-body {
+    overflow: visible;
+  }
+  .end-foot {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto !important;
+  }
+}
+
+/* ==== wide: what to do stands beside the result ==== */
+@container (width >= 600px) {
+  .end-grid {
+    grid-template:
+      'head rows' auto
+      'body rows' minmax(0, 1fr)
+      'body foot' auto
+      / minmax(0, 1fr) min(48%, 480px);
+  }
+  .end-grid::before {
+    content: '';
+    grid-area: 1 / 2 / -1 / 3;
+    border-radius: 26px 0 0 26px;
+    background: var(--lift);
+    box-shadow: -6px 0 30px rgb(0 0 0 / 16%);
+  }
+  .end-head,
+  .end-body {
+    max-width: 680px;
+    padding-inline: 24px;
+  }
+  .end-actions {
+    align-self: end;
+    overflow: hidden auto;
+    max-height: 100%;
+    padding-inline: 24px;
+  }
+  .end-foot {
+    padding-inline: 24px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #summary-positions-bar {
+    transition: none;
+  }
+}

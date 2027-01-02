@@ -44,6 +44,7 @@ import {
   summaryExitDecision,
   wireSessionExportView,
 } from './ui/session-export-view';
+import { wireEndPage } from './ui/end-page';
 import { selectSessionExport } from './state/session-export-slice';
 import { wireUnfinishedSheet } from './ui/unfinished-sheet';
 import {
@@ -122,6 +123,7 @@ import {
   hasReadFolderPermission,
 } from './storage/external-file-storage';
 import { createScanHandOver } from './recording/scan-handover-app';
+import { createEndPageActions } from './recording/end-page-actions';
 import { createRecordingSessionHandlers } from './recording/recording-session-handlers';
 import { createSystemSessionEndHandler } from './recording/system-session-end';
 import {
@@ -398,7 +400,6 @@ function mountSplatSurface(): SplatScanSurface | null {
     store,
     app,
     depthSamples: getDepthSampleCount,
-    leaveFor,
     endScan: () => {
       recordingSessionHandlers.handleStopRecording().catch((err) => {
         log.error('Ending a scan without depth failed:', err);
@@ -487,6 +488,15 @@ const startPhotoPositions = splatScan
   ? undefined
   : photoPositionsStarter(window.location.search);
 
+// The finished zip's way to the splat page: at once after a scan for a splat,
+// else when the person asks for it on the page after the recording.
+const scanHandOver = createScanHandOver({
+  nav: navigator,
+  files: scanFileHandles(),
+  getStore: () => store,
+  atOnce: splatScan,
+});
+
 // Recording session handlers — encapsulates start/stop recording lifecycle
 // (Finding #7 decomposition Step 3: extracted from main.ts to recording/recording-session-handlers.ts)
 const recordingSessionHandlers = createRecordingSessionHandlers({
@@ -538,15 +548,7 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
     arSessionResources.alignmentLerper?.setTarget(matrix),
   endArSession: () => endARSession(),
   ...(startPhotoPositions === undefined ? {} : { startPhotoPositions }),
-  ...(splatScan
-    ? {
-        handOverScan: createScanHandOver({
-          nav: navigator,
-          files: scanFileHandles(),
-          getStore: () => store,
-        }),
-      }
-    : {}),
+  handOverScan: scanHandOver.offer,
   onNewGpsLatLng: (lat: number, lng: number) => {
     const nearby = refPointHandlers.checkNearbyRefPoint(lat, lng);
     updateRefPointButtonLabel(nearby?.displayName);
@@ -554,6 +556,25 @@ const recordingSessionHandlers = createRecordingSessionHandlers({
     // D3: inline confirmation hint so the name relabel reads as "you're at X".
     updateRefPointHint(nearby);
   },
+});
+
+// The ways on from the page after a recording: its 3D view, and the splat.
+const endPageActions = createEndPageActions({
+  getStore: () => store,
+  replay: replayHandlers,
+  scanHandOver,
+  keptZipOf: (sessionName) => recordingSessionHandlers.keptZipOf(sessionName),
+  clearArScene: () => {
+    arSessionScope.dispose();
+    gpsEventVisualizer.clearAll();
+  },
+  pushReplay: () => pushScreenState('replay'),
+  showWayBack: (shown) =>
+    document
+      .getElementById('btn-replay-back')
+      ?.classList.toggle('hidden', !shown),
+  updateStatus,
+  leaveFor,
 });
 
 // Ref-point handlers — encapsulates all ref-point state and event handlers
@@ -859,6 +880,7 @@ export async function resetForNewRecording(): Promise<void> {
 
   // --- Clean up recording-level state ---
   recordingSessionHandlers.cleanupForNewRecording();
+  scanHandOver.forget();
 
   // Clean up map overlay
   if (arSessionResources.mapOverlay) {
@@ -1177,6 +1199,7 @@ async function main(): Promise<void> {
       onBackDuringRecording: () => {
         void recordingSessionHandlers.handleBackDuringRecording();
       },
+      onBackFromReplay: () => endPageActions.backFrom3d(),
     },
     // A getter, as navigation takes it; the store is the one live store.
     () => store
@@ -1266,6 +1289,15 @@ async function main(): Promise<void> {
     renderSummary: renderSessionExport,
     renderStopStep: (label) => setStopButtonBusy(true, label),
   });
+  wireEndPage(store, {
+    forSplat: splatScan,
+    onShow3d: () => void endPageActions.showIn3d(),
+    onCreateSplat: () => void endPageActions.createSplat(),
+  });
+  // The same way as the browser's own Back, so the history stays right.
+  document
+    .getElementById('btn-replay-back')
+    ?.addEventListener('click', () => window.history.back());
 
   wirePhotoPositions();
 
@@ -1312,6 +1344,7 @@ async function main(): Promise<void> {
     store.dispatch(permissionsRead(result));
     if (
       result.allMandatoryReady &&
+      store.getState().routing.currentScreen === 'setup' &&
       !selectStartScreen(store.getState()).recordingGivenUp
     ) {
       updateStatus('Ready - Configure scenario');

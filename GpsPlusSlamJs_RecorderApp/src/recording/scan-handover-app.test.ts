@@ -14,7 +14,10 @@ import {
   resetSlamAppState,
 } from 'gps-plus-slam-app-framework/state';
 import { recordDepthSample } from 'gps-plus-slam-app-framework/state/recording-slice';
-import { selectScanHandover } from '../state/scan-handover-slice';
+import {
+  MIN_SPLAT_PHOTOS,
+  selectScanHandover,
+} from '../state/scan-handover-slice';
 import { createScanHandOver } from './scan-handover-app';
 import type { ReleaseOutcome } from './unfinished-recordings';
 
@@ -42,11 +45,10 @@ const files = {
 };
 let store: RecorderStore;
 const state = () => selectScanHandover(store.getState());
+const create = (atOnce: boolean) =>
+  createScanHandOver({ nav: {}, files, getStore: () => store, atOnce });
 const handOver = (outcome: ReleaseOutcome | Promise<ReleaseOutcome>) =>
-  createScanHandOver({ nav: {}, files, getStore: () => store })(
-    zip,
-    Promise.resolve(outcome)
-  );
+  create(true).offer(zip, Promise.resolve(outcome));
 const photo = () =>
   add2dImage({
     imageFile: 'images/frame-000001.jpg',
@@ -68,7 +70,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   copy.mockReset().mockResolvedValue({ kind: 'kept', scan: {} });
   store = createRecorderStore();
-  store.dispatch(photo());
+  for (let i = 0; i < MIN_SPLAT_PHOTOS; i += 1) store.dispatch(photo());
   store.dispatch(depth());
 });
 afterEach(() => {
@@ -149,6 +151,58 @@ describe('createScanHandOver', () => {
     store.dispatch(resetSlamAppState());
     kept({ kind: 'kept', scan: {} });
     await new Promise((resolve) => setTimeout(resolve));
+    expect(state().status).toBe('none');
+  });
+});
+
+/** Why these tests matter: the copy takes the room of a second zip and the
+ *  place of an older scan, so a normal recording makes it only when asked. */
+describe('createScanHandOver, for a recording of which no splat was asked', () => {
+  it('only offers the recording, then copies it once it is asked for', async () => {
+    const scans = create(false);
+    scans.offer(zip, Promise.resolve({ kind: 'released' }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(state().status).toBe('offered');
+    expect(copy).not.toHaveBeenCalled();
+    expect(files.remember).not.toHaveBeenCalled();
+    const { scanId } = state();
+
+    const begun = scans.begin();
+    expect(state().status).toBe('saving');
+    await expect(begun).resolves.toBe(scanId);
+    expect(copy).toHaveBeenCalledOnce();
+    expect(state().status).toBe('ready');
+    // A second tap, as after the way back from the splat page.
+    await expect(scans.begin()).resolves.toBe(scanId);
+    expect(copy).toHaveBeenCalledOnce();
+  });
+
+  it('takes the offer back when the release is refused', async () => {
+    const scans = create(false);
+    scans.offer(zip, Promise.resolve({ kind: 'refused', reason: 'unproven' }));
+    await vi.waitFor(() => expect(state().status).toBe('none'));
+    await expect(scans.begin()).resolves.toBeNull();
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it('waits for the release when asked before it is over, and may be refused', async () => {
+    const scans = create(false);
+    let release = (_: ReleaseOutcome): void => {};
+    scans.offer(zip, new Promise((resolve) => (release = resolve)));
+    const begun = scans.begin();
+    expect(state().status).toBe('saving');
+    release({ kind: 'refused', reason: 'unproven' });
+    await expect(begun).resolves.toBeNull();
+    expect(state().status).toBe('none');
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it('has nothing to begin once the recording was left', async () => {
+    const scans = create(false);
+    scans.offer(zip, Promise.resolve({ kind: 'released' }));
+    scans.forget();
+    store.dispatch(resetSlamAppState());
+    await expect(scans.begin()).resolves.toBeNull();
     expect(state().status).toBe('none');
   });
 });

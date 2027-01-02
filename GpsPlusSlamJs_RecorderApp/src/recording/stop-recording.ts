@@ -52,7 +52,7 @@ import type {
   PhotoPositionsJob,
   PhotoPositionsRequest,
 } from './photo-positions-job';
-import type { ReleaseProof } from './unfinished-recordings';
+import type { ReleaseOutcome, ReleaseProof } from './unfinished-recordings';
 import { countRecordingFiles, keepZipOnly } from './unfinished-recordings-app';
 import { selectRefPointDisplayEntries } from '../state/ref-point-display';
 import type { SessionFolderRef } from '../storage/session-folders';
@@ -68,6 +68,7 @@ import {
 import {
   stopStepReached,
   zipDelivered,
+  zipDoubted,
   zipExtended,
 } from '../state/session-export-slice';
 import { runPackagingJob } from './packaging-job';
@@ -163,9 +164,8 @@ export interface StopRecordingDeps extends ZipContributorDeps {
    */
   startPhotoPositions?: (request: PhotoPositionsRequest) => PhotoPositionsJob;
   /**
-   * Gives a zip that was read back from the chosen file as large as written to
-   * the splat page. Only a scan for a splat has it. The browser copy goes
-   * without waiting for it.
+   * Offers a zip that was read back from the chosen file as large as written
+   * to the splat page. The browser copy goes without waiting for it.
    */
   handOverScan?: HandOverScan;
 }
@@ -547,10 +547,11 @@ export function startPackaging(
     start: NonNullable<StopRecordingDeps['startPhotoPositions']>,
     zip: WrittenZip,
     ref: SessionFolderRef,
-    release: (size: number) => Promise<unknown>
+    release: (size: number) => Promise<ReleaseOutcome>
   ): void {
     // The zip is in the file, so closing the page loses nothing.
     recordingDelivered();
+    let released: Promise<ReleaseOutcome> | null = null;
     const job = start({
       sessionName,
       zip,
@@ -566,7 +567,7 @@ export function startPackaging(
           })
         );
       },
-      release,
+      release: (size) => (released = release(size)),
       keepZipOnly: (built, options) => keepZipOnly(ref, built, options),
     });
     runtime.photoPositions = job;
@@ -574,6 +575,12 @@ export function startPackaging(
     // needs once the new one is on the disk.
     void job.settled.then(() => {
       if (runtime.photoPositions === job) runtime.photoPositions = null;
+      // The splat page gets the zip as it is now. Without a release it may
+      // not be whole.
+      const kept = runtime.keptZip;
+      if (released === null || kept?.sessionName !== sessionName) return;
+      const { blob } = kept;
+      deps.handOverScan?.({ ...zip, blob, size: blob.size }, released);
     });
   }
 
@@ -610,23 +617,32 @@ export function startPackaging(
       if (proof === null) return;
       store.dispatch(zipDelivered(sessionName));
       const ref = { scenarioName: scenarioNameOf(store), sessionName };
+      /** What comes of a release is told, never changed. */
+      const told = (released: Promise<ReleaseOutcome>) => {
+        void released.then(({ kind }) => {
+          if (kind === 'refused') store.dispatch(zipDoubted(sessionName));
+        });
+        return released;
+      };
       if (deps.startPhotoPositions === undefined || writtenZip === null) {
-        const released = recordingWrittenToFile(ref, proof);
+        const released = told(recordingWrittenToFile(ref, proof));
         if (writtenZip !== null) deps.handOverScan?.(writtenZip, released);
         return;
       }
       startPositions(deps.startPhotoPositions, writtenZip, ref, (size) =>
-        releaseWrittenRecording(ref, {
-          ...proof,
-          bytes: size,
-          sizeReadBack: size,
-          // The release need not look at the bytes. When the job wrote to
-          // the zip, or something about it was in doubt, the job compared all
-          // of it with what Stop wrote. Else (ended by New Recording or Share,
-          // too little room) the file only has the size and time Stop read
-          // back, which is what releases a recording without this job too.
-          zip: 'compared',
-        })
+        told(
+          releaseWrittenRecording(ref, {
+            ...proof,
+            bytes: size,
+            sizeReadBack: size,
+            // The release need not look at the bytes. When the job wrote to
+            // the zip, or something about it was in doubt, the job compared all
+            // of it with what Stop wrote. Else (ended by New Recording or Share,
+            // too little room) the file only has the size and time Stop read
+            // back, which is what releases a recording without this job too.
+            zip: 'compared',
+          })
+        )
       );
     },
     // A toast: the HUD status line sits under the summary.

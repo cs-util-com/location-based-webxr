@@ -13,6 +13,7 @@
 import { startReplayMode, type ReplayModeController } from './replay-mode.js';
 import type { SessionEntry } from '../storage/recording-discovery.js';
 import {
+  hideReplayControls,
   updateReplayProgress,
   showReplayControls,
   updatePlayPauseButton,
@@ -55,6 +56,10 @@ export interface ReplayHandlers {
     entry: SessionEntry,
     options?: ReplayStartOptions
   ): Promise<boolean>;
+  /** Replay the finished zip of the recording that is on the end page;
+   *  resolves with false when it could not start. Touches no other screen.
+   *  Never rejects. */
+  startReplayOfZip(zip: Blob): Promise<boolean>;
   handleReplayPlayPause(): void;
   handleReplaySpeedChange(speed: number): void;
   handleReplayCameraToggle(): void;
@@ -68,6 +73,8 @@ export interface ReplayHandlers {
 
   // Lifecycle
   reset(): void;
+  /** End the replay and take its controls off the page. */
+  leave(): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -82,58 +89,83 @@ export function createReplayHandlers(): ReplayHandlers {
 
   // --- Handlers ---
 
+  /** Builds the scene of a recording and plays it; rejects when it cannot. */
+  async function run(
+    read: () => Promise<Blob>,
+    status: string,
+    { speedFactor = 1, ignoreLoopClosures = false }: ReplayStartOptions = {},
+    beforeScene: () => void = () => {}
+  ): Promise<void> {
+    updateStatus('Loading session...');
+    const zipData = new Uint8Array(await (await read()).arrayBuffer());
+
+    // Get the app container for the Three.js canvas
+    const container = document.getElementById('app')!;
+
+    beforeScene();
+
+    // Initialize replay via orchestrator (R6, R7, R8)
+    replayController = await startReplayMode(zipData, {
+      container,
+      ignoreLoopClosures,
+      onProgress: (current: number, total: number) => {
+        updateReplayProgress(current, total);
+      },
+      onComplete: () => {
+        updatePlayPauseButton('completed');
+        updateStatus('Replay complete');
+        showToast('✅ Replay complete', { severity: 'info' });
+        log.info('Replay complete');
+      },
+      onError: (actionIndex: number, error: Error) => {
+        showToast(`Action ${actionIndex} failed: ${error.message}`, {
+          severity: 'error',
+          duration: TOAST_DURATION_ERROR,
+        });
+      },
+    });
+
+    // Show playback controls and start replay. An earlier replay of this page
+    // may have left the camera button on another word.
+    showReplayControls();
+    updatePlayPauseButton('playing');
+    updateCameraModeButton(getCameraMode());
+    updateReplayProgress(0, replayController.getActionCount());
+    updateStatus(status);
+
+    // Start playback (don't await: UI controls need to be responsive)
+    void replayController.play(speedFactor);
+  }
+
   async function startReplayForEntry(
     session: SessionEntry,
-    { speedFactor = 1, ignoreLoopClosures = false }: ReplayStartOptions = {}
+    options: ReplayStartOptions = {}
   ): Promise<boolean> {
-    log.info(`Starting replay of "${session.filename}" at ${speedFactor}x...`);
-    updateStatus('Loading session...');
-
+    log.info(`Starting replay of "${session.filename}"...`);
     try {
-      // Read zip bytes from file handle
-      const file = await session.fileHandle.getFile();
-      const zipData = new Uint8Array(await file.arrayBuffer());
-
-      // Get the app container for the Three.js canvas
-      const container = document.getElementById('app')!;
-
-      hideSetupModal();
-
-      // Initialize replay via orchestrator (R6, R7, R8)
-      replayController = await startReplayMode(zipData, {
-        container,
-        ignoreLoopClosures,
-        onProgress: (current: number, total: number) => {
-          updateReplayProgress(current, total);
-        },
-        onComplete: () => {
-          updatePlayPauseButton('completed');
-          updateStatus('Replay complete');
-          showToast('✅ Replay complete', { severity: 'info' });
-          log.info('Replay complete');
-        },
-        onError: (actionIndex: number, error: Error) => {
-          showToast(`Action ${actionIndex} failed: ${error.message}`, {
-            severity: 'error',
-            duration: TOAST_DURATION_ERROR,
-          });
-        },
-      });
-
-      // Show playback controls and start replay
-      showReplayControls();
-      updatePlayPauseButton('playing');
-      updateReplayProgress(0, replayController.getActionCount());
-      updateStatus(`Replaying: ${session.filename}`);
-
-      // Start playback (don't await — UI controls need to be responsive)
-      void replayController.play(speedFactor);
+      await run(
+        () => session.fileHandle.getFile(),
+        `Replaying: ${session.filename}`,
+        options,
+        hideSetupModal
+      );
       return true;
     } catch (err) {
       log.error('Failed to start replay:', err);
       showError('This recording could not be replayed. The log says why.');
       // Else a black page without a way on is left.
       showSetupModal();
+      return false;
+    }
+  }
+
+  async function startReplayOfZip(zip: Blob): Promise<boolean> {
+    log.info(`Starting replay of the finished zip (${zip.size} bytes)...`);
+    try {
+      await run(() => Promise.resolve(zip), 'Replaying this recording');
+      return true;
+    } catch (err) {
+      log.error('Failed to start the replay of the finished zip:', err);
       return false;
     }
   }
@@ -235,8 +267,14 @@ export function createReplayHandlers(): ReplayHandlers {
     }
   }
 
+  function leave(): void {
+    reset();
+    hideReplayControls();
+  }
+
   return {
     startReplayForEntry,
+    startReplayOfZip,
     handleReplayPlayPause,
     handleReplaySpeedChange,
     handleReplayCameraToggle,
@@ -246,5 +284,6 @@ export function createReplayHandlers(): ReplayHandlers {
     getIsReplayMode,
     setIsReplayMode,
     reset,
+    leave,
   };
 }

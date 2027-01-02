@@ -38,6 +38,7 @@
     <link rel="stylesheet" href="/styles/leaflet.css" />
     <link rel="stylesheet" href="/styles/app.css" />
     <link rel="stylesheet" href="/styles/start-screen.css" />
+    <link rel="stylesheet" href="/styles/end-page.css" />
     <link rel="stylesheet" href="/styles/unfinished-sheet.css" />
     <link rel="stylesheet" href="/styles/measuring.css" />
   </head>
@@ -47,6 +48,10 @@
 
       <!-- HUD Overlay -->
       <div id="hud">
+        <!-- Only while a recording is shown in 3D from the page after it. -->
+        <button id="btn-replay-back" type="button" class="replay-back hidden">
+          Back to the recording
+        </button>
         <!-- The status pill. ui/hud-overflow-menu.ts adds the three dots to
              its first row and the menu drawer below the info rows. -->
         <div id="hud-pill" class="hud-pill">
@@ -361,270 +366,159 @@
         >
       </div>
 
-      <!-- Session Summary Panel (shown after recording stops - TERMINAL state) -->
-      <div
-        id="session-summary-panel"
-        class="absolute inset-0 bg-black/90 flex items-start justify-center z-50 hidden"
-      >
-        <!-- Starts under the HUD pill (styles/app.css), which stays usable
-             over the summary. -->
-        <div
-          class="bg-gray-800 rounded-xl p-6 max-w-lg w-full mx-4 shadow-2xl max-h-full overflow-y-auto"
-        >
-          <h1 class="text-2xl font-bold mb-4 text-center">
-            📊 Recording Complete
-          </h1>
+      <!-- The page after a recording, in the look of the start screen
+           (styles/end-page.css): the result, what can be done next, and the
+           numbers. Its four actions are drawn by ui/end-page.ts, which also
+           moves the main one into the foot; the rest by ui/session-summary.ts. -->
+      <div id="session-summary-panel" class="start end-page hidden">
+        <div class="end-grid">
+          <header class="end-head">
+            <h1>Recording complete</h1>
 
-          <!-- The exact photo positions (ui/photo-positions-line.ts): stays
-               empty and without height unless they are calculated. -->
-          <div
-            id="summary-positions"
-            data-phase="off"
-            class="bg-gray-700/50 rounded-lg p-3 mb-4 data-[phase=off]:p-0 data-[phase=off]:mb-0"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <p
-                id="summary-positions-text"
-                class="text-sm text-gray-200 text-balance focus:outline-none"
-                role="status"
-                tabindex="-1"
-              ></p>
+            <!-- The exact photo positions (ui/photo-positions-line.ts): stays
+                 empty and without height unless they are calculated. -->
+            <div id="summary-positions" data-phase="off">
+              <div class="end-positions-line">
+                <p id="summary-positions-text" role="status" tabindex="-1"></p>
+                <button
+                  id="btn-skip-positions"
+                  type="button"
+                  class="start-quiet hidden"
+                >
+                  Skip
+                </button>
+              </div>
+              <div
+                id="summary-positions-track"
+                class="hidden"
+                role="progressbar"
+                aria-labelledby="summary-positions-text"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div id="summary-positions-bar"></div>
+              </div>
+            </div>
+
+            <dl class="end-facts">
+              <div>
+                <dt>Length</dt>
+                <dd id="summary-distance">--</dd>
+              </div>
+              <div>
+                <dt>Duration</dt>
+                <dd id="summary-duration">--</dd>
+              </div>
+              <div>
+                <dt>Photos</dt>
+                <dd id="summary-images">--</dd>
+              </div>
+            </dl>
+          </header>
+
+          <div id="summary-actions" class="end-actions">
+            <button id="btn-show-3d" type="button"></button>
+            <button id="btn-create-splat" type="button"></button>
+            <button id="btn-share-session" type="button"></button>
+            <button id="btn-new-recording" type="button"></button>
+          </div>
+
+          <div class="end-body">
+            <!-- Only there when something went wrong; never folded away. -->
+            <section id="summary-errors-block" class="hidden">
+              <h2>Errors and warnings</h2>
+              <pre id="summary-errors"></pre>
+            </section>
+
+            <!-- Lengths and areas measured while recording
+                 (ui/summary-measurements.ts). -->
+            <section id="summary-measurements-block" class="hidden">
+              <h2>Measurements</h2>
+              <ol id="summary-measurements"></ol>
               <button
-                id="btn-skip-positions"
+                id="btn-copy-measurements"
                 type="button"
-                class="hidden shrink-0 px-3 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg text-sm font-medium"
+                class="start-soft"
+                aria-live="polite"
               >
-                Skip
+                Copy as text
               </button>
-            </div>
-            <div
-              id="summary-positions-track"
-              class="hidden mt-2 h-2 rounded bg-gray-600 overflow-hidden"
-              role="progressbar"
-              aria-labelledby="summary-positions-text"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="0"
-            >
-              <div
-                id="summary-positions-bar"
-                class="h-full bg-green-500 rounded transition-all"
-              ></div>
-            </div>
+            </section>
+
+            <section>
+              <h2>Recorded path</h2>
+              <div id="summary-map-container" class="start-map">
+                <!-- Leaflet map will be inserted here -->
+              </div>
+              <p class="end-legend">
+                <span><i class="legend-color-raw-gps"></i> Raw GPS</span>
+                <span><i class="legend-color-fused-path"></i> Fused path</span>
+              </p>
+            </section>
+
+            <details id="summary-details" class="end-details">
+              <summary class="start-row is-quiet">
+                <div>
+                  <b>Details</b>
+                  <span>All numbers, coordinates and logs</span>
+                </div>
+              </summary>
+              <dl>
+                <div class="start-line">
+                  <dt>GPS events</dt>
+                  <dd id="summary-gps-count" class="start-value">--</dd>
+                </div>
+                <div class="start-line">
+                  <dt>Reference points</dt>
+                  <dd id="summary-ref-points" class="start-value">--</dd>
+                </div>
+                <div class="start-line">
+                  <dt>Depth samples</dt>
+                  <dd id="summary-depth-samples" class="start-value">--</dd>
+                </div>
+                <div class="start-line">
+                  <dt>Failed writes</dt>
+                  <dd id="summary-failed-writes" class="start-value">0</dd>
+                </div>
+                <div class="start-line">
+                  <dt>Zip size</dt>
+                  <dd id="summary-zip-size" class="start-value">--</dd>
+                </div>
+                <div class="start-line">
+                  <dt>Files in the zip</dt>
+                  <dd id="summary-zip-files" class="start-value">--</dd>
+                </div>
+                <div class="start-line">
+                  <dt>First GPS</dt>
+                  <dd id="summary-first-gps" class="start-value">--</dd>
+                </div>
+                <div class="start-line">
+                  <dt>Last GPS</dt>
+                  <dd id="summary-last-gps" class="start-value">--</dd>
+                </div>
+              </dl>
+
+              <!-- What this recording decided about each printed code it saw.
+                   A DECLINED code has to be visible here, because "absent"
+                   and "refused" look identical in the zip. -->
+              <section id="summary-qr-anchors-block" class="hidden">
+                <h2>Printed codes</h2>
+                <pre id="summary-qr-anchors"></pre>
+              </section>
+
+              <button id="btn-view-logs" type="button" class="start-soft">
+                View full logs
+              </button>
+            </details>
           </div>
 
-          <!-- Session Stats Grid -->
-          <div class="grid grid-cols-2 gap-3 mb-4">
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-green-400"
-                id="summary-duration"
-              >
-                --
-              </div>
-              <div class="text-xs text-gray-400">Duration</div>
-            </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-blue-400"
-                id="summary-gps-count"
-              >
-                --
-              </div>
-              <div class="text-xs text-gray-400">GPS Events</div>
-            </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-yellow-400"
-                id="summary-ref-points"
-              >
-                --
-              </div>
-              <div class="text-xs text-gray-400">Reference Points</div>
-            </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-purple-400"
-                id="summary-images"
-              >
-                --
-              </div>
-              <div class="text-xs text-gray-400">Images</div>
-            </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center col-span-2">
-              <div
-                class="text-2xl font-bold text-cyan-400"
-                id="summary-depth-samples"
-              >
-                --
-              </div>
-              <div class="text-xs text-gray-400">Depth Samples</div>
-            </div>
-            <!-- Failed Writes (Issue #1 Part B) -->
-            <div
-              class="summary-row bg-gray-700/50 rounded-lg p-3 text-center col-span-2"
-            >
-              <div
-                class="text-2xl font-bold text-gray-400"
-                id="summary-failed-writes"
-              >
-                0
-              </div>
-              <div class="text-xs text-gray-400">Failed Writes</div>
-            </div>
-            <!-- ZIP Stats -->
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-orange-400"
-                id="summary-zip-size"
-              >
-                —
-              </div>
-              <div class="text-xs text-gray-400">ZIP Size</div>
-            </div>
-            <div class="bg-gray-700/50 rounded-lg p-3 text-center">
-              <div
-                class="text-2xl font-bold text-orange-400"
-                id="summary-zip-files"
-              >
-                —
-              </div>
-              <div class="text-xs text-gray-400">Files in ZIP</div>
-            </div>
+          <div class="end-foot">
+            <p id="summary-footnote" class="start-hint" role="status">
+              The recording is stored on this device.
+            </p>
+            <div id="summary-main"></div>
           </div>
-
-          <!-- GPS Validation -->
-          <div class="bg-gray-700/50 rounded-lg p-3 mb-4 space-y-2">
-            <h2 class="text-sm font-medium text-gray-300 mb-2">
-              📍 GPS Validation
-            </h2>
-            <div class="flex justify-between text-sm">
-              <span class="text-gray-400">First GPS:</span>
-              <span id="summary-first-gps" class="text-white font-mono text-xs"
-                >--</span
-              >
-            </div>
-            <div class="flex justify-between text-sm">
-              <span class="text-gray-400">Last GPS:</span>
-              <span id="summary-last-gps" class="text-white font-mono text-xs"
-                >--</span
-              >
-            </div>
-            <div class="flex justify-between text-sm">
-              <span class="text-gray-400">Distance:</span>
-              <span id="summary-distance" class="text-green-400">--</span>
-            </div>
-          </div>
-
-          <!-- GPS Path Map -->
-          <div class="bg-gray-700/50 rounded-lg p-3 mb-4">
-            <h2 class="text-sm font-medium text-gray-300 mb-2">
-              🗺️ Recorded Path
-            </h2>
-            <div
-              id="summary-map-container"
-              class="relative w-full h-48 rounded-lg overflow-hidden bg-gray-800"
-            >
-              <!-- Leaflet map will be inserted here -->
-            </div>
-            <div class="flex gap-4 mt-2 text-xs text-gray-400 justify-center">
-              <span class="flex items-center gap-1">
-                <span
-                  class="inline-block w-3 h-1 rounded legend-color-raw-gps"
-                ></span>
-                Raw GPS
-              </span>
-              <span class="flex items-center gap-1">
-                <span
-                  class="inline-block w-3 h-1 rounded legend-color-fused-path"
-                ></span>
-                Fused Path
-              </span>
-            </div>
-          </div>
-
-          <!-- Lengths and areas measured while recording
-               (ui/summary-measurements.ts). -->
-          <div
-            id="summary-measurements-block"
-            class="bg-gray-700/50 rounded-lg p-3 mb-4 hidden"
-          >
-            <h2 class="text-sm font-medium text-gray-300 mb-2">
-              📏 Measurements
-            </h2>
-            <ol
-              id="summary-measurements"
-              class="space-y-3 max-h-64 overflow-y-auto"
-            ></ol>
-            <button
-              id="btn-copy-measurements"
-              type="button"
-              class="mt-3 w-full bg-gray-600 hover:bg-gray-500 disabled:opacity-60 text-white font-medium py-3 px-4 rounded-lg transition-all"
-              aria-live="polite"
-            >
-              Copy as text
-            </button>
-          </div>
-
-          <!-- QR anchors: what this recording decided about each printed
-               code it saw. A DECLINED code has to be visible here, because
-               "absent" and "refused" look identical in the zip. -->
-          <div
-            id="summary-qr-anchors-block"
-            class="bg-gray-700/50 rounded-lg p-3 mb-4 hidden"
-          >
-            <h2 class="text-sm font-medium text-gray-300 mb-2">
-              🔳 Printed codes
-            </h2>
-            <pre
-              id="summary-qr-anchors"
-              class="text-xs text-gray-200 whitespace-pre-wrap max-h-32 overflow-y-auto"
-            ></pre>
-          </div>
-
-          <!-- Error Log -->
-          <div class="bg-gray-700/50 rounded-lg p-3 mb-4">
-            <h2 class="text-sm font-medium text-gray-300 mb-2">
-              ⚠️ Errors &amp; Warnings
-            </h2>
-            <pre
-              id="summary-errors"
-              class="text-xs text-red-300 whitespace-pre-wrap max-h-24 overflow-y-auto"
-            >
-No errors</pre>
-          </div>
-
-          <!-- Actions: the session's next step, then the log tools. Two rows
-               keep every label on one line at 360 px. -->
-          <div class="flex gap-2">
-            <button
-              id="btn-share-session"
-              class="hidden flex-1 px-4 py-3 bg-green-600 hover:bg-green-500 disabled:opacity-60 disabled:cursor-wait text-white rounded-lg font-medium transition-all"
-            >
-              📤 Share Session
-            </button>
-            <button
-              id="btn-new-recording"
-              class="flex-1 px-4 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-all"
-            >
-              🔄 New Recording
-            </button>
-          </div>
-          <div class="flex gap-2 mt-2">
-            <button
-              id="btn-view-logs"
-              class="flex-1 px-4 py-3 bg-gray-600 hover:bg-gray-500 text-white rounded-lg font-medium transition-all"
-            >
-              📜 View Full Logs
-            </button>
-          </div>
-
-          <p
-            id="summary-footnote"
-            class="text-xs text-gray-500 text-center mt-3"
-          >
-            The recording is stored on this device.
-          </p>
         </div>
       </div>
 

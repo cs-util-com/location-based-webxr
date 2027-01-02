@@ -9,37 +9,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   startSession,
   endSession,
-  recordDepthSample,
 } from 'gps-plus-slam-app-framework/state/recording-slice';
 import { poseReceived } from 'gps-plus-slam-app-framework/state/tracking-slice';
-import {
-  add2dImage,
-  resetSlamAppState,
-} from 'gps-plus-slam-app-framework/state';
+import { resetSlamAppState } from 'gps-plus-slam-app-framework/state';
 import {
   createRecorderStore,
   type RecorderStore,
 } from '../state/recorder-store';
 import {
-  handoverBegun,
-  handoverEnded,
-  handoverRefused,
-} from '../state/scan-handover-slice';
-import {
-  packagingFailed,
   packagingStarted,
-  packagingSucceeded,
   stopReset,
   stopStepReached,
-  zipDelivered,
-  zipShared,
 } from '../state/session-export-slice';
 import { NO_DEPTH_LINE, START_LINE } from './splat-scan-lines';
 import {
   mountSplatScanSurface,
-  NO_SPLAT_LINES,
-  NOT_SAFE_LINE,
-  SHARED_LINE,
   type SplatScanSurface,
 } from './splat-scan-surface';
 
@@ -48,7 +32,6 @@ let store: RecorderStore;
 let surface: SplatScanSurface;
 let depthSamples: number;
 const endScan = vi.fn();
-const leaveFor = vi.fn();
 
 const app = () => document.getElementById('app')!;
 const line = () => document.getElementById('splat-scan-line')!;
@@ -74,8 +57,7 @@ function record(): void {
 beforeEach(() => {
   vi.useFakeTimers();
   document.body.innerHTML = `<div id="app"><div id="hud"></div>
-    <div id="session-summary-panel"><div><h1>Recording Complete</h1>
-    <div id="row"><button id="btn-share-session"></button></div></div></div></div>`;
+    <div id="session-summary-panel"><header></header></div></div>`;
   store = createRecorderStore({
     storageBackend: {
       createSession: () => Promise.resolve({ sessionName: 's' }),
@@ -87,13 +69,11 @@ beforeEach(() => {
   });
   depthSamples = 1;
   endScan.mockReset();
-  leaveFor.mockReset();
   surface = mountSplatScanSurface({
     store,
     app: app(),
     depthSamples: () => depthSamples,
     endScan,
-    leaveFor,
   });
 });
 afterEach(() => {
@@ -162,144 +142,6 @@ describe('mountSplatScanSurface', () => {
     depthSamples = 1;
     record();
     expect(reason().hidden).toBe(true);
-  });
-
-  const onward = () => document.getElementById('btn-continue-to-splat')!;
-  const captured = {
-    photos: () =>
-      store.dispatch(
-        add2dImage({
-          imageFile: 'images/frame-000001.jpg',
-          position: [0, 0, 0],
-          rotation: [0, 0, 0, 1],
-          screenRotation: 0,
-          capturedAt: 1,
-        })
-      ),
-    depth: () =>
-      store.dispatch(
-        recordDepthSample({
-          timestamp: 1,
-          cameraPos: [0, 0, 0],
-          cameraRot: [0, 0, 0, 1],
-          points: [],
-        })
-      ),
-  };
-  /** A scan that ended, with its zip `ready` or `failed`. */
-  function packed(end: 'ready' | 'failed'): void {
-    record();
-    captured.photos();
-    captured.depth();
-    store.dispatch(endSession());
-    store.dispatch(packagingStarted({ sessionName: 's', zipFilename: 'z' }));
-    expectSaving();
-    store.dispatch(
-      end === 'ready'
-        ? packagingSucceeded({
-            zipSizeBytes: 1,
-            zipFileCount: 1,
-            qrAnchors: [],
-          })
-        : packagingFailed({ error: 'full' })
-    );
-  }
-  function expectSaving(): void {
-    expect(onward().classList.contains('hidden')).toBe(false);
-    expect(onward().textContent).toBe('Saving your scan...');
-    expect(onward().hasAttribute('href')).toBe(false);
-  }
-
-  // Why: it is the first button on the end page. Followed too early, it
-  // leaves a scan that the splat page cannot open.
-  it('goes on to this scan once it is safe, above the other buttons', () => {
-    packed('ready');
-    store.dispatch(handoverBegun('scan-1'));
-    expectSaving();
-    onward().click();
-    expect(leaveFor).not.toHaveBeenCalled();
-    store.dispatch(handoverEnded('scan-1'));
-    expect(onward().textContent).toBe('Continue');
-    expect(onward().getAttribute('href')).toBe('/splat/?scan=scan-1');
-    expect(onward().nextElementSibling?.id).toBe('row');
-    expect(reason().hidden).toBe(true);
-    onward().click();
-    expect(leaveFor).toHaveBeenCalledExactlyOnceWith('/splat/?scan=scan-1');
-  });
-
-  // Why: a scan that is not proven whole in a file would be left behind. The
-  // button is gone then, so the page must say why and what to do.
-  it('offers no way on without a zip that is safe, and says why', () => {
-    packed('failed');
-    expect(onward().classList.contains('hidden')).toBe(true);
-    // The zip's own line and Retry are there for it.
-    expect(reason().hidden).toBe(true);
-    // Retry: packing again may still end well.
-    store.dispatch(packagingStarted({ sessionName: 's', zipFilename: 'z' }));
-    expectSaving();
-    store.dispatch(
-      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] })
-    );
-    // A zip that is only in the page, to be shared.
-    expect(onward().classList.contains('hidden')).toBe(true);
-    expect(reason().textContent).toBe(NOT_SAFE_LINE);
-    expect(reason().hidden).toBe(false);
-    store.dispatch(handoverBegun('a'));
-    expect(reason().hidden).toBe(true);
-    store.dispatch(handoverRefused('a'));
-    expect(onward().classList.contains('hidden')).toBe(true);
-    expect(reason().textContent).toBe(NOT_SAFE_LINE);
-    // The next scan starts without it.
-    record();
-    expect(reason().hidden).toBe(true);
-  });
-
-  // Why: "Tap Share" after a share that worked reads as if it had failed. But
-  // a share proves nothing about the file, so the page only says how to go on.
-  it('says how to go on once the zip was shared', () => {
-    packed('ready');
-    // The zip is in the picked file, but not proven whole: nobody shared it.
-    store.dispatch(zipDelivered('s'));
-    expect(reason().textContent).toBe(NOT_SAFE_LINE);
-    store.dispatch(zipShared('s'));
-    expect(reason().textContent).toBe(SHARED_LINE);
-    expect(SHARED_LINE).toMatch(/splat page/);
-    expect(SHARED_LINE).not.toMatch(/safe|Tap Share/);
-    expect(onward().classList.contains('hidden')).toBe(true);
-    record();
-    expect(reason().hidden).toBe(true);
-  });
-
-  // Why: the splat page could do nothing with it, so nothing may lead there.
-  it.each([
-    ['photos', 'depth'],
-    ['depth', 'photos'],
-  ] as const)('says that a scan without %s gives no splat', (lacks, has) => {
-    expect(reason().hidden).toBe(true);
-    record();
-    captured[has]();
-    expect(reason().hidden).toBe(true);
-    store.dispatch(endSession());
-    store.dispatch(packagingStarted({ sessionName: 's', zipFilename: 'z' }));
-    for (const next of [
-      null,
-      packagingSucceeded({ zipSizeBytes: 1, zipFileCount: 1, qrAnchors: [] }),
-    ]) {
-      if (next) store.dispatch(next);
-      expect(onward().classList.contains('hidden')).toBe(true);
-      expect(reason().textContent).toBe(NO_SPLAT_LINES[lacks]);
-      expect(reason().hidden).toBe(false);
-    }
-  });
-
-  it('leaves the tab alone when the link opens another one', () => {
-    packed('ready');
-    store.dispatch(handoverBegun('a'));
-    store.dispatch(handoverEnded('a'));
-    const event = new MouseEvent('click', { ctrlKey: true, cancelable: true });
-    onward().dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
-    expect(leaveFor).not.toHaveBeenCalled();
   });
 
   it('leaves nothing behind when removed', () => {

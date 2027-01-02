@@ -153,6 +153,14 @@ describe('replay-ui', () => {
       ).toBe(true);
     });
 
+    // Why: the page goes on after a replay of the recording just made. The
+    // next recording would have no Start button else.
+    it('gives the recording controls their place back', () => {
+      showReplayControls();
+      hideReplayControls();
+      expect(document.getElementById('controls')!.className).toBe('');
+    });
+
     it('hides replay controls', () => {
       showReplayControls(); // Show first
       hideReplayControls();

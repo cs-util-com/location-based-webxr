@@ -11,7 +11,9 @@ import { describe, expect, it } from 'vitest';
 import {
   handoverBegun,
   handoverEnded,
+  handoverOffered,
   handoverRefused,
+  MIN_SPLAT_PHOTOS,
   scanHandoverReducer,
   scanLacks,
   selectScanHandover,
@@ -40,6 +42,17 @@ describe('scanHandover slice', () => {
     expect(run(handoverBegun('a'), handoverRefused('a'))).toEqual(run());
   });
 
+  // Why: the copy of an offered recording is made only when asked for, and a
+  // release refused meanwhile must take the offer back.
+  it('offers a recording, until it is asked for or refused', () => {
+    const offered = run(handoverOffered('a'));
+    expect(offered).toMatchObject({ status: 'offered', scanId: 'a' });
+    expect(scanHandoverReducer(offered, handoverEnded('a'))).toEqual(offered);
+    expect(scanHandoverReducer(offered, handoverRefused('b'))).toEqual(offered);
+    expect(run(handoverOffered('a'), handoverRefused('a'))).toEqual(run());
+    expect(run(handoverOffered('a'), handoverBegun('a')).status).toBe('saving');
+  });
+
   it('ignores the answer of another scan, and one that nobody waits for', () => {
     const waiting = run(handoverBegun('b'));
     for (const late of [handoverEnded('a'), handoverRefused('a')])
@@ -61,8 +74,11 @@ describe('scanHandover slice', () => {
     });
     expect(scanLacks(run())).toBe('photos');
     expect(scanLacks(run(depth))).toBe('photos');
-    expect(scanLacks(run(photo))).toBe('depth');
-    const all = [photo, depth, handoverBegun('a')];
+    const enough = Array.from({ length: MIN_SPLAT_PHOTOS }, () => photo);
+    expect(scanLacks(run(photo, depth))).toBe('more-photos');
+    expect(scanLacks(run(...enough.slice(1), depth))).toBe('more-photos');
+    expect(scanLacks(run(...enough))).toBe('depth');
+    const all = [...enough, depth, handoverBegun('a')];
     for (const more of [[], [handoverRefused('a')], [handoverEnded('a')]])
       expect(scanLacks(run(...all, ...more))).toBeNull();
   });

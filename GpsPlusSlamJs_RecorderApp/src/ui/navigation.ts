@@ -42,6 +42,7 @@
  * - popstate handler prioritizes modal close over screen navigation
  * - Back during recording delegates to onBackDuringRecording (fire-and-forget)
  * - Back from AR calls onBackToSetup; back from summary calls onBackFromSummary
+ * - Back from the 3D view leads to the summary and calls onBackFromReplay
  * - Back from setup is ignored (browser handles naturally)
  *
  * Tests: src/ui/navigation.test.ts
@@ -81,6 +82,8 @@ export interface NavigationCallbacks {
   onCloseModal: () => void;
   /** Back from AR_READY — return to SETUP screen (show setup modal). */
   onBackToSetup: () => void;
+  /** Back from the 3D view that was opened from the summary. */
+  onBackFromReplay: () => void;
   /** Back from SUMMARY — trigger soft reset to SETUP. */
   onBackFromSummary: () => void;
   /**
@@ -196,6 +199,7 @@ export function initModalNavigation(onCloseModal: () => void): void {
       onCloseModal,
       onBackToSetup: () => {},
       onBackFromSummary: () => {},
+      onBackFromReplay: () => {},
       onBackDuringRecording: () => {},
     },
     localStore
@@ -310,6 +314,7 @@ export function getCurrentScreen(): AppScreen {
  * - `recording`: back delegates to `onBackDuringRecording` (fire-and-forget)
  * - `ar`: calls `onBackToSetup` and resets screen to `setup`
  * - `summary`: calls `onBackFromSummary`, cleans up history, resets to `setup`
+ * - `replay`: back to `summary`, calls `onBackFromReplay`
  * - `setup`: ignored (browser handles naturally)
  */
 export function initNavigation(
@@ -360,6 +365,14 @@ export function initNavigation(
       currentStore?.dispatch(navigateTo('setup'));
       log.info('Back from AR — returning to setup');
       callbacks.onBackToSetup();
+      return;
+    }
+
+    if (leavingScreen === 'replay') {
+      // The step before it is the summary, which is still on the page.
+      currentStore?.dispatch(navigateTo('summary'));
+      log.info('Back from the 3D view: returning to the summary');
+      callbacks.onBackFromReplay();
       return;
     }
 

@@ -605,13 +605,7 @@ describe('SummaryMap fullscreen toggle', () => {
   beforeEach(() => {
     container = document.createElement('div');
     container.id = 'summary-map-container';
-    container.classList.add(
-      'w-full',
-      'h-48',
-      'rounded-lg',
-      'overflow-hidden',
-      'bg-gray-800'
-    );
+    container.classList.add('start-map');
     container.style.width = '400px';
     container.style.height = '192px';
     document.body.appendChild(container);
@@ -636,19 +630,7 @@ describe('SummaryMap fullscreen toggle', () => {
 
       instance!.expand();
 
-      expect(container.classList.contains('fixed')).toBe(true);
-      expect(container.classList.contains('inset-0')).toBe(true);
-      expect(container.classList.contains('z-[60]')).toBe(true);
-    });
-
-    // Why: The inline height constraint must be removed so the map fills the viewport
-    it('should remove inline height and rounded classes', () => {
-      const instance = createSummaryMap(container, createValidMapData());
-
-      instance!.expand();
-
-      expect(container.classList.contains('h-48')).toBe(false);
-      expect(container.classList.contains('rounded-lg')).toBe(false);
+      expect(container.classList.contains('is-full')).toBe(true);
     });
 
     // Why: Leaflet needs invalidateSize to recalculate tile positions after container resize
@@ -672,7 +654,7 @@ describe('SummaryMap fullscreen toggle', () => {
       instance!.expand();
       instance!.expand();
 
-      expect(container.classList.contains('fixed')).toBe(true);
+      expect(container.classList.contains('is-full')).toBe(true);
       expect(instance!.isExpanded()).toBe(true);
     });
 
@@ -688,17 +670,14 @@ describe('SummaryMap fullscreen toggle', () => {
 
   describe('collapse()', () => {
     // Why: Collapse restores the inline view, re-applying original classes
-    it('should restore inline CSS classes and remove fullscreen classes', () => {
+    it('should keep the inline class and remove the fullscreen one', () => {
       const instance = createSummaryMap(container, createValidMapData());
 
       instance!.expand();
       instance!.collapse();
 
-      expect(container.classList.contains('h-48')).toBe(true);
-      expect(container.classList.contains('rounded-lg')).toBe(true);
-      expect(container.classList.contains('fixed')).toBe(false);
-      expect(container.classList.contains('inset-0')).toBe(false);
-      expect(container.classList.contains('z-[60]')).toBe(false);
+      expect(container.classList.contains('start-map')).toBe(true);
+      expect(container.classList.contains('is-full')).toBe(false);
     });
 
     // Why: Leaflet needs invalidateSize after returning to inline size
@@ -723,7 +702,7 @@ describe('SummaryMap fullscreen toggle', () => {
       const instance = createSummaryMap(container, createValidMapData());
 
       expect(() => instance!.collapse()).not.toThrow();
-      expect(container.classList.contains('h-48')).toBe(true);
+      expect(container.classList.contains('start-map')).toBe(true);
       expect(instance!.isExpanded()).toBe(false);
     });
 
@@ -796,8 +775,7 @@ describe('SummaryMap fullscreen toggle', () => {
       ) as HTMLElement;
       expandBtn.click();
 
-      expect(container.classList.contains('fixed')).toBe(true);
-      expect(container.classList.contains('inset-0')).toBe(true);
+      expect(container.classList.contains('is-full')).toBe(true);
     });
 
     // Why: Tapping the collapse button must exit fullscreen
@@ -814,8 +792,8 @@ describe('SummaryMap fullscreen toggle', () => {
       ) as HTMLElement;
       collapseBtn.click();
 
-      expect(container.classList.contains('fixed')).toBe(false);
-      expect(container.classList.contains('h-48')).toBe(true);
+      expect(container.classList.contains('is-full')).toBe(false);
+      expect(container.classList.contains('start-map')).toBe(true);
     });
 
     // Why: Visual feedback — expand button hides in fullscreen, collapse button shows

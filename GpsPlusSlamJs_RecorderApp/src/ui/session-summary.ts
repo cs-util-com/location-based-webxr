@@ -116,17 +116,12 @@ let cachedElements: {
   images: HTMLElement;
   depthSamples: HTMLElement;
   failedWrites: HTMLElement | null;
-  errors: HTMLElement;
   firstGps: HTMLElement;
   lastGps: HTMLElement;
   distance: HTMLElement;
-  btnNewRecording: HTMLButtonElement;
-  btnViewLogs: HTMLButtonElement | null;
   mapContainer: HTMLElement | null;
   zipSize: HTMLElement | null;
   zipFiles: HTMLElement | null;
-  btnShare: HTMLButtonElement | null;
-  footnote: HTMLElement | null;
 } | null = null;
 
 /** Track active map instance for cleanup */
@@ -171,10 +166,9 @@ function formatSummaryDistance(meters: number): string {
   return formatDistance(meters, { kmDecimals: 2 });
 }
 
-/**
- * Format errors list for display.
- */
-/** Render the printed-code block, or hide it when nothing was seen. */
+/** Render the printed-code block, or hide it when nothing was seen. A code
+ *  that was declined, or has to be scanned again, opens the details: the
+ *  person is still on site. */
 function renderQrAnchors(
   outcomes: readonly QrAnchorOutcome[] | undefined
 ): void {
@@ -188,13 +182,22 @@ function renderQrAnchors(
   }
   block.classList.remove('hidden');
   body.textContent = lines;
+  if (outcomes?.some((o) => !o.written || o.headingUncertain)) {
+    document.getElementById('summary-details')?.setAttribute('open', '');
+  }
 }
 
-function formatErrors(errors: string[]): string {
-  if (errors.length === 0) {
-    return 'No errors';
-  }
-  return errors.map((e) => `• ${e}`).join('\n');
+/** The errors, or no block at all: a clean recording says nothing. Writes that
+ *  failed are told here even when no error line names them. */
+function renderErrors(errors: readonly string[], failedWrites: number): void {
+  const block = document.getElementById('summary-errors-block');
+  const body = getRequiredElement('summary-errors');
+  const lines =
+    errors.length === 0 && failedWrites > 0
+      ? [`${failedWrites} write${failedWrites === 1 ? '' : 's'} failed`]
+      : errors;
+  block?.classList.toggle('hidden', lines.length === 0);
+  body.textContent = lines.map((e) => `• ${e}`).join('\n');
 }
 
 /**
@@ -256,7 +259,7 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
   const images = getRequiredElement('summary-images');
   const depthSamples = getRequiredElement('summary-depth-samples');
   const failedWrites = document.getElementById('summary-failed-writes');
-  const errors = getRequiredElement('summary-errors');
+  getRequiredElement('summary-errors');
   const firstGps = getRequiredElement('summary-first-gps');
   const lastGps = getRequiredElement('summary-last-gps');
   const distance = getRequiredElement('summary-distance');
@@ -275,7 +278,6 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
   const btnShare = document.getElementById(
     'btn-share-session'
   ) as HTMLButtonElement | null;
-  const footnote = document.getElementById('summary-footnote');
 
   cachedElements = {
     panel,
@@ -285,17 +287,12 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
     images,
     depthSamples,
     failedWrites,
-    errors,
     firstGps,
     lastGps,
     distance,
-    btnNewRecording,
-    btnViewLogs,
     mapContainer,
     zipSize,
     zipFiles,
-    btnShare,
-    footnote,
   };
 
   // One listener for the zip button; what a tap does (share or retry)
@@ -338,26 +335,12 @@ export function showSessionSummary(data: SessionSummaryData): void {
   cachedElements.images.textContent = String(data.imageCount);
   cachedElements.depthSamples.textContent = String(data.depthSampleCount);
 
-  // Display failed write count
+  const failedWrites = data.failedWriteCount ?? 0;
   if (cachedElements.failedWrites) {
-    const failedCount = data.failedWriteCount ?? 0;
-    cachedElements.failedWrites.textContent = String(failedCount);
-
-    // Add warning class if there are failed writes
-    // Also manage bg-gray-700/50 to avoid CSS specificity issues (no !important needed)
-    const parentRow = cachedElements.failedWrites.closest('.summary-row');
-    if (parentRow) {
-      if (failedCount > 0) {
-        parentRow.classList.add('warning');
-        parentRow.classList.remove('bg-gray-700/50');
-      } else {
-        parentRow.classList.remove('warning');
-        parentRow.classList.add('bg-gray-700/50');
-      }
-    }
+    cachedElements.failedWrites.textContent = String(failedWrites);
   }
-
-  cachedElements.errors.textContent = formatErrors(data.errors);
+  document.getElementById('summary-details')?.removeAttribute('open');
+  renderErrors(data.errors, failedWrites);
   renderQrAnchors(data.qrAnchors);
   renderSummaryMeasurements(data.measurements);
   cachedElements.firstGps.textContent = formatGps(data.firstGps);
@@ -366,8 +349,8 @@ export function showSessionSummary(data: SessionSummaryData): void {
     data.totalDistanceMeters
   );
 
-  // The zip tiles, the Share button and the footnote are drawn by
-  // renderSessionExport from the store: the zip is built after this shows.
+  // The zip's numbers are drawn by renderSessionExport and the actions by
+  // ui/end-page.ts, both from the store: the zip is built after this shows.
 
   // Create summary map with GPS paths
   if (cachedElements.mapContainer) {
@@ -396,7 +379,7 @@ export function showSessionSummary(data: SessionSummaryData): void {
     } else {
       log.debug('No GPS data for summary map');
       const fallbackDiv = document.createElement('div');
-      fallbackDiv.className = 'text-gray-500 text-center py-4';
+      fallbackDiv.className = 'end-empty';
       fallbackDiv.textContent = 'No GPS path recorded';
       cachedElements.mapContainer.replaceChildren(fallbackDiv);
     }
@@ -431,25 +414,14 @@ export async function shareSessionZip(
 }
 
 /**
- * Draw the zip state (tiles, Share or Retry button, footnote, New Recording
- * availability) from the store-derived view. Before initSessionSummary it
- * does nothing: the store follower may fire first.
+ * Draw the zip's numbers from the store-derived view. Before
+ * initSessionSummary it does nothing: the store follower may fire first.
  */
 export function renderSessionExport(view: SessionExportView): void {
   if (!cachedElements) return;
-  const { zipSize, zipFiles, btnShare, footnote, btnNewRecording } =
-    cachedElements;
+  const { zipSize, zipFiles } = cachedElements;
   if (zipSize) zipSize.textContent = view.zipSize;
   if (zipFiles) zipFiles.textContent = view.zipFiles;
-  if (btnShare) {
-    btnShare.classList.toggle('hidden', view.share.hidden);
-    btnShare.toggleAttribute('disabled', view.share.disabled);
-    btnShare.setAttribute('aria-busy', view.share.busy ? 'true' : 'false');
-    btnShare.textContent = view.share.label;
-  }
-  if (footnote) footnote.textContent = view.footnote;
-  btnNewRecording.toggleAttribute('disabled', view.newRecordingDisabled);
-  btnNewRecording.textContent = view.newRecordingLabel;
   if (view.qrAnchors !== null) renderQrAnchors(view.qrAnchors);
 }
 

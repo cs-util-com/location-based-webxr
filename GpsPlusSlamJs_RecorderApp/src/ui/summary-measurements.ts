@@ -43,17 +43,17 @@ const writer = (): ((text: string) => Promise<void>) | undefined => {
 function itemElement(item: MeasurementListItem, index: number): HTMLElement {
   const element = document.createElement('li');
   const head = document.createElement('div');
-  head.className = 'flex justify-between gap-3 text-sm text-white';
+  head.className = 'start-line';
   const title = document.createElement('span');
   title.textContent = `${index + 1}. ${item.title}`;
   const value = document.createElement('span');
-  value.className = 'font-bold whitespace-nowrap';
+  value.className = 'end-measure';
   value.textContent = item.value ?? 'No size';
   head.append(title, value);
   element.append(head);
   for (const detail of item.details) {
     const line = document.createElement('div');
-    line.className = 'text-xs text-gray-400';
+    line.className = 'end-note';
     line.textContent = detail;
     element.append(line);
   }

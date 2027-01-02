@@ -56,6 +56,8 @@ vi.mock('../ui/session-summary', () => ({
   shareSessionZip: vi.fn(),
 }));
 
+vi.mock('../ui/end-page', () => ({ wireEndPage: vi.fn() }));
+
 vi.mock('../ui/log-panel', () => ({
   initLogPanel: vi.fn(),
   showLogPanel: vi.fn(),
@@ -90,6 +92,7 @@ vi.mock('../ui/replay-ui', () => ({
   initReplayUI: vi.fn(),
   updateReplayProgress: vi.fn(),
   showReplayControls: vi.fn(),
+  hideReplayControls: vi.fn(),
   updatePlayPauseButton: vi.fn(),
   updateCameraModeButton: vi.fn(),
 }));

@@ -296,17 +296,31 @@ body {
   flex: 1 1 auto;
 }
 
-/* [BEHAVIORAL] Over the session summary (z 50) the HUD and its menu stay
-   usable, and the summary starts under the folded pill. */
-#app:has(> #session-summary-panel:not(.hidden)) > #hud {
+/* [BEHAVIORAL] With its menu (debug mode only) the HUD stays usable over the
+   page after a recording (z 50), which then starts under the folded pill.
+   Without it, that page covers the HUD and its status, which is not its. */
+#app:has(> #session-summary-panel:not(.hidden)) > #hud:has(.has-more) {
   z-index: 55;
 }
 #app:has(> #session-summary-panel:not(.hidden)) .hud-pill.is-open {
   background: rgb(12 16 22 / 97%);
 }
-#session-summary-panel {
+#app:has(.hud-pill.has-more) > #session-summary-panel {
   padding-top: calc(var(--hud-pill-bottom, 0px) + 12px);
-  padding-bottom: 1rem;
+}
+
+/* The way back from a recording in 3D to the page after it. */
+.replay-back {
+  display: block;
+  min-height: 44px;
+  margin-bottom: 0.5rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 70%);
+  font-weight: 600;
+}
+.replay-back.hidden {
+  display: none;
 }
 
 @keyframes hud-pulse {
@@ -401,16 +415,6 @@ body {
 .log-entry-error {
   color: #f87171;
   background: rgb(248 113 113 / 15%);
-}
-
-/* --- Warning state for summary rows (Issue #1 Part B) [VISUAL] ---
-   Class name .summary-row.warning is a JS contract (session-summary.ts). */
-.summary-row.warning {
-  background: rgb(251 191 36 / 20%);
-  border: 1px solid #fbbf24;
-}
-.summary-row.warning .text-gray-400 {
-  color: #fbbf24;
 }
 
 /* --- Controls & Replay controls overlays [BEHAVIORAL] ---

@@ -89,10 +89,12 @@ export function showReplayControls(): void {
   hide('controls');
 }
 
-/** Hide replay playback controls and color legend. */
+/** Hide replay playback controls and color legend; the recording controls get
+ *  their place back. */
 export function hideReplayControls(): void {
   hide('replay-controls');
   hide('replay-legend');
+  show('controls');
 }
 
 /** Update progress display. */

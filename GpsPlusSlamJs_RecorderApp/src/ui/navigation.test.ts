@@ -279,6 +279,7 @@ describe('Screen Navigation (Phase 2)', () => {
         onCloseModal: () => {},
         onBackToSetup: () => {},
         onBackFromSummary: () => {},
+        onBackFromReplay: () => {},
         onBackDuringRecording: () => {},
       },
       store
@@ -355,6 +356,7 @@ describe('Screen Navigation (Phase 2)', () => {
         onCloseModal: vi.fn(),
         onBackToSetup: vi.fn(),
         onBackFromSummary: vi.fn(),
+        onBackFromReplay: vi.fn(),
         onBackDuringRecording: vi.fn(),
       };
     }
@@ -470,6 +472,24 @@ describe('Screen Navigation (Phase 2)', () => {
       expect(cbs.onCloseModal).not.toHaveBeenCalled();
     });
 
+    // Why: the 3D view was opened from the summary, which still holds the
+    // data of the recording. Back from there must never end at the start.
+    it('leads back from the 3D view to the summary, and from there on', () => {
+      const cbs = createCallbacks();
+      initNavigation(cbs, store);
+      replaceScreenState('summary');
+      pushScreenState('replay');
+
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      expect(cbs.onBackFromReplay).toHaveBeenCalledOnce();
+      expect(cbs.onBackFromSummary).not.toHaveBeenCalled();
+      expect(getCurrentScreen()).toBe('summary');
+
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      expect(cbs.onBackFromSummary).toHaveBeenCalledOnce();
+      expect(cbs.onBackFromReplay).toHaveBeenCalledOnce();
+    });
+
     // Why: summary back should clean up the AR history entry so the
     // history stack is clean after returning to setup.
     it('should replaceState with setup when going back from summary', () => {
@@ -494,6 +514,7 @@ describe('Screen Navigation (Phase 2)', () => {
         onCloseModal: vi.fn(),
         onBackToSetup: vi.fn(),
         onBackFromSummary: vi.fn(),
+        onBackFromReplay: vi.fn(),
         onBackDuringRecording: vi.fn(),
       };
       initNavigation(cbs, store);
@@ -522,6 +543,7 @@ describe('Screen Navigation (Phase 2)', () => {
         onCloseModal: vi.fn(),
         onBackToSetup: vi.fn(),
         onBackFromSummary: vi.fn(),
+        onBackFromReplay: vi.fn(),
         onBackDuringRecording: vi.fn(),
       };
       initNavigation(cbs, store);
@@ -598,6 +620,7 @@ describe('Screen Navigation (Phase 2)', () => {
         onCloseModal: vi.fn(),
         onBackToSetup: vi.fn(),
         onBackFromSummary: vi.fn(),
+        onBackFromReplay: vi.fn(),
         onBackDuringRecording: vi.fn(),
       };
     }
@@ -699,6 +722,7 @@ describe('Screen Navigation (Phase 2)', () => {
           onCloseModal: () => {},
           onBackToSetup: () => {},
           onBackFromSummary: () => {},
+          onBackFromReplay: () => {},
           onBackDuringRecording: () => {},
         },
         storeGetter
@@ -731,6 +755,7 @@ describe('Screen Navigation (Phase 2)', () => {
           onCloseModal: () => {},
           onBackToSetup: () => {},
           onBackFromSummary: () => {},
+          onBackFromReplay: () => {},
           onBackDuringRecording: () => {},
         },
         storeGetter
@@ -754,6 +779,7 @@ describe('Screen Navigation (Phase 2)', () => {
           onCloseModal: () => {},
           onBackToSetup: () => {},
           onBackFromSummary: () => {},
+          onBackFromReplay: () => {},
           onBackDuringRecording: () => {},
         },
         directStore
@@ -781,6 +807,7 @@ describe('leaveFor', () => {
     onCloseModal: vi.fn(),
     onBackToSetup: vi.fn(),
     onBackFromSummary: vi.fn(),
+    onBackFromReplay: vi.fn(),
     onBackDuringRecording: vi.fn(),
   };
   const replace = vi.fn();

@@ -19,7 +19,8 @@
  * - `delivered` is set only on a `ready` zip (it left the page, or was
  *   written to the picked save file), and only by a delivery naming its
  *   session; a new packaging clears it. `shared` is set with it when it left
- *   by the Share button.
+ *   by the Share button. `doubted` takes nothing of that back: it says that
+ *   the written file did not prove to be whole.
  * Anything else is ignored, never thrown, so a late or malformed action
  * cannot break the summary.
  *
@@ -64,6 +65,8 @@ export interface SessionExportState {
   delivered: boolean;
   /** It left by the Share button, which proves nothing about the file. */
   shared: boolean;
+  /** The file it was written to did not prove to hold all of it. */
+  doubted: boolean;
 }
 
 const initialState: SessionExportState = {
@@ -79,6 +82,7 @@ const initialState: SessionExportState = {
   error: null,
   delivered: false,
   shared: false,
+  doubted: false,
 };
 
 const isCount = (n: unknown): n is number =>
@@ -122,6 +126,7 @@ const sessionExportSlice = createSlice({
       state.error = null;
       state.delivered = false;
       state.shared = false;
+      state.doubted = false;
     },
     packagingProgressed(
       state,
@@ -190,6 +195,10 @@ const sessionExportSlice = createSlice({
       state.delivered = true;
       state.shared = true;
     },
+    /** The browser kept its copy, because the written file is not proven. */
+    zipDoubted(state, action: PayloadAction<string>) {
+      if (isReadyZipOf(state, action.payload)) state.doubted = true;
+    },
   },
 });
 
@@ -203,6 +212,7 @@ export const {
   zipExtended,
   zipDelivered,
   zipShared,
+  zipDoubted,
 } = sessionExportSlice.actions;
 export const sessionExportReducer = sessionExportSlice.reducer;
 

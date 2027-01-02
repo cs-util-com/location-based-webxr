@@ -54,6 +54,7 @@ vi.mock('./replay-mode', () => ({
 vi.mock('../ui/replay-ui', () => ({
   updateReplayProgress: vi.fn(),
   showReplayControls: vi.fn(),
+  hideReplayControls: vi.fn(),
   updatePlayPauseButton: vi.fn(),
   updateCameraModeButton: vi.fn(),
 }));
@@ -119,6 +120,7 @@ vi.mock('gps-plus-slam-app-framework/utils/logger', () => ({
 
 import { createReplayHandlers, type ReplayHandlers } from './replay-handlers';
 import {
+  hideReplayControls,
   showReplayControls,
   updatePlayPauseButton,
   updateCameraModeButton,
@@ -292,6 +294,50 @@ describe('startReplayForEntry', () => {
 // ============================================================================
 // handleReplayPlayPause
 // ============================================================================
+
+/** Why these tests matter: the end page lies over this replay. A start that
+ *  fails must leave that page alone, and the way back must leave nothing of
+ *  the replay on it. */
+describe('startReplayOfZip', () => {
+  const zip = new Blob([new Uint8Array([7, 8, 9])]);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.body.innerHTML = '<div id="app"></div>';
+    mockStartReplayMode.mockResolvedValue(mockReplayController);
+  });
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('replays the bytes of that zip without touching the start screen', async () => {
+    const handlers = createReplayHandlers();
+    await expect(handlers.startReplayOfZip(zip)).resolves.toBe(true);
+    const [bytes] = mockStartReplayMode.mock.calls[0] as [Uint8Array];
+    expect([...bytes]).toEqual([7, 8, 9]);
+    expect(showReplayControls).toHaveBeenCalledOnce();
+    expect(mockReplayController.play).toHaveBeenCalledWith(1);
+    expect(hideSetupModal).not.toHaveBeenCalled();
+  });
+
+  it('says no for one that cannot be opened, and shows no other screen', async () => {
+    mockStartReplayMode.mockRejectedValueOnce(new Error('not a zip'));
+    const handlers = createReplayHandlers();
+    await expect(handlers.startReplayOfZip(zip)).resolves.toBe(false);
+    expect(showReplayControls).not.toHaveBeenCalled();
+    expect(showSetupModal).not.toHaveBeenCalled();
+  });
+
+  it('takes everything down on leaving, and can start again', async () => {
+    const handlers = createReplayHandlers();
+    await handlers.startReplayOfZip(zip);
+    handlers.leave();
+    expect(mockReplayController.dispose).toHaveBeenCalledOnce();
+    expect(hideReplayControls).toHaveBeenCalledOnce();
+    await expect(handlers.startReplayOfZip(zip)).resolves.toBe(true);
+    expect(mockStartReplayMode).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('handleReplayPlayPause', () => {
   // Why: When no controller exists, play/pause should be a no-op.

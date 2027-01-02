@@ -10,8 +10,10 @@
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { createSlice } from '@reduxjs/toolkit';
 
-/** Application screen states for history-based navigation. */
-export type AppScreen = 'setup' | 'ar' | 'recording' | 'summary';
+/** Application screen states for history-based navigation. `replay` is the 3D
+ *  view opened from the summary, which waits behind it; a replay opened from
+ *  the start screen has no screen of its own. */
+export type AppScreen = 'setup' | 'ar' | 'recording' | 'summary' | 'replay';
 
 export interface RoutingState {
   currentScreen: AppScreen;

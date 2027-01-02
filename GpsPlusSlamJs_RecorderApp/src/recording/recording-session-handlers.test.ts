@@ -1885,6 +1885,22 @@ describe('handleStopRecording', () => {
       await expect(released).resolves.toEqual({ kind: 'released' });
     });
 
+    // Why: a file that is not proven whole must not count as saved on the end
+    // page, or the person would leave without a second copy.
+    it.each([
+      ['released', false],
+      ['refused', true],
+    ])('notes a doubt only when the release was %s', async (kind, doubted) => {
+      mockReleaseRecordingFolder.mockResolvedValueOnce({
+        kind,
+        reason: 'unproven',
+      });
+      await stopWith({ size: 9, lastModified: 7 });
+      await new Promise((resolve) => setTimeout(resolve));
+      const { sessionExport } = deps.getStore().getState();
+      expect(sessionExport).toMatchObject({ delivered: true, doubted });
+    });
+
     it.each([
       ['another size was read back', { size: 8, lastModified: 7 }],
       ['no file was chosen', null],
@@ -1920,6 +1936,7 @@ describe('handleStopRecording', () => {
   // Between the two writes the browser copy is what a damaged zip is made
   // whole from, so its release has to wait for the end of that job.
   describe('with the exact photo positions switched on', () => {
+    const handOverScan = vi.fn();
     const job = { skip: vi.fn(), end: vi.fn(), settled: Promise.resolve() };
     /** Ends the job of the test. */
     let settle = (): void => {};
@@ -1936,6 +1953,7 @@ describe('handleStopRecording', () => {
       handlers = createRecordingSessionHandlers({
         ...deps,
         startPhotoPositions,
+        handOverScan,
       });
       await handlers.handleStartRecording();
       mockGetSaveFileHandle.mockReturnValue(handle);
@@ -1955,6 +1973,56 @@ describe('handleStopRecording', () => {
     });
     afterEach(() => {
       mockGetSaveFileHandle.mockReturnValue(null);
+    });
+
+    // Why: the splat page must get the zip as it is at the end, and never one
+    // whose release the job did not ask for: that one may not be whole.
+    it('hands over the zip with the positions in it, after the job', async () => {
+      mockReleaseRecordingFolder.mockResolvedValueOnce({ kind: 'released' });
+      const handle = picked({ size: 9, lastModified: 7 });
+      await stopWith(handle);
+      const request = startPhotoPositions.mock.calls[0]![0];
+      const extended = new File(['zip-bytes, positions'], 'picked.zip');
+      request.onAdded(extended, 3);
+      await request.release(extended.size);
+      expect(handOverScan).not.toHaveBeenCalled();
+      settle();
+      await vi.waitFor(() => expect(handOverScan).toHaveBeenCalledOnce());
+      const [written, released] = handOverScan.mock.calls[0]!;
+      expect(written).toMatchObject({
+        handle,
+        blob: extended,
+        size: extended.size,
+      });
+      await expect(released).resolves.toEqual({ kind: 'released' });
+    });
+
+    it('hands nothing over when the job ended without the release', async () => {
+      await stopWith(picked({ size: 9, lastModified: 7 }));
+      settle();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(handOverScan).not.toHaveBeenCalled();
+    });
+
+    // Why: the summary may be left while the job ends. Its zip is then
+    // nobody's, and must not be offered on the next recording's page.
+    it('hands nothing over once the recording was left', async () => {
+      mockReleaseRecordingFolder.mockResolvedValueOnce({ kind: 'released' });
+      await stopWith(picked({ size: 9, lastModified: 7 }));
+      await startPhotoPositions.mock.calls[0]![0].release(9);
+      handlers.cleanupForNewRecording();
+      settle();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(handOverScan).not.toHaveBeenCalled();
+    });
+
+    // Why: the 3D view opens exactly the recording on the page, or nothing.
+    it('gives the kept zip only for the recording it belongs to', async () => {
+      const name = await stopWith(picked({ size: 9, lastModified: 7 }));
+      expect(handlers.keptZipOf(name)).toBe(zip);
+      expect(handlers.keptZipOf('another')).toBeNull();
+      handlers.cleanupForNewRecording();
+      expect(handlers.keptZipOf(name)).toBeNull();
     });
 
     it('starts them on the written zip and holds the release back until they say so', async () => {

@@ -208,6 +208,9 @@ export interface RecordingSessionHandlers {
    * packaging. Does nothing while a zip is being built.
    */
   handleSharePressed(): Promise<void>;
+  /** The finished zip of that recording, or null: not built yet, or gone with
+   *  the next recording. */
+  keptZipOf(sessionName: string | null): Blob | null;
 
   /**
    * True for the whole Stop teardown. `isRecording` stays true after Stop
@@ -860,6 +863,11 @@ export function createRecordingSessionHandlers(
     }
   }
 
+  function keptZipOf(sessionName: string | null): Blob | null {
+    const kept = runtime.keptZip;
+    return kept?.sessionName === sessionName ? kept.blob : null;
+  }
+
   async function endPhotoPositions(): Promise<void> {
     const job = runtime.photoPositions;
     if (job === null) return;
@@ -936,6 +944,7 @@ export function createRecordingSessionHandlers(
     handleStopRecording,
     handleBackDuringRecording,
     handleSharePressed,
+    keptZipOf,
     isStopInProgress: () => stopInFlight !== null,
     getCurrentSessionName: () => runtime.currentSessionName,
     getPerfSampleWindow: () => runtime.perfSamples,

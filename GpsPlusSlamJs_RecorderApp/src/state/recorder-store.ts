@@ -52,6 +52,7 @@ import {
   sessionExportReducer,
   type SessionExportState,
 } from './session-export-slice';
+import { endPageReducer, type EndPageState } from './end-page-slice';
 import {
   photoPositionsReducer,
   type PhotoPositionsState,
@@ -113,6 +114,7 @@ export interface CombinedRootState extends LibraryRootState {
   sessionExport: SessionExportState;
   photoPositions: PhotoPositionsState;
   scanHandover: ScanHandoverState;
+  endPage: EndPageState;
   recordingSize: RecordingSizeState;
   unfinishedSheet: UnfinishedSheetState;
   startScreen: StartScreenState;
@@ -287,6 +289,9 @@ export function createRecorderStore(
       // The way of a finished scan to the page that makes its splat; not
       // persisted either.
       scanHandover: scanHandoverReducer,
+      // What a tap on the page after the recording has started; not persisted
+      // either.
+      endPage: endPageReducer,
       // The bytes this recording has written; not persisted either (a
       // persisted count would be a file to count).
       recordingSize: recordingSizeReducer,

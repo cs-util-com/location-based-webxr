@@ -11,7 +11,7 @@
  * (`gps-plus-slam-app-framework/visualization/summary-map-shell`): the map,
  * the basemap, the shared trajectory layers, the fullscreen toggle and the
  * cleanup. This file is what the RECORDER adds to it: its reference-point
- * markers, its Tailwind classes, and centring on the final position.
+ * markers, its CSS classes, and centring on the final position.
  */
 
 import type {
@@ -80,14 +80,11 @@ export const FUSED_PATH_COLOR = VIS_COLORS.FUSED_VIO.css;
 export const REF_POINT_COLOR = VIS_COLORS.CURRENT_REF_POINT.css;
 export const ALIGNMENT_SNAPSHOT_COLOR = VIS_COLORS.ALIGNMENT_SNAPSHOT.css;
 
-/** The recorder's fullscreen toggle, in its Tailwind utilities. */
+/** The fullscreen toggle, in the classes of `styles/end-page.css`. */
 const FULLSCREEN = {
-  /** Added in fullscreen mode. */
-  expandedClasses: ['fixed', 'inset-0', 'z-[60]'],
-  /** Removed in fullscreen mode (restored on collapse). */
-  inlineClasses: ['h-48', 'rounded-lg'],
-  buttonClassName:
-    'absolute top-2 right-2 z-10 bg-black/60 hover:bg-black/80 text-white rounded-lg w-9 h-9 flex items-center justify-center text-lg shadow-md transition-colors',
+  expandedClasses: ['is-full'],
+  inlineClasses: [],
+  buttonClassName: 'end-map-full',
   hiddenClass: 'hidden',
 } as const;
 

@@ -46,6 +46,7 @@ and prevents accidental page exits during recording.
   `onBackDuringRecording()` fire-and-forget; that callback owns showing the
   confirm dialog, stopping the recording if confirmed, and re-pushing the
   history entry if cancelled. Navigation deliberately re-pushes nothing itself.
+- **Back from the 3D view leads to the summary** it was opened from: the handler sets the screen to `summary` and calls `onBackFromReplay()`. The page's own way back is the same step (`history.back()`), so there is one path.
 - **Back from summary cleans the stack first:** the handler
   `history.replaceState({ screen: 'setup' })` _before_ calling
   `onBackFromSummary()`, so the soft reset does not leave a summary entry behind.
@@ -69,6 +70,8 @@ Stop Recording         | replaceScreenState('summary') | replace with {screen: '
 Soft Reset (New Rec.)  | replaceScreenState('setup')   | replace with {screen: 'setup'}
 Back from AR           | (popstate handler)            | → onBackToSetup
 Back during Recording  | (popstate handler)            | → onBackDuringRecording (confirm)
+Show in 3D             | pushScreenState('replay')     | push {screen: 'replay'}
+Back from the 3D view  | (popstate handler)            | screen summary → onBackFromReplay
 Back from Summary      | (popstate handler)            | replaceState(setup) → onBackFromSummary
 Open ref-point picker  | pushModalState()              | push {modal: 'ref-point'}
 Close picker (confirm) | popModalState()               | pop via history.back() (guarded)
@@ -90,6 +93,7 @@ initNavigation(
     onCloseModal: () => closeModal(),
     onBackToSetup: () => showSetup(),
     onBackFromSummary: () => resetApp(),
+    onBackFromReplay: () => endReplay(),
     onBackDuringRecording: () => showConfirmDialog(),
   },
   () => store

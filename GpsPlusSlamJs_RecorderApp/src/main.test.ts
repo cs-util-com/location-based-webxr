@@ -419,6 +419,7 @@ const { navigation } = vi.hoisted(() => {
   const navigation: { onBackToSetup?: () => void } = {};
   return { navigation };
 });
+vi.mock('./ui/end-page', () => ({ wireEndPage: vi.fn() }));
 vi.mock('./ui/navigation', () => ({
   initNavigation: (handlers: { onBackToSetup: () => void }) => {
     navigation.onBackToSetup = handlers.onBackToSetup;
@@ -427,6 +428,7 @@ vi.mock('./ui/navigation', () => ({
   enableBeforeUnloadWarning: vi.fn(),
   disableBeforeUnloadWarning: vi.fn(),
   pushScreenState: vi.fn(),
+  leaveFor: vi.fn(),
   replaceScreenState: vi.fn(),
 }));
 

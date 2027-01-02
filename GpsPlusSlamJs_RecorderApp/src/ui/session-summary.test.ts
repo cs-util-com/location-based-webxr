@@ -48,7 +48,6 @@ import {
 } from './session-summary.js';
 import { describeSessionExport } from './session-export-view';
 import {
-  packagingFailed,
   packagingProgressed,
   packagingStarted,
   packagingSucceeded,
@@ -87,8 +86,10 @@ function setupSummaryDOM(): void {
       <div id="summary-ref-points"></div>
       <div id="summary-images"></div>
       <div id="summary-depth-samples"></div>
-      <div class="summary-row"><div id="summary-failed-writes"></div></div>
-      <div id="summary-errors"></div>
+      <div id="summary-failed-writes"></div>
+      <div id="summary-errors-block"><div id="summary-errors"></div></div>
+      <details id="summary-details"></details>
+      <div id="summary-qr-anchors-block"><pre id="summary-qr-anchors"></pre></div>
       <div id="summary-first-gps"></div>
       <div id="summary-last-gps"></div>
       <div id="summary-distance"></div>
@@ -96,7 +97,6 @@ function setupSummaryDOM(): void {
       <div id="summary-zip-files"></div>
       <button id="btn-share-session"></button>
       <button id="btn-new-recording"></button>
-      <p id="summary-footnote"></p>
       <button id="btn-view-logs"></button>
       <div id="summary-map-container"></div>
     </div>
@@ -228,12 +228,38 @@ describe('Session Summary Panel', () => {
       expect(errorsEl?.textContent).toContain('Image write failed');
     });
 
-    it('should display "No errors" when error list is empty', () => {
-      // Why: Positive confirmation that session was clean
+    it('says nothing of errors when there are none', () => {
+      // Why: "No errors" in red under a warning title reads as a problem.
+      showSessionSummary(sampleData);
+      const block = document.getElementById('summary-errors-block');
+      expect(block?.classList.contains('hidden')).toBe(false);
       showSessionSummary({ ...sampleData, errors: [] });
+      expect(block?.classList.contains('hidden')).toBe(true);
+      expect(block?.textContent).toBe('');
+    });
 
-      const errorsEl = document.getElementById('summary-errors');
-      expect(errorsEl?.textContent).toMatch(/no errors|none|0 errors/i);
+    // Why: a code that was declined looks like one never seen in the zip, and
+    // only on site can it be scanned again. Folded away, nobody would know.
+    it('opens the details for a printed code that needs another look', () => {
+      const code = {
+        text: 'x',
+        id: 'abcdef12',
+        written: true,
+        detail: '',
+        sightingCount: 2,
+      };
+      const details = document.getElementById('summary-details')!;
+      showSessionSummary({ ...sampleData, qrAnchors: [code] });
+      expect(details.hasAttribute('open')).toBe(false);
+      for (const bad of [
+        { ...code, written: false },
+        { ...code, headingUncertain: true },
+      ]) {
+        showSessionSummary({ ...sampleData, qrAnchors: [code, bad] });
+        expect(details.hasAttribute('open')).toBe(true);
+        showSessionSummary({ ...sampleData, qrAnchors: [] });
+        expect(details.hasAttribute('open')).toBe(false);
+      }
     });
 
     it('should display first and last GPS coordinates', () => {
@@ -422,8 +448,8 @@ describe('Session Summary - Failed Write Count', () => {
     expect(failedWritesEl?.textContent).toMatch(/0|none|no failed/i);
   });
 
-  it('should highlight failed writes row when count is greater than zero', () => {
-    // Why: Visual emphasis helps user notice the problem
+  it('tells failed writes outside the folded details, also without an error line', () => {
+    // Why: folded away, a recording with gaps would look complete.
     initSessionSummary({ onNewRecording: vi.fn() });
 
     showSessionSummary({
@@ -440,12 +466,9 @@ describe('Session Summary - Failed Write Count', () => {
       failedWriteCount: 3,
     });
 
-    const failedWritesEl = document.getElementById('summary-failed-writes');
-    // Parent row should have warning/error styling
-    expect(
-      failedWritesEl?.closest('.summary-row')?.classList.contains('warning') ||
-        failedWritesEl?.classList.contains('warning')
-    ).toBe(true);
+    const block = document.getElementById('summary-errors-block');
+    expect(block?.classList.contains('hidden')).toBe(false);
+    expect(block?.textContent).toContain('3 writes failed');
   });
 });
 
@@ -526,58 +549,6 @@ describe('Session Summary - ZIP Stats Display', () => {
     const zipSizeEl = document.getElementById('summary-zip-size');
     expect(zipSizeEl?.textContent).toMatch(/50\.0\s*KB/);
   });
-
-  // Why (async-ui in-progress state): while packaging, the zip button is
-  // visibly busy and not tappable, New Recording is disabled, and the
-  // footnote asks the user to keep the page open.
-  it('shows a busy, disabled zip button and disables New Recording while packaging', () => {
-    showSessionSummary(baseSummaryData);
-    renderSessionExport(
-      describeSessionExport(
-        exportState(
-          startedExport,
-          packagingProgressed({ filesDone: 2, filesTotal: 9 })
-        )
-      )
-    );
-    const share = document.getElementById(
-      'btn-share-session'
-    ) as HTMLButtonElement;
-    expect(share.classList.contains('hidden')).toBe(false);
-    expect(share.disabled).toBe(true);
-    expect(share.getAttribute('aria-busy')).toBe('true');
-    expect(share.textContent).toBe('Packaging 2 / 9 files…');
-    expect(
-      (document.getElementById('btn-new-recording') as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
-    expect(document.getElementById('summary-footnote')?.textContent).toContain(
-      'Keep this page open'
-    );
-  });
-
-  // Why (async-ui failure state): a failed zip turns the button into an
-  // enabled retry and names the reason; New Recording is usable again.
-  it('turns the zip button into Retry and names the reason when packaging failed', () => {
-    showSessionSummary(baseSummaryData);
-    renderSessionExport(
-      describeSessionExport(
-        exportState(startedExport, packagingFailed({ error: 'disk full' }))
-      )
-    );
-    const share = document.getElementById(
-      'btn-share-session'
-    ) as HTMLButtonElement;
-    expect(share.disabled).toBe(false);
-    expect(share.textContent).toContain('Retry packaging');
-    expect(document.getElementById('summary-footnote')?.textContent).toContain(
-      'disk full'
-    );
-    expect(
-      (document.getElementById('btn-new-recording') as HTMLButtonElement)
-        .disabled
-    ).toBe(false);
-  });
 });
 
 describe('Session Summary - Share Session', () => {
@@ -655,40 +626,6 @@ describe('Session Summary - Share Session', () => {
         ?.classList.contains('toast-error')
     ).toBe(true);
     vi.unstubAllGlobals();
-  });
-
-  it('should show share button when the zip is ready', () => {
-    // Why: Share button only makes sense when there's data to share
-    showReadySummary();
-
-    const shareBtn = document.getElementById(
-      'btn-share-session'
-    ) as HTMLButtonElement;
-    expect(shareBtn).not.toBeNull();
-    expect(shareBtn.classList.contains('hidden')).toBe(false);
-  });
-
-  it('should hide share button when nothing is being packaged', () => {
-    // Why: No point sharing if there's no ZIP data
-    initSessionSummary({ onNewRecording: vi.fn() });
-    renderSessionExport(describeSessionExport(exportState()));
-    showSessionSummary({
-      duration: { startTime: 0, endTime: 60000 },
-      gpsEventCount: 0,
-      refPointCount: 0,
-      imageCount: 0,
-      depthSampleCount: 0,
-      errors: [],
-      qrAnchors: [],
-      firstGps: null,
-      lastGps: null,
-      totalDistanceMeters: 0,
-    });
-
-    const shareBtn = document.getElementById(
-      'btn-share-session'
-    ) as HTMLButtonElement;
-    expect(shareBtn.classList.contains('hidden')).toBe(true);
   });
 
   /** A touch device: what the share route is now gated on, on top of the

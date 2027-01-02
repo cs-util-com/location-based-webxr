@@ -15,6 +15,7 @@ Factory that creates replay handlers with their own private state.
 | Method                     | Signature                                             | Description                                                                                                                                                      |
 | -------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `startReplayForEntry`      | `(entry: SessionEntry, options?) => Promise<boolean>` | Replays a recording. `options`: `speedFactor` (1) and `ignoreLoopClosures` (false). False when it could not start: the start screen is back then. Never rejects. |
+| `startReplayOfZip`         | `(zip: Blob) => Promise<boolean>`                     | Replays the finished zip of the recording on the end page. False when it could not start; no other screen is touched then. Never rejects.                        |
 | `handleReplayPlayPause`    | `() => void`                                          | Toggles play/pause on the replay controller.                                                                                                                     |
 | `handleReplaySpeedChange`  | `(speed: number) => void`                             | Changes playback speed.                                                                                                                                          |
 | `handleReplayCameraToggle` | `() => void`                                          | Toggles orbit/FPS camera mode.                                                                                                                                   |
@@ -22,6 +23,7 @@ Factory that creates replay handlers with their own private state.
 | `setIsReplayMode`          | `(value: boolean) => void`                            | Sets replay mode flag.                                                                                                                                           |
 | `handleReplayMapToggle`    | `() => void`                                          | Lazily creates and toggles the 2D map.                                                                                                                           |
 | `reset`                    | `() => void`                                          | Clears all replay state.                                                                                                                                         |
+| `leave`                    | `() => void`                                          | `reset`, and the playback controls go off the page: the way back to the end page.                                                                                |
 
 ## Invariants & Assumptions
 
@@ -41,4 +43,4 @@ const started = await replay.startReplayForEntry(entry, {
 
 ## Tests
 
-- `replay-handlers.test.ts`: the start with its options, a failed start, every handler, and `handleReplayMapToggle` (lazy creation, toggle, guards, the overlay handed to the controller).
+- `replay-handlers.test.ts`: the start with its options, a failed start, a finished zip there and back, every handler, and `handleReplayMapToggle` (lazy creation, toggle, guards, the overlay handed to the controller).
