@@ -113,9 +113,13 @@ vec4 groundVaried( vec4 layer, vec2 p, float pick, vec2 dx, vec2 dy ) {
   vec2 uv = groundOnLayer( layer, p );
   vec2 gx = groundTurned( layer, dx );
   vec2 gy = groundTurned( layer, dy );
+  // Most of the ground lies in one cut alone, and is then read once.
+  float over = smoothstep( 0.3, 0.7, k - i );
+  if ( over >= 1.0 ) i += 1.0;
   vec4 a = textureGrad( groundNoise, uv + sin( vec2( 3.0, 7.0 ) * i ), gx, gy );
+  if ( over <= 0.0 || over >= 1.0 ) return a;
   vec4 b = textureGrad( groundNoise, uv + sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) ), gx, gy );
-  return mix( a, b, smoothstep( 0.3, 0.7, k - i ) );
+  return mix( a, b, over );
 }
 int groundKindAt( int value ) { return int( groundTones[ value ].w ); }
 
@@ -169,10 +173,18 @@ void groundNatural( inout vec3 paint, inout float land, vec2 uv, vec2 enu ) {
   float heightM = vNaturalGroundY + groundClimate.z;
   g.damp = clamp( 0.60 * vNaturalGround.w - 0.9 * smoothstep( 0.04, 0.25, g.steep )
     + 1.05 * ( g.broad.r - 0.5 ) + 0.55 * ( g.mid.r - 0.5 ) + 0.25 * ( g.small.r - 0.5 ), -1.0, 1.0 );
-  float beds = texture2D( groundNoise, vec2( ( heightM + 12.0 * g.mid.g ) / 250.0, dot( p, vec2( 0.7071 ) ) / 1700.0 ) ).g;
+  // Beds and runs, on slopes only: level rock lies within one bed.
   vec2 fall = normalize( up.xz + vec2( 1e-4, 0.0 ) );
-  float runs = texture2D( groundNoise, vec2( dot( p, vec2( fall.y, fall.x ) ) / 190.0, heightM / 1300.0 ) ).g;
-  g.rock = vec2( beds, runs );
+  vec2 bedUv = vec2( ( heightM + 12.0 * g.mid.g ) / 250.0, dot( p, vec2( 0.7071 ) ) / 1700.0 );
+  vec2 runUv = vec2( dot( p, vec2( fall.y, fall.x ) ) / 190.0, heightM / 1300.0 );
+  vec4 bedStep = vec4( dFdx( bedUv ), dFdy( bedUv ) );
+  vec4 runStep = vec4( dFdx( runUv ), dFdy( runUv ) );
+  g.rock = vec2( 0.5 );
+  float sloping = smoothstep( 0.01, 0.03, g.steep );
+  if ( sloping > 0.0 ) {
+    g.rock.x = mix( 0.5, textureGrad( groundNoise, bedUv, bedStep.xy, bedStep.zw ).g, sloping );
+    g.rock.y = mix( 0.5, textureGrad( groundNoise, runUv, runStep.xy, runStep.zw ).g, sloping );
+  }
 
   // FAR AWAY the filtered colours, which say by themselves how green they are.
   float greenness = clamp( ( paint.g - paint.b ) / max( paint.g, 0.01 ) * 1.6, 0.0, 1.0 ) * step( paint.r * 0.72, paint.g ) * land;

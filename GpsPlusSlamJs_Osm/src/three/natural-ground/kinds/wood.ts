@@ -7,7 +7,7 @@ import { glslRgb, tonesOf, type GroundKind } from "../kind.js";
 
 export const WOOD: GroundKind = {
   name: "wood",
-  tones: new Map(tonesOf({ wood: 0x5b6442 })),
+  tones: new Map(tonesOf({ wood: 0x52623c })),
   raggedM: 1.3,
   softM: 1.6,
   wear: 0.7,

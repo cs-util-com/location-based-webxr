@@ -37,8 +37,10 @@ ground around the surfaces in `kinds/`.
 - Textures: the far picture, the cells, the noise. One more than the painted
   ground of one look, as many as the one of several looks.
 - Every sample in a branch has its gradients or its level given.
-- Cost a pixel: up to 11 samples of the noise and 9 cells within about 200 m,
-  4 samples far away.
+- Cost a pixel: 7 to 14 samples of the noise and 9 cells within about 200 m.
+  Ground in one cut alone is read once, and beds only on slopes.
+- Measured with a software renderer at 1100 by 700 pixels, a view filled with
+  ground: 1.1 to 1.2 s a frame against 0.6 s painted. A phone is unmeasured.
 
 ## Tests
 
