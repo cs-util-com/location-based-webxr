@@ -37,7 +37,7 @@ export interface RoadHabits {
  * Coloured asphalt, as it looks after some years. Roads are drawn raw, so each
  * comes out lighter on the screen than its number.
  */
-export const LANE_RED: Rgb = 0x6a2c24;
+export const LANE_RED: Rgb = 0x6e342b;
 export const LANE_GREEN: Rgb = 0x284e32;
 export const LANE_BLUE: Rgb = 0x2b4c72;
 

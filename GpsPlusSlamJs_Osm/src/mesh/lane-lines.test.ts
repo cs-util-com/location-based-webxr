@@ -182,12 +182,13 @@ describe("addLaneLines", () => {
   // Why this test matters: a surface of setts or gravel has no paint, and a
   // road nobody knows the lanes of gets no guess.
   it("paints nothing where nothing is certain", () => {
-    for (const tags of [
+    const unsure: Record<string, string>[] = [
       { highway: "residential" },
       { highway: "residential", lanes: "2" },
       { lanes: "2", surface: "sett" },
       { lanes: "4", lane_markings: "no" },
-    ]) {
+    ];
+    for (const tags of unsure) {
       expect(paintAt([road(tags)]).faces).toEqual([]);
     }
   });

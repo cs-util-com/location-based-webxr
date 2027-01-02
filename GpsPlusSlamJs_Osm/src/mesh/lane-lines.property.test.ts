@@ -74,11 +74,11 @@ describe("addLaneLines, for any streets", () => {
             expect(up).toBeGreaterThanOrEqual(0);
             for (const { x, y, h } of corners) {
               expect(Number.isFinite(x + y + h)).toBe(true);
-              const on = surface.heightsAt({ x, y });
               // Round a sharp bend a corner may lie a hair beside the mitre.
-              if (on.length > 0) {
-                expect(h).toBeGreaterThan(Math.min(...on) + 0.08);
-              }
+              const on = surface.heightsAt({ x, y });
+              expect(h).toBeGreaterThan(
+                on.length === 0 ? -Infinity : Math.min(...on) + 0.08,
+              );
             }
             expect(
               Math.hypot(

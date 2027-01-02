@@ -47,14 +47,18 @@ describe("laneLayout, for any tags", () => {
             dash: [3, 6],
           };
           const layout = laneLayout(tags, widthM, habits);
-          if (layout === undefined) return;
-          const { lanes } = layout;
-          expect(lanes[0]!.left).toBeCloseTo(widthM / 2, 6);
-          expect(lanes.at(-1)!.right).toBeCloseTo(-widthM / 2, 6);
-          lanes.forEach((lane, i) => {
-            expect(lane.left).toBeGreaterThan(lane.right);
-            if (i > 0) expect(lane.left).toBeCloseTo(lanes[i - 1]!.right, 6);
-          });
+          const lanes = layout?.lanes ?? [];
+          // Each lane begins where the one before it ends, the first at the
+          // left edge and the last ends at the right one.
+          const starts = lanes.map(({ left }) => left);
+          const ends = lanes.map(({ right }) => right);
+          const should = lanes.length === 0 ? [] : [widthM / 2, ...ends];
+          [...starts, ...(lanes.length === 0 ? [] : [-widthM / 2])].forEach(
+            (at, i) => {
+              expect(at).toBeCloseTo(should[i]!, 6);
+            },
+          );
+          expect(lanes.every(({ left, right }) => left > right)).toBe(true);
           expect(laneLayout(tags, widthM, habits)).toEqual(layout);
         },
       ),
