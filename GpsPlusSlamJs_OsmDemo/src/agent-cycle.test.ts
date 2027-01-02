@@ -21,6 +21,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import type { LatLng } from "osm-h3";
 
 import { createAgentCycle } from "./agent-cycle.js";
 import type { RoutePoint } from "./agent-route.js";
@@ -71,9 +72,11 @@ function harness(
   });
   // ORDERED AS THE PAGE ORDERS IT: the wrapper starts the second run only when
   // the first has ended, so two direct calls would test what never happens.
-  const order = latestOnly(cycle, (error) => {
+  const newest = latestOnly(cycle, (error) => {
     reported.push(`unexpected: ${String(error)}`);
   });
+  const order = (to: LatLng, seenFrom?: LatLng) =>
+    newest(seenFrom === undefined ? { to } : { to, seenFrom });
   return { order, cycle, busy, shown, reported, posted };
 }
 
@@ -173,6 +176,16 @@ describe("createAgentCycle", () => {
     ]);
   });
 
+  it("tells the planner where a building was seen from", async () => {
+    // Why this test matters: the spot is on the building, and only the side it
+    // was seen from tells the planner at which foot of it the agent ends.
+    const { order, posted } = harness(() => Promise.resolve(ROUTE));
+    await order(THERE, HOME);
+    expect(posted).toStrictEqual([
+      { from: HOME, to: THERE, frameOrigin: HOME, seenFrom: HOME },
+    ]);
+  });
+
   it("never rejects, because its caller is a DOM listener", async () => {
     // A rejection here is an unhandled promise: the click handler has nothing to
     // catch it, and the failure has already been reported through `report` by
@@ -180,7 +193,7 @@ describe("createAgentCycle", () => {
     // Called without the wrapper, which would hide a rejection.
     const { cycle } = harness(() => Promise.reject(new Error("boom")));
     await expect(
-      cycle(THERE, new AbortController().signal),
+      cycle({ to: THERE }, new AbortController().signal),
     ).resolves.toBeUndefined();
   });
 
@@ -278,7 +291,7 @@ describe("createAgentCycle", () => {
       report: () => undefined,
     });
 
-    await order(THERE, new AbortController().signal);
+    await order({ to: THERE }, new AbortController().signal);
 
     expect(call).not.toHaveBeenCalled();
   });
@@ -317,6 +330,15 @@ describe("far clicks are clamped, not refused (DEC-R3)", () => {
       expect(reported[0]).toContain("too far");
       // A silently shortened order looks like the click was ignored; the agent
       // stops somewhere the user did not point at with no explanation.
+    });
+  });
+
+  it("drops the viewer from a shortened order, which ends short of the building", () => {
+    // Why this test matters: the shortened spot is another place. Looking for
+    // the foot of a building there would move it a second time.
+    const { order, posted } = harness(() => Promise.resolve(ROUTE));
+    return order(FAR, HOME).then(() => {
+      expect(posted[0]).not.toHaveProperty("seenFrom");
     });
   });
 

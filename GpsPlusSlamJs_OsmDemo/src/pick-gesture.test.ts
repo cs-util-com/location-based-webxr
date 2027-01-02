@@ -17,7 +17,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  createPickGesture,
   PICK_MOVE_TOLERANCE_PX,
+  TOUCH_MOVE_TOLERANCE_PX,
   isPickGesture as isPickGestureOn,
   pickOrigin,
 } from "./pick-gesture.js";
@@ -33,8 +35,9 @@ function up(
   x = 100,
   y = 100,
   target: unknown = SURFACE,
-): { button: number; clientX: number; clientY: number; target: unknown } {
-  return { button, clientX: x, clientY: y, target };
+  pointerType = "mouse",
+) {
+  return { button, clientX: x, clientY: y, target, pointerType };
 }
 
 /** The decision against the scene's surface, as the view asks it. */
@@ -159,5 +162,76 @@ describe("pickOrigin", () => {
    */
   it("records nothing for a press on another element", () => {
     expect(pickOrigin(up(0, 12, 34, CONTROL), SURFACE)).toBeUndefined();
+  });
+});
+
+/**
+ * WHY THESE TESTS MATTER. A finger is not a mouse: it rolls a few pixels while
+ * it taps, and with the mouse's 4 px most taps on a phone were thrown away
+ * without a word. The wider budget in turn makes a slow pinch or a drag that
+ * comes back look like a tap, so the whole path is watched, not only its ends.
+ */
+describe("createPickGesture", () => {
+  const at = (x: number, y = 100, more: Record<string, unknown> = {}) => ({
+    ...up(0, x, y, SURFACE, "touch"),
+    pointerId: 1,
+    isPrimary: true,
+    ...more,
+  });
+  const second = { pointerId: 2, isPrimary: false };
+
+  it("takes a finger that rolled 10 px as a tap", () => {
+    const gesture = createPickGesture(SURFACE);
+    gesture.press(at(100));
+    gesture.move(at(106, 104));
+    expect(gesture.release(at(106, 104))).toBe(true);
+  });
+
+  it("holds a finger to its own budget, and a mouse to the small one", () => {
+    const roll = (pointerType: string, px: number) => {
+      const gesture = createPickGesture(SURFACE);
+      gesture.press(at(100, 100, { pointerType }));
+      return gesture.release(at(100 + px, 100, { pointerType }));
+    };
+    expect(roll("touch", TOUCH_MOVE_TOLERANCE_PX)).toBe(true);
+    expect(roll("touch", TOUCH_MOVE_TOLERANCE_PX + 1)).toBe(false);
+    expect(roll("mouse", PICK_MOVE_TOLERANCE_PX + 1)).toBe(false);
+  });
+
+  it("refuses a drag that came back to where it began", () => {
+    const gesture = createPickGesture(SURFACE);
+    gesture.press(at(100));
+    gesture.move(at(200));
+    gesture.move(at(100));
+    expect(gesture.release(at(100))).toBe(false);
+  });
+
+  it("refuses both fingers of a pinch, whichever lifts first", () => {
+    for (const order of [
+      [at(100), at(150, 100, second)],
+      [at(150, 100, second), at(100)],
+    ]) {
+      const gesture = createPickGesture(SURFACE);
+      gesture.press(at(100));
+      gesture.press(at(150, 100, second));
+      expect(order.map((e) => gesture.release(e))).toEqual([false, false]);
+    }
+  });
+
+  it("taps again after a pinch whose end was never seen", () => {
+    // A release can be lost, outside the window say. Counting fingers would
+    // leave the scene deaf for good; the next first finger starts afresh.
+    const gesture = createPickGesture(SURFACE);
+    gesture.press(at(100));
+    gesture.press(at(150, 100, second));
+    gesture.press(at(100, 100, { pointerId: 3 }));
+    expect(gesture.release(at(100, 100, { pointerId: 3 }))).toBe(true);
+  });
+
+  it("picks once per press", () => {
+    const gesture = createPickGesture(SURFACE);
+    gesture.press(at(100));
+    expect(gesture.release(at(100))).toBe(true);
+    expect(gesture.release(at(100))).toBe(false);
   });
 });

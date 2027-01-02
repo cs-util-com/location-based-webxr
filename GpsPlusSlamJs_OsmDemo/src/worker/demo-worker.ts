@@ -1054,7 +1054,7 @@ async function handle<K extends WorkerCallKind>(
     }
 
     case "planRoute": {
-      const { from, to, frameOrigin, inventedRoofs } =
+      const { from, to, frameOrigin, inventedRoofs, seenFrom } =
         payload as WorkerCalls["planRoute"]["request"];
       const { pipeline } = requireState();
       // KEYED ON THE FEATURE SET, not on the mesh build. `loadedTileCount`
@@ -1075,6 +1075,7 @@ async function handle<K extends WorkerCallKind>(
       return planRouteWithIndex(index, from, to, {
         frame: enuFrameAt(frameOrigin),
         field: fieldFor(heldTerrain.grid),
+        ...(seenFrom === undefined ? {} : { seenFrom }),
         // THE SCORE REACHES THE PLANNER HERE, AND NOWHERE ELSE (DEC-R13-1).
         // It is read from the same pipeline the `explain` handler reads, in the
         // same worker the route is already planned in, so **no new payload

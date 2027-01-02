@@ -158,11 +158,7 @@ import {
   stepFollower,
   type Follower,
 } from "./agent-follower.js";
-import {
-  isPickGesture,
-  pickOrigin,
-  type PointerOrigin,
-} from "./pick-gesture.js";
+import { createPickGesture } from "./pick-gesture.js";
 import { resolvePick, type Pick, type ScenePoint } from "./pick.js";
 import { AGENT_SPEED_MPS, pathLengthM, pointAlong } from "./route-path.js";
 import type { SunAngles, Vector3Like } from "./sun-position.js";
@@ -344,10 +340,11 @@ export interface BuildingViewOptions {
    *
    * GENERALISED from `onCellClick(cell)`, because a cell is no longer the only
    * selectable thing. Buildings are still not selectable and that is deliberate:
-   * they are excluded from the raycast set, so hitting one neither selects it nor
-   * silently selects the cell behind it as though it had been chosen.
+   * a click on one is the spot on it, never the cell behind it as though that
+   * had been chosen. `seenFrom` is where the camera stood, in the same frame:
+   * it says which side of a building the user was looking at.
    */
-  readonly onPick?: (pick: Pick) => void;
+  readonly onPick?: (pick: Pick, seenFrom: ScenePoint) => void;
   /**
    * Called whenever the camera moves, with where it is looking (DEC-R13-7).
    *
@@ -594,6 +591,7 @@ export class BuildingView {
   private cellForTriangle: readonly string[] = [];
   private readonly raycaster = new THREE.Raycaster();
   private readonly onPointerDown: (event: PointerEvent) => void;
+  private readonly onPointerTravel: (event: PointerEvent) => void;
   private readonly onPointerStart: (event: PointerEvent) => void;
   private readonly ground: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** The AR shell material while a session runs; see `setArShellMaterial`. */
@@ -1169,26 +1167,25 @@ export class BuildingView {
     // WHETHER THE GESTURE COUNTS IS `pick-gesture.ts`'s CALL, not this file's
     // (DEC-R13-8). This class needs a `WebGLRenderer`, so a guard written here
     // is a guard the unit suite cannot reach — the same reason `pick.ts` holds
-    // the "what did you click" decision one step later in the chain. Note the
-    // ORIGIN IS CLEARED WHATEVER THE ANSWER, so a refused right-click cannot
-    // leave a stale press for the next release to measure against.
+    // the "what did you click" decision one step later in the chain.
     //
     // THE CANVAS, NOT THE CONTAINER, is what may be picked: the container also
     // holds DOM panels (the light dialog), whose clicks bubble up to here.
-    let downAt: PointerOrigin | undefined;
-    const surface = this.renderer.domElement;
+    const gesture = createPickGesture(this.renderer.domElement);
     // Held, like every other listener here, so `dispose()` can remove it. An
     // anonymous one outlives disposal and keeps the view reachable.
     this.onPointerStart = (event: PointerEvent): void => {
-      downAt = pickOrigin(event, surface);
+      gesture.press(event);
     };
     this.container.addEventListener("pointerdown", this.onPointerStart);
+    this.onPointerTravel = (event: PointerEvent): void => gesture.move(event);
+    this.container.addEventListener("pointermove", this.onPointerTravel);
     this.onPointerDown = (event: PointerEvent): void => {
-      const from = downAt;
-      downAt = undefined;
-      if (!isPickGesture(from, event, surface)) return;
+      if (!gesture.release(event)) return;
       const picked = this.pick(event);
-      if (picked !== undefined) options.onPick?.(picked);
+      if (picked === undefined) return;
+      const { x, y, z } = this.camera.position;
+      options.onPick?.(picked, { x, y, z });
     };
     this.container.addEventListener("pointerup", this.onPointerDown);
   }
@@ -1629,11 +1626,8 @@ export class BuildingView {
   }
 
   /**
-   * The cell under a pointer event, or `undefined`.
-   *
-   * Only the grid is raycast — not the buildings — because a building is not a
-   * selectable thing in this app and hitting one should not silently select the
-   * cell behind it.
+   * What is under a pointer event, or `undefined`. What counts, and what wins
+   * over what, is `resolvePick`'s.
    */
   private pick(event: PointerEvent): Pick | undefined {
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1663,11 +1657,11 @@ export class BuildingView {
       if (child.userData["poiInstances"] !== undefined) targets.push(child);
       if (child.userData["regionId"] !== undefined) targets.push(child);
       // BUILDINGS JOINED IN STAGE 4, AS BLOCKERS (DEC-R11-17). They are still
-      // not selectable — `resolvePick` stops at the first one and never returns
-      // it — but they must be RAYCAST, because the whole point is that a click
-      // on a facade does not fall through to the ground behind it. Barriers
-      // extrude with them (DEC-R11-11), so a wall blocks the click for the same
-      // reason it blocks the agent.
+      // not selectable: `resolvePick` stops at the first one and answers with
+      // the spot on it. But they must be RAYCAST, because the whole point is
+      // that a click on a facade does not fall through to the ground behind it.
+      // Barriers extrude with them, so a wall blocks the click for
+      // the same reason it blocks the agent.
       //
       // The cost is real and stated: this is the largest geometry in the scene
       // and it is now in the picking set. It is bounded by W20's chunking —
@@ -1683,10 +1677,6 @@ export class BuildingView {
     // ONLY WHILE IT IS DRAWN, because three's raycaster does NOT skip invisible objects:
     // `intersectObject` tests layers and nothing else — so without it the
     // "none" mode would send the agent to a surface the user cannot see.
-    //
-    // It is also what keeps region slabs selectable in 3D at all:
-    // the ground outranks a region (DEC-R11-21), so a plane that was always in
-    // this list would make that branch unreachable.
     if (this.ground.visible) {
       targets.push(this.ground);
     }
@@ -1699,8 +1689,8 @@ export class BuildingView {
         distance: hit.distance,
         faceIndex: hit.faceIndex,
         instanceId: hit.instanceId,
-        // WHERE the ray met the object, flattened like the rest. Only the ground
-        // reads it, and `three`'s `point` is already in world space — which for
+        // WHERE the ray met the object, flattened like the rest. `three`'s
+        // `point` is already in world space, which for
         // this scene is the ENU-derived frame every other coordinate uses.
         point: { x: hit.point.x, y: hit.point.y, z: hit.point.z },
         userData: hit.object.userData,
@@ -3530,6 +3520,7 @@ export class BuildingView {
     this.perfLog?.dispose();
     this.container.removeEventListener("pointerdown", this.onPointerStart);
     this.container.removeEventListener("pointerup", this.onPointerDown);
+    this.container.removeEventListener("pointermove", this.onPointerTravel);
     this.controls.dispose();
     this.containerResize.disconnect();
     // DETACH BEFORE FREEING, and this only matters once AR has reparented the

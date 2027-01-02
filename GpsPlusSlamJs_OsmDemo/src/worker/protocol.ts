@@ -940,6 +940,12 @@ export interface WorkerCalls {
        * city does. Omitted means `true`, as the build.
        */
       readonly inventedRoofs?: boolean;
+      /**
+       * Where `to` was seen from, when it is a spot on a building or a wall:
+       * the route then ends on the ground at its foot, on that side. Omitted
+       * means `to` is the place itself.
+       */
+      readonly seenFrom?: LatLng;
     };
     /**
      * The route, or `undefined` when there is none.

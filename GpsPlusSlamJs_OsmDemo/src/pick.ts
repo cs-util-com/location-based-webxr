@@ -21,10 +21,9 @@
  * ground was absent from the raycast set by construction and the affordance grid
  * is off by default, so a click on open ground resolved to nothing. The ground
  * now joins the set as the COARSEST claim, and buildings join it as **blockers**
- * — never a destination, and never transparent to the ground behind them. That
- * is the original intent stated positively rather than by omission, and it has a
- * second reason now: a building interior is unreachable since stage 3, so
- * routing there costs a full exhaustive search to answer "no route".
+ * (never selected, and never transparent to the ground behind them). A building
+ * interior is unreachable, so the answer is the SPOT on the building, as what it
+ * is, and the planner ends the route at its foot (`agent-route.ts`).
  *
  * @see pick.ts.md
  */
@@ -64,11 +63,11 @@ export interface PickCandidate {
   /**
    * Where the ray met the object, in SCENE coordinates (W-stage 4).
    *
-   * Only the ground reads it, and only to answer "where". Optional because
-   * every other kind identifies itself from `userData` alone, and because this
-   * module is fed a hand-reduced shape at the boundary — a ground hit that
-   * somehow arrives without one is skipped rather than turned into a route
-   * request for `undefined`.
+   * Read to answer "where": for the ground, a building, and to tell a region
+   * on the ground from one behind a hill. Optional because this module is fed a
+   * hand-reduced shape at the boundary: a ground or building hit that somehow
+   * arrives without one is skipped rather than turned into a route request for
+   * `undefined`.
    */
   readonly point?: ScenePoint | undefined;
   readonly userData: Record<string, unknown>;
@@ -81,11 +80,8 @@ export interface ScenePoint {
   readonly z: number;
 }
 
-/** What the user selected. */
-export type Pick =
-  | { readonly kind: "cell"; readonly cell: string }
-  | { readonly kind: "poi"; readonly marker: PoiMarker }
-  | { readonly kind: "region"; readonly region: string }
+/** A spot the agent can be sent to. */
+export type PlacePick =
   /**
    * Open ground — a place rather than a thing (DEC-R11-17).
    *
@@ -94,7 +90,29 @@ export type Pick =
    * the page next to the scene anchor. Converting here would need a second copy
    * of the frame, which goes stale exactly when the anchor is re-taken.
    */
-  | { readonly kind: "ground"; readonly point: ScenePoint };
+  | { readonly kind: "ground"; readonly point: ScenePoint }
+  /** A spot ON a building or wall: the agent goes to the ground at its foot. */
+  | { readonly kind: "building"; readonly point: ScenePoint };
+
+/** What the user selected. */
+export type Pick =
+  | { readonly kind: "cell"; readonly cell: string }
+  | { readonly kind: "poi"; readonly marker: PoiMarker }
+  | {
+      readonly kind: "region";
+      readonly region: string;
+      /** The spot clicked in it; absent where no ground is drawn. */
+      readonly order?: PlacePick;
+    }
+  | PlacePick;
+
+/**
+ * How far under the ground hit a region's own hit may lie and still be the
+ * region ON that ground, metres of height. The slab follows the ground with
+ * fewer points, so it dips under it in places; a region in the valley behind
+ * the hill that was clicked lies further down the ray.
+ */
+const REGION_DIP_M = 1.5;
 
 /**
  * The nearest hit that resolves to something selectable, or `undefined`.
@@ -112,7 +130,7 @@ export type Pick =
  * a flood fill OVER cells, so its slab covers every cell inside it by
  * construction — the overlap is total rather than incidental, which is exactly
  * the case the distance rule handles badly. The finer claim wins: a region is
- * resolved only when nothing sharper was hit.
+ * resolved only when no cell and no marker was hit.
  *
  * Relying on the 4 cm the layer ladder puts between them would work from
  * overhead and fail at a grazing angle, where the slab in front of a cell is
@@ -128,43 +146,33 @@ export function resolvePick(
   hits: readonly PickCandidate[],
   cellForTriangle: readonly string[],
 ): Pick | undefined {
-  let region: Pick | undefined;
+  let region: { id: string; point: ScenePoint | undefined } | undefined;
   /**
-   * The ground, remembered rather than returned — but it OUTRANKS a region.
-   *
-   * **THAT ORDER IS DEC-R11-21, and it reverses what stage 4 first shipped.**
-   * The chain reads finest-first everywhere else, and by that logic a region
-   * (a claim about the ground) should beat the ground itself. Measured against
-   * the running demo it made stage 4 unusable: the affordance slabs blanket
-   * everything near the user at the demo's own opening view, so **every** click
-   * resolved to a region and the agent could never be ordered anywhere.
-   *
-   * A cell and a POI still win — they are precise claims the user aimed at. A
-   * region is a flood fill hundreds of metres across, and "I clicked inside a
-   * large translucent area" is much more often "go there" than "tell me about
-   * this area". Region selection is unchanged in the 2D map, which dispatches
-   * the same action, and still applies in 3D wherever the ground is not drawn
-   * (`building-view.ts` keeps a hidden ground plane out of the raycast set).
-   *
-   * Two separate memos rather than one, because this is a chain and not a tie:
-   * neither is decided by distance against the other.
+   * The place clicked, remembered rather than returned: the sharper claims may
+   * still follow. It does not compete with a region. A region is a flood fill
+   * hundreds of metres across, and the areas blanket everything near the user
+   * at the demo's opening view: if the region won alone the agent could never
+   * be ordered there, and if the ground won alone a click on a drawn area said
+   * nothing about it. So a region on the ground answers with both.
    */
-  let ground: Pick | undefined;
+  let place: PlacePick | undefined;
   for (const hit of [...hits].sort((a, b) => a.distance - b.distance)) {
     // A BLOCKER, AND THE LOOP STOPS HERE (DEC-R11-17). Reached only once
     // everything nearer has already answered, so a marker against a facade and
     // a region slab in front of a building both still resolve — what cannot
-    // happen is picking the ground BEHIND the thing the user clicked. Returning
-    // the remembered claims rather than `undefined` outright is the same
-    // "answer with the coarser truth rather than with nothing" rule the region
-    // fallback follows; with nothing remembered it is `undefined`, which is the
-    // dead click a solid object should produce.
-    if (hit.userData["solid"] === true) break;
+    // happen is picking the ground BEHIND the thing the user clicked. With no
+    // ground in front of it, the spot on the building itself is the place.
+    if (hit.userData["solid"] === true) {
+      if (hit.point !== undefined) {
+        place ??= { kind: "building", point: hit.point };
+      }
+      break;
+    }
     // Remembered, not returned: the nearest region is the answer only if no cell
     // or marker turns up behind it. See the header.
     const regionId = hit.userData["regionId"];
     if (typeof regionId === "string" && regionId !== "") {
-      region ??= { kind: "region", region: regionId };
+      region ??= { id: regionId, point: hit.point };
       continue;
     }
     // POI MARKERS ARE INSTANCED (W7), so the identity is no longer on the
@@ -186,8 +194,8 @@ export function resolvePick(
       // sharper claim and still wins. A hit without a point is skipped rather
       // than defaulted — a destination at the origin would be a confidently
       // wrong place, which this module already refuses elsewhere.
-      if (ground === undefined && hit.point !== undefined) {
-        ground = { kind: "ground", point: hit.point };
+      if (hit.point !== undefined) {
+        place ??= { kind: "ground", point: hit.point };
       }
       continue;
     }
@@ -204,9 +212,15 @@ export function resolvePick(
     if (cell === undefined) continue;
     return { kind: "cell", cell };
   }
-  // GROUND FIRST (DEC-R11-21). The region is the fallback for the one case
-  // where there is no ground to order onto — the ground plane is hidden, so
-  // `building-view.ts` leaves it out of the raycast set and the slab is
-  // genuinely the thing that was clicked.
-  return ground ?? region;
+  if (region === undefined) return place;
+  const behindTheGround =
+    place?.kind === "ground" &&
+    region.point !== undefined &&
+    place.point.y - region.point.y > REGION_DIP_M;
+  if (behindTheGround) return place;
+  return {
+    kind: "region",
+    region: region.id,
+    ...(place === undefined ? {} : { order: place }),
+  };
 }

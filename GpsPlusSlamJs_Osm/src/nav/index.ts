@@ -26,6 +26,7 @@ export type { Obstacle, ObstacleIndex } from "./obstacles.js";
 export {
   buildObstacleIndex,
   crossesObstacle,
+  insideObstacle,
   obstacleLevelsAt,
 } from "./obstacles.js";
 

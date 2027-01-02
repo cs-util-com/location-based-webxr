@@ -16,13 +16,14 @@
  * @see agent-route.ts.md
  */
 
-import { cellToLatLng, latLngToCell } from "h3-js";
+import { cellToLatLng, gridDisk, latLngToCell } from "h3-js";
 import {
   AFFORDANCE_RES,
   buildObstacleIndex,
   columnSpace,
   crossesObstacle,
   findCheapestPath,
+  insideObstacle,
   obstacleLevelsAt,
   type Column,
   type EnuFrame,
@@ -113,6 +114,61 @@ export interface RouteOptions {
    * puts it — the same honest default `scoreFor` has.
    */
   readonly onPathAt?: (cell: string) => boolean | undefined;
+
+  /**
+   * Where the destination was seen from, when it is a spot on something solid:
+   * the route then ends at its foot on that side ({@link footCell}).
+   */
+  readonly seenFrom?: LatLng;
+}
+
+/**
+ * How many rings of cells around a spot are searched for its foot. 24 rings
+ * are about 150 m, which reaches the edge from the middle of a large hall.
+ */
+const FOOT_RINGS = 24;
+
+/**
+ * The cell at the foot of a spot on a building or wall: the free one nearest to
+ * it among those on the side it was seen from.
+ *
+ * THE VIEWER'S SIDE, because the nearest free ground of a roof is as often the
+ * yard behind the house, which the user cannot see and the agent may have no
+ * way into.
+ *
+ * With nothing solid in the spot's own cell that cell is the answer, so a
+ * marker on open ground is walked to exactly. `undefined` when no free cell is
+ * in reach.
+ */
+function footCell(
+  index: ObstacleIndex,
+  frame: EnuFrame,
+  spot: LatLng,
+  seenFrom: LatLng,
+): string | undefined {
+  const own = latLngToCell(spot.lat, spot.lng, AFFORDANCE_RES);
+  if (index.obstaclesIn(own).length === 0) return own;
+  const at = frame.toEnu(spot);
+  const eye = frame.toEnu(seenFrom);
+  const metresTo = (cell: string): number => {
+    const [lat, lng] = cellToLatLng(cell);
+    const centre = frame.toEnu({ lat, lng });
+    const [x, y] = [centre.x - at.x, centre.y - at.y];
+    const towardsEye = x * (eye.x - at.x) + y * (eye.y - at.y);
+    return towardsEye < 0 ? Infinity : Math.hypot(x, y);
+  };
+  // OUTWARD IN STEPS, so an ordinary house asks a few dozen cells and only a
+  // hall asks thousands.
+  for (let rings = 3; rings <= FOOT_RINGS; rings *= 2) {
+    let best: { cell: string; metres: number } | undefined;
+    for (const cell of gridDisk(own, rings)) {
+      const metres = metresTo(cell);
+      if (metres >= (best?.metres ?? Infinity)) continue;
+      if (!insideObstacle(index, cell)) best = { cell, metres };
+    }
+    if (best !== undefined) return best.cell;
+  }
+  return undefined;
 }
 
 /**
@@ -155,7 +211,11 @@ export function planRouteWithIndex(
 ): RoutePoint[] | undefined {
   const groundAt = groundHeightAtCell(options.frame, options.field);
   const startCell = latLngToCell(from.lat, from.lng, AFFORDANCE_RES);
-  const goalCell = latLngToCell(to.lat, to.lng, AFFORDANCE_RES);
+  const goalCell =
+    options.seenFrom === undefined
+      ? latLngToCell(to.lat, to.lng, AFFORDANCE_RES)
+      : footCell(index, options.frame, to, options.seenFrom);
+  if (goalCell === undefined) return undefined;
 
   const levelsAt = (cell: string) => obstacleLevelsAt(index, cell, groundAt);
 

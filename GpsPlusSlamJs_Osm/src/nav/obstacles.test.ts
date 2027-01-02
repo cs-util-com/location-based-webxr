@@ -36,6 +36,7 @@ import { cellToLatLng, gridDisk, latLngToCell } from "h3-js";
 import {
   buildObstacleIndex,
   crossesObstacle,
+  insideObstacle,
   obstacleLevelsAt,
   type Obstacle,
   type ObstacleIndex,
@@ -719,6 +720,43 @@ describe("crossesObstacle — what finally makes a wall block", () => {
 
     expect(indexed.has("way/24")).toBe(true);
     expect(indexed.has("way/23")).toBe(false);
+  });
+});
+
+/**
+ * WHY THIS TEST MATTERS. Who looks for the free ground beside a house must not
+ * take a cell in it for free: no step inside a house crosses a wall, so
+ * `crossesObstacle` alone would call it open.
+ */
+describe("insideObstacle", () => {
+  const ring = (half: number) =>
+    [
+      [-half, -half],
+      [-half, half],
+      [half, half],
+      [half, -half],
+      [-half, -half],
+    ].map(([y, x]) => ({
+      lat: HOME.lat + y! * STEP,
+      lng: HOME.lng + x! * STEP * 1.6,
+    }));
+  const houseWithYard: OsmFeature = {
+    type: "relation",
+    id: 7,
+    tags: { type: "multipolygon", building: "yes" },
+    members: [
+      { type: "way", ref: 1, role: "outer", geometry: ring(60) },
+      { type: "way", ref: 2, role: "inner", geometry: ring(25) },
+    ],
+  };
+
+  it("is true in the house, false in its courtyard and outside", () => {
+    const index = buildObstacleIndex([houseWithYard]);
+    const inside = (north: number) =>
+      insideObstacle(index, cellAt(HOME.lat + north * STEP, HOME.lng));
+    expect(inside(42)).toBe(true);
+    expect(inside(0)).toBe(false);
+    expect(inside(80)).toBe(false);
   });
 });
 

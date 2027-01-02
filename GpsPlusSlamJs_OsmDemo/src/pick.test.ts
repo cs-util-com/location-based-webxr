@@ -258,9 +258,9 @@ describe("resolvePick with region slabs", () => {
  *
  * - The ground is the **coarsest** claim. It answers only when nothing sharper
  *   was hit, which is the rule region slabs already follow one grain up.
- * - **A building BLOCKS.** It joins the raycast set but is never a destination:
- *   a click on a building resolves to nothing rather than to the ground behind
- *   it. That was the original comment's whole point ("hitting a building should
+ * - **A building BLOCKS.** It joins the raycast set but is never selected, and
+ *   a click on it never reaches the ground behind it: it answers with the spot
+ *   on the building, and the agent goes to its foot. That was the original comment's whole point ("hitting a building should
  *   not silently select the cell behind it"), and since stage 3 it has a second
  *   and harder reason — a building interior is unreachable, so routing there
  *   costs the full expansion cap to answer "no".
@@ -275,10 +275,11 @@ describe("resolvePick with the ground (DEC-R11-17)", () => {
     point: { x: 0, y: 20, z: 0 },
     userData: { solid: true },
   });
-  const slab = (distance: number, region = "r1"): PickCandidate => ({
-    distance,
-    userData: { regionId: region },
-  });
+  const slab = (
+    distance: number,
+    region = "r1",
+    point = { x: 0, y: 3, z: 0 },
+  ): PickCandidate => ({ distance, point, userData: { regionId: region } });
 
   it("returns the point on the ground when nothing else was hit", () => {
     // SCENE COORDINATES, not lat/lng. This module must stay constructible
@@ -310,26 +311,42 @@ describe("resolvePick with the ground (DEC-R11-17)", () => {
     ).toEqual({ kind: "cell", cell: "cell-a" });
   });
 
-  it("BEATS a region, which is DEC-R11-21 reversing what stage 4 first shipped", () => {
-    // WHY THIS TEST MATTERS, AND WHY IT ASSERTS THE OPPOSITE OF THE OBVIOUS.
-    // Finest-claim-wins would put a region above the ground, and that is how
-    // this shipped for exactly one commit. Measured against the running demo it
-    // made the feature unusable: the affordance slabs blanket everything near
-    // the user at the demo's opening view, so EVERY click resolved to a region
-    // and the agent could never be ordered anywhere at all.
-    //
-    // A cell and a marker still win (above) — they are precise claims the user
-    // aimed at. A region is a flood fill hundreds of metres across, where
-    // "I clicked in the big translucent area" much more often means "go there".
-    expect(resolvePick([groundHit(1), slab(9)], [])).toEqual({
-      kind: "ground",
-      point: { x: 12, y: 3, z: -40 },
+  it("answers a region on the ground with BOTH: its details and the place", () => {
+    // WHY THIS TEST MATTERS. The areas cover much of the ground at a dense
+    // site. While the region won alone, the agent could not be ordered there;
+    // while the ground won alone, a click on a drawn area showed nothing about
+    // it. The slab lies just over the ground, so it is hit first.
+    expect(
+      resolvePick(
+        [slab(8.9, "r1", { x: 12, y: 3.3, z: -40 }), groundHit(9)],
+        [],
+      ),
+    ).toEqual({
+      kind: "region",
+      region: "r1",
+      order: { kind: "ground", point: { x: 12, y: 3, z: -40 } },
     });
-    // And distance does not rescue it: the slab in front loses too.
-    expect(resolvePick([slab(1), groundHit(9)], [])).toEqual({
-      kind: "ground",
-      point: { x: 12, y: 3, z: -40 },
-    });
+  });
+
+  it("takes a region that dips just under the ground as lying on it", () => {
+    // The slab follows the ground with fewer points, so between two of them it
+    // can lie a little under it, and the ray then meets the ground first.
+    const picked = resolvePick(
+      [groundHit(9), slab(10, "r1", { x: 12, y: 2, z: -41 })],
+      [],
+    );
+    expect(picked).toMatchObject({ kind: "region", region: "r1" });
+  });
+
+  it("leaves out a region behind the hill that was clicked", () => {
+    // The ray goes on through the ground and can meet an area in the valley
+    // behind. That one is not what the user saw.
+    expect(
+      resolvePick(
+        [groundHit(9), slab(80, "r1", { x: 12, y: -10, z: -110 })],
+        [],
+      ),
+    ).toEqual({ kind: "ground", point: { x: 12, y: 3, z: -40 } });
   });
 
   it("still selects a region when there is NO ground hit", () => {
@@ -344,12 +361,20 @@ describe("resolvePick with the ground (DEC-R11-17)", () => {
     });
   });
 
-  it("refuses a destination when a building is in front of the ground", () => {
-    // THE ASSERTION DEC-R11-17 EXISTS FOR. Routing to the ground behind a
-    // clicked building sends the agent somewhere the user did not point at —
-    // and that somewhere is usually inside the footprint, which is unreachable,
-    // so the click also costs a full exhaustive search to answer "no route".
-    expect(resolvePick([buildingHit(5), groundHit(20)], [])).toBeUndefined();
+  it("answers a building in front of the ground with the spot on it", () => {
+    // NEVER THE GROUND BEHIND IT: that is not where the user pointed. The spot
+    // on the facade goes out as what it is, and the planner finds the ground at
+    // its foot. Until then such a click did nothing at all.
+    expect(resolvePick([buildingHit(5), groundHit(20)], [])).toEqual({
+      kind: "building",
+      point: { x: 0, y: 20, z: 0 },
+    });
+  });
+
+  it("answers nothing for a building hit that carries no point", () => {
+    expect(
+      resolvePick([{ distance: 5, userData: { solid: true } }], []),
+    ).toBeUndefined();
   });
 
   it("still answers when the building is BEHIND what was clicked", () => {
@@ -387,6 +412,7 @@ describe("resolvePick with the ground (DEC-R11-17)", () => {
     expect(resolvePick([slab(2), buildingHit(5), groundHit(20)], [])).toEqual({
       kind: "region",
       region: "r1",
+      order: { kind: "building", point: { x: 0, y: 20, z: 0 } },
     });
   });
 

@@ -112,6 +112,9 @@ when the user does.
     Westminster 1358 / 1691, Reuss 4098 / 4230, Meggen 3874 / 3626, the other
     six within 40 ms. Paid once per loaded tile set (the demo's cache).
 - `obstacleLevelsAt(index, cell, groundAt) => number[]`
+- `insideObstacle(index, cell) => boolean` - whether the cell's centre lies inside
+  something solid. By ring parity, so a courtyard is outside. For finding free
+  ground next to a building; the search itself asks about steps.
 - `crossesObstacle(index, fromCell, toCell) => boolean` — **the predicate that
   makes a wall block.**
 

@@ -42,8 +42,16 @@ interface RouteWorker {
       to: LatLng;
       frameOrigin: LatLng;
       inventedRoofs?: boolean;
+      seenFrom?: LatLng;
     },
   ): Promise<readonly RoutePoint[] | undefined>;
+}
+
+/** Where the agent is sent. */
+export interface AgentOrder {
+  readonly to: LatLng;
+  /** Set when `to` is a spot on something solid: where it was seen from. */
+  readonly seenFrom?: LatLng;
 }
 
 export interface AgentCycleOptions {
@@ -97,10 +105,10 @@ function messageOf(error: unknown): string {
  */
 export function createAgentCycle(
   options: AgentCycleOptions,
-): (to: LatLng, signal: AbortSignal) => Promise<void> {
+): (order: AgentOrder, signal: AbortSignal) => Promise<void> {
   const { worker, agentAt, frameOrigin, setBusy, showRoute, report } = options;
 
-  return async (requested: LatLng, signal: AbortSignal): Promise<void> => {
+  return async (order: AgentOrder, signal: AbortSignal): Promise<void> => {
     const from = agentAt();
     if (from === undefined) {
       // A superseded order may have left the wait on for this one.
@@ -116,7 +124,9 @@ export function createAgentCycle(
     // HERE rather than in the worker, because clamping SHRINKS the search: the
     // search runs synchronously and its cap doubles as a publish-latency bound
     // (`worker/protocol.ts`), so the fix must not make the search bigger.
-    const { to, clamped } = clampOrder(from, requested);
+    const { to, clamped } = clampOrder(from, order.to);
+    // A shortened order ends short of the building, so it has no foot to find.
+    const seenFrom = clamped ? undefined : order.seenFrom;
     // CAPTURED AT DISPATCH, all three. The frame decides what the returned
     // heights mean, and reading it again on arrival would describe the route in
     // whatever frame the scene had been re-anchored to while the search ran.
@@ -131,6 +141,7 @@ export function createAgentCycle(
         to,
         frameOrigin: origin,
         ...(roofs === undefined ? {} : { inventedRoofs: roofs }),
+        ...(seenFrom === undefined ? {} : { seenFrom }),
       });
     } catch (error) {
       // A SUPERSEDED FAILURE IS SILENT. Its replacement is next, and

@@ -235,7 +235,7 @@ import {
   surroundingsAtBoot,
   type CitySurroundings,
 } from "./city-surroundings.js";
-import type { ScenePoint } from "./pick.js";
+import type { PlacePick, ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
   GROUND_MODES,
@@ -693,7 +693,8 @@ async function main(): Promise<void> {
    * worker client and the scene anchor, both of which are built below. A no-op
    * until then, so a click during boot is dropped rather than crashing.
    */
-  let orderAgentTo: (point: ScenePoint) => void = () => undefined;
+  let orderAgentTo: (point: ScenePoint, seenFrom?: ScenePoint) => void = () =>
+    undefined;
   /**
    * The same order, aimed at a drawn cell (stage 3, DEC-R13-6).
    *
@@ -743,6 +744,9 @@ async function main(): Promise<void> {
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion,
   });
+  /** Only a spot on a building needs to know which side of it was seen. */
+  const orderToPlace = (place: PlacePick, seenFrom: ScenePoint): void =>
+    orderAgentTo(place.point, place.kind === "building" ? seenFrom : undefined);
   const buildingView = new BuildingView({
     container: el("scene"),
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
@@ -777,7 +781,7 @@ async function main(): Promise<void> {
     // A cell selection dispatches the SAME action a 2D cell click does: the panel
     // does not know, and must not know, which view the selection came from. A POI
     // selection is a different kind of answer and gets its own action (W12).
-    onPick: (picked) => {
+    onPick: (picked, seenFrom) => {
       if (picked.kind === "cell") {
         store.dispatch(actions.cellSelected(picked.cell));
         // AND IT ORDERS (stage 3, DEC-R13-6). Before this, a cell hit returned
@@ -796,15 +800,18 @@ async function main(): Promise<void> {
         // Same action a 2D region click dispatches, for the same reason a cell
         // selection is shared: the panel must not know which view produced it.
         store.dispatch(actions.regionSelected(picked.region));
-      } else if (picked.kind === "ground") {
-        // THE ONE CLICK THAT IS NOT A SELECTION (DEC-R11-17). Open ground is a
-        // PLACE rather than a thing, so it has no panel to open — it is where
-        // the agent is sent. Every finer claim still wins, and a click on a
-        // building resolves to nothing at all, so this does not take a meaning
-        // away from any click that already had one.
-        orderAgentTo(picked.point);
-      } else {
+        if (picked.order !== undefined) orderToPlace(picked.order, seenFrom);
+      } else if (picked.kind === "poi") {
         store.dispatch(actions.featureSelected(picked.marker));
+        // The marker may stand in a building (a shop), so it is ordered as a
+        // spot on one: the agent goes to the door side the user looks at.
+        const { x, y } = picked.marker.position;
+        orderAgentTo({ x, y: 0, z: -y }, seenFrom);
+      } else {
+        // THE ONE CLICK THAT IS NOT A SELECTION. Open ground and a
+        // building are a PLACE rather than a thing, so there is no panel to
+        // open: it is where the agent is sent.
+        orderToPlace(picked, seenFrom);
       }
     },
   });
@@ -2187,13 +2194,17 @@ async function main(): Promise<void> {
   // the cell branch already knows a position and would otherwise have to invent
   // scene coordinates only for this function to convert them straight back.
   const orderAgent = latestOnly(planAgentRoute, reportFailed("agent order"));
-  orderAgentTo = (point) => {
+  orderAgentTo = (point, seenFrom) => {
     // SCENE → ENU → LAT/LNG, through the anchor's own frame. `z` is negated
     // because the scene puts north at `-z`; doing it here rather than in
     // `pick.ts` keeps that module free of the frame, which is re-taken on a
     // teleport and would go stale in a second copy.
     const frame = enuFrameAt(anchors.origin);
-    void orderAgent(frame.toLatLng({ x: point.x, y: -point.z }));
+    const placeOf = ({ x, z }: ScenePoint) => frame.toLatLng({ x, y: -z });
+    void orderAgent({
+      to: placeOf(point),
+      ...(seenFrom === undefined ? {} : { seenFrom: placeOf(seenFrom) }),
+    });
   };
   /**
    * How often the moving camera may rewrite the URL.
@@ -2354,7 +2365,7 @@ async function main(): Promise<void> {
     // neighbour at a grazing angle, which is a different destination than the
     // one the details panel just opened on.
     const [lat, lng] = cellToLatLng(cell);
-    void orderAgent({ lat, lng });
+    void orderAgent({ to: { lat, lng } });
   };
 
   const geoEventPicker = new GeoEventPicker({

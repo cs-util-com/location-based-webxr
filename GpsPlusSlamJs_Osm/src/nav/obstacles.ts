@@ -560,6 +560,20 @@ function centreOf(cell: string): PlanarPoint {
 }
 
 /**
+ * Whether the centre of `cell`, where an agent in it stands, lies inside
+ * something solid: in a house or in the body of a wall, not in a courtyard.
+ *
+ * `crossesObstacle` asks about a step and cannot answer this: an agent standing
+ * inside a house crosses nothing until it leaves.
+ */
+export function insideObstacle(index: ObstacleIndex, cell: string): boolean {
+  const centre = centreOf(cell);
+  return index
+    .obstaclesIn(cell)
+    .some((obstacle) => insideRingsByParity(centre, obstacle.rings));
+}
+
+/**
  * Whether a step from `fromCell` to `toCell` passes through solid geometry.
  *
  * **THIS IS WHAT MAKES A WALL BLOCK, and until it existed nothing did.**

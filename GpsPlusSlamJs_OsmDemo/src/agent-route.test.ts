@@ -18,7 +18,7 @@
 
 import { describe, expect, it } from "vitest";
 import { cellToLatLng } from "h3-js";
-import { enuFrameAt, type OsmFeature } from "osm-h3";
+import { enuFrameAt, type LatLng, type OsmFeature } from "osm-h3";
 
 import { planRoute } from "./agent-route.js";
 import { NEUTRAL_SCORE, PATH_SCORE } from "./route-penalty.js";
@@ -444,5 +444,73 @@ describe("path-ness steers the route (DEC-R2)", () => {
     });
 
     expect(allUnknown).toEqual(withoutSignal);
+  });
+});
+
+/**
+ * WHY THESE TESTS MATTER. A click on a house used to do nothing, which reads as
+ * a broken map. The place clicked is inside the house, where no agent gets, so
+ * the route has to end on the ground in front of it, on the side the user sees.
+ */
+describe("a destination on a solid thing ends at its foot", () => {
+  const at = (x: number, y: number): LatLng => FRAME.toLatLng({ x, y });
+  const house = (
+    id: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): OsmFeature => ({
+    type: "way",
+    id,
+    geometry: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1), at(x0, y0)],
+    tags: { building: "yes", height: "12" },
+  });
+  const endOf = (
+    features: OsmFeature[],
+    from: LatLng,
+    to: LatLng,
+    seenFrom: LatLng,
+  ) => {
+    const route = planRoute(features, from, to, { ...flat, seenFrom });
+    return route && FRAME.toEnu(route[route.length - 1]!.position);
+  };
+  /** 40 m wide and 20 m deep, north of the agent. */
+  const BLOCK = house(1, -20, 30, 20, 50);
+
+  it("without the viewer there is no way in, which is the control", () => {
+    expect(planRoute([BLOCK], at(0, 0), at(0, 40), flat)).toBeUndefined();
+  });
+
+  it("ends in front of the house, on the viewer's side", () => {
+    // Clicked on the roof, nearer to the north wall: the nearest free ground is
+    // behind the house, and the viewer in the south cannot see it.
+    const south = endOf([BLOCK], at(0, 0), at(0, 43), at(0, -100));
+    expect(south!.y).toBeLessThan(30);
+    expect(south!.y).toBeGreaterThan(18);
+    expect(Math.abs(south!.x)).toBeLessThan(10);
+    const north = endOf([BLOCK], at(0, 0), at(0, 43), at(0, 200));
+    expect(north!.y).toBeGreaterThan(50);
+  });
+
+  it("stands beside the spot clicked on a long facade, also at a flat angle", () => {
+    const end = endOf([BLOCK], at(-60, 0), at(15, 30), at(-200, 20));
+    expect(Math.hypot(end!.x - 15, end!.y - 30)).toBeLessThan(10);
+  });
+
+  it("steps over a row of houses that touch", () => {
+    const end = endOf(
+      [BLOCK, house(2, -20, 10, 20, 30)],
+      at(0, -20),
+      at(0, 40),
+      at(0, -100),
+    );
+    // Not in the gapless second house, where the first one's foot would be.
+    expect(end!.y < 10 || Math.abs(end!.x) > 20).toBe(true);
+  });
+
+  it("leaves a spot on free ground where it is", () => {
+    const end = endOf([BLOCK], at(0, 0), at(60, 40), at(0, -100));
+    expect(Math.hypot(end!.x - 60, end!.y - 40)).toBeLessThan(5);
   });
 });
