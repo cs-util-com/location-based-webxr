@@ -294,9 +294,9 @@ describe("cellUnit", () => {
   // Why this test matters: the shader repeats these integer steps. A value
   // that changes here moves the gaps away from what stands on the walls.
   it("is this exact number, evenly spread", () => {
-    expect(
-      Math.round(cellUnit(4711, 3, 7, 1) * 2 ** 32),
-    ).toMatchInlineSnapshot(`2604039277`);
+    expect(Math.round(cellUnit(4711, 3, 7, 1) * 2 ** 32)).toMatchInlineSnapshot(
+      `2604039277`,
+    );
     const all = some(0, 2000).map((i) =>
       cellUnit(99, i % 50, Math.floor(i / 50), 1),
     );

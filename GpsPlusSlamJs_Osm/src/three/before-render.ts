@@ -1,6 +1,6 @@
 /**
  * Repacks every instanced mesh that draws a choice made from the camera (the
- * trunk-form trees, the street furniture) before three uploads its buffers.
+ * trunk-form trees, the street furniture, the windows) before three uploads its buffers.
  *
  * WHY NOT ONLY IN THE MESHES' OWN `onBeforeRender`. three uploads instance
  * buffers when it collects what to draw, and calls that hook after. A sort
@@ -16,6 +16,7 @@ import * as THREE from "three";
 
 import { repackFurnitureForCamera } from "./street-furniture.js";
 import { repackTreeLodForCamera } from "./trunk-trees.js";
+import { repackWindowsForCamera } from "./window-layer.js";
 
 function isInstanced(object: THREE.Object3D): object is THREE.InstancedMesh {
   return object instanceof THREE.InstancedMesh;
@@ -32,6 +33,7 @@ export function repackInstancesFor(
 ): number {
   let repacked = 0;
   root.traverseVisible((object) => {
+    if (repackWindowsForCamera(object, camera)) repacked++;
     if (!isInstanced(object)) return;
     if (
       repackTreeLodForCamera(object, camera) ||

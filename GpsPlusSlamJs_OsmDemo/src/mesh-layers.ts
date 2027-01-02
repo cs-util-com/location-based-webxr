@@ -53,6 +53,7 @@ import {
   roadObjects,
   streetFurnitureObjects,
   treeObjects,
+  windowObjects,
   type TreeForm,
   type LookMix,
   type LookObjectOptions,
@@ -389,8 +390,11 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     // chunk, a material per chunk, white plus vertex colours, single-sided,
     // flat, roughness 0.55, `userData.solid` for picking and the material's
     // `neutralSurface` for the noon brightening. Its header carries why.
-    build: (mesh, context) =>
-      buildingObjects(mesh.buildings, lookOptions(context)),
+    // THE WINDOWS ON THEIR WALLS go and come with them (`windowObjects`).
+    build: (mesh, context) => [
+      ...buildingObjects(mesh.buildings, lookOptions(context)),
+      ...windowObjects(mesh.windows),
+    ],
     counters: (mesh) => ({
       volumes: mesh.volumes,
       parts: mesh.parts,

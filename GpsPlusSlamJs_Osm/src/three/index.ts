@@ -85,3 +85,9 @@ export type {
   ForestLayerStats,
 } from "./forest-layer.js";
 export { createForestLayer } from "./forest-layer.js";
+export {
+  setWindowsSunHeight,
+  WINDOW_MAX_GRIDS,
+  WINDOW_REACH_M,
+  windowObjects,
+} from "./window-layer.js";

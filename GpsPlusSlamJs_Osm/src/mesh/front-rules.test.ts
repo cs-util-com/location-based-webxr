@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { OsmTags } from "../model/osm-feature.js";
-import { frontRegionAt } from "./front-regions.js";
+import { frontRegions } from "./front-regions.js";
 import {
   chooseFront,
   FRONT_LIGHT,
@@ -194,8 +194,8 @@ describe("chooseFront", () => {
   });
 });
 
-describe("frontRegionAt", () => {
-  // Why this test matters: the regions are coarse boxes, and one drawn wrong
+describe("frontRegions", () => {
+  // Why this test matters: one region named wrong
   // gives a whole country the houses of another.
   it.each([
     ["europe", 52.5, 13.4],
@@ -207,6 +207,6 @@ describe("frontRegionAt", () => {
     ["tropic", 6.5, 3.4],
     ["tropic", 19, 72.8],
   ] as const)("%s at %d, %d", (region, lat, lng) => {
-    expect(frontRegionAt({ lat, lng })).toBe(region);
+    expect(frontRegions()({ lat, lng }, 0.5)).toBe(region);
   });
 });

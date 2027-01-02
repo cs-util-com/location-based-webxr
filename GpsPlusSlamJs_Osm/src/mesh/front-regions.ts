@@ -1,15 +1,17 @@
 /**
- * Which way of building windows belongs to a place: six coarse regions of the
- * Earth, by latitude and longitude alone.
- *
- * COARSE ON PURPOSE. A border here only makes one kind of window likelier
- * than another, so a few hundred kilometres more or less show in no street,
- * and no city or country is named in code.
+ * Which habit of making windows belongs to a place: the building regions of
+ * the Earth (`region/building-region.ts`), gathered into the few that a front
+ * shows.
  *
  * @see front-regions.ts.md
  */
 
 import type { LatLng } from "../model/osm-feature.js";
+import {
+  buildingRegionSharesAt,
+  type BuildingRegion,
+} from "../region/building-region.js";
+import { pickShare, type Share } from "../region/shares.js";
 
 /**
  * - `europe`: two leaves with a light over them.
@@ -23,30 +25,47 @@ import type { LatLng } from "../model/osm-feature.js";
 export type FrontRegion =
   "europe" | "britain" | "america" | "south" | "eastasia" | "tropic";
 
-type Box = readonly [
-  region: FrontRegion,
-  south: number,
-  north: number,
-  west: number,
-  east: number,
-];
+const REGION_OF: Readonly<Record<BuildingRegion, FrontRegion>> = {
+  "north-america": "america",
+  "central-america": "south",
+  "south-america": "south",
+  "british-isles": "britain",
+  nordic: "europe",
+  "western-europe": "europe",
+  "central-europe": "europe",
+  mediterranean: "south",
+  "eastern-europe": "europe",
+  "north-africa": "south",
+  "sub-saharan-africa": "tropic",
+  "southern-africa": "britain",
+  "middle-east": "south",
+  "central-asia": "europe",
+  "south-asia": "tropic",
+  china: "eastasia",
+  korea: "eastasia",
+  japan: "eastasia",
+  "southeast-asia": "tropic",
+  australasia: "britain",
+  "pacific-islands": "tropic",
+};
 
-/** The first box that holds the place wins. */
-const BOXES: readonly Box[] = [
-  ["britain", 49.8, 61, -11, 1.8],
-  ["britain", -48, -10, 112, 180],
-  ["america", 25, 72, -170, -52],
-  ["south", -60, 25, -120, -30],
-  ["south", 29, 44.5, -32, 60],
-  ["europe", 44.5, 82, -25, 180],
-  ["eastasia", 21, 46, 100, 150],
-];
+/** Places this close, in degrees, have the same shares: about 5 km. */
+const SAME_DEG = 0.05;
 
-/** The region of a place; `tropic` for one that no box holds. */
-export function frontRegionAt({ lat, lng }: LatLng): FrontRegion {
-  const found = BOXES.find(
-    ([, south, north, west, east]) =>
-      lat >= south && lat < north && lng >= west && lng < east,
-  );
-  return found?.[0] ?? "tropic";
+/**
+ * Asks for the region of a building by its place and a roll in 0..1 of its
+ * own, which decides near a border. The shares of a place are asked once.
+ */
+export function frontRegions(): (at: LatLng, roll: number) => FrontRegion {
+  const known = new Map<string, readonly Share<BuildingRegion>[]>();
+  return ({ lat, lng }, roll) => {
+    const [a, b] = [Math.round(lat / SAME_DEG), Math.round(lng / SAME_DEG)];
+    const key = `${a},${b}`;
+    let shares = known.get(key);
+    if (shares === undefined) {
+      shares = buildingRegionSharesAt({ lat: a * SAME_DEG, lng: b * SAME_DEG });
+      known.set(key, shares);
+    }
+    return REGION_OF[pickShare(shares, roll)];
+  };
 }

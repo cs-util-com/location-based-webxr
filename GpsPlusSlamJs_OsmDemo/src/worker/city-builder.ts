@@ -373,6 +373,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       request.tagSoftening,
       request.nightStreets === true,
       request.detail?.cityGround,
+      request.detail?.windows,
     ];
     const ownKey = (cell: string): string =>
       JSON.stringify([versionOf(cell), ...inputs]);

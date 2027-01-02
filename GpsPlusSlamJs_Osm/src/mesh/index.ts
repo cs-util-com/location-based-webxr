@@ -383,7 +383,7 @@ export {
   type FrontUse,
   type Glazing,
 } from "./front-rules.js";
-export { frontRegionAt, type FrontRegion } from "./front-regions.js";
+export { frontRegions, type FrontRegion } from "./front-regions.js";
 export {
   freeOnFloor,
   wallFronts,

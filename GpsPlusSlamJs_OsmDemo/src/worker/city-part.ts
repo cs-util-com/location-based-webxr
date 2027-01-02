@@ -140,6 +140,7 @@ export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
       buildings: city.buildings,
       trees: city.trees,
       furniture: city.furniture,
+      ...(city.windows === undefined ? {} : { windows: city.windows }),
       // ALSO THOSE ANOTHER CELL HAS: the page draws each once. Left out here,
       // the lamps along a shared road would depend on which cell came first.
       ...(job.choices.nightStreets === true && {

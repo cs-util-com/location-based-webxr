@@ -36,6 +36,7 @@ import type {
   AreaTiles,
   PoiMarker,
   TreePlacement,
+  CityWindows,
   FurniturePlacement,
   FountainJet,
   CityDetails,
@@ -81,6 +82,8 @@ export interface TransferableMesh {
    * draws them.
    */
   readonly furniture: readonly FurniturePlacement[];
+  /** The windows on the walls, drawn with the buildings; absent in AR. */
+  readonly windows?: CityWindows;
   /**
    * Points of light at night (`buildStreetLights`, its values per light), also
    * those of what another part draws: the page joins them;

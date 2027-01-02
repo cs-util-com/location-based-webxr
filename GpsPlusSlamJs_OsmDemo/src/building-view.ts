@@ -65,6 +65,7 @@ import {
   FOREST_DETAIL_M,
   FOREST_NEAR_M,
   repackBeforeRender,
+  setWindowsSunHeight,
   WOODS_GOVERNOR,
   type ForestCrownSet,
 } from "osm-h3/three";
@@ -2038,6 +2039,7 @@ export class BuildingView {
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
     this.nightStreets?.setSunHeight(direction.y);
+    setWindowsSunHeight(direction.y);
     this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.

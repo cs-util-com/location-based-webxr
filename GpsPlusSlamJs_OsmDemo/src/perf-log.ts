@@ -79,6 +79,7 @@ const QUERY_KNOBS = [
   "graves",
   "lanelines",
   "parktrees",
+  "windows",
   "furniture",
   "lookWeights",
   "paintevening",

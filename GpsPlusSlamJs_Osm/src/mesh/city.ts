@@ -102,6 +102,7 @@ import {
 import { runSteps, type Steps } from "./steps.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
 import type { WaterPillar } from "./water-wakes.js";
+import { buildWindows, type CityWindows } from "./window-runs.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
 
@@ -226,6 +227,11 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * Also build the windows of the walls (`buildWindows`), as `City.windows`.
+   * Default false: invented, so a consumer asks for them.
+   */
+  readonly windows?: boolean;
 }
 
 /**
@@ -304,6 +310,8 @@ export interface City {
    * reads ways and areas, not these nodes.
    */
   readonly furniture: readonly FurniturePlacement[];
+  /** The windows on the walls of `volumes`, only with `windows: true`. */
+  readonly windows?: CityWindows;
   /** The painted land use over `window`, only with `groundTint: true`. */
   readonly groundTint?: GroundTint;
   /**
@@ -555,6 +563,15 @@ export function* buildCitySteps(
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
   );
+  const windows = options.windows
+    ? buildWindows({
+        known: knownVolumes,
+        drawn: volumes,
+        features: all,
+        frame: ground.frame,
+      })
+    : undefined;
+  yield;
   const city = {
     volumes,
     knownVolumes,
@@ -564,6 +581,7 @@ export function* buildCitySteps(
     trees,
     furniture,
     ...cityRoadParts,
+    ...(windows === undefined ? {} : { windows }),
     fallbackBuildings,
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);

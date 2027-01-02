@@ -34,6 +34,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** Windows on the walls, guessed from what the map says of a building. */
+  readonly windows: boolean;
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -43,6 +45,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
   graves: false,
   laneLines: false,
   parkTrees: false,
+  windows: false,
 });
 
 /**
@@ -52,6 +55,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
  *   warning. Without one `both`.
  * - `details=off` draws nothing near the camera, the gravestones included.
  * - `graves=off` leaves the gravestones out.
+ * - `windows=off` leaves the walls plain.
  * - `lanelines=1` and `parktrees=1`: off without them.
  */
 export function cityDetailAtBoot(
@@ -71,5 +75,6 @@ export function cityDetailAtBoot(
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    windows: params.get("windows") !== "off",
   };
 }

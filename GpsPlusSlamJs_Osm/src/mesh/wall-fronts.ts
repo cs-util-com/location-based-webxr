@@ -29,8 +29,9 @@ import {
 import type { BuildingVolume } from "./buildings.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { isPath, linesOf } from "./facing.js";
-import { frontRegionAt } from "./front-regions.js";
+import { frontRegions } from "./front-regions.js";
 import { chooseFront, type FrontChoice } from "./front-rules.js";
+import { mixedUnit } from "./stable-jitter.js";
 
 /** Walls bent less than this are one front: a round tower, a mapped kink. */
 const MAX_BEND_DEG = 20;
@@ -625,6 +626,7 @@ export function wallFronts(input: WallFrontsInput): WallFront[] {
       if (isShared && wall.length > ATTACHED_M) attached.add(wall.root);
     }
   }
+  const regionAt = frontRegions();
   const shown = drawn.flatMap((volume) => {
     if (isPillar(volume)) return [];
     const runs = runsOf(wallsByVolume.get(volume) ?? []).map((walls) =>
@@ -641,7 +643,10 @@ export function wallFronts(input: WallFrontsInput): WallFront[] {
       ...building,
       attached: attached.has(root),
       curved: runs.some((run) => run.curved && run.lengthM > curvedFrom(runs)),
-      region: frontRegionAt(frame.toLatLng(volume.footprint[0]!)),
+      region: regionAt(
+        frame.toLatLng(volume.footprint[0]!),
+        mixedUnit(root, "front-region"),
+      ),
     });
     return choice === undefined ? [] : [{ volume, root, tags, choice, runs }];
   });

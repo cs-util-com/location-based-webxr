@@ -69,6 +69,7 @@ const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
 export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
   rows: Object.freeze({
     buildings: { ...NOT_IN_CITY, city: CAST },
+    windows: { ...NOT_IN_CITY, city: RECEIVE },
     roads: { ...NOT_IN_CITY, city: RECEIVE },
     trees: { ...NOT_IN_CITY, city: RECEIVE },
     [FORESTS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },

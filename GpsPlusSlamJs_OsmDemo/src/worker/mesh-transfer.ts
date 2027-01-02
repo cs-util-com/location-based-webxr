@@ -74,6 +74,13 @@ export function transferablesOf(
     ...partBuffers(parts),
     ...areaBuffers(kind, value),
     ...parts.map((part) => part.streetLights?.buffer),
+    ...parts.flatMap(({ windows }) =>
+      windows === undefined
+        ? []
+        : [windows.places, windows.looks, windows.blocks].map(
+            ({ buffer }) => buffer,
+          ),
+    ),
     ...(water === undefined
       ? []
       : [
