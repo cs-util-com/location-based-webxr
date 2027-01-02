@@ -50,10 +50,13 @@ worker can answer something else in between.
   a reply lost on the way, a changed file, better heights, another scheme or
   another softening strength need no bookkeeping.
 - **Other heights anywhere make every cell owed:** one stamp stands for the
-  whole grid. A key per cell would keep few of them. After a step of 100 m the
-  heights under 76 to 88 % of the drawn cells do differ, and 95 % of such steps
-  move the build window, which is in every key too
-  ([`measure-height-steps.mjs`](../../scripts/measure-height-steps.mjs.md)).
+  whole grid. Better heights, which come late, do that once a place.
+- **A walk or a tap inside the user's map cell builds nothing.** The box, the
+  heights and the choice of visited cells all go by the cell
+  ([`build-window.ts`](build-window.ts.md)). Crossing into another cell moves all
+  three, and every cell is owed then.
+- **Another zero of the heights builds nothing:** `placement.referenceHeightM`
+  names the one a part was built above, and the page moves the part.
 - **Bridges last.** A drawn cell that lacks nothing but what other cells know of its
   bridges is not owed while a cell is missing or a neighbour is due (`complete`). Each
   arrival can tell more of them, and a correction costs as much as a cell.
@@ -163,7 +166,8 @@ const next = runSteps(builder.forNextCell({ ...request, drawn })); // a neighbou
 - `city-builder.test.ts`: when the details come (the user's cell, all cells), the order of the builds (user, nearest, a late
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
   when a cell is built again and when not; a look builds nothing and levels the
-  water first; a neighbour and other heights that come in a rest; the window; cells and paint that
+  water first; a neighbour and other heights that come in a rest; nothing for a walk inside the
+  user's cell, and the window of another cell; cells and paint that
   fail, and that a failed cell's old part does not speak for the whole city
   after a scheme switch; what a cell leaves to an earlier one, also with files of different age
   and with a building whose parts are spread over two files; the squares over

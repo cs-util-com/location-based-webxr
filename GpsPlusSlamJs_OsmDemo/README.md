@@ -203,8 +203,9 @@ Read-only link keys, read once at boot and never written back:
   `orbit` length never fires.
 - `hazerim=<metres>` (2400 to 5568) ends the land in haze at that distance
   from the user; without it the haze follows the ground's end. The ground
-  has measured heights every 12 m to 2.4 km from the user and every 48 m from
-  there to 5.6 km, which covers the neighbour ring. The outer heights come
+  has measured heights every 12 m to 2.4 km from the middle of the user's map
+  cell and every 48 m from there to 5.6 km, which covers the neighbour ring. The
+  user is up to 1.6 km from that middle. The outer heights come
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
   ground ends at 2.4 km. After a failed tile the page tries again by itself (see
@@ -384,8 +385,9 @@ Read-only link keys, read once at boot and never written back:
   - A tap comes first: a build gives way every 250 ms, but for the ground paint,
     the water and the details near the camera, which are one step each (0.5
     to 1.5 s in a big city in a browser on a desktop). The old city stays on
-    screen until each cell's new part replaces it, which a move, better heights
-    and another colour scheme need for every cell.
+    screen until each cell's new part replaces it, which a move into
+    another map cell, better heights and another colour scheme need for every
+    cell. A tap or a walk inside the user's map cell builds nothing again.
     If a rebuild fails, the cell keeps its last drawing until a retry
     replaces it or the cell leaves the view. A refresh retries failed builds.
   - Beside the seven cells the city keeps up to six cells visited before, the

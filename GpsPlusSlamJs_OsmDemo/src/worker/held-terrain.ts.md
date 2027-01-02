@@ -13,8 +13,8 @@ so a mesh can never be recorded under heights it does not stand on.
   object for the same water. Without it both are one.
   - `grid`: the grid every builder samples; `undefined` draws flat ground.
   - `raw`: the same grid as it was sampled.
-  - `version`: moves with every other height in `grid`; the page names the one
-    it draws.
+  - `version`: moves with every other height in `grid` and with its zero; the page
+    names the one it draws.
   - `relevel()`: more of the map is held: `grid` is made from `raw` again.
   - `gridStamp`: the stamp of the heights in `raw`, part of every city part's
     build key ([`city-builder.ts`](./city-builder.ts.md)).
@@ -45,8 +45,11 @@ so a mesh can never be recorded under heights it does not stand on.
   for a rebuild. The stamp can grow by more than one; only whether it differs
   means something.
 - **Two grids are equal when a build reads the same height from both at every
-  place:** the same 32-bit heights to the last bit, zero (`datum`), centre,
-  reach and spacing. Without a tolerance, because a grid sampled again from an
+  place:** the same 32-bit heights to the last bit, centre, reach and spacing.
+  The zero (`datum`) does not count for the stamp: it follows the user, each part
+  names the zero it was built above and the page moves it by the difference. For
+  `version` it counts, as the page measures from the grid it is sent.
+  Without a tolerance, because a grid sampled again from an
   unchanged store is the very same.
   - A grid of another area differs, also where the two overlap.
   - A gap is filled with a height, and that height is compared. How many posts
@@ -80,6 +83,6 @@ const meshOutdated = heldTerrain.meshOutdated({ centre, updatesInFlight });
 `held-terrain.test.ts` plays the worker's order of events against the city's
 builder: a mesh built between the new heights and their grid is rebuilt once
 the grid lands; new heights alone cause no rebuild; equal heights sampled
-again cause none, also after a load; one post, the zero, the place, the reach or
-the spacing alone is a difference; a filled gap counts by its height; an empty
+again cause none, also after a load; one post, the place, the reach or the
+spacing alone is a difference; the zero alone moves only the version; a filled gap counts by its height; an empty
 grid counts as a replacement, a second one in a row does not.

@@ -3438,7 +3438,8 @@ async function main(): Promise<void> {
    * - `data-frame-origin` must be UNCHANGED across a step. Every published
    *   vertex is expressed in this frame, so if it holds, nothing moved
    *   underneath the user.
-   * - `data-ground-centre` must FOLLOW the user. Without this counterweight
+   * - `data-ground-centre` must FOLLOW the user's map cell, and the ground must
+   *   still reach past the user. Without this counterweight
    *   "the frame never moves" would also pass for a scene that stopped
    *   sampling the ground the user is standing on.
    *

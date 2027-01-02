@@ -1609,7 +1609,7 @@ export async function walkByMapClick(page, options = {}) {
         }
         const distance = Math.hypot(x - centre.x, y - centre.y);
         // FAR ENOUGH TO BE A WALK. The user marker sits at the centre and the
-        // callers assert the ground window moved more than 20 m; a click a few
+        // callers assert the user moved more than 20 m; a click a few
         // pixels from where they already stand would not clear that.
         if (distance < minDistance) continue;
         // The CLOSEST qualifying point, so the move stays a walk rather than a

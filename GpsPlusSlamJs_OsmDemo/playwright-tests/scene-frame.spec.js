@@ -233,13 +233,19 @@ test.describe("the scene frame during a DEM outage", () => {
     const before = await groundCentre();
     await expect(scene).toHaveAttribute("data-ground-reach", "2400");
 
-    // Into another map cell: the ground lies round the user's cell. Sixteen
-    // times the metres a pixel, and still inside the 5 km of one anchor.
-    for (let i = 0; i < 4; i += 1) {
+    // Into another map cell: the ground lies round the user's cell. At 32
+    // times the metres a pixel a click goes 2.4 km, and still inside the 5 km of one anchor.
+    // Leaflet drops a click during its zoom animation, so each one waits until
+    // the step before has both begun (the proxy's scale) and ended.
+    const zoomScale = () =>
+      page.locator("#map .leaflet-proxy").getAttribute("style");
+    for (let i = 0; i < 5; i += 1) {
+      const scale = await zoomScale();
       await page.locator("#map .leaflet-control-zoom-out").click();
+      await expect.poll(zoomScale).not.toBe(scale);
       await expect(page.locator("#map .leaflet-zoom-anim")).toHaveCount(0);
     }
-    await walkByMapClick(page, { minDistancePx: 150 });
+    await walkByMapClick(page, { minDistancePx: 200 });
     await waitForRefresh(page);
 
     // THE POINT: the window still moved with the user, outage or not.

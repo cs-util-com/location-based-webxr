@@ -15,7 +15,8 @@ box, which reaches into its neighbours.
 - `ringFlower(position)`: that cell and its six neighbours.
 - `cityCells(held, position, area?): { visited, all }`: the cells to draw. `all` is
   the held ones of the seven and `visited`, the nearest
-  `KEPT_VISITED_CELLS` (6) held cells beyond the seven. Where `area` (`build-window.ts`)
+  `KEPT_VISITED_CELLS` (6) held cells beyond the seven, measured from the middle
+  of the user's cell, so that a walk inside it changes no choice. Where `area` (`build-window.ts`)
   holds the seven whole, a visited cell outside its box is left out, because no
   ground lies under it.
 - `planOrder(previous, cells, position)`: the previous order without the cells

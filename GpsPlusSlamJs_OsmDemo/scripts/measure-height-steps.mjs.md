@@ -45,6 +45,10 @@ pnpm run measure:heights --place=flat --steps=100
 
 ## Result (2026-12-22)
 
+**Measured with a ground centred on the user.** The ground and the build's box
+lie around the user's map cell, so steps inside a cell change neither, and only
+a step into another cell builds again.
+
 Near heights and outer part from the AWS tiles (`--outer=aws`), because
 Mapterhorn could not be reached from the measuring machine. **With the app's
 preferred source there are no numbers yet.** Changes over 1 cm in the cell's own

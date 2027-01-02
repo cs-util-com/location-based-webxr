@@ -57,14 +57,19 @@ replaced and whether that asks for a rebuild of the city. Outside
   held one. A refused near upgrade does not cost the outer part.
 - **A load that brings the held heights again asks for no rebuild** either
   ([`held-terrain.ts`](./held-terrain.ts.md) compares the two grids). With an
-  outer part that is a step that stays at the same point of the lattice below,
-  about half of all steps of 25 m and none of 100 m.
+  outer part that is every load from inside the same map cell.
 - **A new load drops the outer answer of the load before it** and stops its
   downloads; an upgrade that waited for it rejects with `AbortError`.
-- **With an outer part the square is centred on a lattice** of the outer
-  spacing, fixed in the scene's frame, so at most 34 m from the user. The far
-  hills are then read at the same points after a small step. The load keeps the
+- **With an outer part the square lies around the user's map cell**
+  (`groundCentre` in [`build-window.ts`](./build-window.ts.md)), like the box the
+  city is built in: a walk or a tap inside the cell reads the same heights. Its
+  centre is the nearest point of a lattice of the outer spacing, fixed in the
+  scene's frame, so at most 34 m from the cell's middle. The load keeps the
   user's own place as its name: the gate and the mesh compare that.
+- **The zero of the heights is the ground under the user,** not under the
+  square's centre: the camera turns round a point at height zero, and on a slope
+  the two lie far apart. The zero alone asks for no rebuild. Heights above the
+  ellipsoid (`geoidUndulationM`) keep their own zero.
 - **No `await` between the abort check and the held grid.** An abort message
   arrives only between turns, so a superseded load cannot write last and leave
   the city on one place's relief and the ground on another's.
@@ -103,11 +108,12 @@ if (reply.upgradePending) await terrainLoads.upgrade(request, signal);
 `terrain-loads.test.ts`, on a clock of its own: outer heights 0.2 s late come
 with the first reply; 2 s late they come as one upgrade; with a near upgrade
 due they are there from the first reply, also when it is refused; on a walk over
-two places the reach stays and the stamp moves once per place, because each has
-a grid of its own; a second load at the same point of the lattice moves nothing; a stalled far
+two map cells the reach stays and the stamp moves once per place, because each has
+a grid of its own; a second load from the same map cell moves nothing; a stalled far
 tile does not hold back a near upgrade; failed or unfitting ones ask for
 no rebuild; which heights are reported missing; a move drops them; an abandoned load stops and writes nothing; the
-lattice; a request without an outer part. Beside the globe: the held grid's rim
+centre on the cell and the lattice; the zero under the user on a slope, and none
+moved above the ellipsoid; a request without an outer part. Beside the globe: the held grid's rim
 at the globe's heights and the near square untouched; the reply's grid is the
 held one; failed globe heights leave the outer part unblended; late ones come
 with the outer part in one upgrade; without a rim provider nothing is

@@ -169,8 +169,9 @@ None. Entry point only, loaded by `index.html`.
   canvas diff cannot supply one, because the user moved so the picture MUST
   change, and an identical-pixels assertion would also pass for a scene that had
   stopped drawing. The frame origin must be unchanged across a step; the ground
-  centre must follow the user, which is the counterweight that stops "nothing
-  moved" passing for "nothing is sampled where you are". `data-*` rather than a
+  centre must follow the user's map cell, and the ground must still reach past the
+  user, which is the counterweight that stops "nothing moved" passing for "nothing
+  is sampled where you are". `data-*` rather than a
   `window` global, matching `data-state` on the locate button and
   `data-busy` on the bar's settings button. `data-ground-reach` is how far the
   ground goes from that centre, metres: 5568 with the far ground, 2400 where it
