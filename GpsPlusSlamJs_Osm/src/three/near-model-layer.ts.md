@@ -35,6 +35,9 @@ A shader part that three.js renamed throws when the material is compiled.
 - Left out of the ambient occlusion pass (`userData.aoNormals`), which cannot run the shader.
 - Copies are not picked (`cosmetic`) and nothing moves, so a resting view asks for no frame.
 - Colours are raw bytes like those of the roads and lines beside them.
+- **Cost on a server CPU,** 10 models in 10 kinds spread over 4 km: a choice takes 0.2 ms
+  with 5,000 copies in the city, 0.8 ms with 20,000 and 4 ms with 100,000 (33 bytes a copy),
+  in 3 draws. Phone unmeasured.
 
 ## Tests
 
