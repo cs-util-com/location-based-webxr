@@ -21,6 +21,7 @@ export interface CityExtra {
 
 /** In the order of the alphabet: one line for each extra. */
 export const CITY_EXTRAS = {
+  cars: { isUsual: true },
   graves: { isUsual: true },
 } as const satisfies Readonly<Record<string, CityExtra>>;
 

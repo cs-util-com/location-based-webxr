@@ -69,7 +69,7 @@ export function transferablesOf(
   // thing this list exists to avoid.
   const water = city?.openWater?.built?.surface;
   const near = city?.near?.built;
-  const { mesh, graves, models } = near ?? {};
+  const { mesh, graves, models, traffic } = near ?? {};
   return [
     ...partBuffers(parts),
     ...areaBuffers(kind, value),
@@ -99,6 +99,11 @@ export function transferablesOf(
     ...(models === undefined
       ? []
       : [models.corners, models.places, models.modelOf, models.tints].map(
+          ({ buffer }) => buffer,
+        )),
+    ...(traffic === undefined
+      ? []
+      : [...Object.values(traffic.network), traffic.parked].map(
           ({ buffer }) => buffer,
         )),
   ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);

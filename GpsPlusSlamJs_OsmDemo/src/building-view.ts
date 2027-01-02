@@ -390,6 +390,8 @@ export interface BuildingViewOptions {
   readonly nightStreets?: NightStreets | undefined;
   /** The base light at night (`night-base.ts`), if any. */
   readonly nightBase?: NightBase | undefined;
+  /** Cars and cyclists stand where they are: the person wants no movement. */
+  readonly stillTraffic?: boolean;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
@@ -650,6 +652,7 @@ export class BuildingView {
   private readonly openWater: OpenWaterView | undefined;
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
+  private readonly stillTraffic: boolean;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -954,6 +957,7 @@ export class BuildingView {
     });
     this.surroundings = options.surroundings;
     this.nightStreets = options.nightStreets;
+    this.stillTraffic = options.stillTraffic === true;
     if (this.nightStreets) this.content.add(this.nightStreets.lights);
     this.nightBase = options.nightBase;
     this.nightBase?.addTo(this.scene);
@@ -2038,6 +2042,7 @@ export class BuildingView {
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
     this.nightStreets?.setSunHeight(direction.y);
+    this.near.traffic.setSun(direction.x, direction.y, direction.z);
     this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.
@@ -2292,6 +2297,8 @@ export class BuildingView {
     const hasNewCasters = this.near.follow(
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
+      atMs,
+      this.stillTraffic,
     );
     if (hasNewCasters) this.cityShadows.castersChanged();
     this.surroundings?.drift(atMs);
@@ -2379,11 +2386,17 @@ export class BuildingView {
     // its end on.
     if (walking || orbiting || this.world?.wantsFrame() === true) {
       this.requestFrame();
-    } else if (this.waterMoves()) {
+    } else if (this.waterMoves() || this.trafficMoves()) {
       this.keepMoving(WATER_FRAME_MS);
     } else if (this.atmosphere.castsCloudShadows) {
       this.keepMoving(CLOUD_FRAME_MS);
     }
+  }
+
+  /** Whether a car or a cyclist moves in the picture just drawn. */
+  private trafficMoves(): boolean {
+    if (this.world?.showsCity() === false) return false;
+    return this.near.object.visible && this.near.traffic.moves;
   }
 
   /** Whether water that moves is near and in the picture just drawn. */

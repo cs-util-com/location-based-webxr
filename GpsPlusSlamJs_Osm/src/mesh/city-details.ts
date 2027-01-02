@@ -10,6 +10,7 @@ import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import type { CityColourScheme } from "./colour-scheme.js";
 import type { CityExtras } from "./city-extras.js";
+import { buildCityTraffic, type CityTraffic } from "./city-traffic.js";
 import type { EnuFrame } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
 import { buildGraves, type Graves } from "./graves.js";
@@ -44,6 +45,8 @@ export interface CityDetails {
   readonly graves?: Graves;
   /** Models that stand in many places, absent where none does. */
   readonly models?: NearModels;
+  /** Cars that drive and cars that stand, absent where there are none. */
+  readonly traffic?: CityTraffic;
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -81,10 +84,14 @@ export function buildCityDetails(
   const graves = extras.includes("graves")
     ? buildGraves(features, { ...plain, box })
     : undefined;
+  const traffic = extras.includes("cars")
+    ? buildCityTraffic(features, { ...plain, box, roadLiftM })
+    : undefined;
   const standing = models.build();
   return {
     mesh: out.build(),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
     ...(standing === undefined ? {} : { models: standing }),
+    ...(traffic === undefined ? {} : { traffic }),
   };
 }
