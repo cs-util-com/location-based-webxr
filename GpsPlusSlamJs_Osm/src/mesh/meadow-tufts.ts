@@ -40,6 +40,7 @@ import {
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 import { isRoad, roadWidthM } from "./roads.js";
 import { coastOf, seaMask } from "./sea.js";
+import { clamp01 } from "./srgb.js";
 import { mixedBits } from "./stable-jitter.js";
 import { isTree } from "./trees.js";
 
@@ -483,7 +484,6 @@ function patches(
   return south * (1 - u) + north * u;
 }
 
-const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
 /** The kind and size of the tuft of a cell, or undefined for a bare one. */
 function tuftOf(

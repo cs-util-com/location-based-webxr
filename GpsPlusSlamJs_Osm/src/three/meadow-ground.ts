@@ -11,9 +11,9 @@ import type * as THREE from "three";
 import { insertAfterAnchor } from "./shader-anchor.js";
 
 /** The patches are whole up to here and gone from there, metres. */
-export const MEADOW_PATCHES_M = [50, 170] as const;
+const MEADOW_PATCHES_M = [50, 170] as const;
 /** The same of the facets: small, so they end sooner. */
-export const MEADOW_FACETS_M = [10, 38] as const;
+const MEADOW_FACETS_M = [10, 38] as const;
 
 const DECLARATIONS = /* glsl */ `
 uniform vec2 meadowOffset;
