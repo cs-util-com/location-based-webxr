@@ -184,7 +184,7 @@ describe("what a city casts", () => {
     return small;
   };
   const tree = (x: number): TreePlacement => ({
-    feature: `node/${String(x)}`,
+    feature: `node/${x}`,
     position: { x, y: 0 },
     groundHeightM: 2,
     heightM: 10,

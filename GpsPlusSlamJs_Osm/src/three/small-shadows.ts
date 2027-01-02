@@ -27,7 +27,7 @@ export interface ShadowSquare {
   /** What one of its texels is wide, metres: a thinner thing leaves no trace. */
   readonly texelM: number;
   /** Whether something that stands at x and z can throw a shadow into it. */
-  holds(x: number, z: number): boolean;
+  readonly holds: (x: number, z: number) => boolean;
 }
 
 /**
@@ -208,10 +208,7 @@ export function createSmallShadows(
             texelM,
             // Objects of a city turn about the vertical only.
             holds: (x, z) =>
-              holds(
-                e[0]! * x + e[8]! * z + e[12]!,
-                e[2]! * x + e[10]! * z + e[14]!,
-              ),
+              holds(e[0] * x + e[8] * z + e[12], e[2] * x + e[10] * z + e[14]),
           },
           (shape, matrices, index) => {
             add(

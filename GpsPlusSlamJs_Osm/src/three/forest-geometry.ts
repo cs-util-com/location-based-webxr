@@ -273,7 +273,9 @@ export function forestCrownMatrix(
   const t = decodeTree(words, index);
   const yaw = ((words[index * 4 + 3] ?? 0) & 0xff) * ((2 * Math.PI) / 256);
   crownPlace.copy(forestTreeInFrame(words, index, uniform));
-  crownPlace.y += t.needle ? FOREST_NEEDLE_LIFT_M : FOREST_BROAD_LIFT * t.height;
+  crownPlace.y += t.needle
+    ? FOREST_NEEDLE_LIFT_M
+    : FOREST_BROAD_LIFT * t.height;
   crownTurn.setFromAxisAngle(CROWN_UP, yaw);
   crownSize.set(
     t.width,
