@@ -29,7 +29,7 @@ export const NOON_LIGHT = Object.freeze({
   shareFromDeg: 25,
   shareFullDeg: 42,
   /** How much of a noon brightening is taken away. */
-  lessGain: 0.5,
+  lessGain: 0.4,
   /** How much darker a hollow is, and how much lighter a ridge. */
   hollow: 0.2,
   ridge: 0.1,
@@ -37,7 +37,7 @@ export const NOON_LIGHT = Object.freeze({
   calm: 0.7,
   /** The factors on the sun's and the shade's colour, linear. */
   warm: Object.freeze([1.05, 1.005, 0.94] as const),
-  cool: Object.freeze([0.92, 0.985, 1.12] as const),
+  cool: Object.freeze([0.95, 0.99, 1.07] as const),
 });
 
 /** The name of the attribute with the ground's hollows (`groundHollows`). */
@@ -91,6 +91,22 @@ export function noonLightDirection(
   const to = (sunDeg - lower) * DEG;
   const side = Math.cos(to) / flat;
   return out.set(sun.x * side, Math.sin(to), sun.z * side);
+}
+
+/**
+ * How much stronger the lower light has to be (a factor, 1 for none): light
+ * that falls flatter gives level ground less, and half of that comes back.
+ * The whole of it would make the walls it meets too bright.
+ */
+export function noonLightStrength(
+  elevationRad: number,
+  weight: number,
+): number {
+  const sun = Math.sin(elevationRad);
+  const light = Math.sin(noonLightDeg(elevationRad / DEG) * DEG);
+  return light > 0 && sun > light
+    ? 1 + (Math.sqrt(sun / light) - 1) * clamp(weight, 0, 1)
+    : 1;
 }
 
 /** A noon brightening (a factor, 1 for none) with less of it at `share`. */

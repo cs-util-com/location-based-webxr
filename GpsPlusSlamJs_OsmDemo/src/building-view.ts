@@ -166,7 +166,11 @@ import {
 } from "./pick-gesture.js";
 import { resolvePick, type Pick, type ScenePoint } from "./pick.js";
 import { AGENT_SPEED_MPS, pathLengthM, pointAlong } from "./route-path.js";
-import type { SunAngles, Vector3Like } from "./sun-position.js";
+import {
+  sunDirection,
+  type SunAngles,
+  type Vector3Like,
+} from "./sun-position.js";
 import type { BuildingStats, MeshLayers } from "./mesh-layers.js";
 import type { HazeModeSwitch } from "./ar-scene-environment.js";
 import {
@@ -1978,9 +1982,11 @@ export class BuildingView {
   private surroundingsLight(): GroundFogLight {
     const level = new THREE.Vector3();
     flatGroundLight(this.scene, this.atmosphere.skyLight(), level);
-    const { color, intensity, position, target } = this.sun;
+    const { color, intensity } = this.sun;
     const { r, g, b } = color;
-    const toSun = position.clone().sub(target.position).normalize();
+    // The sun in the sky, not its light: how much fog there is goes by the
+    // hour, and the noon look lowers the light alone.
+    const toSun = sunDirection(this.sunAngles);
     return {
       level,
       sun: new THREE.Vector3(r, g, b).multiplyScalar(intensity / Math.PI),

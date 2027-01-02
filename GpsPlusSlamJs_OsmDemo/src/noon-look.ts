@@ -18,6 +18,7 @@ import {
   NOON_LIGHT,
   noonGain,
   noonLightDirection,
+  noonLightStrength,
   noonShareAt,
   patchNoonGreens,
   patchNoonGround,
@@ -48,7 +49,7 @@ export interface NoonLook {
   setOn(on: boolean): void;
   /** Before a sun step: the sun's height and the map light's weight, 0 to 1. */
   setSun(elevationRad: number, mapLight: number): void;
-  /** On lights just set: a warm sun, a cool shade. */
+  /** On lights just set: a warmer, stronger sun and a cool shade. */
   tint(sun: THREE.Color, shade: THREE.Color): void;
   /** The unit vector toward the light, for the sun in this direction. */
   direction(sun: Vector3Like): Vector3Like;
@@ -78,6 +79,7 @@ export function createNoonLook(options: NoonLookOptions): NoonLook {
   let on = options.on;
   let mapLight = 0;
   let sunShare = 0;
+  let strength = 1;
   let far = 0;
   let ground: Parameters<NoonLook["setGround"]> | undefined;
 
@@ -134,10 +136,12 @@ export function createNoonLook(options: NoonLookOptions): NoonLook {
     setSun(elevationRad, weight) {
       sunShare = noonShareAt(elevationRad);
       mapLight = weight;
+      strength = noonLightStrength(elevationRad, weight);
       show();
     },
     tint(sun, shade) {
       tintNoonLight(sun, shade, share());
+      if (on) sun.multiplyScalar(strength);
     },
     direction: (sun) => noonLightDirection(sun, on ? mapLight : 0),
     gain: (gain) => noonGain(gain, share()),

@@ -93,6 +93,7 @@ export {
   NOON_LIGHT,
   noonGain,
   noonLightDirection,
+  noonLightStrength,
   noonShareAt,
   patchNoonGreens,
   patchNoonGround,

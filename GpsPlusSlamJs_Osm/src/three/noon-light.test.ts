@@ -8,6 +8,7 @@ import {
   noonGain,
   noonLightDeg,
   noonLightDirection,
+  noonLightStrength,
   noonShareAt,
   patchNoonGreens,
   patchNoonGround,
@@ -53,6 +54,25 @@ describe("the noon light", () => {
     expect(noonLightDirection(up, 1)).toEqual(new THREE.Vector3(0, 1, 0));
   });
 
+  // Why this matters: without it every meadow is a quarter darker at a summer
+  // noon than today, and yellow fields look like mud.
+  it("gives level ground half of the light back that it loses", () => {
+    const level = (deg: number) => Math.sin(noonLightDeg(deg) * DEG);
+    const loss = level(60) / Math.sin(60 * DEG);
+    const now = loss * noonLightStrength(60 * DEG, 1);
+    expect(loss).toBeLessThan(0.8);
+    expect(now).toBeCloseTo(Math.sqrt(loss), 9);
+    for (const [deg, weight] of [
+      [60, 0],
+      [30, 1],
+      [5, 1],
+      [-10, 1],
+      [90, 1],
+    ] as const) {
+      expect(noonLightStrength(deg * DEG, weight)).toBe(1);
+    }
+  });
+
   // Why this matters: a height that is not a number would turn the whole
   // city black without a word.
   it("refuses a height that is not finite", () => {
@@ -60,9 +80,9 @@ describe("the noon light", () => {
   });
 
   // Why this matters: at share 0 the gain and the light are today's.
-  it("takes half of the noon brightening away, and nothing at share 0", () => {
+  it("takes part of the noon brightening away, and nothing at share 0", () => {
     expect(noonGain(1.8, 0)).toBe(1.8);
-    expect(noonGain(1.8, 1)).toBeCloseTo(1.4, 9);
+    expect(noonGain(1.8, 1)).toBeCloseTo(1.48, 9);
     expect(noonGain(1, 1)).toBe(1);
   });
 

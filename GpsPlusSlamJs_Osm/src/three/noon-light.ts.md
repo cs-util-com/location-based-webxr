@@ -15,7 +15,9 @@ cool shade. Sums and two shader patches: no texture, light or pass.
 - `noonLightDirection(sun, weight) -> Vector3`: the unit vector toward the light for
   a sun in the unit direction `sun` (y up). Same side of the sky; `weight` 0 is the
   true sun. `noonLightDeg(sunDeg)` is the height alone.
-- `noonGain(gain, share)`: half of a noon brightening at share 1.
+- `noonLightStrength(elevationRad, weight)`: the factor on the sun light that gives
+  level ground half of what it loses by the flatter light.
+- `noonGain(gain, share)`: a noon brightening with 40 % of it gone at share 1.
 - `tintNoonLight(sun, shade | undefined, share)`: both colours in place.
 - `calmGreen(colour, amount)`: a linear colour in place; the CPU's copy of the shader.
 - `createNoonUniforms()`, `patchNoonGround(shader, uniforms)` and
