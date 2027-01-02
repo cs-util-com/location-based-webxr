@@ -25,9 +25,14 @@ interface DryTone {
 /** Bare sand and gravel: a warm beige. */
 const SAND: DryTone = { hueDeg: 81, chroma: 0.5, lighter: 9 };
 /** Grass that has dried on its stem: straw. */
-const STRAW: DryTone = { hueDeg: 85, chroma: 0.78, lighter: 3 };
+const STRAW: DryTone = { hueDeg: 87, chroma: 0.74, lighter: 7 };
 /** Low grey-green bushes with bare soil between them. */
 const SAGE: DryTone = { hueDeg: 92, chroma: 0.55, lighter: 4 };
+
+/** Open land is straw at this dryness, and barer from there on. */
+const STRAW_AT = 0.5;
+/** Grass withers sooner than the land is a desert. */
+const WITHERS = 1.5;
 
 /** From this much green on (Lab a) a colour counts as green altogether. */
 const GREEN_A = 10;
@@ -43,7 +48,7 @@ const DRIES: ReadonlyMap<GroundClass, readonly [DryTone, number]> = new Map<
 >([
   ["residential", [SAND, 1]],
   ["institutional", [SAND, 1]],
-  ["meadow", [STRAW, 1]],
+  ["meadow", [STRAW, WITHERS]],
   ["scrub", [SAGE, 1]],
   ["wood", [SAGE, 0.5]],
   ["cemetery", [STRAW, 0.6]],
@@ -55,7 +60,7 @@ const DRIES: ReadonlyMap<GroundClass, readonly [DryTone, number]> = new Map<
 
 function dried(rgb: Rgb, tone: DryTone, share: number): Rgb {
   const { l, a, b } = rgbToLab(rgb);
-  const t = share * Math.min(1, Math.max(0, -a / GREEN_A));
+  const t = Math.min(1, share) * Math.min(1, Math.max(0, -a / GREEN_A));
   // THE SAME NUMBER, not one that went to Lab and back.
   if (t === 0) return rgb;
   const chroma = Math.hypot(a, b) * tone.chroma;
@@ -76,9 +81,22 @@ const checked = (dryness: number): number => {
   return dryness;
 };
 
-/** The ground no land use covers, `dryness` (0..1) dry. Else RangeError. */
+/**
+ * The ground no land use covers, `dryness` (0..1) dry. Else RangeError.
+ *
+ * STRAW FIRST, THEN SAND: half-dry land is grass that has withered. Green that
+ * fades straight into sand passes through the colour of mud.
+ */
 export function dryNeutral(ground: Rgb, dryness: number): Rgb {
-  return dried(ground, SAND, checked(dryness));
+  const bare = Math.max(0, checked(dryness) - STRAW_AT) / (1 - STRAW_AT);
+  const between = (key: keyof DryTone): number =>
+    STRAW[key] + (SAND[key] - STRAW[key]) * bare;
+  const tone: DryTone = {
+    hueDeg: between("hueDeg"),
+    chroma: between("chroma"),
+    lighter: between("lighter"),
+  };
+  return dried(ground, tone, Math.min(1, WITHERS * dryness));
 }
 
 /**
@@ -102,7 +120,7 @@ export function dryGroundLook(
     landUse,
     // FIELDS STAY HALF GREEN: what is ploughed in a desert is watered.
     fieldTones: all(look.fieldTones, STRAW, 0.5),
-    meadowTones: all(look.meadowTones, STRAW, 1),
+    meadowTones: all(look.meadowTones, STRAW, WITHERS),
     fieldBoundary: dried(look.fieldBoundary, STRAW, dryness),
   };
 }

@@ -19,6 +19,8 @@ never by city.
 - Only green moves (Lab a below 0, fully from -10 on), and only in hue and
   strength: the lightness stays within a few steps, so an evening look and a
   muted one stay what they are. Brown, grey and water are untouched.
+- Open land withers to straw first and is bare sand only towards a full desert:
+  green that fades straight into sand passes through the colour of mud.
 - What people water keeps most of its green: `park`, `grass` (golf courses are
   painted as it) and, fully, `pitch`. Farmland dries half.
 - One dryness for a window: it changes over tens of kilometres, a window is a

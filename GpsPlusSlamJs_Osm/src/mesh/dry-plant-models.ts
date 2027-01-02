@@ -34,6 +34,7 @@ const FRUIT: Rgb = 0xa8465a;
 const BARREL_TOP: Rgb = 0xc9b25a;
 
 const TURN = 2 * Math.PI;
+const O: Point3 = { x: 0, y: 0, h: 0 };
 
 /** A number in -1..1 that is the same at every build. */
 const wobble = (i: number, salt: number): number =>
@@ -80,29 +81,14 @@ function cap(
   low.forEach((p, i) => out.face([p, low[(i + 1) % low.length]!, tip], rgb));
 }
 
-/** A lump, widest above its foot: a bush or, lower and harder, a stone. */
-function lump(
-  out: NearDetailBuilder,
-  at: Point3,
-  n: number,
-  [radius, height]: readonly [number, number],
-  [waist, rough]: readonly [number, number],
-  salt: number,
-): void {
-  const r = (i: number, k: number): number =>
-    radius * (1 + rough * wobble(i, salt + k));
-  const foot = ring(at, n, (i) => waist * r(i, 0));
-  const middle = ring(at, n, (i) => r(i, 1), 0.3).map((p, i) => ({
-    ...p,
-    h: at.h + height * (0.5 + 0.35 * rough * wobble(i, salt + 2)),
-  }));
-  wall(out, foot, middle, COPY_TINT);
-  const tip = {
-    x: at.x + 0.25 * radius * wobble(1, salt + 3),
-    y: at.y + 0.25 * radius * wobble(2, salt + 3),
-    h: at.h + height,
-  };
-  cap(out, middle, tip, COPY_TINT);
+/** A stone half in the ground: low, blunt and a little crooked. */
+function drawStone(out: NearDetailBuilder, salt: number): void {
+  const level = (h: number, radius: number, k: number): Point3[] =>
+    ring({ ...O, h }, 6, (i) => radius * (1 + 0.2 * wobble(i, salt + k)));
+  const [foot, shoulder] = [level(0, 0.21, 0), level(0.09, 0.17, 0)];
+  wall(out, foot, shoulder, COPY_TINT);
+  const top = { x: 0.03 * wobble(1, salt), y: 0.03 * wobble(2, salt), h: 0.13 };
+  cap(out, shoulder, top, COPY_TINT);
 }
 
 /** A thin leaf seen from both sides, from its foot over its bend to its tip. */
@@ -170,8 +156,6 @@ function stem(
   const [last, radius] = points.at(-1)!;
   cap(out, rings.at(-1)!, { ...last, h: last.h + 0.8 * radius }, COPY_TINT);
 }
-
-const O: Point3 = { x: 0, y: 0, h: 0 };
 
 /**
  * Forked twigs from one foot, each with two uneven tips: a ragged outline that
@@ -286,9 +270,7 @@ export function addDryPlantModels(
   return {
     bush: [1, 20].map((salt) => large((out) => drawBush(out, salt))),
     tuft: [1, 20].map((salt) => small((out) => drawTuft(out, salt))),
-    stone: [3, 30].map((salt) =>
-      small((out) => lump(out, O, 5, [0.3, 0.26], [0.95, 0.3], salt)),
-    ),
+    stone: [3, 30].map((salt) => small((out) => drawStone(out, salt))),
     agave: [large(drawAgave)],
     pear: [large(drawPear)],
     barrel: [small(drawBarrel)],
@@ -309,7 +291,7 @@ export function addDryPlantModels(
 export const DRY_PLANT_TONES: Readonly<Record<DryPlantKind, readonly Rgb[]>> = {
   bush: [0xa09d68, 0x8d945c, 0xada477, 0x868d5f, 0x9a8f70],
   tuft: [0xcdb877, 0xbfa668, 0xd6c78c, 0xb3a06a],
-  stone: [0xa99b87, 0x94887a, 0xb8a78e, 0xa58f78],
+  stone: [0x9a8970, 0x877a69, 0xa8957a, 0x957f67],
   agave: [0x7f9480, 0x8b9c84, 0x76896f],
   pear: [0x7f9159, 0x8b985f, 0x748652],
   barrel: [0x74834f, 0x808a58],
