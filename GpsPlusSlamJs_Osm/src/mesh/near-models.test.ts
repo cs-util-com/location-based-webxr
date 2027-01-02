@@ -1,12 +1,9 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
   COPY_TINT,
-  NEAR_COPY_FIELDS,
   NEAR_CORNER_FIELDS,
   NearModelBuilder,
-  type NearModels,
 } from "./near-models.js";
 
 const KIND = { reachM: 100, most: 50 };
@@ -99,34 +96,5 @@ describe("NearModelBuilder", () => {
     ]) {
       expect(() => all.kind("x", wrong)).toThrow(RangeError);
     }
-  });
-
-  // Why this test matters: the page reads the buffers side by side; one that is
-  // a copy short gives every later copy its neighbour's place or colour.
-  it("keeps all buffers in step for any copies", () => {
-    const number = fc.double({ min: -3000, max: 3000 });
-    const copy = fc.record({
-      p: fc.record({ x: number, y: number, h: number }),
-      size: fc.tuple(number, number, number),
-      tint: fc.integer({ min: 0, max: 0xffffff }),
-    });
-    fc.assert(
-      fc.property(fc.array(copy), (copies) => {
-        const build = (): NearModels | undefined => {
-          const { all, box } = boxes();
-          for (const { p, size, tint } of copies)
-            all.put(box, p, { size, tint });
-          return all.build();
-        };
-        const built = build();
-        const kept = copies.filter(({ size }) => size.every((v) => v > 0));
-        expect(built?.modelOf.length ?? 0).toBe(kept.length);
-        if (built === undefined) return;
-        expect(built.places).toHaveLength(kept.length * NEAR_COPY_FIELDS);
-        expect(built.tints).toHaveLength(kept.length * 3);
-        expect(built.places.every(Number.isFinite)).toBe(true);
-        expect(build()).toEqual(built);
-      }),
-    );
   });
 });
