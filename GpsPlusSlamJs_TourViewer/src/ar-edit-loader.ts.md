@@ -12,17 +12,13 @@ creator's page loads at its start.
   - `load()` - the code, as an `ArEditPart` (`ar-gesture-host.ts`). One
     fetch, shared by every call. Rejects with `HostOutOfReach` when the
     page's host does not answer or the code did not come within
-    `LOADED_WITHIN_MS` (20 s) of this call, and with the browser's own error
+    `LOADED_WITHIN_MS` (20 s, `code-in-time.ts`) of this call, and with the browser's own error
     when the code itself failed; the next call then tries again.
   - `ahead()` - the same at an idle moment, at the latest after ten
     seconds. Failures stay silent.
   - `fetchPart`, `reachHost`, `idle` - given by tests; by default the
     `import()`, a `HEAD` request for the page's own script past the browser's
     copy, and `requestIdleCallback` (a timeout where the browser has none).
-- `inTime(work, late?)` - `work`'s answer or its own error, or a
-  `HostOutOfReach` once `LOADED_WITHIN_MS` have passed; `late` runs just
-  before that. `work` itself goes on. Also limits the Worker that makes a
-  picture smaller (`ar-edit/ar-smaller-picture.ts`).
 
 ## Invariants & assumptions
 

@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ArAddHost, ArAddList } from "./ar-add-host.js";
-import { HostOutOfReach } from "./ar-edit-loader.js";
+import { HostOutOfReach } from "./code-in-time.js";
 import type { ArEditPart } from "./ar-gesture-host.js";
 import {
   creatorAddActions,

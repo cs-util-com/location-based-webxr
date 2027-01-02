@@ -3,7 +3,7 @@
  *
  * @see ar-smaller-picture.ts.md
  */
-import { inTime } from "../ar-edit-loader.js";
+import { inTime } from "../code-in-time.js";
 import { OPTIMIZER_SETTINGS } from "../editor/asset-shelf/optimizer-settings.js";
 import {
   optimizePicture,

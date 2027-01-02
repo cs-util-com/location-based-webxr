@@ -6,12 +6,9 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  createArEditLoader,
-  HostOutOfReach,
-  LOADED_WITHIN_MS,
-} from "./ar-edit-loader.js";
+import { createArEditLoader } from "./ar-edit-loader.js";
 import type { ArEditPart } from "./ar-gesture-host.js";
+import { HostOutOfReach, LOADED_WITHIN_MS } from "./code-in-time.js";
 
 const reachHost = () => Promise.resolve();
 const PART = { createArSheet: vi.fn() } as unknown as ArEditPart;

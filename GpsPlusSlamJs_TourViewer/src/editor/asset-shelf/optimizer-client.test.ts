@@ -8,7 +8,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { LOADED_WITHIN_MS } from "../../ar-edit-loader.js";
+import { LOADED_WITHIN_MS } from "../../code-in-time.js";
 import { OptimizerCrashed } from "./asset-optimizers.js";
 import {
   createOptimizerHost,

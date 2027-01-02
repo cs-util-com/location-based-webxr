@@ -8,7 +8,8 @@
  */
 import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 
-import { HostOutOfReach, type ArEditLoader } from "./ar-edit-loader.js";
+import type { ArEditLoader } from "./ar-edit-loader.js";
+import { HostOutOfReach } from "./code-in-time.js";
 import type {
   ArGestureLayer,
   ArGestureLayerHost,

@@ -7,42 +7,16 @@
  * @see ar-edit-loader.ts.md
  */
 import type { ArEditPart } from "./ar-gesture-host.js";
-
-/** The page's host did not answer, or the code did not come in time. */
-export class HostOutOfReach extends Error {}
+import { HostOutOfReach, inTime } from "./code-in-time.js";
 
 export interface ArEditLoader {
   /** The code, fetched once for every call. Each call waits
-   *  {@link LOADED_WITHIN_MS} of its own. Rejects with
+   *  `LOADED_WITHIN_MS` of its own. Rejects with
    *  {@link HostOutOfReach} when asking again can help. */
   load(): Promise<ArEditPart>;
   /** Loads it once nothing else is to do. A failure is not said: the next
    *  `load` tries again. */
   ahead(): void;
-}
-
-/** Longest wait of one call for the code (ms), so a request that hangs on a
- *  weak signal is said. */
-export const LOADED_WITHIN_MS = 20_000;
-
-/** `work`, or a {@link HostOutOfReach} once {@link LOADED_WITHIN_MS} have
- *  passed, after `late`. */
-export async function inTime<T>(
-  work: Promise<T>,
-  late?: () => void,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      late?.();
-      reject(new HostOutOfReach("the code did not come in time"));
-    }, LOADED_WITHIN_MS);
-  });
-  try {
-    return await Promise.race([work, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** Longest wait for an idle moment (ms): an AR session draws every frame,

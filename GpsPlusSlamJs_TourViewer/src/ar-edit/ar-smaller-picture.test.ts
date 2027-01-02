@@ -6,7 +6,7 @@
  */
 import { expect, it, vi } from "vitest";
 
-import { LOADED_WITHIN_MS } from "../ar-edit-loader.js";
+import { LOADED_WITHIN_MS } from "../code-in-time.js";
 import { smallerPicture } from "./ar-smaller-picture.js";
 
 const picture = new Blob(["x".repeat(100)]);

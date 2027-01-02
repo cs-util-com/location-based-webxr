@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { HostOutOfReach } from "./ar-edit-loader.js";
+import { HostOutOfReach } from "./code-in-time.js";
 import {
   SHEET_BROKEN,
   SHEET_NOT_LOADED,
