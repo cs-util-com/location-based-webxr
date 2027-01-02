@@ -11,6 +11,14 @@
   packs the models and their places in a worker, `createNearModelLayer` draws them in a few
   calls, with a limit for each kind and no popping.
 
+- **Paint on the roads by lane and country** (`mesh`): `laneLines` of `buildCityDetails`
+  also paints the line between the two ways, coloured cycle and bus lanes, turn arrows,
+  stop and give way lines on both sides of two-way roads, and edge lines of fast roads,
+  for the side of the road and the colours of the place.
+- **Roads in real tones** (`mesh`): `withRoadTones` gives a colour scheme dark asphalt,
+  pale concrete and streets that differ a little. `CityColourScheme` has a new required
+  field `variedRoads`; the default scheme has it off and looks as before.
+
 ### Changed
 
 - **Gravestones are an extra** (`mesh`). **Breaking:** `buildCityDetails` builds them for

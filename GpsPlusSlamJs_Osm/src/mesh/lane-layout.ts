@@ -180,7 +180,18 @@ function busLanes(
       );
     }
   }
-  return Array.from({ length: count }, () => false);
+  // `busway:right=lane`: one, at the kerb the cars of this way keep to.
+  const kerb = (way === 1) === keepsLeft ? "left" : "right";
+  const isAtKerb =
+    way !== 0 &&
+    count > 1 &&
+    [tags[`busway:${kerb}`], tags["busway:both"], tags["busway"]].includes(
+      "lane",
+    );
+  return Array.from(
+    { length: count },
+    (_, i) => isAtKerb && i === (keepsLeft ? 0 : count - 1),
+  );
 }
 
 type Side = "left" | "right";

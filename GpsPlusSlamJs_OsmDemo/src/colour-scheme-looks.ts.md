@@ -65,8 +65,6 @@ contrast 39.0; urban (2026-11-15) 13.1 (walls 55.2, car roads 12.3, ground
   ground; the two surface-coloured schemes are judged by their class colours,
   while on the ground their roads mostly take today's surface colours (L*
   about 65-75), which this check does not see.
-- **One named exemption:** `PAINTED` (below) is not held to the
-  roads-against-ground pair; its other two pairs are.
 
 ## Painted land cover (`PAINTED`)
 
@@ -83,7 +81,9 @@ greens around the meadow tone (`0x9cbc5c`, `0xa4c262`, `0x8fb457`,
 tone (`0x928843`). Every other scheme derives its parcel tones and boundary
 from its own farmland and meadow colours (`landUseOf`, through the
 library's `deriveFieldTones`, `deriveMeadowTones` and
-`deriveFieldBoundary`). Every other city field is today's by reference.
+`deriveFieldBoundary`). Car roads have the tones of real
+ones (`withRoadTones`: asphalt `0x4f5054` to `0x5b5c60`, concrete, setts, gravel), a
+little different from street to street. Every other city field is today's by reference.
 The page opens in it, paired with the painted ground appearance.
 
 Mapped building colours are read as house colours (`houseColours`, the library's
@@ -184,8 +184,8 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
   share of blue roofs, a roof that depends on the building's id alone, its
   streets near its squares and its dark blue water; painted's city equal to today's except
   the ground, the land use and its parcel tones, its tones the prototype's
-  (its parcels, meadows and field boundaries too), its roads held by
-  hue and chroma; the urban
+  (its parcels, meadows and field boundaries too), and its roads, each of them
+  held by hue and chroma too; the urban
   ladder's hex proxy (walls mean L* 53-57 spanning at least 30, car roads
   10-14, ground 40-44) and its flags, validation, the lightness
   distance, plates lighter than the ground, the tag rule, only Today on the

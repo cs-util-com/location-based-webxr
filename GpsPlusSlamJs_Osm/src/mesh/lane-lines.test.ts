@@ -14,7 +14,7 @@ import { NEAR_BLOCK_FIELDS, NearDetailBuilder } from "./near-details.js";
 import { LANE_GREEN, LANE_RED } from "./road-habits.js";
 
 const WHITE = 0xffffff;
-const YELLOW = 0xe0ad32;
+const YELLOW = 0xd08a14;
 
 /** The same features, moved to another place on Earth. */
 function movedTo(

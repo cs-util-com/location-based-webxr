@@ -15,6 +15,9 @@ mappers write. A building's colours are `building-palette.ts`'s.
   `0xc6b49c`, lighter than the footway tan and still warm (O3's tone; the
   class still wins over `surface`); nothing is invented from `sidewalk=*` on a
   carriageway.
+  With `variedRoads` asphalt counts as no surface, `concrete:plates` is read as
+  concrete, a mapped `surface:colour` wins but on footways, and the tone is that
+  of the street (`road-tones.ts`).
 - `RoadColours.markings` - the zebra paint, `MARKINGS_RGB` = `0xf4f2ec` in
   `DEFAULT_ROAD_COLOURS` (lighter than the O3 lab's `0xd6d3ca`, which sat
   5.5 L* from today's light motorway grey). Read by `buildCity`, not by

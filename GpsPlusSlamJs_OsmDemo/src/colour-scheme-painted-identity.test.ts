@@ -61,7 +61,7 @@ describe("the painted scheme's buffers", () => {
     expect(tagSoftening).toBe(0);
     expect(honourBarrierTags).toBe(true);
     expect(digest(JSON.stringify(canonical({ ...painted, city })))).toBe(
-      "dc3accd66c883114",
+      "1c760f2317fd03e4",
     );
   });
 

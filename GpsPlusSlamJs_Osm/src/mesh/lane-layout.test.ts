@@ -134,6 +134,19 @@ describe("laneLayout", () => {
       "car+",
       "car+",
     ]);
+    expect(lanesOf({ ...oneWay, "busway:right": "lane" }, red)).toEqual([
+      "car+",
+      "car+",
+      "bus+",
+    ]);
+    const bothSides = { ...twoWay, "busway:left": "lane" };
+    expect(lanesOf(bothSides, LEFT)).toEqual(["bus+", "car+", "car-", "car-"]);
+    expect(lanesOf({ ...twoWay, "busway:both": "lane" })).toEqual([
+      "bus-",
+      "car-",
+      "car+",
+      "bus+",
+    ]);
     const listed = { ...oneWay, "bus:lanes": "yes|designated|yes" };
     const layout = laneLayout(listed, 9, red);
     expect(named(layout)).toEqual(["car+", "bus+", "car+"]);

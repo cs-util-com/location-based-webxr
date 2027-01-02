@@ -33,10 +33,13 @@ export interface RoadHabits {
   readonly dash: readonly [lengthM: number, gapM: number];
 }
 
-/** Coloured asphalt, as it looks after some years. */
-export const LANE_RED: Rgb = 0x95574c;
-export const LANE_GREEN: Rgb = 0x5a8265;
-export const LANE_BLUE: Rgb = 0x557a9c;
+/**
+ * Coloured asphalt, as it looks after some years. Roads are drawn raw, so each
+ * comes out lighter on the screen than its number.
+ */
+export const LANE_RED: Rgb = 0x6a2c24;
+export const LANE_GREEN: Rgb = 0x284e32;
+export const LANE_BLUE: Rgb = 0x2b4c72;
 
 /** Corners, longitude before latitude. */
 type Outline = readonly (readonly [lng: number, lat: number])[];

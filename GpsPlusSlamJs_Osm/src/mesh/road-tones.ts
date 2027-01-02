@@ -14,31 +14,32 @@ import type { Rgb } from "./feature-colours.js";
 import { LANE_BLUE, LANE_GREEN, LANE_RED } from "./road-habits.js";
 import { mixedUnit } from "./stable-jitter.js";
 
-const ASPHALT: Rgb = 0x595a5e;
+const ASPHALT: Rgb = 0x56575b;
 const GRAVEL: Rgb = 0xa89a80;
 const EARTH: Rgb = 0xa58b68;
-const SETTS: Rgb = 0x6c645a;
+const SETTS: Rgb = 0x67625b;
 
 /**
  * Car roads by class, for asphalt and for roads whose surface is not mapped.
- * The busier a road, the darker: it is laid anew more often.
+ * The busier a road, the darker: it is laid anew more often. CLOSE TOGETHER,
+ * because the rounded end of a side street shows on the road it joins.
  */
 const CLASS_TONES: Readonly<Record<string, Rgb>> = {
-  motorway: 0x4b4c50,
-  motorway_link: 0x4b4c50,
-  trunk: 0x4b4c50,
-  trunk_link: 0x4b4c50,
-  primary: 0x4e4f53,
-  primary_link: 0x4e4f53,
-  secondary: 0x515256,
-  secondary_link: 0x515256,
-  tertiary: 0x55565a,
-  tertiary_link: 0x55565a,
+  motorway: 0x4f5054,
+  motorway_link: 0x4f5054,
+  trunk: 0x4f5054,
+  trunk_link: 0x4f5054,
+  primary: 0x505155,
+  primary_link: 0x505155,
+  secondary: 0x525357,
+  secondary_link: 0x525357,
+  tertiary: 0x535458,
+  tertiary_link: 0x535458,
   unclassified: ASPHALT,
   residential: ASPHALT,
   living_street: ASPHALT,
-  service: 0x66676a,
-  busway: 0x515256,
+  service: 0x5b5c60,
+  busway: 0x525357,
   track: EARTH,
   bridleway: EARTH,
 };
@@ -49,7 +50,7 @@ const SURFACE_TONES: Readonly<Record<string, Rgb>> = {
   paving_stones: 0x867a6f,
   sett: SETTS,
   cobblestone: SETTS,
-  paved: 0x66676a,
+  paved: 0x5b5c60,
   gravel: GRAVEL,
   fine_gravel: GRAVEL,
   compacted: GRAVEL,

@@ -75,7 +75,7 @@ const ARROWS_APART_M = 26;
 /** From one bicycle or BUS to the next, metres. */
 const SYMBOLS_APART_M = 64;
 
-const YELLOW: Rgb = 0xe0ad32;
+const YELLOW: Rgb = 0xd08a14;
 const FAST_DASH: Dash = [6, 12];
 const SOFT_DASH: Dash = [1, 1];
 

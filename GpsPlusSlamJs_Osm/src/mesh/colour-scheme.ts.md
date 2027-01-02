@@ -12,6 +12,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   - `honourColourTags` - keep `building:colour` / `roof:colour`, and mix a
     barrier's `colour` tag in; false paints over them.
   - `roadsBySurface` - car roads take a `surface` colour before their class.
+  - `variedRoads` - asphalt has the tone of its class, streets differ by name
+    and wear, a mapped `surface:colour` shows (`road-tones.ts`; default false).
   - `ground` - the neutral ground (the tint's unclassified texels and blend
     target, and the ground material with the tint off).
   - `walls`, `pitchedRoofs`, `flatRoofs` - the seeded tone lists.

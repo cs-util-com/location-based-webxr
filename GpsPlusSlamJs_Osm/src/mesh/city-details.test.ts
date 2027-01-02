@@ -53,7 +53,7 @@ describe("buildCityDetails", () => {
       const without = features.filter((one) => one !== feature);
       expect(sizeOf(build({ laneLines: true }, without))).toBeLessThan(all);
     }
-    // Lane lines are a trial: they come only when asked for.
+    // The paint on the roads comes only when asked for.
     expect(sizeOf(build())).toBeLessThan(all);
     expect(build().graves?.blocks.length).toBeGreaterThan(0);
     // No extra is built that nobody asked for.
