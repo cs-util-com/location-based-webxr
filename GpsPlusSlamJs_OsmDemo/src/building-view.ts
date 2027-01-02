@@ -64,6 +64,7 @@ import {
 import {
   FOREST_DETAIL_M,
   FOREST_NEAR_M,
+  LifeView,
   repackBeforeRender,
   WOODS_GOVERNOR,
   type ForestCrownSet,
@@ -424,6 +425,9 @@ const CLOUD_FRAME_MS = 100;
 /** Between two frames of a resting view with moving water in it, ms. */
 const WATER_FRAME_MS = 33;
 
+/** The same for what moves by itself over and on the ground. */
+const LIFE_FRAME_MS = 33;
+
 /** The AR user in the city's frame, reused by every frame. */
 const arUser = new THREE.Vector3();
 
@@ -652,6 +656,8 @@ export class BuildingView {
   private readonly openWater: OpenWaterView | undefined;
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
+  /** What moves by itself: birds over water and squares. */
+  private readonly life: LifeView;
   private readonly stillTraffic: boolean;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
@@ -918,6 +924,7 @@ export class BuildingView {
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
     this.near = new NearView(this.content.root);
+    this.life = new LifeView(this.content.root);
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
@@ -2042,6 +2049,7 @@ export class BuildingView {
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
     this.nightStreets?.setSunHeight(direction.y);
+    this.life.setSun(direction.x, direction.y, direction.z);
     this.near.traffic.setSun(direction.x, direction.y, direction.z);
     this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
@@ -2301,6 +2309,12 @@ export class BuildingView {
       this.stillTraffic,
     );
     if (hasNewCasters) this.cityShadows.castersChanged();
+    this.life.setGain(this.cityLook.neutralSurfaceFactor);
+    this.life.follow(
+      this.camera,
+      atMs,
+      this.ground.visible && this.arShellMaterial === undefined,
+    );
     this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
@@ -2388,6 +2402,8 @@ export class BuildingView {
       this.requestFrame();
     } else if (this.waterMoves() || this.trafficMoves()) {
       this.keepMoving(WATER_FRAME_MS);
+    } else if (this.life.wantsFrame()) {
+      this.keepMoving(LIFE_FRAME_MS);
     } else if (this.atmosphere.castsCloudShadows) {
       this.keepMoving(CLOUD_FRAME_MS);
     }
@@ -2431,6 +2447,7 @@ export class BuildingView {
     withRoads: boolean,
   ): void {
     this.near.show(built, shift, withRoads);
+    this.life.show(built?.life, shift);
     this.requestFrame();
   }
 
@@ -3539,6 +3556,7 @@ export class BuildingView {
     this.forests = undefined;
     this.openWater?.dispose();
     this.near.dispose();
+    this.life.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

@@ -251,9 +251,11 @@ Read-only link keys, read once at boot and never written back:
 - `without=<name>,<name>` leaves extra details of the city out and `with=<name>` shows
   some that are off by default; `all` stands for every one, so `without=all&with=graves`
   shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
-  unknown one is ignored with a warning. So far: `cars`, the traffic and the cars at the
-  kerb (they stand still for who asked their device for less movement), and `graves`, the
-  gravestones in cemeteries (also `graves=off`).
+  unknown one is ignored with a warning. So far: `birds` over
+  water, on it and on squares and parks; `cars`, the traffic and the cars at the kerb (they
+  stand still for who asked their device for less movement); `graves`, the gravestones in
+  cemeteries (also `graves=off`). Birds and cars keep a view at rest drawing at up to 30
+  frames a second while one that moves is in the picture.
 - `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the

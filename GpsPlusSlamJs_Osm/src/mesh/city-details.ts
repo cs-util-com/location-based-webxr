@@ -8,6 +8,7 @@
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
+import { buildCityLife, type CityLife } from "./city-life.js";
 import type { CityColourScheme } from "./colour-scheme.js";
 import type { CityExtras } from "./city-extras.js";
 import { buildCityTraffic, type CityTraffic } from "./city-traffic.js";
@@ -43,6 +44,8 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
+  /** What moves by itself, for the extra `birds`. */
+  readonly life?: CityLife;
   /** Models that stand in many places, absent where none does. */
   readonly models?: NearModels;
   /** Cars that drive and cars that stand, absent where there are none. */
@@ -84,12 +87,16 @@ export function buildCityDetails(
   const graves = extras.includes("graves")
     ? buildGraves(features, { ...plain, box })
     : undefined;
+  const life = extras.includes("birds")
+    ? buildCityLife(features, { ...plain, box, roadLiftM })
+    : undefined;
   const traffic = extras.includes("cars")
     ? buildCityTraffic(features, { ...plain, box, roadLiftM })
     : undefined;
   const standing = models.build();
   return {
     mesh: out.build(),
+    ...(life === undefined ? {} : { life }),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
     ...(standing === undefined ? {} : { models: standing }),
     ...(traffic === undefined ? {} : { traffic }),

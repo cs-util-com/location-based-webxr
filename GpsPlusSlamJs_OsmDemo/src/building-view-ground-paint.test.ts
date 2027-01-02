@@ -275,6 +275,7 @@ describe("BuildingView sun step - the paint's sun", () => {
     const v = {
       groundUniforms: groundUniforms(),
       cityShadows: { sunChanged: () => undefined },
+      life: { setSun: () => undefined },
       near: { traffic: { setSun: () => undefined } },
       sunSteps: 0,
       container: { dataset: {} as Record<string, string> },

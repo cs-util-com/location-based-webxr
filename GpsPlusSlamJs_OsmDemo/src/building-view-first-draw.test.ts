@@ -131,6 +131,7 @@ describe("BuildingView's sky before the first frame", () => {
     const setSunHeight = vi.fn();
     const setSunOfCars = vi.fn();
     const setSun = vi.fn();
+    const setLifeSun = vi.fn();
     const sun = {
       position: { set: vi.fn(), copy: vi.fn() },
       target: { position: { set: vi.fn() }, updateMatrixWorld: vi.fn() },
@@ -142,6 +143,7 @@ describe("BuildingView's sky before the first frame", () => {
         nightStreets: { setSunHeight },
         near: { traffic: { setSun: setSunOfCars } },
         nightBase: { setSun },
+        life: { setSun: setLifeSun },
         sunAngles: { elevationRad: -0.2, azimuthRad: 1 },
         sunSteps: 0,
         container: { dataset: {} },
@@ -163,10 +165,14 @@ describe("BuildingView's sky before the first frame", () => {
     step(new Vector3(0.6, 0.4, 0.7));
     expect(setSunHeight.mock.calls).toEqual([[-0.2], [0.4]]);
     expect(setSun.mock.calls).toEqual([[-0.2], [0.4]]);
-    expect(setSunOfCars.mock.calls).toEqual([
+    // Without it the pigeons are out at midnight.
+    const directions = [
       [0.6, -0.2, 0.7],
       [0.6, 0.4, 0.7],
-    ]);
+    ];
+    expect(setLifeSun.mock.calls).toEqual(directions);
+    // And without this one the cars drive unlit at night.
+    expect(setSunOfCars.mock.calls).toEqual(directions);
   });
 
   // Why: a lost context can make the one draw of the sky throw. Counted as

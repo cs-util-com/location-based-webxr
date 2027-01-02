@@ -64,6 +64,15 @@ describe("buildCityDetails", () => {
     expect(traffic?.network.lanes.length).toBeGreaterThan(0);
   });
 
+  // Why this test matters: a page that leaves the birds out must not pay for
+  // them, and one that wants them gets them from this one call.
+  it("has what moves by itself when birds are asked for", () => {
+    expect(build().life).toBeUndefined();
+    const lake = rectOf(9, { natural: "water" }, [900, 900]);
+    const { life } = build({ extras: ["birds"] }, [lake]);
+    expect(life?.birds.flocks.length).toBeGreaterThan(0);
+  });
+
   // Why this test matters: far outside the drawn ground there is no height to
   // stand on, and the buffers of a whole country would not fit a phone.
   it("builds nothing outside the box", () => {

@@ -12,6 +12,7 @@ export * from "./source/index.js";
 export * from "./rules/index.js";
 export * from "./score/index.js";
 export * from "./regions/index.js";
+export * from "./region/index.js";
 export * from "./elevation/index.js";
 export * from "./mesh/index.js";
 export * from "./places/index.js";

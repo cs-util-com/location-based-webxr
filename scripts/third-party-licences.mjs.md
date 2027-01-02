@@ -96,8 +96,10 @@ no page bundles; the plugin's tests fail when the package is not installed.
 
 ## Invariants & assumptions
 
-- The project's own packages (`gps-plus-slam-*`) are not third-party: no
-  licence of theirs is copied, only the third-party notices they pass on.
+- The project's own packages (`gps-plus-slam-*`, `osm-h3`) are not third-party:
+  no licence of theirs is copied, only the third-party notices they pass on. A
+  workspace package is bundled from its own folder; it is looked at only when
+  that folder holds a `THIRD-PARTY-NOTICES.txt`.
 - Libraries a page loads from a CDN at run time are not in the bundle and not
   listed.
 - Nothing links to the folder, and no page fetches from it. The dev server
