@@ -55,7 +55,7 @@ function coloursFor({
 /** The `buildCity` options of a full pass with these choices. */
 export function demoCityOptions(choices: DemoCityChoices): CityOptions {
   const { window, scheme, groundTint, inventedRoofs, markings } = choices;
-  const { cityGround, windows } = choices.detail ?? NO_CITY_DETAIL;
+  const { cityGround, extras } = choices.detail ?? NO_CITY_DETAIL;
   return {
     window,
     // LAMPS AND BOLLARDS ONLY: the POI
@@ -93,7 +93,6 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
       ? { denseTown: true }
       : {}),
     // WINDOWS ON THE WALLS, never in AR: the real ones are in the picture.
-    ...(windows ? { windows: true } : {}),
     // THE PAINT GIVES THE SHORE UP to the exact water where that is drawn.
     ...(choices.water === true ? { shore: true } : {}),
     // THE SCHEME'S COLOURS, passed even for the default: the library's
@@ -106,5 +105,6 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // The obstacle index follows it (`planRoute`), so agents walk the drawn
     // city.
     inventedRoofs,
+    extras,
   };
 }

@@ -91,3 +91,5 @@ export {
   WINDOW_REACH_M,
   windowObjects,
 } from "./window-layer.js";
+export type { NearModelLayer, NearModelsDrawn } from "./near-model-layer.js";
+export { createNearModelLayer } from "./near-model-layer.js";

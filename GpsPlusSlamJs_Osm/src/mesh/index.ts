@@ -331,6 +331,31 @@ export type { CityDetails, CityDetailsOptions } from "./city-details.js";
 export { buildCityDetails } from "./city-details.js";
 export type { NearDetailMesh } from "./near-details.js";
 export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
+export type {
+  NearCopy,
+  NearModel,
+  NearModelId,
+  NearModelKind,
+  NearModelKindOptions,
+  NearModels,
+} from "./near-models.js";
+export {
+  COPY_TINT,
+  NEAR_COPY_FIELDS,
+  NEAR_CORNER_FIELDS,
+  NearModelBuilder,
+} from "./near-models.js";
+export type {
+  CityExtra,
+  CityExtraName,
+  CityExtras,
+  CityExtrasAsked,
+} from "./city-extras.js";
+export {
+  chooseCityExtras,
+  CITY_EXTRAS,
+  cityExtrasInAr,
+} from "./city-extras.js";
 export type { Graves } from "./graves.js";
 export {
   GRAVE_BLOCK_FIELDS,

@@ -15,11 +15,16 @@ ground of its towns, and the small things drawn near the camera only.
   - `both`, the default. The pavements add 130,000 to 250,000 triangles in a dense
     city; `town` is the choice for a device they slow down.
   - `near`: whatever is seen near by only; off with `details=off`.
-  - `graves`: gravestones; off with `graves=off`.
+  - `extras`: the names of the extras shown, from the library's one list
+    (`chooseCityExtras`): `without=graves,...` leaves some out, `with=...` adds some that
+    are off by default, `all` stands for every one. `graves=off` still works, as
+    `without=graves`. On the page `cityDetail.extras.includes(name)` in `main.ts`.
   - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
 - `cityDetailAtBoot(search, warn?) -> CityDetail` - from the link.
-  An unknown `cityground` is ignored with one warning.
-- `DEFAULT_CITY_GROUND`, `NO_CITY_DETAIL` (all off: AR, and a request without).
+  An unknown `cityground` or extra is ignored with one warning. `details=off` has no
+  extra either, whatever else the link says.
+- `cityDetailInAr(detail)`: nothing but the extras the list allows in AR.
+- `DEFAULT_CITY_GROUND`, `NO_CITY_DETAIL` (all off: a request without).
 
 ## Invariants & assumptions
 
@@ -27,9 +32,9 @@ ground of its towns, and the small things drawn near the camera only.
   state that changes, so they are not in the store.
 - Sent with every build (`refresh-cycle.ts`, `main.ts`) and part of the build
   keys (`worker/city-builder.ts`).
-- AR draws no ground, so it always sends `NO_CITY_DETAIL`.
+- AR draws no ground, so it sends `cityDetailInAr`.
 
 ## Tests
 
-`city-detail.test.ts`: the link's values, the defaults, the warning.
+`city-detail.test.ts`: the link's values, the defaults, the warnings, AR.
 `worker/city-options.test.ts`: what each look asks of the library.

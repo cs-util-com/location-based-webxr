@@ -35,6 +35,7 @@ import {
   type CityColourScheme,
 } from "./colour-scheme.js";
 import type { Bbox } from "../spatial/clip.js";
+import type { CityExtras } from "./city-extras.js";
 import {
   chunkMeshes,
   linearChunkColours,
@@ -228,10 +229,11 @@ export interface CityOptions {
    */
   readonly furniture?: readonly FurnitureKind[];
   /**
-   * Also build the windows of the walls (`buildWindows`), as `City.windows`.
-   * Default false: invented, so a consumer asks for them.
+   * The extras to build into the city itself (`city-extras.ts`): its walls,
+   * roofs, roads and ground. What is seen near the camera only is
+   * `buildCityDetails`'s. Absent: none.
    */
-  readonly windows?: boolean;
+  readonly extras?: CityExtras;
 }
 
 /**
@@ -310,7 +312,7 @@ export interface City {
    * reads ways and areas, not these nodes.
    */
   readonly furniture: readonly FurniturePlacement[];
-  /** The windows on the walls of `volumes`, only with `windows: true`. */
+  /** The windows on the walls of `volumes`, only with that extra. */
   readonly windows?: CityWindows;
   /** The painted land use over `window`, only with `groundTint: true`. */
   readonly groundTint?: GroundTint;
@@ -563,7 +565,7 @@ export function* buildCitySteps(
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
   );
-  const windows = options.windows
+  const windows = options.extras?.includes("windows")
     ? buildWindows({
         known: knownVolumes,
         drawn: volumes,
