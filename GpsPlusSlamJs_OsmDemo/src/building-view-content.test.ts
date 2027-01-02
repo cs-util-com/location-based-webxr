@@ -223,9 +223,10 @@ describe("the details near the camera", () => {
   // WHY: `near-view.ts` is tested without a GPU; these lines sit in a class
   // that needs one. Without the first lane lines are darker than the road at
   // noon, without the second nothing is ever chosen to be drawn, and in AR it would hang in the picture of the real street.
+  // Without the third a shadow stays where its model stood.
   it("follow the camera over the drawn ground, and are freed", () => {
     expect(SOURCE).toMatch(
-      /this\.near\.setGain\(this\.cityLook\.neutralSurfaceFactor\);\s*this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);/,
+      /this\.near\.setGain\(this\.cityLook\.neutralSurfaceFactor\);\s*const hasNewCasters = this\.near\.follow\(\s*this\.camera,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);\s*if \(hasNewCasters\) this\.cityShadows\.castersChanged\(\);/,
     );
     expect(SOURCE).toMatch(
       /dispose\(\): void \{[\s\S]*?this\.near\.dispose\(\)/,

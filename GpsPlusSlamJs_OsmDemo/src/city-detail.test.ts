@@ -48,7 +48,11 @@ describe("cityDetailAtBoot", () => {
   it("leaves the gravestones out only when asked", () => {
     const extras = (search: string) => cityDetailAtBoot(search).extras;
     expect(extras("?graves=on")).toContain("graves");
-    for (const off of ["graves=off", "without=graves", "without=x&graves=off"]) {
+    for (const off of [
+      "graves=off",
+      "without=graves",
+      "without=x&graves=off",
+    ]) {
       expect(extras(`?${off}&with=graves`)).not.toContain("graves");
     }
   });
