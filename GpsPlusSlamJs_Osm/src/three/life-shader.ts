@@ -17,6 +17,13 @@ export interface LifeUniforms {
   readonly uLifeSun: { value: THREE.Vector3 };
 }
 
+/**
+ * `lifeMoved` is a point of the model as the copy's clock moves it, in the
+ * model's own frame. A flapping wing's hand follows its arm: the elbow lies
+ * halfway out. A pecking head goes down for a moment, twice in a while, and
+ * up for a look around. (Notes stand out here because a build keeps whatever
+ * is inside a shader's text.)
+ */
 const VERTEX_HEAD = /* glsl */ `
 attribute vec3 lifeShape1;
 attribute vec3 lifeShape2;
@@ -43,14 +50,12 @@ vec2 lifeTurned(vec2 p, float a) {
   return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
 }
 
-/** A point of the model as the copy's clock moves it; the model's own frame. */
 vec3 lifeMoved(vec3 p, float phase, float beat) {
   float kind = lifeMove.x;
   if (kind < 0.5) return p;
   if (kind < 1.5) {
     p.yz = lifeTurned(vec2(p.y - lifeMove.z, p.z), lifeMove.y * sin(phase) * beat) + vec2(lifeMove.z, 0.0);
   } else if (kind < 2.5) {
-    // The hand follows the arm: the elbow lies halfway out.
     float out1 = max(lifeMove.y, 1e-3);
     float d = abs(p.x);
     float inner = d * min(1.0, 0.5 / out1);
@@ -60,7 +65,6 @@ vec3 lifeMoved(vec3 p, float phase, float beat) {
     p.y += sin(arm) * inner + sin(hand) * outer;
     p.x = sign(p.x) * (cos(arm) * inner + cos(hand) * outer);
   } else if (kind < 3.5) {
-    // Down for a moment, twice in a while, and up for a look around.
     float down = smoothstep(0.35, 0.85, sin(phase)) * smoothstep(-0.2, 0.3, sin(phase * 0.23));
     p.yz = lifeTurned(p.yz - lifeMove.yz, -1.25 * down * beat) + lifeMove.yz;
   } else {
@@ -78,11 +82,11 @@ vec3 lifePosition() {
 }
 `;
 
+/** The copy's colours are sRGB bytes; the light is worked out in linear ones. */
 const VERTEX_BODY = /* glsl */ `
 transformed = lifePosition();
 float lifeWho = lifeLook.x;
 vec3 lifeTint = lifeWho < 0.5 ? vec3(1.0) : lifeWho < 1.5 ? iFirst.rgb : lifeWho < 2.5 ? iSecond.rgb : lifeWho < 3.5 ? iThird.rgb : iFourth.rgb;
-// The copy's colours are sRGB bytes; the light is worked out in linear ones.
 vLifeRgb = lifeRgb * pow(lifeTint, vec3(2.2));
 vLifeGlow = vec3(lifeLook.y, iFourth.a, iFirst.a);
 `;
@@ -150,6 +154,9 @@ export function lifeMaterial(
 /**
  * The shadow a box throws on the ground: its own footprint, drawn along the
  * way from the sun. Worked out per pixel, so one square serves every thing.
+ * The way is turned into the frame of the thing, which looks along -z; it is
+ * dark right under the thing whatever the sun does, and `thrown` is how much of
+ * the way from the sun lies over the pixel.
  */
 export function lifeShadowMaterial(
   uniforms: LifeUniforms,
@@ -177,7 +184,6 @@ export function lifeShadowMaterial(
         float up = max(uLifeSun.y, 0.17);
         vec2 away = -uLifeSun.xz / up * iSize.z * step(0.0, uLifeSun.y);
         float c = cos(iPlace.w), s = sin(iPlace.w);
-        // Into the frame of the thing, which looks along -z.
         vDraw = vec2(c * away.x + s * away.y, -s * away.x + c * away.y);
         vHalf = iSize.xy;
         vec2 rim = vec2(0.5 * min(min(vHalf.x, vHalf.y), 0.6) + 0.02);
@@ -201,10 +207,8 @@ export function lifeShadowMaterial(
       void main() {
         #include <logdepthbuf_fragment>
         float rim = 0.5 * min(min(vHalf.x, vHalf.y), 0.6) + 0.02;
-        // Dark right under it, whatever the sun does.
         vec2 q = smoothstep(-rim, rim, vHalf - abs(vAt));
         float under = q.x * q.y;
-        // How much of the way from the sun lies over this pixel.
         float thrown = 0.0;
         if (uLifeSun.y > 0.0) {
           vec2 d = vDraw + vec2(1e-5);
