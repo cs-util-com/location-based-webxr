@@ -305,6 +305,26 @@ function growthByValue({ wild }: Weather): (Growth | undefined)[] {
   return byValue;
 }
 
+/** How wide a line is kept free, and how far beside that grass grows thick. */
+function lineRule(
+  feature: OsmFeature,
+): { readonly clearM: number; readonly edgeM: number } | undefined {
+  if (isRoad(feature)) {
+    return {
+      clearM: roadWidthM(feature.tags) / 2 + ROAD_CLEAR_M,
+      edgeM: EDGE_M,
+    };
+  }
+  if (feature.tags["railway"] !== undefined) {
+    return { clearM: RAIL_CLEAR_M, edgeM: 0 };
+  }
+  const barrier = barrierKind(feature.tags);
+  if (barrier === undefined) return undefined;
+  return barrier === "hedge"
+    ? { clearM: HEDGE_CLEAR_M, edgeM: 0 }
+    : { clearM: 0, edgeM: BARRIER_EDGE_M };
+}
+
 /** Sorts the features by what they do to the grass. */
 function sortedFeatures(
   features: readonly OsmFeature[],
@@ -314,45 +334,40 @@ function sortedFeatures(
   const areas: GroundTintEntry[] = [];
   const walls: (readonly (readonly EnuPoint[])[])[] = [];
   const lines: { line: EnuPoint[]; clearM: number; edgeM: number }[] = [];
-  const trees: EnuPoint[] = [];
-  const addLine = (feature: OsmFeature, clearM: number, edgeM: number) => {
-    if (feature.type !== "way") return;
+  const polygonsOf = (feature: OsmFeature) =>
+    paintedPolygons(feature, frame).filter(
+      (rings) => rings[0] !== undefined && touches(rings[0], box, 0),
+    );
+  const addArea = (feature: OsmFeature) => {
+    const cls = groundClassOf(feature.tags);
+    if (cls === undefined || isUnderPaint(feature, cls)) return;
+    const polygons = polygonsOf(feature);
+    const areaM2 = polygons.reduce((sum, p) => sum + polygonAreaM2(p), 0);
+    areas.push({ key: featureKey(feature), cls, areaM2, polygons });
+  };
+  const addLine = (feature: OsmFeature) => {
+    const rule = feature.type === "way" ? lineRule(feature) : undefined;
+    if (feature.type !== "way" || rule === undefined) return;
     const line = feature.geometry.map((p) => frame.toEnu(p));
-    if (!touches(line, box, clearM + NEAR_EDGE_M)) return;
-    lines.push({ line, clearM, edgeM });
+    if (touches(line, box, rule.clearM + NEAR_EDGE_M)) {
+      lines.push({ line, ...rule });
+    }
   };
   for (const feature of features) {
-    if (feature.type === "node") {
-      if (!isTree(feature)) continue;
-      const p = frame.toEnu(feature.position);
-      if (touches([p], box, TREE_EDGE_M)) trees.push(p);
-      continue;
-    }
-    const cls = groundClassOf(feature.tags);
-    if (cls !== undefined) {
-      if (isUnderPaint(feature, cls)) continue;
-      const polygons = paintedPolygons(feature, frame).filter(
-        (rings) => rings[0] !== undefined && touches(rings[0], box, 0),
-      );
-      const areaM2 = polygons.reduce((sum, p) => sum + polygonAreaM2(p), 0);
-      areas.push({ key: featureKey(feature), cls, areaM2, polygons });
-    }
+    if (feature.type === "node") continue;
+    addArea(feature);
     if (isBelowSurface(feature)) continue;
     if (isBuilding(feature) || isBuildingPart(feature)) {
-      for (const rings of paintedPolygons(feature, frame)) {
-        if (touches(rings[0] ?? [], box, 0)) walls.push(rings);
-      }
-    } else if (isRoad(feature)) {
-      addLine(feature, roadWidthM(feature.tags) / 2 + ROAD_CLEAR_M, EDGE_M);
-    } else if (feature.tags["railway"] !== undefined) {
-      addLine(feature, RAIL_CLEAR_M, 0);
+      walls.push(...polygonsOf(feature));
     } else {
-      const barrier = barrierKind(feature.tags);
-      if (barrier === undefined) continue;
-      if (barrier === "hedge") addLine(feature, HEDGE_CLEAR_M, 0);
-      else addLine(feature, 0, BARRIER_EDGE_M);
+      addLine(feature);
     }
   }
+  const trees = features.flatMap((feature) =>
+    feature.type === "node" && isTree(feature)
+      ? [frame.toEnu(feature.position)]
+      : [],
+  );
   return { areas: paintOrder(areas), walls, lines, trees };
 }
 
@@ -484,10 +499,49 @@ function patches(
   return south * (1 - u) + north * u;
 }
 
+const isBeside = (pull: number): boolean =>
+  pull === PULL.edge || pull === PULL.tree;
+
+/** The share of cells with a tuft where the noise of the clumps is `clump`. */
+function shareOf(growth: Growth, pull: number, clump: number): number {
+  if (isBeside(pull)) return growth.edge * (0.6 + 0.4 * clump);
+  const open = growth.open * (pull === PULL.near ? 1.7 : 1);
+  return Math.min(growth.edge, open) * (0.25 + 2.4 * clump * clump);
+}
+
+/** The flowers of a cell: ONE OR TWO COLOURS in a patch, others in the next. */
+function bloomOf(blooms: readonly number[], row: number, col: number): number {
+  const patch = [Math.floor(row / 23), Math.floor(col / 23)] as const;
+  const second = cellRandom(row, col, 6) < 0.3 ? 8 : 7;
+  return blooms[Math.floor(cellRandom(...patch, second) * blooms.length)]!;
+}
+
+/** What grows in a cell, with the colour of its flowers. */
+function kindOf(
+  growth: Growth,
+  { ears, blooms }: Weather,
+  pull: number,
+  row: number,
+  col: number,
+): number {
+  const tall = growth.tall + (pull === PULL.tree ? 0.45 : 0);
+  const isHigh = cellRandom(row, col, 4) < tall;
+  const pick = cellRandom(row, col, 3);
+  const flowers = clamp01((patches(row, col, 9, 5) - 0.45) / 0.25);
+  if (pick < growth.bloom * flowers) {
+    const kind = isHigh ? TUFT_KIND.bloom : TUFT_KIND.daisy;
+    return kind + 8 * bloomOf(blooms, row, col);
+  }
+  if (isBeside(pull) && pick > 0.84) return TUFT_KIND.leaf;
+  if (!isHigh) return TUFT_KIND.turf;
+  const isRipe = 0.3 + 0.4 * patches(row, col, 11, 10) < ears;
+  return isRipe && pick < 0.75 ? TUFT_KIND.ears : TUFT_KIND.tall;
+}
+
 /** The kind and size of the tuft of a cell, or undefined for a bare one. */
 function tuftOf(
   growth: Growth,
-  { ears, blooms }: Weather,
+  weather: Weather,
   pull: number,
   row: number,
   col: number,
@@ -495,32 +549,11 @@ function tuftOf(
 ): { readonly kind: number; readonly size: number } | undefined {
   // CLUMPS AND GAPS: even spread over a lawn reads as a pattern at once.
   const clump = clamp01((patches(row, col, 6, 1) - 0.3) / 0.45);
-  const beside = pull === PULL.edge || pull === PULL.tree;
-  const near = pull === PULL.near ? 1.7 : 1;
-  const share = beside
-    ? growth.edge * (0.6 + 0.4 * clump)
-    : Math.min(growth.edge, growth.open * near) * (0.25 + 2.4 * clump * clump);
-  if (cellRandom(row, col, 2) >= share * thin) return undefined;
-  const tall = clamp01(growth.tall + (pull === PULL.tree ? 0.45 : 0));
-  const pick = cellRandom(row, col, 3);
-  const isHigh = cellRandom(row, col, 4) < tall;
-  const flowers = clamp01((patches(row, col, 9, 5) - 0.45) / 0.25);
-  // ONE OR TWO COLOURS in a patch, others in the next.
-  const patch = [Math.floor(row / 23), Math.floor(col / 23)] as const;
-  const second = cellRandom(row, col, 6) < 0.3 ? 8 : 7;
-  const bloom =
-    blooms[Math.floor(cellRandom(...patch, second) * blooms.length)]!;
-  const size = 0.25 + 0.5 * cellRandom(row, col, 9) + 0.25 * clump;
-  if (pick < growth.bloom * flowers) {
-    const kind = isHigh ? TUFT_KIND.bloom : TUFT_KIND.daisy;
-    return { kind: kind + 8 * bloom, size };
-  }
-  if (beside && pick > 0.84) return { kind: TUFT_KIND.leaf, size };
-  if (!isHigh) return { kind: TUFT_KIND.turf, size };
-  const isRipe = 0.3 + 0.4 * patches(row, col, 11, 10) < ears;
+  const share = shareOf(growth, pull, clump) * thin;
+  if (cellRandom(row, col, 2) >= share) return undefined;
   return {
-    kind: isRipe && pick < 0.75 ? TUFT_KIND.ears : TUFT_KIND.tall,
-    size,
+    kind: kindOf(growth, weather, pull, row, col),
+    size: 0.25 + 0.5 * cellRandom(row, col, 9) + 0.25 * clump,
   };
 }
 
@@ -535,15 +568,61 @@ interface Placed {
   readonly value: number;
 }
 
+/** What `plantCell` needs of the whole planting. */
+interface Planting {
+  readonly ground: Ground;
+  readonly options: BuildMeadowTuftsOptions;
+  readonly weather: Weather;
+  readonly growths: readonly (Growth | undefined)[];
+}
+
+/** Where a place lies in a raster's data; undefined outside it. */
+function texelAt(
+  { width, height, originX, originY }: ByteRaster,
+  x: number,
+  y: number,
+): number | undefined {
+  const c = Math.floor((x - originX) / TEXEL_M);
+  const r = Math.floor((y - originY) / TEXEL_M);
+  const isInside = c >= 0 && r >= 0 && c < width && r < height;
+  return isInside ? r * width + c : undefined;
+}
+
+/** The tuft that stands at `at`, in the cell of this row and column. */
+function plantCell(
+  { ground, options, weather, growths }: Planting,
+  at: LatLng,
+  row: number,
+  col: number,
+): Placed | undefined {
+  const { soft, pull } = ground;
+  const { frame, centre, groundHeightM } = options;
+  const { x, y } = frame.toEnu(at);
+  const away = Math.hypot(x - centre.x, y - centre.y);
+  const texel = texelAt(soft, x, y);
+  if (texel === undefined || away >= REACH_M) return undefined;
+  const value = soft.data[texel]!;
+  const growth = growths[value];
+  if (growth === undefined) return undefined;
+  const thin = Math.min(1, (REACH_M - away) / (REACH_M - THIN_M));
+  const tuft = tuftOf(growth, weather, pull.data[texel]!, row, col, thin);
+  if (tuft === undefined) return undefined;
+  const h = groundHeightM?.(at) ?? 0;
+  // ONE BAD NUMBER would spoil the whole block.
+  if (!Number.isFinite(h)) return undefined;
+  const seed = Math.floor(cellRandom(row, col, 13) * 256);
+  // The paint's own value of ground no area names is 0.
+  return { x, y, h, ...tuft, seed, value: value === UNMAPPED ? 0 : value };
+}
+
 /** Calls `put` for each tuft of one band of latitude. */
 function plantBand(
   band: number,
-  { soft, pull, box }: Ground,
-  { frame, groundHeightM, centre }: BuildMeadowTuftsOptions,
-  weather: Weather,
+  planting: Planting,
   put: (tuft: Placed) => void,
 ): void {
-  const growths = growthByValue(weather);
+  const { box } = planting.ground;
+  const { frame } = planting.options;
   const { rowsPerDeg, colsPerDeg } = gridAt(band);
   const sw = frame.toLatLng({ x: box.minX, y: box.minY });
   const ne = frame.toLatLng({ x: box.maxX, y: box.maxY });
@@ -557,7 +636,6 @@ function plantBand(
     Math.floor(sw.lng * colsPerDeg),
     Math.ceil(ne.lng * colsPerDeg),
   ];
-  const { data, width, height, originX, originY } = soft;
   for (let row = r0; row <= r1; row += 1) {
     for (let col = c0; col <= c1; col += 1) {
       const at = {
@@ -565,25 +643,8 @@ function plantBand(
         lng: (col + 0.1 + 0.8 * cellRandom(row, col, 12)) / colsPerDeg,
       };
       if (bandOf(at.lat) !== band) continue;
-      const { x, y } = frame.toEnu(at);
-      const c = Math.floor((x - originX) / TEXEL_M);
-      const r = Math.floor((y - originY) / TEXEL_M);
-      if (c < 0 || r < 0 || c >= width || r >= height) continue;
-      const value = data[r * width + c]!;
-      const growth = growths[value];
-      if (growth === undefined) continue;
-      const away = Math.hypot(x - centre.x, y - centre.y);
-      if (away >= REACH_M) continue;
-      const thin = Math.min(1, (REACH_M - away) / (REACH_M - THIN_M));
-      const beside = pull.data[r * width + c]!;
-      const tuft = tuftOf(growth, weather, beside, row, col, thin);
-      if (tuft === undefined) continue;
-      const h = groundHeightM?.(at) ?? 0;
-      // ONE BAD NUMBER would spoil the whole block.
-      if (!Number.isFinite(h)) continue;
-      const seed = Math.floor(cellRandom(row, col, 13) * 256);
-      // The paint's own value of ground no area names is 0.
-      put({ x, y, h, ...tuft, seed, value: value === UNMAPPED ? 0 : value });
+      const tuft = plantCell(planting, at, row, col);
+      if (tuft !== undefined) put(tuft);
     }
   }
 }
@@ -641,13 +702,18 @@ export function buildMeadowTufts(
       ? plantedBox(options, gridAt(bandOf(middle.lat)))
       : undefined;
   if (box === undefined) return pack(blocks);
-  const ground = groundOf(features, frame, box);
   const weather = WEATHER[climateAt(middle)];
+  const planting = {
+    ground: groundOf(features, frame, box),
+    options,
+    weather,
+    growths: growthByValue(weather),
+  };
   const [from, to] = [box.minY, box.maxY].map((y) =>
     bandOf(frame.toLatLng({ x: 0, y }).lat),
   );
   for (let band = from!; band <= to!; band += 1) {
-    plantBand(band, ground, options, weather, (tuft) => {
+    plantBand(band, planting, (tuft) => {
       const cell = (v: number): number => Math.floor(v / TUFT_BLOCK_M);
       const key = `${cell(tuft.x)},${cell(tuft.y)}`;
       const block = blocks.get(key);

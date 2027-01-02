@@ -234,6 +234,25 @@ describe("the details near the camera", () => {
   });
 });
 
+describe("the tufts of grass", () => {
+  // WHY: `grass-tufts.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without the first grass stands in the real street in AR,
+  // without the second the wind stops as soon as the camera rests, and without
+  // the third the tufts of the last place stay.
+  it("stand on the drawn ground, keep moving, follow the build and are freed", () => {
+    expect(SOURCE).toMatch(
+      /this\.grass\?\.follow\(this\.camera, atMs, \{\s*isPainted: this\.landUse\.showing\(\),\s*isWanted: this\.ground\.visible && this\.arShellMaterial === undefined,/,
+    );
+    expect(SOURCE).toMatch(
+      /this\.grass\?\.wantsFrame\(\) === true\) \{\s*this\.keepMoving\(GRASS_FRAME_MS\);/,
+    );
+    expect(SOURCE).toContain("this.grass?.show(built?.tufts, shift);");
+    expect(SOURCE).toMatch(
+      /dispose\(\): void \{[\s\S]*?this\.grass\?\.dispose\(\)/,
+    );
+  });
+});
+
 describe("the world around the city", () => {
   // WHY, for all of these: `world-trial.ts` is tested with fakes, and the
   // lines that call it sit in a class that needs a WebGL context.

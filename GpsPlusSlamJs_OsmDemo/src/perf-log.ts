@@ -77,6 +77,7 @@ const QUERY_KNOBS = [
   "cityground",
   "details",
   "graves",
+  "grass",
   "with",
   "without",
   "lanelines",

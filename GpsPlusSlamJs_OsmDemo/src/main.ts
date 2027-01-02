@@ -748,9 +748,7 @@ async function main(): Promise<void> {
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
     woodsAuto: woodsKnobs.auto,
     waterLook,
-    grassTufts: cityDetail.grassTufts
-      ? { isStill: reducedMotion }
-      : undefined,
+    grassTufts: cityDetail.grassTufts ? { isStill: reducedMotion } : undefined,
     perfReadout: woodsKnobs.perf,
     forestNearM: woodsKnobs.forestNearM,
     forestDensityPerHa: woodsKnobs.forestDensityPerHa,

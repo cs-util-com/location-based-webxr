@@ -2307,12 +2307,12 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    if (hasNewCasters) this.cityShadows.castersChanged();
     this.grass?.follow(this.camera, atMs, {
       isPainted: this.landUse.showing(),
       isWanted: this.ground.visible && this.arShellMaterial === undefined,
       colour: (value, to) => this.landUse.paletteColour(value, to),
     });
-    if (hasNewCasters) this.cityShadows.castersChanged();
     this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
