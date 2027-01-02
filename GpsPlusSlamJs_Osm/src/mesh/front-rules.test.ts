@@ -116,8 +116,8 @@ describe("chooseFront", () => {
     expect(same).toHaveLength(0);
   });
 
-  // Why this test matters: the owner of a map looks for the kinds of house he
-  // knows. Use, age and place must each change the picture.
+  // Why this test matters: people look for the kinds of house they
+  // know. Use, age and place must each change the picture.
   it("tells uses, ages and regions apart", () => {
     const flats = (start_date: string, region: FrontSubject["region"]) =>
       ids({

@@ -26,4 +26,11 @@ do not hold it.
 
 ## Tests
 
-`window-runs.test.ts`.
+`window-runs.test.ts`: every grid kept, in front of its wall and along it, the
+spheres of the blocks, the same bytes twice, nothing for no fronts.
+
+## Cost
+
+Measured with one cell of a dense city (5,000 to 16,000 buildings): 55,000 to
+91,000 grids, 1.4 to 2.3 MB, and 0.7 to 1.1 s on top of a build of 1.6 to 3.8 s
+on a slow machine. Finding the walls and what covers them takes half of it.
