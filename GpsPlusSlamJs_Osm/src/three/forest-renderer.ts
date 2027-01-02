@@ -1264,6 +1264,7 @@ void main() {
     n = normalize(vForestR * p.x + vForestU * p.y + vForestF * sqrt(1.0 - r2));
     shade = 0.72 + 0.36 * (p.y * 0.5 + 0.5);
   }
+  vec3 tone = vForestTone;
   float farShadow = 1.0;
 #if defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2
   DirectionalLightShadow forestFar = directionalLightShadows[ 1 ];
@@ -1286,7 +1287,7 @@ void main() {
     irradiance += light.color * ndl * ( i == 0 ? farShadow : 1.0 );
   }
 #endif
-  gl_FragColor = vec4( vForestTone * shade * RECIPROCAL_PI * irradiance, 1.0 );
+  gl_FragColor = vec4( tone * shade * RECIPROCAL_PI * irradiance, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>

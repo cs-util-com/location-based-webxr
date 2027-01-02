@@ -335,7 +335,7 @@ function crownMesh(
   if (instanced.instanceColor !== null) {
     instanced.instanceColor.needsUpdate = true;
   }
-  instanced.userData = { sharedResources: true };
+  instanced.userData = { sharedResources: true, treeVariant: variant };
   const looks = linearTreeLooks(packed.lookColours);
   if (looks !== undefined) crownLooks.set(instanced, looks);
   return instanced;

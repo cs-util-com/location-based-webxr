@@ -278,6 +278,7 @@ function lodMesh(
     treeForm: "trunk",
     treePart: part,
     treeLevel: level,
+    treeVariant: variant,
   };
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     repackTreeLodForCamera(mesh, camera);

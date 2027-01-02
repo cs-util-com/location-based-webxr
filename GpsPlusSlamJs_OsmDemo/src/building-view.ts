@@ -141,6 +141,7 @@ import type { WorldDrawer } from "./world-trial.js";
 import type { GroundFogLight } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog-looks";
 import { fogPerfSection, type CitySurroundings } from "./city-surroundings.js";
 import { flatGroundLight } from "./ground-base.js";
+import type { CitySeason } from "./city-season.js";
 import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
@@ -390,6 +391,8 @@ export interface BuildingViewOptions {
   readonly nightStreets?: NightStreets | undefined;
   /** The base light at night (`night-base.ts`), if any. */
   readonly nightBase?: NightBase | undefined;
+  /** The year's colours and snow (`city-season.ts`), unless a link leaves them out. */
+  readonly season?: CitySeason | undefined;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
@@ -804,6 +807,7 @@ export class BuildingView {
   private readonly nightStreets: NightStreets | undefined;
   /** The base light at night, on a link that tries it. */
   private readonly nightBase: NightBase | undefined;
+  private readonly season: CitySeason | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -956,6 +960,7 @@ export class BuildingView {
     this.nightStreets = options.nightStreets;
     if (this.nightStreets) this.content.add(this.nightStreets.lights);
     this.nightBase = options.nightBase;
+    this.season = options.season;
     this.nightBase?.addTo(this.scene);
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
@@ -1043,6 +1048,7 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    this.season?.applyToGround(this.groundMaterial);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -1975,6 +1981,11 @@ export class BuildingView {
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
     this.nightBase?.applyTo(this.scene);
+    this.season?.prepareFrame({
+      scene: this.scene,
+      eye: this.camera.position,
+      datumM: this.terrain?.datum ?? 0,
+    });
     this.atmosphere.prepareFrame(this.camera);
     applyBuildingSkyLight(
       this.group,
@@ -2112,6 +2123,7 @@ export class BuildingView {
     this.world?.release();
     this.atmosphere.setCloudShadows(false);
     this.nightBase?.setEnabled(false);
+    this.season?.setEnabled(false);
     this.nightStreets?.setEnabled(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
@@ -2148,6 +2160,7 @@ export class BuildingView {
     this.suspended = false;
     this.atmosphere.setCloudShadows(true);
     this.nightBase?.setEnabled(true);
+    this.season?.setEnabled(true);
     this.nightStreets?.setEnabled(true);
     this.cityShadows.resume();
     this.container.style.visibility = "";
@@ -2165,6 +2178,7 @@ export class BuildingView {
     this.paintPlane ??= createGroundPaintPlane(enuFrameAt(origin));
     const [east, north] = this.paintPlane.offsetFor(origin);
     this.groundUniforms.uPaintOffset.value.set(east, north);
+    this.season?.setOrigin(origin);
     this.requestFrame();
   }
 

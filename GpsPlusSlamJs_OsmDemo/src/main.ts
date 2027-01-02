@@ -231,6 +231,11 @@ import {
 } from "./night-base.js";
 import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
 import {
+  citySeasonAtBoot,
+  createCitySeason,
+  type CitySeason,
+} from "./city-season.js";
+import {
   createCitySurroundings,
   surroundingsAtBoot,
   type CitySurroundings,
@@ -740,6 +745,29 @@ async function main(): Promise<void> {
   const baseLight = nightBaseAtBoot(window.location.search);
   const nightBase =
     baseLight === undefined ? undefined : createNightBase(baseLight);
+  // THE SEASON (?season=off leaves it out): by the scene's date and place, and
+  // by the weather's reports where the link asks for the live weather.
+  const weatherSource = liveWeatherAtBoot(window.location.search)
+    ? createWeatherSource({
+        fetch: (url, init) => fetch(url, init),
+        store: indexedDbKeyValueStore(
+          globalThis.indexedDB,
+          "weather",
+          "answers",
+        ),
+        random: Math.random,
+      })
+    : undefined;
+  const seasonMode = citySeasonAtBoot(window.location.search);
+  const season =
+    seasonMode === "off"
+      ? undefined
+      : createCitySeason({
+          mode: seasonMode,
+          now: () => selectSun(store.getState()),
+          sunHeight: (ms, place) => sunAnglesAt(ms, place).elevationRad,
+          weather: weatherSource,
+        });
   const waterLook = waterLookAtBoot(window.location.search, {
     reducedMotion,
   });
@@ -769,6 +797,7 @@ async function main(): Promise<void> {
     hazeAlongView: worldShown,
     nightStreets: nightLights,
     nightBase,
+    season,
     surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
@@ -1043,18 +1072,10 @@ async function main(): Promise<void> {
   // asked of a service and the sky is today's. On, the store follows the
   // scene's place and hour, the map's Credits view names the service that
   // answered, and the view takes each new look; the page never waits for it.
-  if (liveWeatherAtBoot(window.location.search)) {
+  if (weatherSource !== undefined) {
     followLiveWeather(store, {
       enabled: true,
-      source: createWeatherSource({
-        fetch: (url, init) => fetch(url, init),
-        store: indexedDbKeyValueStore(
-          globalThis.indexedDB,
-          "weather",
-          "answers",
-        ),
-        random: Math.random,
-      }),
+      source: weatherSource,
       showCredit: (credit) =>
         mapView.setWeatherAttribution(weatherCreditEntries(credit)),
     });
@@ -4469,6 +4490,7 @@ async function main(): Promise<void> {
         coarsePointer,
         surroundings,
         nightBase,
+        season,
         liveClouds: liveCloudsAtBoot(window.location.search),
         cloudsBefore: cloudsBeforeAtBoot(window.location.search),
         savesData: savesData(navigator),
@@ -4554,6 +4576,7 @@ function openWorld(options: {
   readonly coarsePointer: boolean;
   readonly surroundings: CitySurroundings | undefined;
   readonly nightBase: NightBase | undefined;
+  readonly season: CitySeason | undefined;
   readonly liveClouds: boolean;
   readonly cloudsBefore: boolean;
   readonly savesData: boolean;

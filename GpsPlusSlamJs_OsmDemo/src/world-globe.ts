@@ -53,6 +53,7 @@ import {
   type GroundBase,
 } from "./ground-base.js";
 import type { CitySurroundings } from "./city-surroundings.js";
+import type { CitySeason } from "./city-season.js";
 import type { NightBase } from "./night-base.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND } from "./world-ground.js";
@@ -147,6 +148,8 @@ export interface WorldGlobeOptions {
   readonly surroundings?: CitySurroundings | undefined;
   /** The base light at night, whose curve the land takes too, if any. */
   readonly nightBase?: NightBase | undefined;
+  /** The year's look (`city-season.ts`), which the land around the city shares. */
+  readonly season?: CitySeason | undefined;
   /** Today's satellite clouds (`clouds=live`); without, none are fetched. */
   readonly liveClouds?: boolean;
   /** The clouds' look before, to compare (`clouds3d=before`). */
@@ -421,7 +424,11 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
 
     // After every listener that gives a tile its material.
     const hole = createWorldHole();
-    const onTile = [hole.onLoad, options.nightBase?.onTile];
+    const onTile = [
+      hole.onLoad,
+      options.nightBase?.onTile,
+      options.season?.onTile,
+    ];
     // The heights come from the relief alone: the globe's own tiles bring none.
     const onRelief = [...onTile, options.surroundings?.landChanged];
     for (const [tiles, listeners] of [
@@ -490,6 +497,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const datumM = field?.datum ?? landM;
       if (datumM !== fogDatumM) options.surroundings?.landChanged();
       fogDatumM = datumM;
+      options.season?.matchGlobe(nearFromWorld);
       options.surroundings?.matchLand({
         atMs: performance.now(),
         nearFromWorld,

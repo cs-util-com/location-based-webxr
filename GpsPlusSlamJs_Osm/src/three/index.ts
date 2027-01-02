@@ -85,3 +85,12 @@ export type {
   ForestLayerStats,
 } from "./forest-layer.js";
 export { createForestLayer } from "./forest-layer.js";
+export type {
+  LeafSeason,
+  ReportedHour,
+  SeasonPlace,
+  SeasonState,
+} from "../season/season-rules.js";
+export { frostAt, seasonAt, townSnowFrom } from "../season/season-rules.js";
+export type { SeasonDay, SeasonLook, SeasonPatcher } from "./season-look.js";
+export { createSeasonLook } from "./season-look.js";
