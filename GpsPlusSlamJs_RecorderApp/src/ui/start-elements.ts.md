@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The building blocks that the start screen and its pages share, so that both look and behave the same.
+The building blocks that the start screen, its pages and the page after a recording (`end-page.ts`) share, so that all look and behave the same.
 
 ## Public API
 

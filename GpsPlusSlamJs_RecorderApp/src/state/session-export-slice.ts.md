@@ -5,8 +5,8 @@
 The store state of the end of a recording: which step of Stop is running,
 and the background packaging of the session zip (packaging, ready, failed),
 with its progress and the finished zip's stats. The Stop button label and the
-summary's zip controls are drawn from it (`ui/session-export-view.ts`), so
-every view reads one source.
+summary's numbers of the zip (`ui/session-export-view.ts`) and its actions
+(`ui/end-page-model.ts`) are drawn from it, so every view reads one source.
 
 ## Public API
 
@@ -14,7 +14,7 @@ every view reads one source.
 - `PackagingStatus` (module-private type): `'idle' | 'packaging' | 'ready' | 'failed'`.
 - `SessionExportState`: `stopStep`, `packaging`, `sessionName`, `zipFilename`,
   `filesDone`, `filesTotal`, `zipSizeBytes`, `zipFileCount`, `qrAnchors`,
-  `error`, `delivered`, `shared`.
+  `error`, `delivered`, `shared`, `doubted`.
 - Actions:
   - `stopStepReached(step)`: moves forward only; an unknown step is ignored.
   - `stopReset()`: back to no step (a Stop that threw).
@@ -37,6 +37,10 @@ every view reads one source.
   - `zipShared(sessionName)`: the same, by the Share button (a share or the
     download in its place); sets `shared` too. A write to the picked save file
     sets only `delivered`, so a page never says "shared" of a zip nobody shared.
+  - `zipDoubted(sessionName)`: the browser kept its copy, because the written
+    file did not prove to hold all of it; sets `doubted`, under the same
+    conditions. It takes nothing of `delivered` back. The page after the
+    recording then keeps Share as its main button.
 - `sessionExportReducer`, and `selectSessionExport(state)`, which returns the
   initial state when the slice is missing (test stores, early reads).
 
@@ -69,7 +73,7 @@ selectSessionExport(store.getState()).packaging; // 'ready'
 
 - `session-export-slice.test.ts`: each action's accepted and refused inputs,
   forward-only steps, retry from `failed`, a late delivery naming another
-  session ignored, a share told from another delivery.
+  session ignored, a share told from another delivery, a doubted file.
 - `session-export-slice.property.test.ts`: random action sequences keep the
   progress in range and monotonic, reach `ready` only via `packaging`, and
   move the steps forward only, and mark a zip delivered only while ready

@@ -8,7 +8,7 @@ The controls that lie over a running replay: play and pause, speed, camera, map,
 
 - `initReplayUI(callbacks)`: wires the elements. Missing ones are skipped.
 - `showReplayControls()`: shows the controls and the legend, hides the recording controls.
-- `hideReplayControls()`: hides the controls and the legend.
+- `hideReplayControls()`: hides the controls and the legend, and gives the recording controls their place back: the next recording needs them.
 - `updateReplayProgress(current, total)`: "Action N/M".
 - `updatePlayPauseButton(state)`: playing, paused or completed.
 - `updateCameraModeButton(mode)`: orbit or fps.

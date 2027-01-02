@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The line icons and the drawing of the start screen, as constant SVG.
+The line icons of the start screen and of the page after a recording, and the drawing of the start screen, as constant SVG.
 
 ## Public API
 
@@ -12,7 +12,7 @@ The line icons and the drawing of the start screen, as constant SVG.
 
 ## Invariants & assumptions
 
-- The only `innerHTML` of the start screen is here, and nothing that a user or a file supplies reaches it.
+- The only `innerHTML` of these pages is here, and nothing that a user or a file supplies reaches it.
 - `svg` has its `viewBox` from `index.html`.
 
 ## Example

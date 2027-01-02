@@ -8,7 +8,7 @@ Leaflet-based 2D map displayed in the session summary panel after a recording en
 ([summary-map-shell.ts.md](../../../GpsPlusSlamJs_AppFramework/src/visualization/summary-map-shell.ts.md)):
 the map, the OSM basemap, the shared trajectory layers, the fullscreen toggle
 and the cleanup, shared with the Tour Viewer's summary after Finish. This file
-is the recorder's part: its reference-point markers (`drawExtra`), its Tailwind
+is the recorder's part: its reference-point markers (`drawExtra`), its CSS
 classes for the toggle (`fullscreen`), and centring on the final position (no
 `fitPoints`).
 
@@ -83,7 +83,7 @@ interface SummaryMapInstance {
 4. **Center on final position** - Map centers on the FINAL user position of the recording (last raw GPS reading, falling back to the last fused position) at `INITIAL_ZOOM`. It deliberately does NOT fit bounds over all elements: scattered far-away prior reference points used to zoom the recording down to a useless dot. Ref-point markers are drawn but never extend the view.
 5. **Safe cleanup** - `destroy()` is idempotent (safe to call multiple times)
 6. **XSS-safe popups** - Reference point name popups use DOM `textContent` (not innerHTML), so names containing HTML-like characters are safely escaped. Ref markers are NOT drawn by the shared framework overlay module (which is ref-point-agnostic) but by the recorder-owned [draw-ref-point-markers.ts](draw-ref-point-markers.ts) helper, shared with the live/replay overlay so both maps render ref points identically.
-7. **Fullscreen toggle** - `expand()`/`collapse()` are idempotent and safe after `destroy()`. Fullscreen uses `fixed inset-0 z-[60]` CSS. Leaflet `invalidateSize()` + re-center on the final position (`setView` preserving the current zoom) called after each transition (300ms delay for CSS reflow). Buttons (`data-testid="btn-map-expand"` / `data-testid="btn-map-collapse"`) are created dynamically inside the container and cleaned up on `destroy()`.
+7. **Fullscreen toggle** - `expand()`/`collapse()` are idempotent and safe after `destroy()`. Fullscreen sets the class `is-full` (`styles/end-page.css`). Leaflet `invalidateSize()` + re-center on the final position (`setView` preserving the current zoom) called after each transition (300ms delay for CSS reflow). Buttons (`data-testid="btn-map-expand"` / `data-testid="btn-map-collapse"`) are created dynamically inside the container and cleaned up on `destroy()`.
 
 ## Examples
 
@@ -118,10 +118,7 @@ if (map) {
 The map is automatically created in `showSessionSummary()` when the `#summary-map-container` element exists in the DOM:
 
 ```html
-<div
-  id="summary-map-container"
-  class="relative w-full h-48 rounded-lg overflow-hidden bg-gray-800"
->
+<div id="summary-map-container" class="start-map">
   <!-- Leaflet map + fullscreen buttons inserted here -->
 </div>
 ```

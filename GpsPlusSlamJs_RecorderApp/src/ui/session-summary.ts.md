@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Displays recording statistics, error logs, and validation data after a recording session ends. This implements a **TERMINAL state** per the Application State Machine - users cannot restart from this panel; they must reload the page for a new recording.
+Displays the result, the errors, the measurements, the map and all other numbers of a finished recording. The four actions of the page are drawn by [end-page.ts](end-page.ts.md); this module binds the taps of Share and New recording. This implements a **TERMINAL state** per the Application State Machine - users cannot restart from this panel; they must reload the page for a new recording.
 
 ## Public API
 
@@ -41,7 +41,7 @@ interface SessionSummaryData {
 | `initSessionSummary(callbacks)`   | Initialize the panel and wire up button handlers. Must be called once at startup. Throws if required DOM elements are missing.                                                                                                                                |
 | `showSessionSummary(data)`        | Display the summary panel with the provided data. Throws if `initSessionSummary` was not called.                                                                                                                                                              |
 | `hideSessionSummary()`            | Hide the summary panel and destroy the Leaflet map instance if active. Safe to call before init (no-op).                                                                                                                                                      |
-| `renderSessionExport(view)`       | Draw the zip state from the store-derived view (`session-export-view.ts`): the zip tiles, the Share / busy / Retry button, the footnote, and New Recording with its label, disabled while packaging or saving. A no-op before init.                           |
+| `renderSessionExport(view)`       | Draw the zip's numbers and the verdicts on printed codes from the store-derived view (`session-export-view.ts`). A no-op before init.                                                                                                                         |
 | `shareSessionZip(blob, filename)` | Share (or download) a finished zip via the framework's `shareOrDownloadBlob`. Resolves `true` when the file left the page, `false` otherwise. Never rejects: a failure is logged and shown as an error toast (visible over the summary and the setup screen). |
 | `formatFileSize(bytes)`           | Re-exported from `utils/format-file-size`. Converts byte count to human-readable string.                                                                                                                                                                      |
 
@@ -52,34 +52,35 @@ interface SessionSummaryData {
 3. **Fail-fast**: Throws immediately if required DOM elements are missing during init.
 4. **Data immutability**: The `SessionSummaryData` passed to `showSessionSummary` is not stored; UI is populated immediately.
 5. **Map cleanup on hide**: `hideSessionSummary()` destroys `currentMapInstance` immediately to free Leaflet resources and avoid stale map state after soft reset.
+6. **Errors are never folded away:** `#summary-errors-block` stands above the map and is there only with an error. Failed writes that no error line names are told there as "N writes failed"; without errors the page says nothing of them.
+7. **The details start folded** with each recording, and open when a printed code was declined or has to be scanned again: the person is still on site.
 
 ### Required HTML Elements
 
 ```html
-<div id="session-summary-panel" class="hidden">
-  <div id="summary-duration"></div>
-  <div id="summary-gps-count"></div>
-  <div id="summary-ref-points"></div>
-  <div id="summary-images"></div>
-  <div id="summary-depth-samples"></div>
-  <div id="summary-failed-writes"></div>
-  <div id="summary-errors"></div>
-  <div id="summary-first-gps"></div>
-  <div id="summary-last-gps"></div>
-  <div id="summary-distance"></div>
-  <div id="summary-zip-size"></div>
-  <!-- optional -->
-  <div id="summary-zip-files"></div>
-  <!-- optional -->
-  <button id="btn-share-session"></button>
-  <!-- optional -->
+<div id="session-summary-panel" class="start end-page hidden">
+  <dd id="summary-distance"></dd>
+  <dd id="summary-duration"></dd>
+  <dd id="summary-images"></dd>
+  <pre id="summary-errors"></pre>
+  <dd id="summary-gps-count"></dd>
+  <dd id="summary-ref-points"></dd>
+  <dd id="summary-depth-samples"></dd>
+  <dd id="summary-first-gps"></dd>
+  <dd id="summary-last-gps"></dd>
   <button id="btn-new-recording"></button>
-  <p id="summary-footnote"></p>
-  <!-- optional: keep-open / stored-on-device / failure note -->
-  <button id="btn-view-logs"></button>
-  <!-- optional -->
+  <!-- optional: -->
+  <section id="summary-errors-block"></section>
+  <details id="summary-details"></details>
+  <section id="summary-qr-anchors-block">
+    <pre id="summary-qr-anchors"></pre>
+  </section>
+  <dd id="summary-failed-writes"></dd>
+  <dd id="summary-zip-size"></dd>
+  <dd id="summary-zip-files"></dd>
   <div id="summary-map-container"></div>
-  <!-- optional -->
+  <button id="btn-share-session"></button>
+  <button id="btn-view-logs"></button>
 </div>
 ```
 
@@ -122,16 +123,16 @@ Unit tests are in `session-summary.test.ts` and cover:
 - **Display**: All data fields rendered correctly, duration formatting
 - **Edge cases**: Empty GPS data, many errors, zero counts
 - **Visibility**: Panel shown/hidden correctly
-- **Failed writes**: Count display, warning highlighting
+- **Errors**: no block without any, failed writes told when no error line names them
+- **Details**: folded for each recording, opened by a declined code
 - **ZIP stats**: Human-readable size, file count, placeholder while packaging
-- **Zip states**: busy and disabled button with New Recording disabled while packaging; Retry with the reason after a failure
 - **Share session**: Button visibility, and the hand-off itself. The
   Web-Share-then-download dance is NOT implemented here any more - it is the
   framework's `shareOrDownloadBlob` (`storage/share-or-download.ts`), which
   also owns the `<a download>` fallback this file used to carry a second
   copy of. Its four outcomes are tested there; this file is only the button
   wiring.
-- **Map cleanup**: Map destroyed immediately on hide, not deferred
+- **Map**: destroyed immediately on hide, not deferred; "No GPS path recorded" of the last recording is gone when the next has a path
 - **formatFileSize**: Re-exported utility sanity tests
 
 Run tests:

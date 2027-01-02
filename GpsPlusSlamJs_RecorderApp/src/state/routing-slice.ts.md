@@ -16,7 +16,7 @@ boundary was drawn.
 
 ## Public API
 
-- `AppScreen` — `'setup' | 'ar' | 'recording' | 'summary' | 'replay'`. `replay` is the 3D view opened from the summary; a replay opened from the start screen has no screen of its own (leaving it is a reload).
+- `AppScreen`: `'setup' | 'ar' | 'recording' | 'summary' | 'replay'`. `replay` is the 3D view opened from the summary; a replay opened from the start screen has no screen of its own (leaving it is a reload).
 - `RoutingState` — `{ currentScreen: AppScreen }`.
 - `navigateTo(screen)` — action creator dispatching a screen change.
 - `routingReducer` — pure reducer for the `routing` slice.

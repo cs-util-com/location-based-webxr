@@ -51,7 +51,7 @@ SETUP ----------------+                                         |
   |                   +--> REPLAY_SETUP --> REPLAYING           |
   |                        (no WebXR AR)    (pause / resume)    |
   |                                                             |
-  +----------------- New Recording, or browser Back ------------+
+  +----------------- New recording, or browser Back ------------+
 ```
 
 - **SETUP:** the user chooses the save location and the scenario and grants the permissions.
@@ -75,14 +75,15 @@ SETUP ----------------+                                         |
    - When Android ends the AR session itself (its back gesture), the recording is stopped and saved the same way. In AR_READY it leads back to setup.
    - Browser Back during a recording asks "Stop recording and go back?" first.
    - From Start until the zip is ready, closing the page shows the browser's warning.
-4. **SUMMARY to SETUP**, by "New Recording" or browser Back, without a reload. The folder opened for reading and the imported reference points are kept while the browser still permits access. The save location is cleared, because each recording gets its own zip file.
+4. **SUMMARY to SETUP**, by "New recording" or browser Back, without a reload. The folder opened for reading and the imported reference points are kept while the browser still permits access. The save location is cleared, because each recording gets its own zip file.
    - The user cannot leave while the zip is being packaged.
    - If packaging failed, or the zip never left the device, a dialog asks before leaving. The recording stays in the browser's storage and is offered again on the setup screen.
+5. **SUMMARY to the 3D view and back**, by "Show recording in 3D", then "Back to the recording" or browser Back. The finished zip is replayed in a store of its own; the summary waits behind it and is unchanged.
 
 ### Replay transitions
 
-5. **SETUP to REPLAY_SETUP**, by the row "Older recordings", on a phone with AR as on a computer. Where `isWebXRSupported()` returns `false`, opening a recordings folder is the main button, since recording is not possible there.
-6. **REPLAY_SETUP to REPLAYING**, by "Replay" with the chosen recording's time. The zip is loaded into memory, while the button says so and nothing else can start, and played into a store that writes nothing (`NullStorageBackend`).
+6. **SETUP to REPLAY_SETUP**, by the row "Older recordings", on a phone with AR as on a computer. Where `isWebXRSupported()` returns `false`, opening a recordings folder is the main button, since recording is not possible there.
+7. **REPLAY_SETUP to REPLAYING**, by "Replay" with the chosen recording's time. The zip is loaded into memory, while the button says so and nothing else can start, and played into a store that writes nothing (`NullStorageBackend`).
 
 ### UI Elements per State
 
@@ -131,36 +132,34 @@ The splat page opens the recorder with `?for=splat` for a person who wants a spl
 - **In the room** only the reconstructed mesh is drawn, as lines. A spot's lines start pale, get clearer with photos from several sides, and turn green and thin once at least 8 photos saw it from directions far enough apart (a spread of 20 degrees). Standing still turns nothing green. New surface appears at most once a second. Nothing says that the scan as a whole is enough. The recording does not contain this count.
 - **A phone without 3D sensing:** the scan ends by itself and says so, there and in the summary, because a splat needs depth.
 - **Not there:** on the start screen the settings, the page "About", the scenario and the older recordings; while scanning the status rows, reference points, measuring and the map. The status line comes back for an error. The location is asked for and recorded, but not needed: without it, or without a GPS fix, the scan goes on, and a question left open in the setup is not asked again over the camera picture.
-- **The summary** offers **Continue** first. It opens the splat page, which starts to make the splat of this scan by itself.
-  - Until the scan is safe in the chosen file and handed over it says "Saving your scan...". For the splat page the zip is copied once more into the browser's private storage, so no file has to be chosen there.
-  - When that copy fails, Continue is there all the same and the splat page asks for the file.
-  - When the zip is not proven whole in the file, there is no Continue. The page says so: tap Share to save the scan, then choose that file on the splat page. Once it was shared, the page only says to choose that file there. The recording also stays in the browser.
-  - When packing the zip failed, Share becomes Retry packaging, and Continue comes once that worked.
-  - A scan without a photo or without depth has no Continue either, and the page says that no splat can be made of it. An older scan that waits for the splat page is kept.
+- **The page after the scan** has **Create splat** as its main button. It opens the splat page, which starts to make the splat of this scan by itself.
+  - The copy for that page (see [Session Summary Panel](#session-summary-panel-summary-state)) is made at once, without being asked for. Until it is over the button says so.
+  - When the zip is not proven whole in the file, Share is the main button first. Once it was shared, Create splat leads to the splat page, which asks for that file. The recording also stays in the browser.
+  - When packing the zip failed, the main button is Retry packaging.
+  - A scan that cannot become a splat says why. An older scan that waits for the splat page is kept.
   - Back from the splat page leads to where the scan began, not into the recorder.
 
 The code starts in [`src/state/splat-scan-options.ts`](src/state/splat-scan-options.ts.md) and [`src/ui/splat-scan-surface.ts`](src/ui/splat-scan-surface.ts.md).
 
 ### Session Summary Panel (SUMMARY State)
 
-When a recording stops, the summary shows:
+When a recording stops, the summary shows, in the look of the start screen:
 
-1. **Session stats:** duration, GPS events, reference points, images, depth samples, failed writes (highlighted when there are any), size of the zip and number of files in it.
-2. **Quick validation:**
-   - first and last GPS coordinates
-   - distance traveled, computed from the odometry positions
-   - a map of the recorded path: raw GPS with accuracy circles, the fused path, the alignment snapshots (red) and the reference points (earlier ones green, those of this recording red)
-3. **Measurements**, when anything was [measured](#measuring): every line and area with its numbers and doubts, and "Copy as text".
-4. **QR codes**, when any were seen: what became of each code. Declined codes are named, because in the zip a declined code looks the same as one that was never seen.
-5. **Errors and warnings:** images or actions that were not saved, failed captures, a `session.json` that was not written, and last writes that did not finish. GPS errors and tracking losses are in the full log.
-6. **Actions:**
-   - **Share Session** opens the share sheet or saves the zip. It shows the packaging progress first, and offers a retry when packaging failed.
-   - **New Recording** returns to a fresh setup screen without a reload (the folder permission is kept).
-   - **View Full Logs** opens the scrollable log.
+1. **Result:** length of the walk (from the odometry positions), duration and number of photos.
+2. **Actions,** in view at every window size. One of them is the main button, pinned at the foot with one line above it; the others are rows that say what they do, what they wait for, or why they cannot:
+   - **Show recording in 3D** replays exactly this recording from its finished zip. Back leads to this page again, with its data.
+   - **Create splat** hands the recording to the splat page, which makes a splat of it by itself. For that the zip is copied once more into the browser's private storage, only on the tap. When the copy fails, or the zip is not proven whole in the chosen file, the splat page asks for the file. A recording without photos, with fewer than 3, without depth, or with a zip above 1 GB keeps the button, which says why no splat can be made.
+   - **Share** opens the share sheet or saves the zip. It shows the packaging progress first, and becomes **Retry packaging** when that failed.
+   - **New recording** returns to a fresh setup screen without a reload (the folder permission is kept). It waits while the zip is packed.
+   - The main button is Share until the zip was shared or is known to be whole in the chosen file, then Show recording in 3D. After a [scan for a splat](#scan-for-a-splat-forsplat) it is Create splat.
+3. **Errors and warnings,** only when there are any: images or actions that were not saved, failed captures, a `session.json` that was not written, and last writes that did not finish. GPS errors and tracking losses are in the full log.
+4. **Measurements**, when anything was [measured](#measuring): every line and area with its numbers and doubts, and "Copy as text".
+5. **A map** of the recorded path: raw GPS with accuracy circles, the fused path, the alignment snapshots (red) and the reference points (earlier ones green, those of this recording red).
+6. **Details,** folded: GPS events, reference points, depth samples, failed writes, size of the zip and number of files in it, first and last GPS coordinates, and "View full logs". When QR codes were seen, it also says what became of each code. Declined codes are named, because in the zip a declined code looks the same as one that was never seen; such a code opens the details.
 
 **Exact photo positions,** only with `?positions=exact` in the address, the key the splat page uses. Once the zip is in the chosen file, the app calculates where each photo was taken more exactly than the phone recorded it, and adds the result to the zip, so that the splat page need not calculate it again:
 
-- A line under the title shows the piece of the walk that is calculated, with "Skip", which keeps the finished pieces. Share, New Recording and leaving work at once and end it without a write.
+- A line under the title shows the piece of the walk that is calculated, with "Skip", which keeps the finished pieces. Share, New recording and leaving work at once and end it without a write. Create splat waits for its end, so that the splat gets the positions.
 - Only while the zip is written (seconds) the buttons wait and say "Saving, a moment".
 - The recorded positions are never changed, and nothing else in the zip is. When anything is in doubt, nothing is written.
 - The browser copy of the recording stays until the zip was read back whole, or until the calculation ended without writing and the zip is still the one of Stop. When reading the zip went wrong or a piece gave nothing, that means every byte, and the browser remembers it from then on; a person who goes on, or a page that dies, before that comparison is over is asked about the recording at the setup screen. A walk without depth is no such case.
@@ -221,7 +220,7 @@ All permissions are asked for in SETUP, so that no prompt interrupts the user af
 
 - AR, camera and location are mandatory. A scan for a splat asks for the location too, but goes on without it: a splat needs none. Depth sensing is optional: without it, the session starts and records no depth.
 - A denied permission shows on its row with the way to allow it. "Try again" asks once more, since a probe can also fail for another reason, such as busy hardware.
-- **Failed writes:** if a write fails during a recording, a message says "Save failed - check folder permissions". Failed writes are counted and shown in the summary.
+- **Failed writes:** if a write fails during a recording, a message says "Save failed - check folder permissions". The summary names them among its errors and counts them in its details.
 
 ---
 
@@ -250,7 +249,7 @@ One calm list with one main button, which is always the step that is due. While 
   - _Gaussian splatting:_ the "Capture for Gaussian splatting" button sets 250 ms, a third of the camera's size and quality 0.7, and raises "Max move speed" to its default when it is lower (a limit below walking pace would hold most photos back); "Default image capture" sets the first three back. The recording and the frame tiles grow with the rate, about four times as many images at a smaller size. With the limit of 100 tiles ("Max frame tiles"), the tiles then cover about 25 s of walking instead of 100 s, also in a replay. The revisit correction still takes only about one image a second.
 - **Depth:** 3D points from the AR depth system with their color, by default a 24 x 24 grid every 200 ms. The points are stored inside the actions, not in separate files, so a replay or an integration test can process them as in a live session.
 - **QR codes** (off by default): poses of printed codes in view, see [`src/qr/wire-qr-recording.ts`](src/qr/wire-qr-recording.ts.md).
-- **Size:** the splat trainer opens zips up to 1 GB. A recording that nears that (90 %, about 2.5 hours at the default settings) shows one warning, so that you can stop and start a new one. It never stops by itself. When the finished zip is larger, the summary says so; the zip is complete, and only that page refuses it. The tour viewer refuses a long recording much earlier, for its number of files (20,000, about 42 minutes at the default settings).
+- **Size:** the splat trainer opens zips up to 1 GB. A recording that nears that (90 %, about 2.5 hours at the default settings) shows one warning, so that you can stop and start a new one. It never stops by itself. When the finished zip is larger, "Create splat" in the summary says so; the zip is complete, and only that page refuses it. The tour viewer refuses a long recording much earlier, for its number of files (20,000, about 42 minutes at the default settings).
 - **Session data:** device, start time, scenario, notes and the recording options are part of the first action, so a recording explains itself.
 
 ### Reference points

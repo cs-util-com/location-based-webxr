@@ -48,7 +48,7 @@ Every ID below is referenced by TypeScript code. Removing or renaming any of the
 | ------------------ | ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `hud`              | `div`  | `app.css`                         | Overlay container (pointer-events: none)                                                                                                                                                                                                                                  |
 | `hud-pill`         | `div`  | `hud-overflow-menu.ts`, `app.css` | The status pill (`.hud-pill`). The menu adds the dots to its first row (`.hud-pill-head`) and the drawer after `hud-info`; it sets `.has-more` only while the debug panel exists, toggles `.is-open`, `.is-menu`, `.compact` and sets `max-height` and `min-width` inline |
-| `hud-info`         | `div`  | `hud-overflow-menu.ts`            | Wraps the status rows below; folded away (`.compact`) while the open drawer would not fit; the summary starts under its bottom                                                                                                                                            |
+| `hud-info`         | `div`  | `hud-overflow-menu.ts`            | Wraps the status rows below; folded away (`.compact`) while the open drawer would not fit; in debug mode the summary starts under its bottom                                                                                                                              |
 | `status`           | `div`  | `hud.ts`                          | Clickable - toggles log panel. `cursor: pointer` in CSS                                                                                                                                                                                                                   |
 | `status-text`      | `span` | `hud.ts`                          | `.textContent` set to current status message                                                                                                                                                                                                                              |
 | `gps-info`         | `div`  | `hud.ts`                          | `.hidden` toggled based on GPS availability                                                                                                                                                                                                                               |
@@ -105,27 +105,35 @@ Every ID below is referenced by TypeScript code. Removing or renaming any of the
 
 #### Session Summary Panel
 
-The panel aligns its card to the top (`items-start`), and the card starts under the folded HUD pill (`padding-top` from `--hud-pill-bottom`, `app.css`), which stays usable over the summary. Its actions sit in two rows: the session's next step (Share Session, New Recording), then View Full Logs, so every label stays on one line at 360 px.
+The panel has the look of the start screen (class `start`) and the layout of [`styles/end-page.css`](styles/end-page.css.md). Order: result, actions, errors if any, measurements if any, map, folded details; the main button is pinned at the foot. The four buttons stand in `#summary-actions` and `ui/end-page.ts` fills them and moves the main one into `#summary-main`.
 
-| ID                      | Tag      | Used by              | JS interaction                                                             |
-| ----------------------- | -------- | -------------------- | -------------------------------------------------------------------------- |
-| `session-summary-panel` | `div`    | `session-summary.ts` | `.hidden` toggled. z-index: 50 overlay                                     |
-| `summary-duration`      | `div`    | `session-summary.ts` | `.textContent` set (e.g., "00:02:15")                                      |
-| `summary-gps-count`     | `div`    | `session-summary.ts` | `.textContent` set to GPS event count                                      |
-| `summary-ref-points`    | `div`    | `session-summary.ts` | `.textContent` set to ref-point count                                      |
-| `summary-images`        | `div`    | `session-summary.ts` | `.textContent` set to image count                                          |
-| `summary-depth-samples` | `div`    | `session-summary.ts` | `.textContent` set to depth sample count                                   |
-| `summary-failed-writes` | `div`    | `session-summary.ts` | `.textContent` set; parent `.summary-row` gets `.warning` class if > 0     |
-| `summary-zip-size`      | `div`    | `session-summary.ts` | `.textContent` set to formatted file size                                  |
-| `summary-zip-files`     | `div`    | `session-summary.ts` | `.textContent` set to file count                                           |
-| `summary-first-gps`     | `span`   | `session-summary.ts` | `.textContent` set to first GPS coordinate                                 |
-| `summary-last-gps`      | `span`   | `session-summary.ts` | `.textContent` set to last GPS coordinate                                  |
-| `summary-distance`      | `span`   | `session-summary.ts` | `.textContent` set to distance traveled                                    |
-| `summary-map-container` | `div`    | `summary-map.ts`     | Leaflet map initialized here; expand/collapse buttons appended dynamically |
-| `summary-errors`        | `pre`    | `session-summary.ts` | `.textContent` set to error/warning log                                    |
-| `btn-share-session`     | `button` | `session-summary.ts` | `.hidden` toggled; click triggers Web Share API                            |
-| `btn-view-logs`         | `button` | `session-summary.ts` | Click opens log panel                                                      |
-| `btn-new-recording`     | `button` | `session-summary.ts` | Click triggers soft reset to the start screen                              |
+| ID                      | Tag       | Used by              | JS interaction                                                               |
+| ----------------------- | --------- | -------------------- | ---------------------------------------------------------------------------- |
+| `session-summary-panel` | `div`     | `session-summary.ts` | `.hidden` toggled. z-index: 50 overlay                                       |
+| `summary-duration`      | `div`     | `session-summary.ts` | `.textContent` set (e.g., "00:02:15")                                        |
+| `summary-gps-count`     | `div`     | `session-summary.ts` | `.textContent` set to GPS event count                                        |
+| `summary-ref-points`    | `div`     | `session-summary.ts` | `.textContent` set to ref-point count                                        |
+| `summary-images`        | `div`     | `session-summary.ts` | `.textContent` set to image count                                            |
+| `summary-depth-samples` | `div`     | `session-summary.ts` | `.textContent` set to depth sample count                                     |
+| `summary-failed-writes` | `dd`      | `session-summary.ts` | `.textContent` set to the number of failed writes                            |
+| `summary-zip-size`      | `div`     | `session-summary.ts` | `.textContent` set to formatted file size                                    |
+| `summary-zip-files`     | `div`     | `session-summary.ts` | `.textContent` set to file count                                             |
+| `summary-first-gps`     | `span`    | `session-summary.ts` | `.textContent` set to first GPS coordinate                                   |
+| `summary-last-gps`      | `span`    | `session-summary.ts` | `.textContent` set to last GPS coordinate                                    |
+| `summary-distance`      | `span`    | `session-summary.ts` | `.textContent` set to distance traveled                                      |
+| `summary-map-container` | `div`     | `summary-map.ts`     | Leaflet map initialized here; expand/collapse buttons appended dynamically   |
+| `summary-errors`        | `pre`     | `session-summary.ts` | `.textContent` set to the errors and warnings                                |
+| `summary-errors-block`  | `section` | `session-summary.ts` | `.hidden` without errors; never inside the details                           |
+| `summary-details`       | `details` | `session-summary.ts` | Folded for each recording; opened by a declined printed code                 |
+| `summary-actions`       | `div`     | `end-page.ts`        | The rows: all actions except the main one                                    |
+| `summary-main`          | `div`     | `end-page.ts`        | Holds the main button                                                        |
+| `summary-footnote`      | `p`       | `end-page.ts`        | The line above the main button                                               |
+| `btn-show-3d`           | `button`  | `end-page.ts`        | Plays this recording in 3D                                                   |
+| `btn-create-splat`      | `button`  | `end-page.ts`        | Hands this recording to the splat page                                       |
+| `btn-replay-back`       | `button`  | `main.ts`            | In the HUD: from that 3D view back to the summary; `.hidden` else            |
+| `btn-share-session`     | `button`  | `end-page.ts`        | Shares the zip, or retries the packaging (tap bound in `session-summary.ts`) |
+| `btn-view-logs`         | `button`  | `session-summary.ts` | Click opens log panel                                                        |
+| `btn-new-recording`     | `button`  | `end-page.ts`        | Soft reset to the start screen (tap bound in `session-summary.ts`)           |
 
 #### Start Screen
 
@@ -181,19 +189,17 @@ Outside of `#app`: `unfinished-scrim` and `unfinished-dialog`, the questions ove
 
 These class names are queried by JavaScript — they are **not** purely visual.
 
-| Class                     | Selector in JS                                    | Module               | Purpose                                                         |
-| ------------------------- | ------------------------------------------------- | -------------------- | --------------------------------------------------------------- |
-| `replay-live-speed`       | `document.querySelectorAll('.replay-live-speed')` | `replay-ui.ts`       | Identifies all replay speed preset buttons for event delegation |
-| `summary-row`             | `.closest('.summary-row')`                        | `session-summary.ts` | Parent container traversal for failed-writes warning styling    |
-| `log-entry`               | — (added programmatically)                        | `log-panel.ts`       | Applied to every log entry `<div>`                              |
-| `log-entry-debug`         | `.log-entry-debug`                                | `log-panel.ts`       | Log severity class (styled in `app.css`)                        |
-| `log-entry-info`          | `.log-entry-info`                                 | `log-panel.ts`       | Log severity class                                              |
-| `log-entry-warn`          | `.log-entry-warn`                                 | `log-panel.ts`       | Log severity class                                              |
-| `log-entry-error`         | `.log-entry-error`                                | `log-panel.ts`       | Log severity class                                              |
-| `legend-color-raw-gps`    | —                                                 | `app.css`            | Legend dot color (styled in CSS, class in HTML)                 |
-| `legend-color-fused-path` | —                                                 | `app.css`            | Legend dot color                                                |
-| `warning`                 | `.classList.add('warning')`                       | `session-summary.ts` | Applied to `.summary-row` when failed writes > 0                |
-| `hidden`                  | `.classList.add/remove/toggle('hidden')`          | Multiple modules     | Visibility control (must resolve to `display: none`)            |
+| Class                     | Selector in JS                                    | Module           | Purpose                                                         |
+| ------------------------- | ------------------------------------------------- | ---------------- | --------------------------------------------------------------- |
+| `replay-live-speed`       | `document.querySelectorAll('.replay-live-speed')` | `replay-ui.ts`   | Identifies all replay speed preset buttons for event delegation |
+| `log-entry`               | — (added programmatically)                        | `log-panel.ts`   | Applied to every log entry `<div>`                              |
+| `log-entry-debug`         | `.log-entry-debug`                                | `log-panel.ts`   | Log severity class (styled in `app.css`)                        |
+| `log-entry-info`          | `.log-entry-info`                                 | `log-panel.ts`   | Log severity class                                              |
+| `log-entry-warn`          | `.log-entry-warn`                                 | `log-panel.ts`   | Log severity class                                              |
+| `log-entry-error`         | `.log-entry-error`                                | `log-panel.ts`   | Log severity class                                              |
+| `legend-color-raw-gps`    | —                                                 | `app.css`        | Legend dot color (styled in CSS, class in HTML)                 |
+| `legend-color-fused-path` | —                                                 | `app.css`        | Legend dot color                                                |
+| `hidden`                  | `.classList.add/remove/toggle('hidden')`          | Multiple modules | Visibility control (must resolve to `display: none`)            |
 
 ---
 
@@ -201,13 +207,12 @@ These class names are queried by JavaScript — they are **not** purely visual.
 
 These Tailwind utility classes are added/removed by TypeScript at runtime. A redesign must include them in the Tailwind configuration or replace with equivalent behavior.
 
-| Class             | Module               | When/why                                                      |
-| ----------------- | -------------------- | ------------------------------------------------------------- |
-| `text-green-400`  | `hud.ts`             | Sync success                                                  |
-| `text-yellow-400` | `hud.ts`             | Sync pending                                                  |
-| `text-red-400`    | `hud.ts`             | Error status                                                  |
-| `bg-gray-700/50`  | `session-summary.ts` | Failed-writes row background highlight                        |
-| `relative`        | `summary-map.ts`     | Added to map container for expand/collapse button positioning |
+| Class             | Module           | When/why                                                      |
+| ----------------- | ---------------- | ------------------------------------------------------------- |
+| `text-green-400`  | `hud.ts`         | Sync success                                                  |
+| `text-yellow-400` | `hud.ts`         | Sync pending                                                  |
+| `text-red-400`    | `hud.ts`         | Error status                                                  |
+| `relative`        | `summary-map.ts` | Added to map container for expand/collapse button positioning |
 
 ---
 
@@ -221,14 +226,14 @@ These Tailwind utility classes are added/removed by TypeScript at runtime. A red
 
 ### DOM Structure Constraints
 
-| Constraint                                                        | Module                | Reason                                                                   |
-| ----------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------ |
-| `#summary-failed-writes` must be inside a `.summary-row` ancestor | `session-summary.ts`  | Uses `.closest('.summary-row')` to find parent row for warning styling   |
-| `#summary-map-container` must exist as a container for Leaflet    | `summary-map.ts`      | Leaflet initialized inside; expand/collapse buttons appended as children |
-| `#ref-point-picker-modal` must be an empty shell                  | `ref-point-picker.ts` | Content injected via `.innerHTML` at runtime                             |
-| `#app` is the root container                                      | `replay-handlers.ts`  | Used as Three.js renderer parent via `getElementById('app')`             |
-| `#hud > *` children must be interactive                           | `app.css`             | `pointer-events: none` on `#hud`, `auto` on children                     |
-| `#controls > *` and `#replay-controls > *` same pattern           | `app.css`             | Pointer-events passthrough model                                         |
+| Constraint                                                     | Module                | Reason                                                                   |
+| -------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------ |
+| `#summary-errors-block` must be outside `#summary-details`     | `session-summary.ts`  | Errors are never folded away                                             |
+| `#summary-map-container` must exist as a container for Leaflet | `summary-map.ts`      | Leaflet initialized inside; expand/collapse buttons appended as children |
+| `#ref-point-picker-modal` must be an empty shell               | `ref-point-picker.ts` | Content injected via `.innerHTML` at runtime                             |
+| `#app` is the root container                                   | `replay-handlers.ts`  | Used as Three.js renderer parent via `getElementById('app')`             |
+| `#hud > *` children must be interactive                        | `app.css`             | `pointer-events: none` on `#hud`, `auto` on children                     |
+| `#controls > *` and `#replay-controls > *` same pattern        | `app.css`             | Pointer-events passthrough model                                         |
 
 ---
 
@@ -253,24 +258,24 @@ These CSS rules in `styles/app.css` are **functional**, not just visual. JS reli
 
 Elements that get `.hidden` toggled at runtime:
 
-| Element                    | Shown when                          | Module                         |
-| -------------------------- | ----------------------------------- | ------------------------------ |
-| `gps-info`                 | GPS data available during recording | `hud.ts`                       |
-| `ar-info`                  | AR tracking active                  | `hud.ts`                       |
-| `sync-info`                | Sync in progress                    | `hud.ts`                       |
-| `frame-count-info`         | Recording active                    | `hud.ts`                       |
-| `log-panel`                | User taps status bar                | `log-panel.ts`                 |
-| `btn-start`                | AR ready, not yet recording         | `hud.ts`                       |
-| `btn-stop`                 | Recording in progress               | `hud.ts`                       |
-| `recording-indicator`      | Recording in progress               | `hud.ts`                       |
-| `btn-ref-point`            | Recording in progress               | `hud.ts`                       |
-| `replay-controls`          | Replay active                       | `replay-ui.ts`                 |
-| `replay-legend`            | Replay active                       | `replay-ui.ts`                 |
-| `session-summary-panel`    | After recording stops               | `session-summary.ts`           |
-| `setup-modal`              | Hidden during AR/recording/replay   | `hud.ts`, `replay-handlers.ts` |
-| `start-page`, its sections | A page of the start screen is open  | `start-screen.ts`              |
-| `ref-point-picker-modal`   | Mark Point button clicked           | `ref-point-picker.ts`          |
-| `btn-share-session`        | Web Share API available             | `session-summary.ts`           |
+| Element                    | Shown when                              | Module                         |
+| -------------------------- | --------------------------------------- | ------------------------------ |
+| `gps-info`                 | GPS data available during recording     | `hud.ts`                       |
+| `ar-info`                  | AR tracking active                      | `hud.ts`                       |
+| `sync-info`                | Sync in progress                        | `hud.ts`                       |
+| `frame-count-info`         | Recording active                        | `hud.ts`                       |
+| `log-panel`                | User taps status bar                    | `log-panel.ts`                 |
+| `btn-start`                | AR ready, not yet recording             | `hud.ts`                       |
+| `btn-stop`                 | Recording in progress                   | `hud.ts`                       |
+| `recording-indicator`      | Recording in progress                   | `hud.ts`                       |
+| `btn-ref-point`            | Recording in progress                   | `hud.ts`                       |
+| `replay-controls`          | Replay active                           | `replay-ui.ts`                 |
+| `replay-legend`            | Replay active                           | `replay-ui.ts`                 |
+| `session-summary-panel`    | After recording stops                   | `session-summary.ts`           |
+| `setup-modal`              | Hidden during AR/recording/replay       | `hud.ts`, `replay-handlers.ts` |
+| `start-page`, its sections | A page of the start screen is open      | `start-screen.ts`              |
+| `ref-point-picker-modal`   | Mark Point button clicked               | `ref-point-picker.ts`          |
+| `btn-replay-back`          | The 3D view was opened from the summary | `main.ts`                      |
 
 ---
 
@@ -334,9 +339,9 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 
 ### Session Summary (`#session-summary-panel`)
 
-- **Appearance**: Centered overlay with rounded card. Grid of 8 stat boxes, GPS validation, Leaflet map, error log, action buttons.
-- **Visible**: After recording stops.
-- **Owner**: `session-summary.ts`, `summary-map.ts`
+- **Appearance**: A full page in the look of the start screen: length, duration and photos, the actions as rows, then errors, measurements, map and folded details, with the main button pinned at the foot. From 600 px of width on, the actions stand on the right.
+- **Visible**: After recording stops; hidden but kept while the recording is shown in 3D.
+- **Owner**: `session-summary.ts`, `end-page.ts`, `summary-map.ts`
 
 ### Start Screen (`#setup-modal`)
 
@@ -379,7 +384,7 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 | **AR_READY**  | `hud`, `controls` (`btn-start` visible)                                                          | `setup-modal`, `btn-stop`, `recording-indicator`, `btn-ref-point`              |
 | **RECORDING** | `hud` (all info blocks), `controls` (`btn-stop`, `recording-indicator`, `btn-ref-point` visible) | `setup-modal`, `btn-start`                                                     |
 | **SUMMARY**   | `session-summary-panel`                                                                          | `setup-modal`, `controls`, `hud` info blocks                                   |
-| **REPLAY**    | `replay-controls`, `replay-legend`, `hud`                                                        | `setup-modal`, `controls`, `session-summary-panel`                             |
+| **REPLAY**    | `replay-controls`, `replay-legend`, `hud` (with `btn-replay-back` when opened from the summary)  | `setup-modal`, `controls`, `session-summary-panel`                             |
 
 ---
 
@@ -387,4 +392,4 @@ These elements do **not** exist in the static HTML — they are created by TypeS
 
 - Unit tests for each UI module are colocated: `src/ui/*.test.ts`
 - Tests reconstruct the HTML skeleton via `innerHTML` in `beforeEach` — they serve as executable documentation of which IDs and data attributes each module requires
-- Key test files: `hud.test.ts`, `session-summary.test.ts`, `replay-ui.test.ts`, `log-panel.test.ts`, `settings-modal.test.ts`, `ref-point-picker.test.ts`, `toast.test.ts`, `start-screen-mount.test.ts`, `confirm-dialog.test.ts`, `summary-map.test.ts`
+- Key test files: `hud.test.ts`, `session-summary.test.ts`, `end-page.test.ts`, `replay-ui.test.ts`, `log-panel.test.ts`, `settings-modal.test.ts`, `ref-point-picker.test.ts`, `toast.test.ts`, `start-screen-mount.test.ts`, `confirm-dialog.test.ts`, `summary-map.test.ts`

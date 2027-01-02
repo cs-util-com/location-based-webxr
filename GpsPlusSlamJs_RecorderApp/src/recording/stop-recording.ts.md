@@ -23,9 +23,12 @@ flow that persists, packages and summarises what it produced.
   before, but the release waits: the job calculates the photo positions, adds
   them to the same file and says when the browser copy may go
   (`photo-positions-job.ts`). Once it is over the runtime lets go of it, since
-  it holds the zip of Stop in memory. With `deps.handOverScan` (only for a
-  scan for a splat) such a zip and the outcome of the release go to the
-  splat page (`scan-handover-app.ts`), which the release does not wait for. Never rejects. The factory calls it after `performStop` and
+  it holds the zip of Stop in memory. With `deps.handOverScan` such a zip
+  and the outcome of the release are offered to the splat page
+  (`scan-handover-app.ts`), which the release does not wait for; after a
+  calculation it is the zip with the positions in it. A release that was
+  refused is told to the store (`zipDoubted`); nothing of the release itself
+  depends on that. Never rejects. The factory calls it after `performStop` and
   again for a retry.
 - `stopLiveFeeds(runtime, deps): void` — the ONE teardown for the
   feeds-a-recording cluster: the perf samples (final note), the revisit
