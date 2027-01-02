@@ -120,6 +120,7 @@ export class GrassField {
     new Float32Array(GRASS_MAX_PATCHES * GRASS_FIELDS),
     GRASS_FIELDS,
   );
+  private readonly colourAt: GrassColour;
   private cover: GrassCover | undefined;
   private nearestM = Infinity;
   private lastMs: number | undefined;
@@ -130,7 +131,8 @@ export class GrassField {
   private readonly colour = new THREE.Color();
 
   /** `colourAt` in the cover's metres east and north. */
-  constructor(private readonly colourAt: GrassColour) {
+  constructor(colourAt: GrassColour) {
+    this.colourAt = colourAt;
     const geometry = grassPatchGeometry();
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     let at = 0;

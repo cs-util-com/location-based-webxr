@@ -20,7 +20,7 @@ import { GRASS_KIND } from "../mesh/grass-cover.js";
 import { insertAfterAnchor } from "./shader-anchor.js";
 
 /** The tufts of a patch stand in a grid of 4 by 4, each in its own corner. */
-export const GRASS_TUFTS = 16;
+const GRASS_TUFTS = 16;
 /** The blades of a tuft. */
 const TUFT_BLADES = 6;
 

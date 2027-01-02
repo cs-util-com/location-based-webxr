@@ -116,12 +116,21 @@ export interface BuildGrassCoverOptions {
   readonly box: EnuBox;
 }
 
+/** Whether the tags name a ground that is not grown soil. */
+const isPavedOrRoof = (tags: OsmTags): boolean =>
+  (tags["surface"] ?? "grass") !== "grass" ||
+  tags["garden:type"] === "roof_garden";
+
 /** The kind of grass an area's tags ask for, `BARE` for none. */
 function grassKindOf(tags: OsmTags, dryness: number): number {
-  const { landuse, leisure, natural, surface } = tags;
-  if (surface !== undefined && surface !== "grass") return BARE;
-  if (tags["garden:type"] === "roof_garden") return BARE;
-  if (natural === "heath") return GRASS_KIND.rough;
+  if (isPavedOrRoof(tags)) return BARE;
+  if (tags["natural"] === "heath") return GRASS_KIND.rough;
+  return paintedKindOf(tags, dryness);
+}
+
+/** The kind that grows on the ground the map paints for these tags. */
+function paintedKindOf(tags: OsmTags, dryness: number): number {
+  const { landuse, leisure } = tags;
   switch (groundClassOf(tags)) {
     case "grass":
     case "cemetery":
@@ -365,22 +374,38 @@ function clearThings(
   for (const feature of features) {
     const isHouse = isBuilding(feature) || isBuildingPart(feature);
     if (isHouse || isBareArea(feature.tags)) {
-      for (const rings of paintedPolygons(feature, frame)) {
-        if (!isGreen(boxOf(rings[0] ?? [], CLEAR_M))) continue;
-        fill(field, rings, 0);
-        for (const ring of rings) {
-          fillPolylineBand(field, ring, true, CLEAR_M, 0);
-        }
-      }
-      continue;
+      clearArea(field, paintedPolygons(feature, frame), isGreen);
+    } else if (feature.type === "way") {
+      clearLine(field, feature, frame, isGreen);
     }
-    if (feature.type !== "way") continue;
-    const halfM = clearHalfM(feature);
-    if (halfM === 0) continue;
-    const line = feature.geometry.map((p) => frame.toEnu(p));
-    if (isGreen(boxOf(line, halfM))) {
-      fillPolylineBand(field, line, false, halfM, 0);
-    }
+  }
+}
+
+/** Clears each polygon and a strip along its edges. */
+function clearArea(
+  field: Field,
+  polygons: ReturnType<typeof paintedPolygons>,
+  isGreen: (box: EnuBox) => boolean,
+): void {
+  for (const rings of polygons) {
+    if (!isGreen(boxOf(rings[0] ?? [], CLEAR_M))) continue;
+    fill(field, rings, 0);
+    for (const ring of rings) fillPolylineBand(field, ring, true, CLEAR_M, 0);
+  }
+}
+
+/** Clears both sides of a line that keeps grass away. */
+function clearLine(
+  field: Field,
+  way: OsmFeature & { readonly type: "way" },
+  frame: EnuFrame,
+  isGreen: (box: EnuBox) => boolean,
+): void {
+  const halfM = clearHalfM(way);
+  if (halfM === 0) return;
+  const line = way.geometry.map((p) => frame.toEnu(p));
+  if (isGreen(boxOf(line, halfM))) {
+    fillPolylineBand(field, line, false, halfM, 0);
   }
 }
 
