@@ -306,6 +306,23 @@ describe('thirdPartyLicences', () => {
     expect([...files.values()].join('\n')).not.toContain('Our own terms');
   }, BUILD_TIMEOUT_MS);
 
+  // Why this test matters: a workspace package is bundled from its folder, not
+  // from node_modules, and the map library holds a climate grid whose licence
+  // asks for its text in every copy.
+  it("serves the third-party notices of the workspace's map library", async () => {
+    const grid = join(repoRoot, 'GpsPlusSlamJs_Osm/src/region/climate-grid.ts');
+    put(
+      'main.js',
+      `import { CLIMATE_RUNS } from ${JSON.stringify(grid)}; globalThis.log(CLIMATE_RUNS);`
+    );
+    const files = await served();
+    expect([...files.keys()].sort()).toEqual([
+      'NOTICE.txt',
+      'osm-h3-THIRD-PARTY-NOTICES.txt',
+    ]);
+    expect(files.get('osm-h3-THIRD-PARTY-NOTICES.txt')).toContain('CWRU SDLE LAB');
+  }, BUILD_TIMEOUT_MS);
+
   // Why this test matters: no build can see other people's code inside a
   // package, so the list is kept by hand, and an entry lost from it would be
   // missed by nobody. The version is the installed one: an update without a
