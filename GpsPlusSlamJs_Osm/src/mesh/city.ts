@@ -103,6 +103,7 @@ import {
 import { runSteps, type Steps } from "./steps.js";
 import { buildTrees, type TreePlacement } from "./trees.js";
 import type { WaterPillar } from "./water-wakes.js";
+import type { WallFrontsInput } from "./wall-fronts.js";
 import { buildWindows, type CityWindows } from "./window-runs.js";
 
 export { MAX_CITY_LOOKS } from "./colour-scheme.js";
@@ -565,14 +566,12 @@ export function* buildCitySteps(
   const furniture = cityFurniture(all, ground, options, inside).filter(
     (f) => !skipped(f.key),
   );
-  const windows = options.extras?.includes("windows")
-    ? buildWindows({
-        known: knownVolumes,
-        drawn: volumes,
-        features: all,
-        frame: ground.frame,
-      })
-    : undefined;
+  const windows = windowsOf(options, {
+    known: knownVolumes,
+    drawn: volumes,
+    features: all,
+    frame: ground.frame,
+  });
   yield;
   const city = {
     volumes,
@@ -583,12 +582,19 @@ export function* buildCitySteps(
     trees,
     furniture,
     ...cityRoadParts,
-    ...(windows === undefined ? {} : { windows }),
+    ...windows,
     fallbackBuildings,
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);
   return withGroundTint(city, options.groundTint, tint);
 }
+
+/** The windows of a city that asks for them. */
+const windowsOf = (
+  { extras }: CityOptions,
+  walls: WallFrontsInput,
+): Pick<City, "windows"> =>
+  extras?.includes("windows") === true ? { windows: buildWindows(walls) } : {};
 
 /**
  * The land use painted over the window alone: the `groundTint` of a

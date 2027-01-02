@@ -30,6 +30,8 @@ Lengths are metres from the front's start, seen from outside from left to right.
 - **Covered:** another building within 0.8 m hides a wall up to any height,
   unless this one is more than 12 m higher, then up to the neighbour's top. A
   part of the same building hides only what it stands against.
+- **Two walls in one plane** (a tower and its base, both mapped from the ground):
+  the higher one has the windows, then the longer one; the other has none there.
 - **Street side:** the nearest road ahead within 30 m. A footpath, a track or a
   driveway counts as 9 m further away. All fronts within 6 m of the nearest are
   `street`; the longest of them is `main`. Without a road the longest free front
@@ -46,5 +48,5 @@ Lengths are metres from the front's start, seen from outside from left to right.
 
 ## Tests
 
-`wall-fronts.test.ts`: shared and fire walls, parts, kinks, round towers, the
+`wall-fronts.test.ts`: shared and fire walls, parts, two parts in one plane, kinks, round towers, the
 street side, posts, ends.

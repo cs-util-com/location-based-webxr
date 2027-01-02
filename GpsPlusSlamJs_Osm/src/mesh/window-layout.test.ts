@@ -276,6 +276,27 @@ describe("the door", () => {
     }
   });
 
+  // Why this test matters: a front with a middle of its own has its door in
+  // the very bay that middle marks; the paired windows there hid it.
+  it("is not behind the windows of a wide middle", () => {
+    let wide = 0;
+    for (const id of some(3000, 300)) {
+      const ring = box(0, 0, 40, 14);
+      const tags = { building: "civic", start_date: "1895" };
+      const all = layoutsOf([building(id, tags, ring), south], `way/${id}`);
+      const layout = all.find((l) => l.door !== undefined);
+      if (layout === undefined || !layout.front.choice.axis) continue;
+      const { alongM, freeM, lowM } = layout.door!;
+      if (freeM === 0) continue;
+      wide++;
+      const over = windows(layout).filter(
+        (w) => w.lowM < lowM + 2 && w.fromM < alongM && w.toM > alongM,
+      );
+      expect(over).toEqual([]);
+    }
+    expect(wide).toBeGreaterThan(20);
+  });
+
   // Why this test matters: a part that starts on the third floor has no door.
   it("is not up in the air", () => {
     const layouts = layoutsOf([

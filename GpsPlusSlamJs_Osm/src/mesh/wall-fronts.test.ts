@@ -90,6 +90,41 @@ describe("which walls are free", () => {
   });
 });
 
+describe("walls of two parts in one plane", () => {
+  // Why this test matters: a tower that rises from its own base is often
+  // mapped down to the ground, so both have a wall in the same place. Each
+  // with its own floors draws two sets of windows over each other.
+  const outline = building(1, { building: "office" }, box(0, 0, 40, 20));
+  const part = (id: number, levels: number, width: number) =>
+    building(
+      id,
+      { "building:part": "office", "building:levels": `${levels}` },
+      box(0, 0, width, 20),
+    );
+  const south = (key: string) =>
+    facing(frontsOf([outline, part(2, 12, 15), part(3, 4, 40)], key), "s")[0]!;
+
+  it("gives the shared stretch to the higher one alone", () => {
+    const [tower, base] = [south("way/2"), south("way/3")];
+    expect(freeOnFloor(tower, 3, 6)).toEqual([0, tower.lengthM]);
+    const [from, to] = freeOnFloor(base, 3, 6);
+    expect(from).toBeCloseTo(15, 0);
+    expect(to).toBeCloseTo(40, 0);
+  });
+
+  // Why this test matters: two equal ones must not both give way, or the
+  // house has no window at all.
+  it("leaves one of two equal parts its windows", () => {
+    const twins = [outline, part(2, 4, 40), part(3, 4, 40)];
+    const free = ["way/2", "way/3"].map((key) => {
+      const front = facing(frontsOf(twins, key), "s")[0]!;
+      const [from, to] = freeOnFloor(front, 3, 6);
+      return Math.round(to - from);
+    });
+    expect(free.sort()).toEqual([0, 40]);
+  });
+});
+
 describe("one front per straight run", () => {
   // Why this test matters: mappers put a point on a straight wall where a
   // neighbour ends. The windows run on across it as if it were not there.

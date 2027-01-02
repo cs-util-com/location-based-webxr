@@ -15,7 +15,7 @@
  * @see window-layout.ts.md
  */
 
-import type { FrontChoice, Glazing } from "./front-rules.js";
+import { FRONT_LIGHT, type FrontChoice, type Glazing } from "./front-rules.js";
 import { mixedUnit } from "./stable-jitter.js";
 import {
   freeOnFloor,
@@ -168,30 +168,32 @@ export function windowInCell(
   };
 }
 
+/** How many floors a front has: mapped, else from a floor's height. */
+function floorCount(front: WallFront, wallM: number, ratio: number): number {
+  const { choice, levels } = front;
+  const isMapped =
+    levels !== undefined && levels >= 1 && holdsFloors(wallM, levels);
+  const counted = isMapped ? levels : wallM / choice.floorM - ratio + 1;
+  return clamp(Math.round(counted), 1, MAX_CELLS);
+}
+
 /** The floors of a front, from its foot to the eave, lowest first. */
 export function storeysOf(front: WallFront): Storey[] {
-  const { choice, topM, footM, levels, onGround } = front;
+  const { topM, footM, covers } = front;
   const wallM = topM - footM;
   if (!(wallM > 1.8)) return [];
-  const ratio = onGround ? choice.groundRatio : 1;
-  const counted =
-    levels !== undefined && levels >= 1 && holdsFloors(wallM, levels)
-      ? Math.round(levels)
-      : Math.round(wallM / choice.floorM - ratio + 1);
-  const floors = clamp(counted, 1, MAX_CELLS);
+  const ratio = front.onGround ? front.choice.groundRatio : 1;
+  const floors = floorCount(front, wallM, ratio);
   const floorM = wallM / (floors - 1 + ratio);
   const groundM = floors === 1 ? wallM : floorM * ratio;
   const storeys: Storey[] = [];
-  let last: Storey | undefined;
   for (let floor = 0; floor < floors; floor++) {
-    const lowM = last === undefined ? footM : last.highM;
+    const last = storeys[floor - 1];
+    const lowM = last?.highM ?? footM;
     const own = { lowM, highM: lowM + (floor === 0 ? groundM : floorM) };
-    const free =
-      last !== undefined && isHiddenAlike(front.covers, last, own)
-        ? last.free
-        : freeOnFloor(front, own.lowM, own.highM);
-    last = { floor, ...own, free };
-    storeys.push(last);
+    const isSame = last !== undefined && isHiddenAlike(covers, last, own);
+    const free = isSame ? last.free : freeOnFloor(front, own.lowM, own.highM);
+    storeys.push({ floor, ...own, free });
   }
   return storeys;
 }
@@ -258,42 +260,67 @@ interface Band {
 const sameSpan = (a: Span, b: Span): boolean =>
   a === b || (Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05);
 
+/** What one floor shows: nothing, or its windows. */
+function floorLook(
+  front: WallFront,
+  { floor, lowM, highM }: Storey,
+  count: number,
+  seed: number,
+): Pick<Band, "style" | "kind"> | undefined {
+  const { choice } = front;
+  const rowM = highM - lowM;
+  const style = styleOf(front, rowM);
+  if (floor === 0 && front.onGround) {
+    const isShop = hasShop(front);
+    return {
+      kind: "ground",
+      style: isShop ? shopStyle(front, rowM, seed) : style,
+    };
+  }
+  if (choice.onlyGround) return undefined;
+  const isTop = floor === count - 1 && count > 2;
+  if (isTop && choice.top === "low") {
+    const heightM = style.heightM * LOW_TOP;
+    return { kind: "top", style: { ...style, heightM, altEvery: 0 } };
+  }
+  return isTop && hasBareTop(choice, count)
+    ? undefined
+    : { kind: "upper", style };
+}
+
+const hasBareTop = ({ top }: FrontChoice, floors: number): boolean =>
+  top === "bare" && floors >= BARE_TOP_FLOORS;
+
+const hasShop = ({ choice, street, end, onGround }: WallFront): boolean =>
+  choice.ground === "shop" && street && !end && onGround;
+
+/** Whether a floor goes on with the band below it. */
+const goesOn = (
+  band: Band | undefined,
+  kind: Band["kind"],
+  free: Span,
+): band is Band =>
+  kind === "upper" && band?.kind === "upper" && sameSpan(band.free, free);
+
 /** The floors of a front as bands, without the floors that have no windows. */
 function bandsOf(
   front: WallFront,
   storeys: readonly Storey[],
   seed: number,
 ): Band[] {
-  const { choice, street, end, onGround } = front;
-  const count = storeys.length;
-  const isShop = choice.ground === "shop" && street && !end && onGround;
-  const isGates = choice.ground === "gates";
-  if (choice.onlyGround && !(onGround && (isShop || isGates))) return [];
+  const { choice, onGround } = front;
+  const isOpen = hasShop(front) || (onGround && choice.ground === "gates");
+  if (choice.onlyGround && !isOpen) return [];
   const bands: Band[] = [];
-  for (const { floor, lowM, highM, free } of storeys) {
-    const rowM = highM - lowM;
-    const isGround = floor === 0 && onGround;
-    const isTop = floor === count - 1 && count > 2;
-    if (choice.onlyGround && !isGround) continue;
-    if (isTop && choice.top === "bare" && count >= BARE_TOP_FLOORS) continue;
-    const plain = styleOf(front, rowM);
-    const low = isTop && choice.top === "low";
-    const style =
-      isGround && isShop
-        ? shopStyle(front, rowM, seed)
-        : low
-          ? { ...plain, heightM: plain.heightM * LOW_TOP, altEvery: 0 as const }
-          : plain;
-    const kind = isGround ? "ground" : low ? "top" : "upper";
+  for (const storey of storeys) {
+    const look = floorLook(front, storey, storeys.length, seed);
+    if (look === undefined) continue;
+    const { lowM, highM, free } = storey;
     const last = bands.at(-1);
-    if (
-      kind === "upper" &&
-      last?.kind === "upper" &&
-      sameSpan(last.free, free)
-    ) {
+    if (goesOn(last, look.kind, free)) {
       bands[bands.length - 1] = { ...last, rows: last.rows + 1 };
     } else {
-      bands.push({ lowM, rowM, rows: 1, free, style, kind });
+      bands.push({ lowM, rowM: highM - lowM, rows: 1, free, ...look });
     }
   }
   return bands;
@@ -306,56 +333,57 @@ interface Bays {
   readonly as: "plain" | "axis" | "stair";
 }
 
-/** The bays of a band in stretches: its middle, its stair, its door. */
+/** The bays with a stair: it serves three to either side, so a long block has several. */
+function stairsOf(count: number): Bays[] {
+  const stairs = Math.max(1, Math.round(count / 8));
+  return Array.from({ length: stairs }, (_, i) => ({
+    from: Math.floor(((i + 0.5) * count) / stairs),
+    count: 1,
+    as: "stair",
+  }));
+}
+
+/** The bays of a band that differ from the others, from the start on. */
+function marksOf(front: WallFront, band: Band, count: number): Bays[] {
+  const { choice } = front;
+  if (front.end) return [];
+  const isUpper = band.kind !== "ground";
+  if (choice.stairs && count >= STAIR_BAYS && isUpper) return stairsOf(count);
+  const hasAxis = choice.axis && front.street && band.style.glazing !== "shop";
+  return hasAxis ? middleOf(count) : [];
+}
+
+/** The middle bays of an uneven number, wider on a long front. */
+function middleOf(count: number): Bays[] {
+  if (count < AXIS_BAYS || count % 2 === 0) return [];
+  const wide = count >= 9 ? 3 : 1;
+  return [{ from: (count - wide) / 2, count: wide, as: "axis" }];
+}
+
+/**
+ * The bays of a band in stretches: its middle, its stair, and the plain ones
+ * between them, without the bay a door takes.
+ */
 function baysOf(
   front: WallFront,
   band: Band,
   count: number,
   doorBay: number | undefined,
 ): Bays[] {
-  const { choice } = front;
-  const marks: Bays[] = [];
-  const isUpper = band.kind !== "ground";
-  if (choice.stairs && count >= STAIR_BAYS && !front.end && isUpper) {
-    // A STAIR SERVES THREE BAYS TO EITHER SIDE, so a long block has several.
-    const stairs = Math.max(1, Math.round(count / 8));
-    for (let i = 0; i < stairs; i++) {
-      const from = Math.floor(((i + 0.5) * count) / stairs);
-      marks.push({ from, count: 1, as: "stair" });
-    }
-  } else if (
-    choice.axis &&
-    front.street &&
-    !front.end &&
-    count >= AXIS_BAYS &&
-    count % 2 === 1 &&
-    band.style.glazing !== "shop"
-  ) {
-    const wide = count >= 9 ? 3 : 1;
-    marks.push({ from: (count - wide) / 2, count: wide, as: "axis" });
+  const kinds: (Bays["as"] | "door")[] = Array.from(
+    { length: count },
+    () => "plain",
+  );
+  for (const { as, from, count: wide } of marksOf(front, band, count)) {
+    kinds.fill(as, from, from + wide);
   }
+  if (doorBay !== undefined) kinds[doorBay] = "door";
   const bays: Bays[] = [];
-  let at = 0;
-  const plain = (to: number): void => {
-    // The door's bay is left out of whatever stretch it falls in.
-    for (const [from, until] of doorBay === undefined || band.kind !== "ground"
-      ? [[at, to]]
-      : [
-          [at, clamp(doorBay, at, to)],
-          [clamp(doorBay + 1, at, to), to],
-        ]) {
-      if (until! > from!) {
-        bays.push({ from: from!, count: until! - from!, as: "plain" });
-      }
-    }
-  };
-  for (const mark of marks) {
-    plain(mark.from);
-    const isDoor = band.kind === "ground" && mark.from === doorBay;
-    if (!isDoor) bays.push(mark);
-    at = mark.from + mark.count;
+  for (let from = 0, to = 0; from < count; from = to) {
+    const as = kinds[from]!;
+    while (to < count && kinds[to] === as) to++;
+    if (as !== "door") bays.push({ from, count: to - from, as });
   }
-  plain(count);
   return bays;
 }
 
@@ -403,94 +431,139 @@ function doorBayOf(front: WallFront, count: number, seed: number): number {
   return isHouse ? (u < 0.5 ? 0 : count - 1) : Math.floor(u * count);
 }
 
+/** The longest of a front's pieces, where its door belongs. */
+const mainPieceOf = ({ pieces }: WallFront): number =>
+  pieces.reduce(
+    (best, { lengthM }, i) => (lengthM > pieces[best]!.lengthM ? i : best),
+    0,
+  );
+
+/** The bays one piece of a front holds of a band. */
+interface Row {
+  readonly fromM: number;
+  readonly count: number;
+  readonly bayM: number;
+}
+
+/**
+ * How the bays of a band divide one flat piece, or undefined where no window
+ * fits. A bend keeps a little wall on both sides, a corner its margin; a
+ * round front has neither where it goes on.
+ */
+function rowOn(
+  front: WallFront,
+  band: Band,
+  piece: number,
+  cornerM: number,
+): Row | undefined {
+  const { curved, pieces } = front;
+  const { startM, lengthM } = pieces[piece]!;
+  const { free, style } = band;
+  const kinkM = style.glazing === "ribbon" ? 0 : KINK_M;
+  const atBend = (isEnd: boolean): number => (isEnd && !curved ? 0 : kinkM);
+  const atCorner = (isOpen: boolean): number =>
+    curved && isOpen ? 0 : cornerM;
+  const fromM = Math.max(
+    startM + atBend(piece === 0),
+    free[0] + atCorner(free[0] === 0),
+  );
+  const toM = Math.min(
+    startM + lengthM - atBend(piece === pieces.length - 1),
+    free[1] - atCorner(free[1] >= front.lengthM - 0.01),
+  );
+  const roomM = toM - fromM;
+  if (roomM < (curved ? 0.3 : MIN_WALL_M - 2 * KINK_M)) return undefined;
+  const count = Math.max(1, Math.round(roomM / style.bayM));
+  return { fromM, count, bayM: roomM / count };
+}
+
+/** Whether a front has its door in this band; gates are doors already. */
+const hasDoor = (front: WallFront, band: Band): boolean =>
+  front.main &&
+  front.onGround &&
+  band.kind === "ground" &&
+  front.choice.ground !== "gates";
+
+/** The grids of one stretch of bays: one, or more where it is very long. */
+function gridsOf(
+  front: WallFront,
+  band: Band,
+  row: Row,
+  stretch: Bays,
+): Omit<WindowRun, "piece" | "seed">[] {
+  const { choice } = front;
+  const { style, lowM, rowM } = band;
+  const { bayM } = row;
+  const isStair = stretch.as === "stair";
+  // A STAIR'S WINDOWS LIE BETWEEN THE FLOORS, one fewer than those.
+  const rows = isStair ? band.rows - 1 : band.rows;
+  if (rows < 1) return [];
+  const same = {
+    lowM: lowM + (isStair ? rowM / 2 : 0),
+    rows,
+    bayM,
+    rowM,
+    ...cellsOf(style, bayM, rowM, stretch.as),
+    altWidth: choice.mixedWidth,
+    gaps: stretch.as === "plain" ? style.gaps : 0,
+    glazing: isStair ? ("plain" as const) : style.glazing,
+    frame: choice.frame,
+    light: style.glazing === "shop" ? FRONT_LIGHT.shop : choice.light,
+    deepM: choice.deepM,
+  };
+  const grids = [];
+  for (let at = 0; at < stretch.count; at += MAX_CELLS) {
+    const alongM = row.fromM + (stretch.from + at) * bayM;
+    grids.push({
+      ...same,
+      alongM,
+      cols: Math.min(MAX_CELLS, stretch.count - at),
+    });
+  }
+  return grids;
+}
+
 /** Lays out one front. */
 export function layoutFront(front: WallFront): FrontLayout {
-  const { choice, building, index } = front;
+  const { building, index } = front;
   const storeys = storeysOf(front);
   const seed = Math.floor(
     mixedUnit(building, `front-wall-${index}`) * 0x1_0000,
   );
   const runs: WindowRun[] = [];
   let door: DoorPlace | undefined;
-  const bare = front.end && choice.bareEnds && !front.main;
-  const bands = bare ? [] : bandsOf(front, storeys, seed);
+  const isBare = front.end && front.choice.bareEnds && !front.main;
+  const bands = isBare ? [] : bandsOf(front, storeys, seed);
   // ONE MARGIN PER BUILDING, so its corners look alike.
   const cornerM = mix(mixedUnit(building, "front-corner"), CORNER_M);
-  const mainPiece = front.pieces.reduce(
-    (best, piece, i) =>
-      piece.lengthM > front.pieces[best]!.lengthM ? i : best,
-    0,
-  );
+  const mainPiece = mainPieceOf(front);
   const layPiece = (band: Band, piece: number): void => {
-    const { startM, lengthM } = front.pieces[piece]!;
-    const { style, lowM, rowM, rows } = band;
-    const isBand = style.glazing === "ribbon";
-    const kink = isBand ? 0 : KINK_M;
-    const from = Math.max(
-      startM + (piece === 0 && !front.curved ? 0 : kink),
-      band.free[0] + (front.curved && band.free[0] === 0 ? 0 : cornerM),
-    );
-    const to = Math.min(
-      startM +
-        lengthM -
-        (piece === front.pieces.length - 1 && !front.curved ? 0 : kink),
-      band.free[1] -
-        (front.curved && band.free[1] >= front.lengthM - 0.01 ? 0 : cornerM),
-    );
-    const roomM = to - from;
-    if (roomM < (front.curved ? 0.3 : MIN_WALL_M - 2 * KINK_M)) return;
-    const count = Math.max(1, Math.round(roomM / style.bayM));
-    const bayM = roomM / count;
-    const isDoorHere =
-      front.main &&
-      front.onGround &&
-      band.kind === "ground" &&
-      piece === mainPiece;
-    const isShop = style.glazing === "shop";
-    const doorBay =
-      isDoorHere && choice.ground !== "gates"
-        ? doorBayOf(front, count, seed)
-        : undefined;
-    if (doorBay !== undefined) {
-      door = {
-        alongM: from + (doorBay + 0.5) * bayM,
-        lowM,
-        freeM: isShop ? 0 : bayM,
-        storeyM: rowM,
-      };
+    const row = rowOn(front, band, piece, cornerM);
+    if (row === undefined) return;
+    const { fromM, count, bayM } = row;
+    let doorBay: number | undefined;
+    if (piece === mainPiece && hasDoor(front, band)) {
+      doorBay = doorBayOf(front, count, seed);
+      const { lowM, rowM, style } = band;
+      const alongM = fromM + (doorBay + 0.5) * bayM;
+      const isShop = style.glazing === "shop";
+      door = { alongM, lowM, freeM: isShop ? 0 : bayM, storeyM: rowM };
+      // A band of glass and a shop go on over the door.
+      if (isShop || style.glazing === "ribbon") doorBay = undefined;
     }
-    // A band of glass and a shop go on over the door.
-    const leftOut = isShop || isBand ? undefined : doorBay;
-    for (const stretch of baysOf(front, band, count, leftOut)) {
-      const isStair = stretch.as === "stair";
-      // A STAIR'S WINDOWS LIE BETWEEN THE FLOORS, one fewer than those.
-      const stairRows = isStair ? rows - 1 : rows;
-      if (stairRows < 1) continue;
-      for (let at = 0; at < stretch.count; at += MAX_CELLS) {
+    for (const stretch of baysOf(front, band, count, doorBay)) {
+      for (const grid of gridsOf(front, band, row, stretch)) {
+        // EACH GRID A SEED OF ITS OWN, or all floors had the same curtains.
         runs.push({
+          ...grid,
           piece,
-          alongM: from + (stretch.from + at) * bayM,
-          lowM: lowM + (isStair ? rowM / 2 : 0),
-          cols: Math.min(MAX_CELLS, stretch.count - at),
-          rows: stairRows,
-          bayM,
-          rowM,
-          ...cellsOf(style, bayM, rowM, stretch.as),
-          altWidth: choice.mixedWidth,
-          gaps: stretch.as === "plain" ? style.gaps : 0,
-          glazing: isStair ? "plain" : style.glazing,
-          frame: choice.frame,
-          light: isShop ? 2 : choice.light,
-          deepM: choice.deepM,
           seed: (seed + runs.length * 977) & 0xffff,
         });
       }
     }
   };
   for (const band of bands) {
-    for (let piece = 0; piece < front.pieces.length; piece++) {
-      layPiece(band, piece);
-    }
+    front.pieces.forEach((_, piece) => layPiece(band, piece));
   }
   return { front, storeys, runs, ...(door === undefined ? {} : { door }) };
 }

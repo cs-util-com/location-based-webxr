@@ -438,6 +438,12 @@ function floorsOf(subject: FrontSubject, floorM: number): number {
   return Math.max(1, Math.round(subject.levels ?? subject.heightM / floorM));
 }
 
+/** Whether a type is built where the subject stands, and as it stands. */
+const belongs = (type: FrontType, subject: FrontSubject): boolean =>
+  (type.stands === undefined || (type.stands === "row") === subject.attached) &&
+  type.not?.includes(subject.region) !== true &&
+  (type.onlyHome !== true || type.home?.includes(subject.region) === true);
+
 function fits(
   type: FrontType,
   use: FrontUse,
@@ -450,10 +456,7 @@ function fits(
     type.eras.includes(era) &&
     floors >= type.floors[0] &&
     floors <= type.floors[1] &&
-    (type.stands === undefined ||
-      (type.stands === "row") === subject.attached) &&
-    type.not?.includes(subject.region) !== true &&
-    (type.onlyHome !== true || type.home?.includes(subject.region) === true)
+    belongs(type, subject)
   );
 }
 
@@ -504,12 +507,17 @@ interface Picked {
   readonly era: FrontEra;
 }
 
-function pickType(subject: FrontSubject): Picked | undefined {
+/** What a building is used for, or "blank" where a guess says too little. */
+function useOf(subject: FrontSubject): FrontUse {
   const named = taggedUse(subject.tags) ?? taggedUse(subject.outline);
-  const use = named ?? guessedUse(subject, floorsOf(subject, FALLBACK_FLOOR_M));
-  if (use === "blank" || (named === undefined && isUnknown(subject, use))) {
-    return undefined;
-  }
+  if (named !== undefined) return named;
+  const use = guessedUse(subject, floorsOf(subject, FALLBACK_FLOOR_M));
+  return isUnknown(subject, use) ? "blank" : use;
+}
+
+function pickType(subject: FrontSubject): Picked | undefined {
+  const use = useOf(subject);
+  if (use === "blank") return undefined;
   const era = eraOf(subject);
   if (subject.curved === true && use !== "church" && use !== "parking") {
     if (era === "old" || era === "interwar") return undefined;
@@ -539,6 +547,40 @@ const isUnknown = (subject: FrontSubject, use: FrontUse): boolean =>
 
 const UNKNOWN_TOWER_FLOORS = 14;
 
+/** The seeded draws of one building. */
+function drawsOf(key: string) {
+  const has = (chance: number | undefined, salt: string): boolean =>
+    unit(key, salt) < (chance ?? 0);
+  return {
+    has,
+    between: ([min, max]: Range, salt: string): number =>
+      min + (max - min) * unit(key, salt),
+    one: <T>(of: readonly T[], salt: string): T =>
+      of[Math.floor(unit(key, salt) * of.length)]!,
+  };
+}
+
+/** What breaks the even grid of a front. */
+function rhythmOf(
+  type: FrontType,
+  key: string,
+): Pick<
+  FrontChoice,
+  "group" | "mixedEvery" | "mixedWidth" | "axis" | "stairs" | "stagger" | "gaps"
+> {
+  const { has, one } = drawsOf(key);
+  const every = unit(key, "front-every") < 0.6 ? 2 : 3;
+  return {
+    group: one(type.group ?? [1], "front-group"),
+    mixedEvery: has(type.mixed, "front-mixed") ? every : 0,
+    mixedWidth: 0.38 + 0.4 * unit(key, "front-mixed-width"),
+    axis: has(type.axis, "front-axis"),
+    stairs: has(type.stairs, "front-stairs"),
+    stagger: has(0.55, "front-stagger") ? (type.stagger ?? 0) : 0,
+    gaps: type.gaps ?? 0,
+  };
+}
+
 /**
  * The front of a building, or undefined for one without windows. The same
  * subject gives the same front on every device and visit.
@@ -548,14 +590,8 @@ export function chooseFront(subject: FrontSubject): FrontChoice | undefined {
   if (picked === undefined) return undefined;
   const { type, use, era } = picked;
   const { key } = subject;
-  const between = ([min, max]: Range, salt: string): number =>
-    min + (max - min) * unit(key, salt);
-  const has = (chance: number | undefined, salt: string): boolean =>
-    unit(key, salt) < (chance ?? 0);
-  const one = <T>(of: readonly T[], salt: string): T =>
-    of[Math.floor(unit(key, salt) * of.length)]!;
-  const shop = has(type.shops, "front-shop");
-  const sized = between(type.heightM, "front-height");
+  const { has, between, one } = drawsOf(key);
+  const isShop = has(type.shops, "front-shop");
   return {
     id: type.id,
     use,
@@ -563,30 +599,17 @@ export function chooseFront(subject: FrontSubject): FrontChoice | undefined {
     light: FRONT_LIGHT[LIGHT_OF_USE[use] ?? "home"],
     floorM: type.floorM,
     // A shop front needs the height of one.
-    groundRatio: shop ? Math.max(type.groundRatio, 1.2) : type.groundRatio,
+    groundRatio: isShop ? Math.max(type.groundRatio, 1.2) : type.groundRatio,
     bayM: between(type.bayM, "front-bay"),
     widthM: between(type.widthM, "front-width"),
-    heightM: sized,
+    heightM: between(type.heightM, "front-height"),
     sillM: type.sillM * (0.9 + 0.2 * unit(key, "front-sill")),
     glazing: one(type.glazing, "front-glazing"),
     frame: one(type.frames, "front-frame"),
-    group: type.group === undefined ? 1 : one(type.group, "front-group"),
-    mixedEvery: has(type.mixed, "front-mixed")
-      ? unit(key, "front-every") < 0.6
-        ? 2
-        : 3
-      : 0,
-    mixedWidth: 0.38 + 0.4 * unit(key, "front-mixed-width"),
-    axis: has(type.axis, "front-axis"),
-    stairs: has(type.stairs, "front-stairs"),
-    stagger:
-      type.stagger !== undefined && has(0.55, "front-stagger")
-        ? type.stagger
-        : 0,
-    gaps: type.gaps ?? 0,
+    ...rhythmOf(type, key),
     top: type.top ?? "same",
     deepM: type.deepM ?? 0.1,
-    ground: shop ? "shop" : type.gates === true ? "gates" : "same",
+    ground: isShop ? "shop" : type.gates === true ? "gates" : "same",
     onlyGround: type.onlyGround === true,
     bareEnds: has(type.bareEnds, "front-ends"),
   };

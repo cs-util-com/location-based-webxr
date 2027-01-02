@@ -50,8 +50,8 @@ const SHARED_GAP_M = 0.8;
 const FIRE_WALL_M = 12;
 /** A volume with less ground than this has no room behind its walls. */
 const PILLAR_M2 = 5;
-/** The dot product of two walls' normals below which they face each other. */
-const FACING = -0.97;
+/** Two walls are parallel when their normals' dot product is beyond this. */
+const PARALLEL = 0.97;
 /** The steepest a wall of the mesh may lean and still be a wall. */
 const VERTICAL_EPS = 1e-3;
 /**
@@ -72,6 +72,8 @@ const STREET_SLACK_M = 6;
 const SIDE_WAY_M = 9;
 /** Two neighbours that touch along less than this stand alone, metres. */
 const ATTACHED_M = 3;
+/** Two walls with the same outside lie in one plane up to this, metres. */
+const ONE_PLANE_M = 0.1;
 const CELL_M = 6;
 /** More cells than any build is wide, so a cell has one number. */
 const CELLS_ACROSS = 1 << 20;
@@ -143,6 +145,8 @@ interface Wall {
   readonly base: number;
   readonly top: number;
   readonly root: string;
+  /** The volume's own key, to tell equal walls apart. */
+  readonly key: string;
 }
 
 /** Whether the four vertices from `o` on are one wall as `addWalls` writes it. */
@@ -193,6 +197,7 @@ function wallsOf(volume: BuildingVolume, root: string): Wall[] {
       base,
       top: p[o + 7]!,
       root,
+      key: volume.feature,
     });
     i += 4;
   }
@@ -211,12 +216,13 @@ class WallGrid {
     }
   }
 
-  /** The walls near `wall` that face it, some of them more than once. */
-  facing(wall: Wall): Wall[] {
+  /** The walls near `wall` along it, some of them more than once. */
+  along(wall: Wall): Wall[] {
     const found: Wall[] = [];
     for (const key of cellsAlong(wall)) {
       for (const other of this.cells.get(key) ?? []) {
-        if (wall.nx * other.nx + wall.nz * other.nz < FACING) found.push(other);
+        const turn = wall.nx * other.nx + wall.nz * other.nz;
+        if (Math.abs(turn) > PARALLEL && other !== wall) found.push(other);
       }
     }
     return found;
@@ -252,36 +258,67 @@ function cellsAlong(wall: Wall): Set<number> {
 
 const cellOf = (m: number): number => Math.floor(m / CELL_M);
 
-/** The stretch of `wall`, in metres from its start, that the facing `other` covers. */
-function touching(wall: Wall, other: Wall): Span | undefined {
+/** How `other` lies to the parallel `wall`: the stretch it takes, and its distance. */
+function beside(
+  wall: Wall,
+  other: Wall,
+): { readonly from: number; readonly to: number; readonly gaps: Span } {
   const dx = (wall.bx - wall.ax) / wall.length;
   const dz = (wall.bz - wall.az) / wall.length;
   const along = (x: number, z: number): number =>
     (x - wall.ax) * dx + (z - wall.az) * dz;
   const off = (x: number, z: number): number =>
-    Math.abs((x - wall.ax) * wall.nx + (z - wall.az) * wall.nz);
-  // `other` runs the opposite way, so its end comes first.
-  const from = Math.max(0, along(other.bx, other.bz));
-  const to = Math.min(wall.length, along(other.ax, other.az));
-  if (to - from < 0.3) return undefined;
-  const gap = Math.min(off(other.ax, other.az), off(other.bx, other.bz));
-  return gap <= SHARED_GAP_M ? [from, to] : undefined;
+    (x - wall.ax) * wall.nx + (z - wall.az) * wall.nz;
+  const [a, b] = [along(other.ax, other.az), along(other.bx, other.bz)];
+  const [p, q] = [off(other.ax, other.az), off(other.bx, other.bz)];
+  return {
+    from: Math.max(0, Math.min(a, b)),
+    to: Math.min(wall.length, Math.max(a, b)),
+    gaps: p < q ? [p, q] : [q, p],
+  };
 }
 
-/** What stands against `wall`: other buildings, and parts of its own. */
+/** Of two walls in one plane the one without the windows: the lower, then the shorter. */
+function yieldsTo(wall: Wall, other: Wall): boolean {
+  for (const more of [other.top - wall.top, other.length - wall.length]) {
+    if (Math.abs(more) > 0.01) return more > 0;
+  }
+  return other.key > wall.key;
+}
+
+/** What a wall with the same outside hides of `wall`: it lies before it, or in its plane. */
+function coverInPlane(wall: Wall, other: Wall): Cover | undefined {
+  const { from, to, gaps } = beside(wall, other);
+  if (to - from < 0.3 || gaps[0] > SHARED_GAP_M) return undefined;
+  if (gaps[0] < ONE_PLANE_M) {
+    const isOne = gaps[1] > -ONE_PLANE_M && yieldsTo(wall, other);
+    if (!isOne) return undefined;
+  }
+  return { from, to, lowM: other.base, highM: other.top };
+}
+
+/** What a wall that faces `wall` hides of it. */
+function coverAgainst(wall: Wall, other: Wall): Cover | undefined {
+  const { from, to, gaps } = beside(wall, other);
+  const nearest = gaps[0] * gaps[1] < 0 ? 0 : Math.min(...gaps.map(Math.abs));
+  if (to - from < 0.3 || nearest > SHARED_GAP_M) return undefined;
+  const isOwn = other.root === wall.root;
+  const isFireWall = !isOwn && wall.top - other.top <= FIRE_WALL_M;
+  return {
+    from,
+    to,
+    lowM: isOwn ? other.base : -Infinity,
+    highM: isFireWall ? Infinity : other.top,
+  };
+}
+
+/** What stands against `wall` or in its place: other buildings, parts of its own. */
 function coversOf(wall: Wall, grid: WallGrid): Cover[] {
   const covers: Cover[] = [];
-  for (const other of grid.facing(wall)) {
-    const span = touching(wall, other);
-    if (span === undefined) continue;
-    const isOwn = other.root === wall.root;
-    const isFireWall = !isOwn && wall.top - other.top <= FIRE_WALL_M;
-    covers.push({
-      from: span[0],
-      to: span[1],
-      lowM: isOwn ? other.base : -Infinity,
-      highM: isFireWall ? Infinity : other.top,
-    });
+  for (const other of grid.along(wall)) {
+    const isSame = wall.nx * other.nx + wall.nz * other.nz > 0;
+    const cover = (isSame ? coverInPlane : coverAgainst)(wall, other);
+    if (cover !== undefined) covers.push(cover);
   }
   return covers;
 }
@@ -605,6 +642,25 @@ const freeM = (run: Run): number => {
   return to - from;
 };
 
+/** What hides each wall, and the buildings that touch another one. */
+function allCovers(walls: readonly Wall[]): {
+  readonly covers: ReadonlyMap<Wall, readonly Cover[]>;
+  readonly attached: ReadonlySet<string>;
+} {
+  const grid = new WallGrid();
+  for (const wall of walls) grid.add(wall);
+  const covers = new Map<Wall, Cover[]>();
+  const attached = new Set<string>();
+  for (const wall of walls) {
+    const own = coversOf(wall, grid);
+    if (own.length === 0) continue;
+    covers.set(wall, own);
+    const isShared = own.some((c) => c.lowM === -Infinity);
+    if (isShared && wall.length > ATTACHED_M) attached.add(wall.root);
+  }
+  return { covers, attached };
+}
+
 /** Every front of the drawn volumes whose building shows one. */
 export function wallFronts(input: WallFrontsInput): WallFront[] {
   const { known, drawn, features, frame } = input;
@@ -613,19 +669,7 @@ export function wallFronts(input: WallFrontsInput): WallFront[] {
   const wallsByVolume = new Map(
     known.map((volume) => [volume, wallsOf(volume, rootOf(volume))]),
   );
-  const grid = new WallGrid();
-  for (const walls of wallsByVolume.values()) walls.forEach((w) => grid.add(w));
-  const covers = new Map<Wall, Cover[]>();
-  const attached = new Set<string>();
-  for (const walls of wallsByVolume.values()) {
-    for (const wall of walls) {
-      const own = coversOf(wall, grid);
-      if (own.length === 0) continue;
-      covers.set(wall, own);
-      const isShared = own.some((c) => c.lowM === -Infinity);
-      if (isShared && wall.length > ATTACHED_M) attached.add(wall.root);
-    }
-  }
+  const { covers, attached } = allCovers([...wallsByVolume.values()].flat());
   const regionAt = frontRegions();
   const shown = drawn.flatMap((volume) => {
     if (isPillar(volume)) return [];
