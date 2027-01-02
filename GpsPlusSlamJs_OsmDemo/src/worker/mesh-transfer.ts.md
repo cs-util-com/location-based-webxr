@@ -12,8 +12,8 @@ of being copied. Its own module so the list is testable without a worker.
 - `update` and `cityPart` with a city part or border squares: every chunk's positions, normals,
   indices, the shell attributes and, for a time-of-day build, every
   `lookColours` buffer; the eight buffers of the exact water
-  (`positions`, `waves`, `shoreM`, `surf`, `flow`, `wake`, `indices`, `blocks`), and those
-  of the details near the camera.
+  (`positions`, `waves`, `shoreM`, `surf`, `flow`, `wake`, `indices`, `blocks`), and
+  whatever typed arrays the details near the camera hold, each buffer once.
 - `update` in any case: the three buffers of every area's tiles, also when no
   city part was built.
 - `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own
@@ -28,6 +28,9 @@ goes out ahead of the reply; none for a step of the snapshot alone.
 
 - Only buffers the worker does not keep are listed: transferring detaches them.
   The terrain `heights` stay in worker state and are never listed.
+- **The details near the camera are not listed by name,** so a new field of `CityDetails` is
+  moved without an edit here. All of them must be built anew for each reply: one that the
+  worker keeps would be empty after the first.
 - `colors` is deliberately not transferred (the comment in the code says why).
 - Each listed buffer is distinct in a real reply: buildings and roads are
   different chunks with their own buffers.
@@ -39,6 +42,9 @@ self.postMessage(reply, transferablesOf(kind, result));
 ```
 
 ## Tests
+
+`worker/mesh-transfer.test.ts`: every typed array of the details near the camera, a field
+nobody knows yet among them, and a shared buffer once.
 
 `worker/worker-round-trip.test.ts`: the look buffers are listed and `colors`
 is not, `structuredClone` with the list delivers them intact, and the source

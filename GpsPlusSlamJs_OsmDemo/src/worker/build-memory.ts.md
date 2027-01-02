@@ -16,6 +16,8 @@ section (`perf=1` only).
     of its own because it walks the whole reply: read the clock first.
   - `latest()` is the `MeshBuildMemory` of `protocol.ts`, undefined before the
     first build.
+- `buffersOf(value)`: every `ArrayBuffer` behind a plain value, each once, in the order of
+  the fields. Also what `mesh-transfer.ts` moves of the details near the camera.
 - `bufferBytes(value)`: the bytes of every `ArrayBuffer` behind a plain value,
   each once and whole.
 
