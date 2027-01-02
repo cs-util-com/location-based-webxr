@@ -403,6 +403,11 @@ const painted = { ...DEFAULT_CITY_COLOUR_SCHEME, ...PAINTED_CITY_PALETTE };
 const city = buildCity(features, ground, { window, colours: painted });
 ```
 
+A high sun makes such a landscape flat and pale. `osm-h3/three` has a calmer
+light for it (`noonLightDirection`, `tintNoonLight`, `patchNoonGround`,
+`patchNoonGreens`), and `groundHollows` the shade of hollows and ridges:
+`src/three/noon-light.ts.md`.
+
 ## Development
 
 ```bash

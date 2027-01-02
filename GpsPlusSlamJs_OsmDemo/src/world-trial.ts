@@ -317,6 +317,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     neutral: parts.groundNeutral,
     water: parts.groundWater,
     skyLight: () => parts.atmosphere.skyLight(),
+    noon: parts.noon,
   });
 
   const away = camera.position.clone();

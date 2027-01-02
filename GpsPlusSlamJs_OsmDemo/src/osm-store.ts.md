@@ -64,6 +64,15 @@ store.dispatch(actions.positionChanged({ lat: 50.94, lng: 6.95 }));
 
 The framework slice's own behaviour (the `fetchFailed` / `nonFatalError` split, the JSON round-trip) is tested in `GpsPlusSlamJs_AppFramework/src/state/osm-view-slice.{test,property.test}.ts` and deliberately not re-tested here.
 
+## The noon look
+
+- `DemoRootState.noonLook` - whether a high sun is drawn with the calmer look
+  (`noon-look.ts`) or the bright one. Boots from
+  `CreateDemoStoreOptions.noonLook` (default `true`; `main.ts` passes the link's
+  `?noon=bright` as `false`).
+- `noonLookChanged(on)`, ignored for a non-boolean payload, and
+  `selectNoonLook(state)`.
+
 ## Ambient occlusion
 
 - `DemoRootState.ambientOcclusion` - whether the 3D view multiplies ambient

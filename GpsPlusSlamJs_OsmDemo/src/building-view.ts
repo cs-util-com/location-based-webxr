@@ -141,6 +141,7 @@ import type { WorldDrawer } from "./world-trial.js";
 import type { GroundFogLight } from "gps-plus-slam-app-framework/visualization/atmosphere/ground-fog-looks";
 import { fogPerfSection, type CitySurroundings } from "./city-surroundings.js";
 import { flatGroundLight } from "./ground-base.js";
+import { createNoonLook, type NoonLook } from "./noon-look.js";
 import type { NightBase } from "./night-base.js";
 import type { NightStreets } from "./night-streets.js";
 import { createQuestBeacons } from "./quest-beacon.js";
@@ -390,6 +391,8 @@ export interface BuildingViewOptions {
   readonly nightStreets?: NightStreets | undefined;
   /** The base light at night (`night-base.ts`), if any. */
   readonly nightBase?: NightBase | undefined;
+  /** The noon look at boot (`noon-look.ts`); absent means off. */
+  readonly noonLook?: boolean | undefined;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
@@ -802,6 +805,10 @@ export class BuildingView {
   private readonly surroundings: CitySurroundings | undefined;
   /** The streets' light at night, on a link that tries it. */
   private readonly nightStreets: NightStreets | undefined;
+  /** Undefined only while the constructor runs: the sky comes before it. */
+  private readonly noon: NoonLook | undefined;
+  /** The light of the last sun step, to draw it again. */
+  private lastLight: LightSetting | undefined;
   /** The base light at night, on a link that tries it. */
   private readonly nightBase: NightBase | undefined;
 
@@ -951,6 +958,7 @@ export class BuildingView {
         options.cloudShadow && CLOUD_SHADOW_LOOKS[options.cloudShadow],
       hazeAlongView: options.hazeAlongView,
       hazeGroundLayer: options.surroundings?.near,
+      tintLights: (sun, shade) => this.noon?.tint(sun, shade),
     });
     this.surroundings = options.surroundings;
     this.nightStreets = options.nightStreets;
@@ -1046,6 +1054,11 @@ export class BuildingView {
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
+    this.noon = createNoonLook({
+      ground: this.groundMaterial,
+      paint: this.groundUniforms,
+      on: options.noonLook === true,
+    });
     this.container.dataset["groundProgram"] = "plain flat=true";
     // WHAT MAKES A CLICK ON IT A DESTINATION (DEC-R11-17). The marker and the
     // raycast membership are one fact rather than two that can disagree — the
@@ -1318,6 +1331,7 @@ export class BuildingView {
     // above the tallest building, a valley below its floor).
     this.cityShadows.groundChanged(groundReliefOf(field), reachM);
     this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
+    this.noon?.setGround(this.ground.geometry, field);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
     // over this position's ground, which is the half-swapped scene this demo has
@@ -1878,6 +1892,8 @@ export class BuildingView {
     const recorder = this.perfRecorder;
     const gpuWaitMs = recorder === undefined ? 0 : this.waitForGpu();
     const startedAt = performance.now();
+    this.lastLight = light;
+    this.noon?.setSun(angles.elevationRad, light.mapLook?.weight ?? 0);
     const allTables = this.atmosphere.rebuildsAirFor(light.haze.visibilityKm);
     const direction = this.changeSky(() =>
       this.atmosphere.setLight(light, angles),
@@ -1899,6 +1915,13 @@ export class BuildingView {
     this.viewFog.near = this.viewFog.far * this.atmosphere.hazeStartRatio;
     this.finishSunStep(direction);
     this.requestFrame();
+  }
+
+  /** Switches between the noon look and the bright one (`noon-look.ts`). */
+  setNoonLook(on: boolean): void {
+    this.noon?.setOn(on);
+    if (this.lastLight === undefined) return;
+    this.setSunAndLight(this.sunAngles, this.lightSettings, this.lastLight);
   }
 
   /**
@@ -1972,6 +1995,8 @@ export class BuildingView {
       heightM: this.camera.position.y,
       light: () => this.surroundingsLight(),
     });
+    this.noon?.patch(this.group);
+    if (this.forests) this.noon?.patch(this.forests.renderer.object);
     this.world?.prepareCity();
     this.nightBase?.setHeight(this.camera.position.y);
     this.nightBase?.applyTo(this.scene);
@@ -2033,11 +2058,12 @@ export class BuildingView {
    * direction matters — but it must be large enough to sit outside the scene if
    * a shadow camera is ever added.
    */
-  private finishSunStep(direction: Vector3Like): void {
+  private finishSunStep(sun: Vector3Like): void {
+    const direction = this.noon?.direction(sun) ?? sun;
     // With a city tier on, the shadow controller re-places the light along
     // this direction before the next render (its own centre and distance).
     this.cityShadows.sunChanged([direction.x, direction.y, direction.z]);
-    this.nightStreets?.setSunHeight(direction.y);
+    this.nightStreets?.setSunHeight(sun.y);
     this.nightBase?.setSun(this.sunAngles.elevationRad);
     // A monotonic counter, like `data-frames`: a timelapse test holds the
     // map renders to the sun steps, never to the frames.
@@ -2085,9 +2111,11 @@ export class BuildingView {
       .set(direction.x, direction.y, direction.z)
       .normalize();
     // The noon brightening follows the sun.
-    this.cityLook.setSurfaceGain(
-      surfaceGainAt(this.sunAngles.elevationRad, gainOf(this.lightSettings)),
+    const gain = surfaceGainAt(
+      this.sunAngles.elevationRad,
+      gainOf(this.lightSettings),
     );
+    this.cityLook.setSurfaceGain(this.noon?.gain(gain) ?? gain);
   }
 
   /**
@@ -3127,6 +3155,7 @@ export class BuildingView {
         atmosphere: this.atmosphere,
         fog: this.viewFog,
         terrain: () => this.terrain,
+        noon: this.noon,
       },
       () => {
         this.requestFrame();

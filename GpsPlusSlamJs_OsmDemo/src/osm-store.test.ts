@@ -29,6 +29,8 @@ import {
   inventedRoofsChanged,
   markingsChanged,
   selectAmbientOcclusion,
+  noonLookChanged,
+  selectNoonLook,
   selectColourScheme,
   selectForests,
   selectInventedRoofs,
@@ -379,6 +381,24 @@ describe("the ambient occlusion switch", () => {
     plain.store.dispatch(ambientOcclusionChanged(false));
     expect(selectAmbientOcclusion(plain.store.getState())).toBe(false);
     expect(selectInventedRoofs(plain.store.getState())).toBe(true);
+  });
+});
+
+describe("the noon look switch", () => {
+  it("starts on, or bright from the link, and takes only booleans", () => {
+    // Why this test matters: the dialog's box and the link are the two ways to
+    // the bright noon, and the view follows this field alone. It is a field of
+    // its own: switching it must not switch the AO.
+    const start = { lat: 50, lng: 7 };
+    const linked = createDemoStore({ start, category: "x", noonLook: false });
+    expect(selectNoonLook(linked.store.getState())).toBe(false);
+    const { store } = createDemoStore({ start, category: "x" });
+    expect(selectNoonLook(store.getState())).toBe(true);
+    store.dispatch({ type: "noonLook/changed", payload: "bright" });
+    expect(selectNoonLook(store.getState())).toBe(true);
+    store.dispatch(noonLookChanged(false));
+    expect(selectNoonLook(store.getState())).toBe(false);
+    expect(selectAmbientOcclusion(store.getState())).toBe(true);
   });
 });
 

@@ -130,6 +130,11 @@ export interface LightDialogDeps {
     readonly initial: boolean;
     readonly onChange: (on: boolean) => void;
   };
+  /** The noon look's switch, when the page offers one; as the one above. */
+  readonly noonLook?: {
+    readonly initial: boolean;
+    readonly onChange: (on: boolean) => void;
+  };
   /**
    * The building shadows switch, when the page offers one. Not a light
    * setting either. `onChange` switches them and resolves once the view
@@ -323,19 +328,34 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     if (field === "skyBalanceB") panel.append(skyNote);
   }
 
-  let aoBox: HTMLInputElement | undefined;
-  if (deps.ambientOcclusion !== undefined) {
+  const addBox = (
+    id: string,
+    name: string,
+    initial: boolean | undefined,
+  ): HTMLInputElement | undefined => {
+    if (initial === undefined) return undefined;
     const label = document.createElement("label");
     label.className = "light-row";
-    aoBox = document.createElement("input");
-    aoBox.type = "checkbox";
-    aoBox.id = "light-ao";
-    aoBox.checked = deps.ambientOcclusion.initial;
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = id;
+    box.checked = initial;
     const text = document.createElement("span");
-    text.textContent = "Ambient occlusion";
-    label.append(aoBox, text);
+    text.textContent = name;
+    label.append(box, text);
     panel.append(label);
-  }
+    return box;
+  };
+  const aoBox = addBox(
+    "light-ao",
+    "Ambient occlusion",
+    deps.ambientOcclusion?.initial,
+  );
+  const noonBox = addBox(
+    "light-noon",
+    "Calm midday light",
+    deps.noonLook?.initial,
+  );
 
   const readout = document.createElement("p");
   readout.id = "light-readout";
@@ -476,6 +496,10 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   // gives is read back while the panel is open.
   aoBox?.addEventListener("change", () => {
     deps.ambientOcclusion?.onChange(aoBox.checked);
+    if (!panel.hidden) brightness();
+  });
+  noonBox?.addEventListener("change", () => {
+    deps.noonLook?.onChange(noonBox.checked);
     if (!panel.hidden) brightness();
   });
 

@@ -625,6 +625,17 @@ AR exits already pass through — including the Android back gesture, where
 nothing calls `ArMode.dispose()`. `ar-walk-wiring.test.ts` pins that pairing by
 location; `building-view-content.test.ts` pins the four invariants above.
 
+## `setNoonLook()`: the calmer light of a high sun
+
+- `options.noonLook` (absent: off) and `setNoonLook(on)`, which runs the last sun
+  step again: no rebuild, no shader compile. What it does: `noon-look.ts.md`.
+- `setSunAndLight` tells it the sun's height and the map light's weight before the
+  sky changes, since the sky's redraw tints the lights again. `finishSunStep`
+  sends the sun light, its shadows and the paint's slope light along the lower
+  direction; the sky and the street lamps keep the true sun.
+- `setTerrain` hands it each new ground, `prepareFrame` the new materials of the
+  city and the woods, before the haze patches them.
+
 ## `setAmbientOcclusion()`: the ambient occlusion
 
 - `setAmbientOcclusion(on: boolean): boolean` switches the framework's

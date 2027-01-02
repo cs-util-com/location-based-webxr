@@ -54,6 +54,7 @@ import {
 } from "./ground-base.js";
 import type { CitySurroundings } from "./city-surroundings.js";
 import type { NightBase } from "./night-base.js";
+import type { NoonLook } from "./noon-look.js";
 import { cloudCoverShareAt } from "./world-cloud-veil.js";
 import { WORLD_GROUND } from "./world-ground.js";
 import {
@@ -98,6 +99,8 @@ export interface WorldParts {
   readonly atmosphere: AtmosphereRig;
   readonly fog: THREE.Fog;
   readonly terrain: () => Heightfield | undefined;
+  /** The noon look, which the land around the city takes over, if any. */
+  readonly noon?: NoonLook | undefined;
 }
 
 export interface WorldCredit {

@@ -11,7 +11,10 @@ colour that matched the sky at one time of day.
 
 ## Public API
 
-- `class AtmosphereRig`: `new AtmosphereRig({ renderer, scene, sun, cloudShadow?, hazeAlongView?, hazeGroundLayer?, createSky? })`.
+- `class AtmosphereRig`: `new AtmosphereRig({ renderer, scene, sun, cloudShadow?, hazeAlongView?, hazeGroundLayer?, tintLights?, createSky? })`.
+  - `tintLights(sun, shade)` may change the colours of the sun and of the map
+    look's fill in place, each time the sky has just set both (also at a
+    redraw); the fallback sky never calls it. For the noon look.
   - `hazeGroundLayer` gives the haze its low layer around the city
     (`city-surroundings.ts`); absent, the shader has none.
   - `hazeAlongView` builds the haze able to take the mean air density along

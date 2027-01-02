@@ -371,3 +371,4 @@ export {
   furnitureModelOf,
   furnitureWithinCut,
 } from "./street-furniture.js";
+export { groundHollows } from "./ground-hollows.js";

@@ -45,6 +45,9 @@ WebGL.
     redraws one frame) and re-reads the brightness while open. It is not a
     light setting: `onChange(settings)`, Copy, Reset and the light link never
     carry it; the page keeps it in the store, and `?ao=off` seeds it.
+  - `deps.noonLook?`: `{ initial, onChange(on) }`, the "Calm midday light"
+    checkbox (`#light-noon`) after the AO's, with the same rules; `?noon=bright`
+    seeds it.
   - `deps.buildingShadows?`: `{ initial, available, onChange(on) }`, the
     "Building shadows" checkbox (`#light-shadows`) after the AO's, with its
     note (`#light-shadows-note`). Switching recompiles every lit program,

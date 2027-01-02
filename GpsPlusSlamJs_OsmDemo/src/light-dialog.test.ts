@@ -812,9 +812,28 @@ describe("createLightDialog", () => {
     );
   });
 
-  it("has no ambient occlusion switch when the page offers none", () => {
+  // Why this test matters: the box is the way back to the bright noon without
+  // a link, and Reset resets the light's numbers, not this choice.
+  it("switches the noon look at once and re-reads the brightness", () => {
+    const onNoon = vi.fn<(on: boolean) => void>();
+    const { dialog, measure, $ } = setup({
+      noonLook: { initial: true, onChange: onNoon },
+    });
+    const box = $<HTMLInputElement>("light-noon");
+    expect(box.checked).toBe(true);
+    dialog.toggle();
+    measure.mockClear();
+    box.click();
+    $<HTMLButtonElement>("light-reset").click();
+    expect(onNoon.mock.calls).toEqual([[false]]);
+    expect(box.checked).toBe(false);
+    expect(measure).toHaveBeenCalledWith(false);
+  });
+
+  it("has neither switch when the page offers none", () => {
     const { $ } = setup();
     expect($("light-ao")).toBeNull();
+    expect($("light-noon")).toBeNull();
   });
 
   // Why this test matters (the async-UI rule): turning the building shadows

@@ -458,6 +458,39 @@ describe("the ground beside the globe", () => {
 
   // Why this matters: the page's first picture shows the land by it. Another
   // light than the ground's own is a jump when the globe comes.
+  // Why this matters: the city's own materials are graded after this patch and
+  // the globe's are not. Graded twice or not at all, one side of the edge
+  // would be another green.
+  it("hands the noon look's plain colour to what is not graded later", () => {
+    const lit = new THREE.MeshStandardMaterial({ color: NEUTRAL });
+    const ramp = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(), lit);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, Math.PI));
+    let far = -1;
+    const base = createGroundBase({
+      lit,
+      ramp,
+      ground,
+      scene,
+      neutral: () => NEUTRAL,
+      water: () => WATER,
+      noon: {
+        setFar: (share) => (far = share),
+        grade: (colour) => colour.multiplyScalar(0.5),
+      },
+    });
+    base.follow(2000);
+    expect(far).toBe(0);
+    base.follow(9000);
+    expect(far).toBe(1);
+    const own = compiled(lit, "standard").uniforms["baseNear"]!.value;
+    const other = compiled(ramp, "basic").uniforms["baseNear"]!.value;
+    expect(other).toBe(base.near);
+    expect(base.near.x).toBeCloseTo((own as THREE.Vector3).x / 2, 9);
+    expect(base.litNeutral(new THREE.Vector3()).x).toBeCloseTo(base.near.x, 6);
+  });
+
   it("gives the neutral in the light of level ground", () => {
     const { base } = setup();
     const { r } = new THREE.Color(NEUTRAL);

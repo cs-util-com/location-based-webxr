@@ -36,6 +36,11 @@ without the globe never makes it.
     now, linear; the page's first picture has that land.
   - `near`: the neutral in linear light; `sea`: the painted water; `gain`: that ratio, per channel;
     `lift`: what is over it, on the city's side, for a later patch with a colour of its own.
+  - `options.noon?`: the noon look (`noon-look.ts`), which changes the colour of
+    the lit ground and the houses after this patch. Those get the plain neutral;
+    `near`, `litNeutral`, the wall and the height ramp get it as the look shows
+    it, so both sides of the edge agree. `follow` tells it how far the painted
+    map has left.
 - `createCutPlacer(groundBase, frame) -> CutPlacer`: `show(cut | undefined)`
   places a satellite picture by its box in degrees; `moveTo(frame)` places the
   held one again when the city's metres count from a new origin.

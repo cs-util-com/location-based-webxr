@@ -86,6 +86,11 @@ export interface DemoRootState {
    */
   readonly ambientOcclusion: boolean;
   /**
+   * Whether a high sun is drawn with the calmer noon look (`noon-look.ts`) or
+   * with the bright one. A view setting like the AO; it rebuilds nothing.
+   */
+  readonly noonLook: boolean;
+  /**
    * The building shadows the user chose (`off`, `auto` or a tier); the
    * tier in effect is `selectEffectiveShadowTier`. A view setting like the
    * AO: switching it recompiles the lit programs and rebuilds nothing.
@@ -170,6 +175,8 @@ export interface CreateDemoStoreOptions {
   readonly category: string;
   /** The AO switch at boot, from the link (`?ao=off`); on when absent. */
   readonly ambientOcclusion?: boolean;
+  /** The noon look at boot, from the link (`?noon=bright`); on when absent. */
+  readonly noonLook?: boolean;
   /**
    * The building shadows at boot, from the link (`?cityShadows=`; a link
    * without it gives `auto`); off only when this option is omitted.
@@ -218,13 +225,28 @@ export function ambientOcclusionChanged(on: boolean): {
   return { type: AMBIENT_OCCLUSION_CHANGED, payload: on };
 }
 
-/** The AO reducer; a payload that is not a boolean is ignored. */
-function ambientOcclusionReducer(initial: boolean) {
+const NOON_LOOK_CHANGED = "noonLook/changed";
+
+/** The light dialog's switch of the noon look. */
+export function noonLookChanged(on: boolean): {
+  readonly type: typeof NOON_LOOK_CHANGED;
+  readonly payload: boolean;
+} {
+  return { type: NOON_LOOK_CHANGED, payload: on };
+}
+
+/** Whether a high sun is drawn with the noon look. */
+export function selectNoonLook(state: DemoRootState): boolean {
+  return state.noonLook;
+}
+
+/** A switch's reducer; a payload that is not a boolean is ignored. */
+function switchReducer(type: string, initial: boolean) {
   return (
     state: boolean = initial,
     action: { readonly type: string; readonly payload?: unknown },
   ): boolean => {
-    if (action.type !== AMBIENT_OCCLUSION_CHANGED) return state;
+    if (action.type !== type) return state;
     return typeof action.payload === "boolean" ? action.payload : state;
   };
 }
@@ -707,9 +729,11 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
     storageBackend: new NullStorageBackend(),
     extraReducers: {
       osmView: slice.reducer,
-      ambientOcclusion: ambientOcclusionReducer(
+      ambientOcclusion: switchReducer(
+        AMBIENT_OCCLUSION_CHANGED,
         options.ambientOcclusion ?? true,
       ),
+      noonLook: switchReducer(NOON_LOOK_CHANGED, options.noonLook ?? true),
       cityShadows: cityShadowsReducer(options.cityShadows ?? "off"),
       colourScheme: colourSchemeReducer(
         options.colourScheme ?? DEFAULT_COLOUR_SCHEME,

@@ -68,6 +68,7 @@ const QUERY_KNOBS = [
   "cityhaze",
   "streetlight",
   "nightbase",
+  "noon",
   "clouds",
   "clouds3d",
   "weather",

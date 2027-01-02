@@ -229,6 +229,7 @@ import {
   nightBaseAtBoot,
   type NightBase,
 } from "./night-base.js";
+import { noonLookAtBoot } from "./noon-look.js";
 import { createNightStreets, streetLightAtBoot } from "./night-streets.js";
 import {
   createCitySurroundings,
@@ -258,6 +259,8 @@ import {
 import { meshLayerSelection, wantsAnyMeshLayer } from "./mesh-layers.js";
 import {
   ambientOcclusionChanged,
+  noonLookChanged,
+  selectNoonLook,
   colourSchemeChanged,
   createDemoStore,
   inventedRoofsChanged,
@@ -617,6 +620,8 @@ async function main(): Promise<void> {
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
       new URLSearchParams(window.location.search).get("ao") !== "off",
+    // THE LINK CAN ASK FOR THE BRIGHT NOON (?noon=bright), read-only as well.
+    noonLook: noonLookAtBoot(window.location.search),
     // THE BUILDING SHADOWS (?cityShadows=1, a tier, auto or off); when absent
     // the tier of the device class.
     cityShadows: parseCityShadows(window.location.search),
@@ -769,6 +774,7 @@ async function main(): Promise<void> {
     hazeAlongView: worldShown,
     nightStreets: nightLights,
     nightBase,
+    noonLook: selectNoonLook(store.getState()),
     surroundings,
     onCameraMove: (view) => {
       reportCameraView(view);
@@ -1007,6 +1013,10 @@ async function main(): Promise<void> {
       initial: selectAmbientOcclusion(store.getState()),
       onChange: (on) => store.dispatch(ambientOcclusionChanged(on)),
     },
+    noonLook: {
+      initial: selectNoonLook(store.getState()),
+      onChange: (on) => store.dispatch(noonLookChanged(on)),
+    },
     // The view switches first (it holds frames over the recompile); the
     // store takes the choice only once the programs linked.
     buildingShadows: {
@@ -1025,6 +1035,13 @@ async function main(): Promise<void> {
   // The view follows the store's AO switch: one redraw, no rebuild. Only a
   // change after boot that flipped the pass is a switch the perf log lists, as
   // with the picker.
+  let noonAsked = selectNoonLook(store.getState());
+  store.subscribe(() => {
+    const on = selectNoonLook(store.getState());
+    if (on === noonAsked) return;
+    noonAsked = on;
+    buildingView.setNoonLook(on);
+  });
   let aoAsked = selectAmbientOcclusion(store.getState());
   buildingView.setAmbientOcclusion(aoAsked);
   store.subscribe(() => {

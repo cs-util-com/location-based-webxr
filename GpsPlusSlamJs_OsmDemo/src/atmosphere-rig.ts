@@ -497,6 +497,13 @@ export interface AtmosphereRigOptions {
   /** The haze's low layer around the city (`city-surroundings.ts`), if any. */
   readonly hazeGroundLayer?: HazeGroundLayer | undefined;
   /**
+   * Called on the colours of the sun and of the map look's fill each time
+   * both were set from the sky, to change them in place (`noon-look.ts`).
+   * Absent, or on the fallback sky: they stay.
+   */
+  readonly tintLights?:
+    ((sun: THREE.Color, shade: THREE.Color) => void) | undefined;
+  /**
    * Builds the sky. Defaults to a real `SkyAtmosphere`; tests substitute a
    * stub. Throwing `SkyAtmosphereUnsupportedError` selects the fallback.
    */
@@ -521,6 +528,7 @@ export class AtmosphereRig {
   readonly haze: AtmosphereHaze;
   /** The clouds' shadows (`AtmosphereRigOptions.cloudShadow`), if any. */
   private readonly cloudShadow: CloudShadow | undefined;
+  private readonly tintLights: AtmosphereRigOptions["tintLights"];
   private readonly cloudShadowStrength: number;
   /** The share the view gave the cloud shadows (`setCloudShadowShare`). */
   private cloudShadowShare = 1;
@@ -571,6 +579,7 @@ export class AtmosphereRig {
   constructor(options: AtmosphereRigOptions) {
     this.scene = options.scene;
     this.sun = options.sun;
+    this.tintLights = options.tintLights;
     this.haze = new AtmosphereHaze({
       visibilityKm: this.visibilityKm,
       alongView: options.hazeAlongView === true,
@@ -1025,6 +1034,7 @@ export class AtmosphereRig {
     this.applyWeatherLight();
     const { weight, look } = this.mapLook;
     this.fill.setIntensity(this.sun.intensity, weight, look);
+    this.tintLights?.(this.sun.color, this.fill.light.color);
     this.setFogColour(sky.horizonColour());
     this.haze.sync(sky);
     this.cloudShadow?.sync(sky);

@@ -190,6 +190,7 @@ function rig(
     unsupported?: boolean;
     cloudShadow?: CloudShadowSetting;
     hazeAlongView?: boolean;
+    tintLights?: (sun: THREE.Color, shade: THREE.Color) => void;
   } = {},
 ) {
   const scene = new THREE.Scene();
@@ -201,6 +202,7 @@ function rig(
     scene,
     sun,
     cloudShadow: options.cloudShadow,
+    tintLights: options.tintLights,
     ...(options.hazeAlongView === undefined
       ? {}
       : { hazeAlongView: options.hazeAlongView }),
@@ -252,6 +254,26 @@ describe("AtmosphereRig with the physical sky", () => {
     view.redraw();
     expect(sun.intensity).toBe(42);
     expect((scene.fog as THREE.Fog).color.r).toBeCloseTo(0.9, 6);
+  });
+
+  // Why this matters: the sky sets the sun's colour anew at every step, and
+  // again when its first tables are drawn. A tint put on from outside would
+  // be gone with that first frame.
+  it("has the lights tinted each time the sky has set them", () => {
+    const sums: number[] = [];
+    const { view } = rig({
+      tintLights: (sun, shade) => {
+        sums.push(shade.r);
+        sun.setRGB(1, 0, 0);
+        shade.setRGB(9, 9, 9);
+      },
+    });
+    view.setSun(sunAt(55, 180));
+    const calls = sums.length;
+    view.redraw();
+    expect(sums.length).toBeGreaterThan(calls);
+    // Never on a colour it has tinted before.
+    expect(sums.every((r) => r < 2)).toBe(true);
   });
 
   it("lights the sun from the sky model", () => {

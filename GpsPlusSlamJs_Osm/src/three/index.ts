@@ -85,3 +85,16 @@ export type {
   ForestLayerStats,
 } from "./forest-layer.js";
 export { createForestLayer } from "./forest-layer.js";
+export type { NoonUniforms } from "./noon-light.js";
+export {
+  calmGreen,
+  createNoonUniforms,
+  GROUND_HOLLOW_ATTRIBUTE,
+  NOON_LIGHT,
+  noonGain,
+  noonLightDirection,
+  noonShareAt,
+  patchNoonGreens,
+  patchNoonGround,
+  tintNoonLight,
+} from "./noon-light.js";

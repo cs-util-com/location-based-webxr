@@ -114,6 +114,9 @@ None. Entry point only, loaded by `index.html`.
   (`sunPinnedHref`), so the pick is reproduced at the same sun; a failed
   copy goes to the toast. The dialog is created before `moveSun`, which
   refreshes it, so no sun move can reach it undefined.
+- **The noon look** is on by default. The light dialog's `#light-noon` box
+  dispatches `noonLookChanged`; a store subscription calls
+  `buildingView.setNoonLook`. `?noon=bright` boots with the bright look.
 - **The ambient occlusion** is on by default. The light dialog's
   `#light-ao` box dispatches `ambientOcclusionChanged`; a store
   subscription calls `buildingView.setAmbientOcclusion`, which redraws one

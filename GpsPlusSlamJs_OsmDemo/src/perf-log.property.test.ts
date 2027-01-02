@@ -297,6 +297,7 @@ describe("perf log properties", () => {
             "lookWeights",
             "markings",
             "nightbase",
+            "noon",
             "orbit",
             "paintamp",
             "paintevening",

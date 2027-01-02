@@ -21,6 +21,7 @@ import {
 import type { GroundCut } from "gps-plus-slam-globe/view";
 import type { EnuFrame } from "osm-h3";
 
+import type { NoonLook } from "./noon-look.js";
 import { OUTER_RING } from "./worker/outer-heights.js";
 import { EARTH_RADIUS_M, RIM_BAND_M } from "./worker/rim-blend.js";
 import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
@@ -58,6 +59,8 @@ export interface GroundBaseOptions {
   readonly neutral: () => number;
   /** The painted water's colour, sRGB 0xRRGGBB. */
   readonly water: () => number;
+  /** The noon look, which changes the ground's colour after this patch. */
+  readonly noon?: Pick<NoonLook, "setFar" | "grade"> | undefined;
 }
 
 export interface GroundBase {
@@ -100,7 +103,7 @@ export interface GroundBase {
   matchGlobe(light: THREE.Vector3): void;
   /** The neutral as level ground shows it in the light of now. */
   litNeutral(into: THREE.Vector3): THREE.Vector3;
-  /** The neutral in linear light, shared with the globe. */
+  /** The neutral in linear light, as shown, shared with the globe. */
   readonly near: THREE.Vector3;
   /** The painted water in linear light, shared with the globe. */
   readonly sea: THREE.Vector3;
@@ -353,7 +356,7 @@ function liftOf(ratio: number, share: number): number {
  * chunk that three.js renames throws when the material compiles.
  */
 export function createGroundBase(options: GroundBaseOptions): GroundBase {
-  const { lit, ramp, ground, scene, neutral, water, skyLight } = options;
+  const { lit, ramp, ground, scene, neutral, water, skyLight, noon } = options;
   const missing: PlacedCut = {
     texture: noCut(),
     east: 0,
@@ -362,6 +365,8 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     heightM: 1,
   };
   const near = new THREE.Vector3();
+  /** The neutral where the noon look comes after this patch. */
+  const plain = new THREE.Vector3();
   const sea = new THREE.Vector3();
   const gain = new THREE.Vector3(1, 1, 1);
   /** What of the globe's light the gain does not hold, on the city's side. */
@@ -390,14 +395,16 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     /** South-west corner and size, east and north. */
     baseCutPlace: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
+  const beforeNoon = { ...uniforms, baseNear: { value: plain } };
   const install = (
     material: THREE.Material,
     name: string,
     code: string,
     more = { declare: "", vertex: "" },
+    values: typeof uniforms = uniforms,
   ) => {
     const patch: ShaderPatch = (shader) => {
-      Object.assign(shader.uniforms, uniforms);
+      Object.assign(shader.uniforms, values);
       const vertex = `ground base (${name}): the vertex shader`;
       shader.vertexShader = insertAfterAnchor(
         insertAfterAnchor(
@@ -426,7 +433,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     };
     chainShaderPatch(material, patch, `ground-base-${name}`);
   };
-  install(lit, "lit", LIT);
+  install(lit, "lit", LIT, undefined, beforeNoon);
   // Asks the haze for the sky it fades towards: the painted water beyond the
   // waves mirrors it (`ATM_HAZE_WATER`), or it is a dark strip at a low sun.
   lit.userData["atmosphereHazeSky"] = true;
@@ -442,7 +449,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     if (material instanceof THREE.SpriteMaterial) return;
     if (material.userData[LEAVES_BY_STRENGTH] === true) {
       install(material, "city-strength", CITY_STRENGTH);
-    } else install(material, "city", CITY);
+    } else install(material, "city", CITY, undefined, beforeNoon);
   };
   return {
     near,
@@ -470,19 +477,21 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     litNeutral(into) {
       flatGroundLight(scene, skyLight?.(), into);
       colour.setHex(neutral());
-      into.x *= colour.r;
-      into.y *= colour.g;
-      into.z *= colour.b;
-      return into;
+      own.set(colour.r, colour.g, colour.b);
+      noon?.grade(own);
+      return into.multiply(own);
     },
     follow(distanceM) {
       const on = distanceM !== undefined && distanceM > WORLD_GROUND.edgeFromM;
       uniforms.baseOn.value = on ? 1 : 0;
       colour.setHex(neutral());
-      near.set(colour.r, colour.g, colour.b);
+      plain.set(colour.r, colour.g, colour.b);
       colour.setHex(water());
       sea.set(colour.r, colour.g, colour.b);
       const at = worldGroundAt(on ? distanceM : 0);
+      noon?.setFar(at.landMix);
+      near.copy(plain);
+      noon?.grade(near);
       liftShare = at.lift;
       if (!on) lift.set(1, 1, 1);
       // Also at street level: the wall at the edge has no switch.

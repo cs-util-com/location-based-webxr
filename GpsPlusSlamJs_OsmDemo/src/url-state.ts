@@ -48,7 +48,8 @@
  * puts the hour's weather on the city's sky
  * ({@link liveWeatherAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
- * never the link). `woodsauto=off` keeps
+ * never the link). `noon=bright` boots with the bright light of a high sun
+ * (`noon-look.ts`; its box is there too). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
  * `treeform=crown` draws the mapped trees without trunks, `trees=plain` draws the
  * plain crowns in place of the default detail crown set near the eye
