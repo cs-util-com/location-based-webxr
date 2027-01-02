@@ -87,18 +87,29 @@ export function buildCityDetails(
   const graves = extras.includes("graves")
     ? buildGraves(features, { ...plain, box })
     : undefined;
-  const life = extras.includes("birds")
-    ? buildCityLife(features, { ...plain, box, roadLiftM })
-    : undefined;
-  const traffic = extras.includes("cars")
-    ? buildCityTraffic(features, { ...plain, box, roadLiftM })
-    : undefined;
   const standing = models.build();
   return {
     mesh: out.build(),
-    ...(life === undefined ? {} : { life }),
+    ...movingDetails(features, { ...plain, box, roadLiftM }, extras),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
     ...(standing === undefined ? {} : { models: standing }),
+  };
+}
+
+/** The extras that move: what their names build, absent where there is none. */
+function movingDetails(
+  features: readonly OsmFeature[],
+  options: Parameters<typeof buildCityTraffic>[1],
+  extras: CityExtras,
+): Pick<CityDetails, "life" | "traffic"> {
+  const life = extras.includes("birds")
+    ? buildCityLife(features, options)
+    : undefined;
+  const traffic = extras.includes("cars")
+    ? buildCityTraffic(features, options)
+    : undefined;
+  return {
+    ...(life === undefined ? {} : { life }),
     ...(traffic === undefined ? {} : { traffic }),
   };
 }
