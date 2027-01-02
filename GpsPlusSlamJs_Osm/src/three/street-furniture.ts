@@ -44,7 +44,15 @@ export const FURNITURE_CUT_M = 80;
 /** The eye must move this far before the items are repacked, metres. */
 export const FURNITURE_REPACK_M = 4;
 /** In a shadow map wider than this to each side furniture is a dot, metres. */
-const FURNITURE_SHADOW_M = 170;
+export const FURNITURE_SHADOW_M = 170;
+
+/** What is thin, and how wide it is, metres. */
+const THIN_M: Partial<Record<FurnitureModel, number>> = {
+  lamp: 0.14,
+  bollard: 0.2,
+};
+/** A caster narrower than this many texels throws a broken line. */
+const THINNEST_TEXELS = 1;
 
 /** The lamps' fixed colour, a dark steel grey (packed sRGB). */
 const LAMP_RGB = 0x5a6167;
@@ -185,10 +193,19 @@ export function streetFurnitureObjects(
     const matrices = items.map((item) => matrixOf(item, heightM));
     // EVERY ITEM, not only those within the cut: that follows the eye, and the
     // shadow map is not drawn again for it.
-    setShadowSource(mesh, ({ halfWidthM, holds }, take) => {
+    setShadowSource(mesh, ({ halfWidthM, texelM, holds }, take) => {
       if (halfWidthM > FURNITURE_SHADOW_M) return;
-      for (const { elements } of matrices) {
-        if (holds(elements[12], elements[14])) take(geometry, elements, 0);
+      const wide = (THINNEST_TEXELS * texelM) / (THIN_M[model] ?? Infinity);
+      const widened = new THREE.Matrix4().makeScale(
+        Math.max(1, wide),
+        1,
+        Math.max(1, wide),
+      );
+      for (const matrix of matrices) {
+        const { elements } = matrix;
+        if (!holds(elements[12], elements[14])) continue;
+        const at = wide > 1 ? matrix.clone().multiply(widened) : matrix;
+        take(geometry, at.elements, 0);
       }
     });
     packStates.set(mesh, {

@@ -770,6 +770,7 @@ async function main(): Promise<void> {
     nightStreets: nightLights,
     nightBase,
     surroundings,
+    smallShadows: cityDetail.extras.includes("small-shadows"),
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);

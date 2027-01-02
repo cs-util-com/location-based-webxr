@@ -29,6 +29,8 @@ What the forest renderer's two rings share, in one place: the crown and stand-in
   - `undefined` for an empty tile.
 - `forestExtentSphere(extent)`: the sphere holding every crown of an extent, in the tile's coordinates (x east, y up, z minus north).
 - `forestTreeInFrame(words, index, uniform)`: a tree's foot in the frame, in the GLSL's float32 steps.
+- `forestCrownMatrix(words, index, uniform, out)`: the matrix that places a unit crown as the near
+  ring draws it, `forestYaw`, lift and height included. For what has no such shader: the shadows.
 - `forestHandOffM(nearM, dither)`: `nearM * (0.8 + 0.4 * dither / 255)`.
 - `partitionForestRun(run, uniform, eye, detailM, closeWords, midWords)`: copies each packed tree of `run` into `closeWords` when its foot (decoded by the float32 steps of `forestTreeInFrame`) is within `forestHandOffM(detailM, dither)` of `eye`, else into `midWords`, keeping the run's order; returns `{ close, mid }`, each a `ForestSortedList`: its `count`, and the span `from <= i < to` of the records that now differ from what the list held before (both 0 when none does), so a caller uploads no more than that. It runs over tens of thousands of trees at a step of the eye, so it compares squared distances and copies word by word. The detail crown set's sort (`forest-renderer.ts`), so the close ring and the near hand-off share one decode.
 - `forestTreeRing(words, index, uniform, eye, ring, inNearPrefix)`: the CPU mirror of the ring decision.

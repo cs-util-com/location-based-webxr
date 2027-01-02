@@ -13,7 +13,8 @@
  *   passed (the eye moves the rings): counting every tree every frame would
  *   cost the very frames `?perf=1` measures.
  * - TAGGED FOR THE CITY SHADOWS (`FORESTS_SHADOW_LAYER`), which write every
- *   mesh's shadow flags under the content root by its layer.
+ *   mesh's shadow flags under the content root by its layer, and the view told
+ *   of every change of the trees: their shadows are packed anew.
  * - AR PAUSES THE LAYER through `setAr`, which the view's shell material
  *   hold calls after every rebuild; only a change reaches the layer.
  *
@@ -65,6 +66,8 @@ export interface ViewForestsOptions {
   readonly requestFrame: () => void;
   /** A tile with trees was put under the root. */
   readonly treesArrived: () => void;
+  /** Trees came, went, were switched or thinned: their shadows are old. */
+  readonly treesChanged: () => void;
 }
 
 /** How long a tree count stands while only the eye moves. */
@@ -88,6 +91,7 @@ export class ViewForests {
   private readonly crowns: ForestCrownSet;
   private readonly detailM: number;
   private readonly requestFrame: () => void;
+  private readonly treesChanged: () => void;
 
   constructor(options: ViewForestsOptions) {
     this.nearM = options.nearM;
@@ -96,6 +100,7 @@ export class ViewForests {
     this.crowns = options.crowns;
     this.detailM = options.detailM;
     this.requestFrame = options.requestFrame;
+    this.treesChanged = options.treesChanged;
     this.renderer = createForestRenderer({
       parent: options.parent,
       frame: options.frame,
@@ -106,27 +111,27 @@ export class ViewForests {
     });
     this.renderer.setRung(options.setting);
     // The city shadows set each mesh's flags by this tag: the forests
-    // receive, cast none.
+    // receive, and cast as a source of small shadows.
     this.renderer.object.userData[CITY_LAYER_KEY] = FORESTS_SHADOW_LAYER;
     const renderer = this.renderer;
     this.drawer = {
       addTile: (tile: ForestTile) => {
         renderer.addTile(tile);
-        this.countStale = true;
+        this.changed();
         if (tile.words.length > 0) options.treesArrived();
       },
       removeTile: (key: string) => {
-        this.countStale = true;
+        this.changed();
         return renderer.removeTile(key);
       },
       setVisible: (on: boolean) => {
         renderer.setVisible(on);
         this.visible = on;
-        this.countStale = true;
+        this.changed();
       },
       setFrame: (frame: EnuFrame) => {
         renderer.setFrame(frame);
-        this.countStale = true;
+        this.changed();
       },
     };
   }
@@ -141,7 +146,12 @@ export class ViewForests {
   /** A rung the governor just moved to. */
   setRung(setting: ForestRung): void {
     this.renderer.setRung(setting);
+    this.changed();
+  }
+
+  private changed(): void {
     this.countStale = true;
+    this.treesChanged();
   }
 
   /** AR entered or left; only a change pauses or resumes the layer. */

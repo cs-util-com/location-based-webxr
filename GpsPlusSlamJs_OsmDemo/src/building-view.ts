@@ -386,6 +386,8 @@ export interface BuildingViewOptions {
   readonly hazeAlongView?: boolean | undefined;
   /** The fog around the city (`city-surroundings.ts`), if any. */
   readonly surroundings?: CitySurroundings | undefined;
+  /** Trees and street furniture cast shadows too (`city-shadows.ts`). Default true. */
+  readonly smallShadows?: boolean;
   /** The streets' light at night (`night-streets.ts`), if any. */
   readonly nightStreets?: NightStreets | undefined;
   /** The base light at night (`night-base.ts`), if any. */
@@ -1061,6 +1063,7 @@ export class BuildingView {
       content: this.content.root,
       ground: this.ground,
       groundHalfExtentM: TERRAIN_EXTENT_M,
+      smallShadows: options.smallShadows ?? true,
     });
     // Until a terrain moves it, the ground sits at the origin.
     this.atmosphere.setGroundRim({ x: 0, z: 0 }, TERRAIN_EXTENT_M);
@@ -2457,8 +2460,7 @@ export class BuildingView {
    * moved. BEFORE the render, so the frame that crossed the line already
    * draws the thinner forests. Also before the world's draw: the time
    * measured is the last frame's, and so is the globe's part in it, which
-   * says nothing about the trees. Only a changed rung is applied. The forests
-   * cast no shadows, so the shadow maps need no redraw for it.
+   * says nothing about the trees. Only a changed rung is applied.
    */
   private meterWoods(atMs: number, chained: boolean): void {
     const globes = this.world?.globeTookPart() === true;
@@ -2498,10 +2500,8 @@ export class BuildingView {
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
       requestFrame: () => this.requestFrame(),
-      treesArrived: () => {
-        this.firstDraw.arrived("forests");
-        this.cityShadows.smallCastersChanged();
-      },
+      treesArrived: () => this.firstDraw.arrived("forests"),
+      treesChanged: () => this.cityShadows.smallCastersChanged(),
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();

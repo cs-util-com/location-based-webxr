@@ -368,3 +368,14 @@ describe("suspend/resume — the desktop renderer's AR lifecycle (M5)", () => {
     );
   });
 });
+
+describe("the small shadows", () => {
+  // WHY: the trees' drawer and the shadows are each tested without a GPU; this
+  // line joins them. Without it a wood that arrives after the city stands
+  // without shadows until the camera has gone 30 m.
+  it("are packed again when the woods changed", () => {
+    expect(SOURCE).toMatch(
+      /treesChanged: \(\) => this\.cityShadows\.smallCastersChanged\(\),/,
+    );
+  });
+});

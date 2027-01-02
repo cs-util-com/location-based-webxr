@@ -11,6 +11,7 @@ scene prototype's `furnitureMeshes`.
 ## Public API
 
 - `FURNITURE_CUT_M` (80), `FURNITURE_REPACK_M` (4).
+- `FURNITURE_SHADOW_M` (170): in a shadow map wider than this to each side furniture casts none.
 - `streetFurnitureObjects(placements, { cutM?, repackM? })` →
   `THREE.InstancedMesh[]`, one per model present in first-seen order.
   `userData`: `sharedResources: true`, `cityLayer: "furniture"`,
@@ -33,6 +34,9 @@ scene prototype's `furnitureMeshes`.
   right.
   An invisible mesh is not rendered, so it never repacks (OsmDemo hides the
   furniture in AR and so skips the repack there).
+- **Shadows** (`small-shadows.ts`): every item in the near shadow map casts, not only those within
+  the cut, which follows the eye. A lamp post or bollard thinner than a texel of the map is
+  widened to one in the shadow: 14 cm between texels of 23 cm left no line.
 - Models: the mast lamp is `postWithHead` (5 m post, 0.36 m head), the wall
   and hung lamps a head box at 4 m and 6 m, the bollard a six-sided prism of
   0.9 m; lamps 0x5a6167 and bollards 0x676d73 (fixed colours, not part of

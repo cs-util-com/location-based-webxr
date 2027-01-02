@@ -47,10 +47,13 @@ import {
 import {
   areaObject,
   buildingObjects,
+  FURNITURE_SHADOW_M,
   geometryFrom,
+  instancesAsShadows,
   modelGeometry,
   modelMaterial,
   roadObjects,
+  setShadowSource,
   streetFurnitureObjects,
   treeObjects,
   type TreeForm,
@@ -626,7 +629,10 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         // Ground pins cast the AR sun shadow; a symbol on a roof does not (its
         // real building casts the real one). Tagged here, where the placement
         // is known.
-        if (!onHost) markArShadowCaster(pins);
+        if (!onHost) {
+          markArShadowCaster(pins);
+          setShadowSource(pins, instancesAsShadows(pins, FURNITURE_SHADOW_M));
+        }
         objects.push(pins);
       }
       return objects;

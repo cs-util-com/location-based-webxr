@@ -25,6 +25,7 @@ import {
   markArShadowCaster,
 } from "./ar-sun-shadow.js";
 import type { HeightfieldData } from "osm-h3";
+import { instancesAsShadows, setShadowSource } from "osm-h3/three";
 
 import {
   CITY_LAYER_KEY,
@@ -53,7 +54,7 @@ function tagged(layer: string): THREE.Mesh {
 }
 
 /** A small city: one of each layer, a tagged pin, the AR props. */
-function city() {
+function city(smallShadows?: boolean) {
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(sun, sun.target);
@@ -90,6 +91,7 @@ function city() {
     content,
     ground,
     groundHalfExtentM: 2400,
+    ...(smallShadows === undefined ? {} : { smallShadows }),
   });
   shadows.sunChanged(sunAt(200, 30));
   const view = {
@@ -142,8 +144,9 @@ function consume(c: City): [boolean, boolean] {
 
 describe("CITY_SHADOW_LAYERS", () => {
   // The city mode's casters and receivers: buildings cast; the ground,
-  // roads, trees and forests receive; cells, plates, areas, furniture and pins
-  // neither (the heat ramp must stay the loudest thing).
+  // roads, trees, forests, furniture and ground pins receive, or a bench in a
+  // tree's shadow would glow; cells, plates and areas neither (the heat ramp
+  // must stay the loudest thing).
   it("flags the city's casters and receivers in the city mode", () => {
     const c = city();
     c.shadows.setTier("high");
@@ -154,12 +157,12 @@ describe("CITY_SHADOW_LAYERS", () => {
       roads: [false, true],
       trees: [false, true],
       forests: [false, true],
-      furniture: [false, false],
+      furniture: [false, true],
       plates: [false, false],
       areas: [false, false],
       cells: [false, false],
-      pin: [false, false],
-      pole: [false, false],
+      pin: [false, true],
+      pole: [false, true],
       plane: [false, true],
       ground: [false, true],
     });
@@ -317,6 +320,114 @@ function field(heights: number[], hasData = true): HeightfieldData {
     nearReliefM: 0,
   };
 }
+
+/** One tree beside the camera's target, as a small caster of the content. */
+function plantTree(c: City): void {
+  const tree = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(2, 8),
+    new THREE.MeshBasicMaterial(),
+    1,
+  );
+  tree.setMatrixAt(0, new THREE.Matrix4().makeTranslation(10, 4, 5));
+  setShadowSource(tree, instancesAsShadows(tree, Infinity));
+  c.content.add(tree);
+}
+const smallOf = (c: City) => c.scene.getObjectByName("small-shadows")!;
+
+describe("createCityShadows: small casters", () => {
+  // They are in the scene for a drawing of the near map only: a view at rest
+  // must not pay for them, and must not draw the map again for nothing.
+  it("packs them for each near map and takes them out again", () => {
+    const c = city();
+    plantTree(c);
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    expect(c.shadows.smallShadows.casters).toBe(1);
+    expect(smallOf(c).visible).toBe(true);
+    expect(consume(c)[0]).toBe(true);
+    c.shadows.frame(c.view);
+    expect(smallOf(c).visible).toBe(false);
+    expect(consume(c)).toEqual([false, false]);
+  });
+
+  // A frame can end before the city is drawn: the map still waits then.
+  it("leaves them in the scene until the map was drawn", () => {
+    const c = city();
+    plantTree(c);
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    c.shadows.frame(c.view);
+    expect(smallOf(c).visible).toBe(true);
+  });
+
+  // A forest tile arrives every few frames while a city loads: the far map,
+  // which holds none of them, must not be drawn for each.
+  it("draws the near map alone when small casters changed", () => {
+    const c = city();
+    c.shadows.setTier("phone");
+    c.shadows.frame(c.view);
+    consume(c);
+    plantTree(c);
+    c.shadows.smallCastersChanged();
+    c.shadows.frame(c.view);
+    expect(c.shadows.smallShadows.casters).toBe(1);
+    expect(consume(c)).toEqual([true, false]);
+    c.shadows.frame(c.view);
+    expect(consume(c)).toEqual([false, false]);
+  });
+
+  // In AR the sun's map shows the tagged props on the camera picture: a
+  // tree's shadow with no tree would fall on the real street.
+  it("has none in AR, even when the map still waited", () => {
+    const c = city();
+    plantTree(c);
+    c.shadows.setTier("high");
+    c.shadows.frame(c.view);
+    expect(smallOf(c).visible).toBe(true);
+    c.shadows.setArCasting(true);
+    c.shadows.suspend();
+    c.shadows.frame(c.view);
+    expect(smallOf(c).visible).toBe(false);
+  });
+
+  // One map over the whole city has texels wider than a bench; and a link can
+  // switch them off.
+  it("has none with one map, without shadows, or switched off", () => {
+    for (const [tier, on] of [
+      ["low", true],
+      ["off", true],
+      ["high", false],
+    ] as const) {
+      const c = city(on);
+      plantTree(c);
+      c.shadows.setTier(tier);
+      c.shadows.smallCastersChanged();
+      c.shadows.frame(c.view);
+      expect(c.shadows.smallShadows.casters).toBe(0);
+      expect(smallOf(c).visible).toBe(false);
+    }
+  });
+
+  // At night the sun draws no map; a tile that arrives must not force one.
+  it("draws no map for them while the sun is down", () => {
+    const c = city();
+    c.shadows.setTier("high");
+    c.shadows.sunChanged(sunAt(200, -20));
+    c.shadows.frame(c.view);
+    // A light without any map is given an empty one first.
+    for (const light of c.scene.children) {
+      if (light instanceof THREE.DirectionalLight) {
+        light.shadow.map = new THREE.WebGLRenderTarget(1, 1);
+      }
+    }
+    consume(c);
+    plantTree(c);
+    c.shadows.smallCastersChanged();
+    c.shadows.frame(c.view);
+    expect(c.sun.shadow.intensity).toBe(0);
+    expect(consume(c)).toEqual([false, false]);
+  });
+});
 
 describe("the city box and the terrain's relief", () => {
   // Why: the fit's contract puts the box's floor at the LOWEST receiver

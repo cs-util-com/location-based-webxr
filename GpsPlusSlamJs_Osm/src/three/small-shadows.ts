@@ -24,6 +24,8 @@ import { uploadPrefix } from "./instance-buffers.js";
 export interface ShadowSquare {
   /** Half the map's width, metres: what is small in it need not be there. */
   readonly halfWidthM: number;
+  /** What one of its texels is wide, metres: a thinner thing leaves no trace. */
+  readonly texelM: number;
   /** Whether something that stands at x and z can throw a shadow into it. */
   holds(x: number, z: number): boolean;
 }
@@ -115,6 +117,7 @@ const trianglesOf = (shape: THREE.BufferGeometry): number =>
 function squareOf(light: THREE.DirectionalLight) {
   const centre = light.target.position;
   const halfWidthM = light.shadow.camera.right;
+  const texelM = (2 * halfWidthM) / light.shadow.mapSize.x;
   const towards = light.position.clone().sub(centre);
   const level = Math.hypot(towards.x, towards.z);
   // A sun straight above has no side: any will do.
@@ -126,14 +129,16 @@ function squareOf(light: THREE.DirectionalLight) {
       Math.abs(dx * sx + dz * sz) <= halfWidthM * ALONG_SUN
     );
   };
-  return { halfWidthM, holds };
+  return { halfWidthM, texelM, holds };
 }
 
 /**
  * The small shadows of `light`, whose own shadow map is the near one; any other
  * light's map shows none of them.
  */
-export function createSmallShadows(light: THREE.DirectionalLight): SmallShadows {
+export function createSmallShadows(
+  light: THREE.DirectionalLight,
+): SmallShadows {
   const object = new THREE.Group();
   object.name = "small-shadows";
   object.visible = false;
@@ -191,7 +196,7 @@ export function createSmallShadows(light: THREE.DirectionalLight): SmallShadows 
     object,
     pack(root) {
       for (const batch of batches.values()) batch.count = 0;
-      const { halfWidthM, holds } = squareOf(light);
+      const { halfWidthM, texelM, holds } = squareOf(light);
       root.traverseVisible((from) => {
         const source = sources.get(from);
         if (source === undefined) return;
@@ -200,6 +205,7 @@ export function createSmallShadows(light: THREE.DirectionalLight): SmallShadows 
         source(
           {
             halfWidthM,
+            texelM,
             // Objects of a city turn about the vertical only.
             holds: (x, z) =>
               holds(
@@ -208,7 +214,10 @@ export function createSmallShadows(light: THREE.DirectionalLight): SmallShadows 
               ),
           },
           (shape, matrices, index) => {
-            add(shape, placed.fromArray(matrices, index * 16).premultiply(world));
+            add(
+              shape,
+              placed.fromArray(matrices, index * 16).premultiply(world),
+            );
           },
         );
       });

@@ -15,9 +15,9 @@ the globe city can wire the same pieces with its own table.
 - `CITY_SHADOW_LAYERS: ShadowLayerTable`: per layer and caster mode, the
   mesh's `castShadow` and `receiveShadow`.
   - `city`: `buildings` (barriers are part of their mesh) cast and receive;
-    `ground`, `roads`, `trees` and the forests (`FORESTS_SHADOW_LAYER`, the tag `view-forests.ts` puts on the forest renderer) receive; furniture, plates, areas,
-    cells, POI pins and untagged meshes neither. Trees do not cast: their
-    map cost was never measured.
+    `ground`, `roads`, `trees`, the forests (`FORESTS_SHADOW_LAYER`, the tag `view-forests.ts` puts on the forest renderer), `furniture` and ground pins receive; plates, areas,
+    cells, symbols on roofs and untagged meshes neither. Trees, woods, furniture and ground pins
+    cast as small shadows (below), not by these flags.
   - `ar` and `off`: the AR prototype's flags from before, unchanged: the
     tagged AR casters (`AR_CASTER_LAYER`) cast in `ar` only, the AR shadow
     plane (`AR_SHADOW_PLANE_LAYER`) receives in every mode, everything else
@@ -51,7 +51,7 @@ the globe city can wire the same pieces with its own table.
   ground, `maxHeightM` up to the highest of a caster top and the terrain's
   highest ground.
 - `createCityShadows(config) -> CityShadows`, with `config` `{ renderer,
-sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
+sun, scene, content, ground, groundHalfExtentM, smallShadows? }`. `RangeError` for a sun
   that is not a child of `scene` or a ground half extent that is not > 0.
 - `CityShadows`:
   - `setTier(tier)`: the tier IN EFFECT (the store's
@@ -74,8 +74,9 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
     ground, so on ground that reaches 5568 m its texels are 2.3 times as wide
     as on 2400 m. `RangeError` for a reach that is not > 0.
   - `castersChanged()`: a build, AR props or beacons: bumps the build
-    generation and re-writes the flags. The forests cast nothing, so their
-    tiles and the governor's steps are no caster change.
+    generation and re-writes the flags.
+  - `smallCastersChanged()`: trees came, went, were hidden or thinned. The next frame draws the
+    near map again, and it alone, unless the sun is down.
   - `sunChanged(dir)`: the unit direction the view placed the sun along.
   - `frame({ target, cameraDistanceM })`: before each render: the
     controller's `update` with the city box (measured once per caster
@@ -99,6 +100,10 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
   same posts the ground draws.
 - **Nothing happens with the tier off and no AR casting**: the sun, the
   renderer and the lights stay as they were.
+- **Small shadows** (`osm-h3/three` `createSmallShadows`; config `smallShadows`, default true) are
+  packed whenever the near map is to be drawn and hidden once it was. None with one map
+  (`low`), whose texels are wider than a bench, and none in AR, which draws the same sun's map.
+  `smallShadows` says what the last map was given.
 - **Suspended or before the first sun**: `frame` does nothing.
 
 ## Example
@@ -126,7 +131,8 @@ both maps and a ground move the far map only;
 suspend releases (intensity 0, no map) and resume renders both once; the
 order "resume, then AR dispose" keeps the city casting; random event orders
 match `applyShadowCasting(castingMode(held))`; the tier off leaves the sun
-alone; the shadow check together with a tier, and toggled with a tier on
+alone; small casters packed for the near map only, kept until it was drawn, none in AR, with one map, at night or switched off;
+the shadow check together with a tier, and toggled with a tier on
 rebuilding no map; the relief of a synthetic field (both signs, a missing
 post, no data, a datum that is not finite), the box holding the lowest ground and the highest top
 (buildings or hills, no casters), and a new terrain rendering the far map

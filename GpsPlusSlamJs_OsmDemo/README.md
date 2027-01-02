@@ -214,9 +214,11 @@ Read-only link keys, read once at boot and never written back:
   over a band of 300 m inside it, so the two meet without a step where both
   are drawn; the buildings, roads and trees in that band stand on the
   same heights. The ground 300 m or more inside the rim is unchanged.
-- `cityShadows=off|auto|low|phone|high` picks the houses' shadows. Without the
+- `cityShadows=off|auto|low|phone|high` picks the shadows of the houses, and near
+  the camera those of trees, woods, benches, bins, lamps and pins. Without the
   key it is `auto`: two maps, one following the view, one over the whole city,
-  of 2048 texels on a computer and 1024 on a phone. `low` has one map. The maps are drawn again only when the sun steps, the
+  of 2048 texels on a computer and 1024 on a phone. `low` has one map and
+  the houses' shadows only. The maps are drawn again only when the sun steps, the
   houses change or the view moves on, never per frame.
 - `treeform=trunk|crown` draws the mapped street trees with or without trunks.
   Without the key they have trunks. The woods have their own trees and do not follow it.
@@ -252,7 +254,7 @@ Read-only link keys, read once at boot and never written back:
   some that are off by default; `all` stands for every one, so `without=all&with=graves`
   shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
   unknown one is ignored with a warning. So far: `graves`, the gravestones in cemeteries
-  (also `graves=off`).
+  (also `graves=off`), and `small-shadows`, the shadows of trees, benches, lamps and pins.
 - `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `water=paint|still|moving` sets how water is drawn. `paint`: as a colour in the
   ground, with 2 to 4 m a texel. `still` and `moving`: up to about 1 km from the

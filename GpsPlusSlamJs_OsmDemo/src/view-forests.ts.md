@@ -14,9 +14,9 @@ It is a file of its own because `BuildingView` builds a `WebGLRenderer` and cann
 
 ## Public API
 
-- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM, requestFrame, treesArrived })`:
+- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM, requestFrame, treesArrived, treesChanged })`:
   - `renderer`: the library's renderer.
-  - `drawer`: the `ForestDrawer` handed to `createForestLayer`. It marks the tree count stale on every change, and calls `treesArrived` for every tile that has trees: the view compiles their shaders before it draws the first.
+  - `drawer`: the `ForestDrawer` handed to `createForestLayer`. It marks the tree count stale on every change, and calls `treesArrived` for every tile that has trees: the view compiles their shaders before it draws the first. Every change, a rung's too, calls `treesChanged`: the shadow map must be drawn again.
   - `bindLayer(layer, enabled)`: the page's layer and the switch, for the AR pause and the perf log. It pauses the layer at once if AR is already on.
   - `setRung(setting)`: a rung the governor just moved to.
   - `setAr(inAr)`: AR entered or left. Only a change pauses or resumes the layer.
@@ -29,7 +29,7 @@ It is a file of its own because `BuildingView` builds a `WebGLRenderer` and cann
 ## Invariants & assumptions
 
 - **The tree count is cached.** It is recomputed when a tile arrives or leaves, when the forests are shown or hidden, when the rung or the frame changes, or after 500 ms (the eye moves the rings). Counting every tree every frame would cost the frames `?perf=1` measures.
-- **The forests are tagged for the city shadows.** `userData[CITY_LAYER_KEY]` is `FORESTS_SHADOW_LAYER` (`city-shadows.ts`), because `applyShadowCasting` writes every mesh's flags under the content root by its layer. The forests receive in the city mode and cast no shadow.
+- **The forests are tagged for the city shadows.** `userData[CITY_LAYER_KEY]` is `FORESTS_SHADOW_LAYER` (`city-shadows.ts`), because `applyShadowCasting` writes every mesh's flags under the content root by its layer. The forests receive in the city mode; their near trees cast through `osm-h3/three` `small-shadows`, not by these flags.
 - **Both rings take the distance haze**, through the rig's `prepareFrame` (`AtmosphereHaze.applyToObject`): the near crowns' Lambert as any material, the stand-ins because their material asks (`userData.atmosphereHaze`, `forest-renderer.ts.md`). Nothing here applies it; the test pins that the two packages agree on the flag, since neither imports the other's. In AR the haze is on three's plain fog in every material at once, through the one shared uniform.
 - **AR pauses the layer** through `setAr`, which the view's shell material hold calls after every rebuild (`building-view.ts`). AR also shows `data-forests` as `off`.
 
@@ -47,6 +47,7 @@ const forests = new ViewForests({
   detailM: knobs.forestDetailM,
   requestFrame: () => this.requestFrame(),
   treesArrived: () => this.firstDraw.arrived("forests"),
+  treesChanged: () => this.cityShadows.smallCastersChanged(),
 });
 forests.bindLayer(layer, () => selectForests(store.getState()));
 // each frame, before the render:

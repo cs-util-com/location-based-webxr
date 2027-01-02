@@ -30,6 +30,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
   trunk-and-crown option instead (`trunk-trees.ts`: four meshes per variant,
   two levels by distance); an unknown form is a RangeError. Type `TreeForm`
   (`crown` | `trunk`), `TreeObjectOptions`.
+- Crown-form trees are shadow sources (`small-shadows.ts`); the trunk form is its own
+  (`trunk-trees.ts.md`).
 - `roadObjects(chunks)` → one mesh per road chunk (`buildCity` with
   `roads`), OsmDemo's look moved here: white plus vertex colours, opaque (a vertex disc overlaps its
   quads; translucent, junctions double-blend), single-sided, flat,

@@ -18,6 +18,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
+import { createSmallShadows } from "osm-h3/three";
+
 import { AR_SHADOW_CASTER } from "./ar-sun-shadow.js";
 import { drawMeshLayers } from "./mesh-layers.js";
 import type { TransferableMesh } from "./worker/protocol.js";
@@ -153,6 +155,29 @@ describe("a marker with a building host", () => {
       { ...POI_ONLY, buildings: true },
     );
     expect(objects).toHaveLength(2);
+  });
+});
+
+describe("the small shadows of markers", () => {
+  // WHY THIS MATTERS. Benches and bins are markers, and looked as if they
+  // floated. A symbol over a roof is a sign on the map, not a thing: its
+  // shadow would lie in the street with nothing above it.
+  it("has those on the ground cast, and none over a roof", () => {
+    const { objects } = drawMeshLayers(
+      meshWith([
+        marker({ kind: "amenity=bench" }),
+        marker({ kind: "amenity=bench", feature: "node/2" }),
+        marker({ kind: "amenity=cafe", hosts: [buildingHost] }),
+      ]),
+      { ...POI_ONLY, buildings: true },
+    );
+    expect(objects).toHaveLength(2);
+    const sun = new THREE.DirectionalLight();
+    sun.position.set(0, 300, 100);
+    sun.shadow.camera.right = 120;
+    const small = createSmallShadows(sun);
+    small.pack(new THREE.Group().add(...objects));
+    expect(small.packed.casters).toBe(2);
   });
 });
 

@@ -63,10 +63,11 @@ const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
 
 /**
  * OsmDemo's layer table. In `city`: buildings (barriers are part of their
- * mesh) cast and receive; the ground, roads, trees and the forests receive;
- * heat cells, plates, areas, furniture and POI pins neither (the heat ramp
- * stays the loudest thing). Trees do not cast: their cost was never
- * measured. In `ar` and `off` the rows reproduce the flags from before the
+ * mesh) cast and receive; the ground, roads, trees, the forests, furniture and
+ * the pins on the ground receive (a bench under a tree would glow otherwise);
+ * heat cells, plates, areas and symbols on roofs neither (the heat ramp stays
+ * the loudest thing). Trees, furniture and pins cast through `small-shadows`,
+ * not by these flags: their meshes hold the whole city or follow the eye. In `ar` and `off` the rows reproduce the flags from before the
  * city shadows: only the tagged AR casters cast, in `ar`, and only the AR
  * shadow plane receives.
  */
@@ -78,7 +79,8 @@ export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
     [FORESTS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
     [NEAR_MODELS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: CAST },
     [GROUND_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
-    [AR_CASTER_LAYER]: { off: NONE, ar: ONLY_CAST, city: NONE },
+    furniture: { ...NOT_IN_CITY, city: RECEIVE },
+    [AR_CASTER_LAYER]: { off: NONE, ar: ONLY_CAST, city: RECEIVE },
     [AR_SHADOW_PLANE_LAYER]: { off: RECEIVE, ar: RECEIVE, city: RECEIVE },
   }),
   fallback: Object.freeze({ off: NONE, ar: NONE, city: NONE }),
@@ -179,6 +181,8 @@ export interface CityShadowsConfig {
   readonly ground: THREE.Object3D;
   /** The ground's half extent until `groundChanged`, metres. */
   readonly groundHalfExtentM: number;
+  /** Whether trees and street furniture cast. Default true. */
+  readonly smallShadows?: boolean;
 }
 
 /** What the view knows in a frame, in the scene's frame. */
@@ -336,24 +340,28 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   let relief: GroundRelief = FLAT;
   let halfExtentM = config.groundHalfExtentM;
   let disposed = false;
+  const hasSmall = config.smallShadows !== false;
   const small = createSmallShadows(sun);
   let isSmallOld = false;
   scene.add(small.object);
 
   /**
-   * Packs the small casters for the near map, whenever it is to be drawn. They
-   * stay in the scene until it was: a frame can end without drawing the city.
+   * Packs the small casters whenever the near map is to be drawn, and leaves
+   * them in the scene until it was: a frame can end without drawing the city.
    * With one map over the whole city they would be less than a texel each.
    */
-  const followSmall = (isNearDue: boolean): void => {
-    const hasNear = controller?.farLight !== undefined;
-    if (hasNear && (isNearDue || (isSmallOld && sun.shadow.intensity > 0))) {
+  const followSmall = (): void => {
+    const hasNear = hasSmall && controller?.farLight !== undefined;
+    if (hasNear && isSmallOld && sun.shadow.intensity > 0) {
+      sun.shadow.needsUpdate = true;
+    }
+    const isDue = hasNear && sun.shadow.needsUpdate;
+    if (isDue) {
       content.updateWorldMatrix(true, true);
       small.pack(content);
       isSmallOld = false;
-      sun.shadow.needsUpdate = true;
     }
-    small.show(hasNear && sun.shadow.needsUpdate);
+    small.show(isDue);
   };
 
   const countCasters = (): number => {
@@ -383,6 +391,8 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     castingGeneration += 1;
     casterCount = countCasters();
     city = undefined;
+    // AR draws this sun's map without them.
+    small.show(false);
   };
 
   const releaseController = (): void => {
@@ -487,7 +497,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
         city,
         casterGeneration: generation(),
       });
-      followSmall(plan.near);
+      followSmall();
       return plan;
     },
     get mode() {

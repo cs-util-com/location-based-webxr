@@ -85,6 +85,7 @@ function forests(
   parent = new THREE.Group(),
   requestFrame = () => undefined,
   treesArrived = () => undefined,
+  treesChanged = () => undefined,
 ): ViewForests {
   return new ViewForests({
     parent,
@@ -97,6 +98,7 @@ function forests(
     detailM: 60,
     requestFrame,
     treesArrived,
+    treesChanged,
   });
 }
 
@@ -116,6 +118,25 @@ describe("ViewForests", () => {
     expect(arrived).not.toHaveBeenCalled();
     view.drawer.addTile(tile);
     expect(arrived).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY THIS TEST MATTERS. The shadow map is drawn again only when told: a
+  // wood that left, was hidden or was thinned would leave its shadows behind.
+  it("says when the trees are others than those in the shadow map", () => {
+    const changed = vi.fn();
+    const view = forests(undefined, undefined, undefined, changed);
+    const calls = (act: () => void): number => {
+      changed.mockClear();
+      act();
+      return changed.mock.calls.length;
+    };
+    const tile = woodTile();
+    expect(calls(() => view.drawer.addTile(tile))).toBe(1);
+    expect(calls(() => view.drawer.setVisible(false))).toBe(1);
+    expect(calls(() => view.setRung(FOREST_RUNGS[1]!))).toBe(1);
+    expect(calls(() => view.drawer.setFrame(frame))).toBe(1);
+    expect(calls(() => view.drawer.removeTile(tile.key))).toBe(1);
+    expect(calls(() => view.setEye(new THREE.PerspectiveCamera()))).toBe(0);
   });
 
   // WHY THIS TEST MATTERS. The city shadows write every mesh's shadow flags
@@ -257,6 +278,7 @@ describe("ViewForests", () => {
       detailM: 1200,
       requestFrame: () => undefined,
       treesArrived: () => undefined,
+      treesChanged: () => undefined,
     });
     const cam = camera();
     for (const [rung, expected] of [

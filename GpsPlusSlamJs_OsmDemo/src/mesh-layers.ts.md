@@ -164,7 +164,9 @@ the tagged materials scale, idempotent, bad gains refused):
 
 - **The AR sun shadow's caster tag**: a GROUND POI bucket is
   tagged `markArShadowCaster` where it is built; a roof-hosted (`@host`)
-  bucket is not, because its real building casts the real shadow. Tested in
+  bucket is not, because its real building casts the real shadow. The same
+  buckets are sources of small shadows (`osm-h3/three` `setShadowSource`), in maps up to
+  `FURNITURE_SHADOW_M` wide to each side. Tested in
   `poi-host-placement.test.ts`.
 - **The instanced trees (W6)** — one `InstancedMesh` per variant rather than one
   `Mesh` per tree, distinct geometry per variant, the instance matrix's position

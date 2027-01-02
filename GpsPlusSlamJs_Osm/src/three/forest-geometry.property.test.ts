@@ -14,6 +14,7 @@ import {
   FOREST_BROAD_LIFT,
   FOREST_NEEDLE_LIFT_M,
   FOREST_TONE_SLOTS,
+  forestCrownMatrix,
   forestExtentSphere,
   forestHandOffM,
   forestPlacementUniform,
@@ -304,6 +305,45 @@ describe("forest geometry properties", () => {
           }
         },
       ),
+    );
+  });
+});
+
+describe("forestCrownMatrix", () => {
+  /**
+   * The shadow's crown against the vertex shader's rule written out: scaled,
+   * turned by `forestYaw`, lifted. A turn the other way shows as shadows that
+   * do not fit their crowns, on uneven shapes only.
+   */
+  it("places a crown's corners where the shader does", () => {
+    const unit = fc.double({ min: -1, max: 1, noNaN: true });
+    fc.assert(
+      fc.property(treeArb, fc.tuple(unit, unit, unit), (tree, [x, y, z]) => {
+        const { words } = tileOf([tree]);
+        const tile = new THREE.Vector4(120, 5, -80, 1.001);
+        const needle = tree.leaf === "needle";
+        const yaw = ((words[3]! & 0xff) * 2 * Math.PI) / 256;
+        const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+        const [w, h] = [tree.widthM, tree.heightM];
+        const [lx, ly, lz] = [
+          x * w,
+          y * (needle ? h : FOREST_BROAD_CROWN * h),
+          z * w,
+        ];
+        const want = forestTreeInFrame(words, 0, tile)
+          .clone()
+          .add(
+            new THREE.Vector3(
+              lx * c + lz * s,
+              ly + (needle ? FOREST_NEEDLE_LIFT_M : FOREST_BROAD_LIFT * h),
+              -lx * s + lz * c,
+            ),
+          );
+        const got = new THREE.Vector3(x, y, z).applyMatrix4(
+          forestCrownMatrix(words, 0, tile, new THREE.Matrix4()),
+        );
+        expect(got.distanceTo(want)).toBeLessThan(1e-2);
+      }),
     );
   });
 });

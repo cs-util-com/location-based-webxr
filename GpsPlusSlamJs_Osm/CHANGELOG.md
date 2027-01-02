@@ -10,6 +10,9 @@
 - **Many copies of small models near the camera** (`mesh`, `three`): `NearModelBuilder`
   packs the models and their places in a worker, `createNearModelLayer` draws them in a few
   calls, with a limit for each kind and no popping.
+- **Trees, woods and street furniture cast shadows** (`three`): `createSmallShadows` packs
+  what stands in the sun's near shadow map each time it is drawn, and costs nothing in
+  between. `setShadowSource` and `instancesAsShadows` add a page's own objects.
 
 ### Changed
 

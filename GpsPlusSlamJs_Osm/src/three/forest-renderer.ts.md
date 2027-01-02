@@ -96,7 +96,8 @@ The near ring wears one of two crown sets:
   - The far map is read with the sun's shadow intensity (directional shadow 0), as the framework's two-map chunk does for the near crowns, so a low sun weakens both rings alike.
   - The stand-in vertex shader declares its quad's facing normal as `transformedNormal` before `shadowmap_vertex`, which older three (the 0.170 peer floor) reads with no `HAS_NORMAL` guard.
   - `standInShadows: false` gives a program without the lookup, under its own cache key.
-  - No forest object casts a shadow.
+  - No forest object casts by itself. The root is a shadow source (`small-shadows.ts`): the near
+    trees within a map of up to 240 m to each side cast their plain crown, at the rung in force.
 - **Distance haze.** The stand-ins' material carries `userData.atmosphereHaze = true`: its shader has three's fog and tone mapping chunks, so a haze that patches them (the app framework's `AtmosphereHaze.applyToObject`) may take it, as it takes the near crowns' Lambert unasked. Without the flag the far trees keep three's plain fog on ground that fades into the haze, and the two rings part in colour at the hand-off. An app with no such haze draws them in the plain fog. A patch extends the material's cache key, so the shadowed and the shadowless program stay two.
 - **Cloud shadows.** The stand-ins' material carries `userData.cloudShadow = true`: each directional light comes through three's `getDirectionalLightInfo`, which an app's cloud shadows (the app framework's `CloudShadow.applyToObject`) wrap, and under that patch's `ATM_CLOUD_SHADOW` both stages carry `vViewPosition`. Without the flag the far trees would stand sunlit in a shadow that covers the ground and the near crowns. An app without cloud shadows draws them as before.
 - **The fit with the two-map shadow**, recorded:

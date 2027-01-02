@@ -343,6 +343,8 @@ map scored.
   casting (a source-text test pins both re-applies).
 - `arShadowCasterSignature`: `generation:count`, bumped on every re-apply;
   the shadow map's `casterGeneration`.
+- Option `smallShadows` (default true): trees, woods, furniture and ground pins cast too
+  (`city-shadows.ts.md`).
 - `setCityShadows(tier)`: the building shadows' tier in effect (`off`,
   `low`, `phone`, `high`; `main.ts` passes `selectEffectiveShadowTier`).
   Published as `data-city-shadows`. Each frame, before the render, the
