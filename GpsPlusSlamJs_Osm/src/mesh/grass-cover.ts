@@ -41,9 +41,9 @@ export interface GrassSlot {
 }
 
 const HEIGHT_M: Readonly<Record<GrassKind, number>> = {
-  lawn: 0.075,
-  park: 0.1,
-  open: 0.24,
+  lawn: 0.09,
+  park: 0.12,
+  open: 0.27,
   meadow: 0.42,
   rough: 0.5,
   marsh: 0.7,
@@ -109,8 +109,10 @@ const TRACK_HALF_M = 1.9;
 
 export interface GrassCoverOptions {
   readonly frame: EnuFrame;
-  /** Grass is worked out round its middle, and nowhere outside. */
+  /** The ground that is painted: nowhere outside is anything known. */
   readonly box: EnuBox;
+  /** Grass is worked out round this place. Default the middle of the box. */
+  readonly middle?: EnuPoint;
   /** Whether ground without any land use is open country, not bare town. */
   readonly openCountry: boolean;
   /** Whether the ground's fields and meadows have tones. Default false. */
@@ -191,7 +193,7 @@ export function buildGrassCover(
   options: GrassCoverOptions,
 ): GrassCover {
   const { frame, box } = options;
-  const near = middleOf(box);
+  const near = squareRound(options.middle, box);
   const side = near.maxX - near.minX;
   const none: GrassCover = {
     data: new Uint8Array(0),
@@ -199,7 +201,7 @@ export function buildGrassCover(
     originX: 0,
     originY: 0,
   };
-  if (!(side > 0)) return none;
+  if (!(side > 1)) return none;
   const features = featuresNear(all, near, frame);
   const data = slotsOf(features, near, side, options);
   if (!data.some((v) => v !== 0)) return none;
@@ -232,14 +234,19 @@ export function buildGrassCover(
   return isAny ? { data, side, originX: near.minX, originY: near.minY } : none;
 }
 
-/** The square round the middle of `box`, on whole metres. */
-function middleOf(box: EnuBox): EnuBox {
-  const half = Math.floor(
-    Math.min(HALF_M, (box.maxX - box.minX) / 2, (box.maxY - box.minY) / 2),
-  );
-  const x = Math.round((box.minX + box.maxX) / 2);
-  const y = Math.round((box.minY + box.maxY) / 2);
-  return { minX: x - half, minY: y - half, maxX: x + half, maxY: y + half };
+/**
+ * A square in `box` on whole metres, as near round `middle` as the box allows:
+ * beside the edge of the map the eye stands off its middle, and still in it.
+ */
+function squareRound(middle: EnuPoint | undefined, box: EnuBox): EnuBox {
+  const [x0, y0] = [Math.ceil(box.minX), Math.ceil(box.minY)];
+  const [x1, y1] = [Math.floor(box.maxX), Math.floor(box.maxY)];
+  const side = Math.min(2 * HALF_M, x1 - x0, y1 - y0);
+  const from = (at: number, low: number, high: number): number =>
+    Math.max(low, Math.min(high - side, Math.round(at - side / 2)));
+  const minX = from(middle?.x ?? (x0 + x1) / 2, x0, x1);
+  const minY = from(middle?.y ?? (y0 + y1) / 2, y0, y1);
+  return { minX, minY, maxX: minX + side, maxY: minY + side };
 }
 
 /** The slot plus one of each texel, as the ground is painted. */

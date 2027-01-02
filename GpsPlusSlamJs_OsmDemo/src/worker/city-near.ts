@@ -58,6 +58,7 @@ export function buildCityNear(job: CityNearJob): CityDetails {
       ? {}
       : {
           grass: {
+            middle: { x, y },
             openCountry: hasOpenCountry(scheme),
             parcels: hasParcels(scheme),
           },

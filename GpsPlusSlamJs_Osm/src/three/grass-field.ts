@@ -34,27 +34,28 @@ export interface GrassRing {
 
 /**
  * Each ring twice as coarse as the one inside it and seen twice as far, so a
- * card is about as large in the picture wherever it stands. The inner rings lie
- * ON the outer ones: what ends at a ring's reach is only its own share.
+ * card is about as large in the picture wherever it stands. Each ring has grown
+ * to its full height before the one inside it begins to shrink.
  */
 export const GRASS_RINGS: readonly GrassRing[] = Object.freeze([
-  { stepM: 0.3125, widthM: 0.46, reachM: 7.5 },
-  { stepM: 0.625, widthM: 0.9, reachM: 17 },
-  { stepM: 1.25, widthM: 1.8, reachM: 38 },
-  { stepM: 2.5, widthM: 3.4, reachM: 85 },
+  { stepM: 0.1875, widthM: 0.34, reachM: 6 },
+  { stepM: 0.375, widthM: 0.64, reachM: 13 },
+  { stepM: 0.75, widthM: 1.2, reachM: 28 },
+  { stepM: 1.5, widthM: 2.3, reachM: 50 },
+  { stepM: 3, widthM: 4.4, reachM: 92 },
 ]);
 
 /** From here on no grass is drawn, metres. */
-export const GRASS_REACH_M = 85;
+export const GRASS_REACH_M = 92;
 
 /**
  * After this many metres the pattern of the cards repeats: a whole number of
  * every ring's steps, so an offset taken modulo it moves no card.
  */
-export const GRASS_PERIOD_M = 2560;
+export const GRASS_PERIOD_M = 3072;
 
 /** Blades side by side on a card. */
-const BLADES = 22;
+const BLADES = 17;
 
 /** A share of a ring's reach from which its cards shrink into the ground. */
 const SHRINK_FROM = 0.62;
@@ -62,8 +63,9 @@ const SHRINK_FROM = 0.62;
 /** How often the wind's clock may be read, for a page that draws on demand. */
 export const GRASS_FRAME_MS = 50;
 
-/** From this far above the ground the wind in the grass is not seen, metres. */
-const WIND_SEEN_M = 30;
+/** Between these heights over the ground the grass shrinks away, metres. */
+const GONE_FROM_M = 9;
+const GONE_AT_M = 24;
 
 /** The squares of a ring that can hold a card in reach, the nearest first. */
 export function ringSquares({ stepM, reachM }: GrassRing): [number, number][] {
@@ -159,7 +161,7 @@ float grassNoise(vec2 p) {
 const VARYINGS = /* glsl */ `
 varying vec4 vGrassAt;
 varying vec3 vGrassGround;
-varying vec3 vGrassTone;
+varying vec4 vGrassTone;
 flat varying vec4 vGrassCard;`;
 
 const VERTEX_HEAD = /* glsl */ `
@@ -173,6 +175,7 @@ uniform vec2 grassOffset;
 uniform vec3 grassRings[${String(GRASS_RINGS.length)}];
 uniform vec4 grassSlots[16];
 uniform float grassTime;
+uniform float grassNear;
 ${VARYINGS}
 ${NOISE}
 // THE DRAWN TRIANGLES, not a smooth surface between the posts: a lawn is lower
@@ -216,6 +219,11 @@ vec3 grassRoot = vec3(grassPlace.x, grassFloor.x, -grassPlace.y);
 vec3 grassToEye = grassEye - grassRoot;
 float grassAway = length(grassToEye);
 float grassAlive = 1.0 - smoothstep(${glsl(SHRINK_FROM)}, 1.0, grassAway / grassRing.z);
+// A COARSE CARD GROWS ONLY WHERE THE FINER RING ENDS: beside the eye its blades
+// would be as broad as leaves.
+if (grassSquare.z > 0.5) {
+  grassAlive *= smoothstep(0.3, ${glsl(SHRINK_FROM)}, grassAway / grassRings[int(grassSquare.z - 0.5)].z);
+}
 if (grassByte == 0) grassAlive = 0.0;
 vec3 objectNormal = normalize(vec3(-grassFloor.y, 1.0, grassFloor.z));
 `;
@@ -225,10 +233,13 @@ vec2 grassEarth = grassPlace + grassOffset;
 // TUFTS AND HOLLOWS: tall grass stands in patches, a lawn hardly differs.
 float grassWild = smoothstep(0.12, 0.3, grassSlot.w);
 float grassPatch = grassNoise(grassEarth / 9.0) * 0.6 + grassNoise(grassEarth / 2.3 + 71.0) * 0.4;
-float grassTall = grassSlot.w * mix(0.85 + 0.3 * grassRnd.z, 0.35 + 1.15 * grassPatch + 0.35 * grassRnd.z, grassWild);
+float grassTall = grassSlot.w * mix(0.9 + 0.3 * grassRnd.z, 0.65 + 0.85 * grassPatch + 0.35 * grassRnd.z, grassWild);
 // Trodden and mown where a path runs by.
 grassTall *= mix(1.0, 0.35 + 0.65 * smoothstep(0.1, 1.9, grassRoom), grassWild);
-grassTall *= grassAlive;
+// From high above only rows of cards would be seen, so they have gone by then.
+grassAlive *= grassNear;
+// Coarse rings stand higher: their rows would show the ground in between.
+grassTall *= grassAlive * (1.0 + 0.16 * grassSquare.z);
 float grassHalf = min(grassRing.y * 0.5, grassRoom);
 // IT FACES THE EYE, and leans back under an eye high above it.
 vec2 grassFlat = normalize(grassToEye.xz + vec2(1e-4, 0.0));
@@ -237,7 +248,9 @@ float grassTurn = (grassRnd.w - 0.5) * 1.1;
 grassFlat = mat2(cos(grassTurn), sin(grassTurn), -sin(grassTurn), cos(grassTurn)) * grassFlat;
 vec3 grassSide = vec3(grassFlat.y, 0.0, -grassFlat.x);
 float grassSteep = clamp(grassToEye.y / grassAway, 0.0, 1.0);
-vec3 grassUp = normalize(vec3(0.0, 1.0, 0.0) - vec3(grassFlat.x, 0.0, grassFlat.y) * grassSteep * 0.85);
+// SEEN FROM ABOVE it is longer, or the ground shows between two rows.
+grassTall *= 1.0 + 1.6 * grassSteep;
+vec3 grassUp = normalize(vec3(0.0, 1.0, 0.0) - vec3(grassFlat.x, 0.0, grassFlat.y) * grassSteep * mix(1.5, 0.9, grassWild));
 vec3 transformed = grassRoot + grassSide * position.x * 2.0 * grassHalf;
 // BOTH FEET ON THE GROUND, though it slopes along the card.
 transformed.y = grassGround(vec2(transformed.x, -transformed.z)).x - 0.015;
@@ -248,8 +261,10 @@ if (grassAlive <= 0.0) transformed = grassRoot - vec3(0.0, 2.0, 0.0);
 vGrassAt = vec4(position.x * 2.0 * grassHalf, position.y * grassTall, position.y, grassAway);
 vGrassGround = grassSlot.rgb;
 float grassDry = grassNoise(grassEarth / 23.0 + 13.0);
-vGrassTone = vec3(grassDry, grassPatch, grassWild);
-vGrassCard = vec4(grassRnd2.xyz, grassRing.y);
+// A coarse row seen from above takes the colour of the ground.
+vGrassTone = vec4(grassDry, grassPatch, grassWild, smoothstep(0.15, 0.5, grassSteep) * min(0.75, grassSquare.z * 0.375));
+float grassBloom = smoothstep(0.5, 0.8, grassNoise(grassEarth / 13.0 + 31.0)) * grassWild;
+vGrassCard = vec4(grassRnd2.xy, grassRing.y, grassBloom);
 `;
 
 const FRAGMENT_HEAD = /* glsl */ `
@@ -259,39 +274,67 @@ ${NOISE}`;
 
 const FRAGMENT_COLOUR = /* glsl */ `
 {
-  float cellM = vGrassCard.w / ${glsl(BLADES)};
+  // KINDS OF TUFT: fine or broad blades, more or fewer of them.
+  float broad = vGrassTone.z * step(0.62, vGrassCard.y);
+  float cellM = vGrassCard.z / ${glsl(BLADES)} * mix(1.0, 1.7, broad);
   float x = vGrassAt.x / cellM;
   float y = vGrassAt.z;
   float pixel = fwidth(x);
   // FAR BLADES ARE WIDER, or they fall between the pixels and glitter.
-  float wide = max(0.34, pixel * 0.6);
+  float wide = max(0.36, pixel * 0.6);
   float middle = floor(x);
+  // A TUFT IS ROUND: full cards side by side stand like a hedge.
+  float bulge = 1.0 - 0.55 * pow(min(1.0, abs(vGrassAt.x) * 2.0 / vGrassCard.z), 2.5);
   float best = -1.0;
   vec4 blade = vec4(0.0);
+  float head = 0.0;
+  float petal = 0.0;
+  float heightM = vGrassAt.y / max(y, 1e-3);
   for (int k = -2; k <= 2; k++) {
     float cell = middle + float(k);
     vec4 h = grassHash(vec2(cell + 57.0, vGrassCard.x * 311.0));
-    float tall = 0.45 + 0.55 * h.x;
+    // Nearly half are an undergrowth, which hides the bare ground.
+    float isLow = step(h.w, 0.45);
+    float tall = mix(0.55 + 0.45 * h.x, 0.3 + 0.3 * h.x, isLow) * bulge;
     float up = y / tall;
+    float lean = (h.y - 0.5) * 2.8 + sin(grassTime * 2.9 + h.w * 6.28) * 0.12 * vGrassTone.z;
+    // FLOWERS in patches, on some of the tall ones and near the eye only.
+    if (h.z < 0.1 * vGrassCard.w && isLow == 0.0 && vGrassAt.w < 36.0) {
+      vec2 off = vec2((x - cell - 0.2 - 0.6 * h.z - lean * 0.8) * cellM, (y - tall * 0.9) * heightM);
+      float size = max(0.011 + 0.008 * h.x, pixel * cellM * 0.7);
+      if (dot(off * vec2(1.0, 1.5), off * vec2(1.0, 1.5)) < size * size) petal = 1.0 + floor(h.y * 2.999);
+    }
     if (up >= 1.0) continue;
-    float lean = (h.y - 0.5) * 2.6 + sin(grassTime * 2.9 + h.w * 6.28) * 0.12 * vGrassTone.z;
     float across = abs(x - (cell + 0.2 + 0.6 * h.z + lean * up * up));
-    float half_ = wide * (0.75 + 0.5 * h.w) * (1.0 - up * up);
-    // The blade whose tip is lowest here stands in front.
-    if (across < half_ && h.w > best) {
-      best = h.w;
+    float halfWide = wide * (0.75 + 0.5 * h.x + 0.5 * isLow) * (1.0 - up * up);
+    // An ear at the tip of some of the tall ones.
+    float ear = vGrassTone.z * step(0.86, h.z) * (1.0 - isLow) * step(0.7, up);
+    halfWide = mix(halfWide, wide * 0.6 * sin((up - 0.7) * 10.47), ear);
+    // The low ones stand in front.
+    float front = 1.0 - h.w;
+    if (across < halfWide && front > best) {
+      best = front;
       blade = vec4(h.xyz, up);
+      head = ear;
     }
   }
-  if (best < 0.0) discard;
+  if (best < 0.0 && petal == 0.0) discard;
   float far = smoothstep(${glsl(GRASS_REACH_M * 0.12)}, ${glsl(GRASS_REACH_M * 0.85)}, vGrassAt.w);
+  far = max(far, vGrassTone.w);
   // DARK AT THE FOOT, light at the tip: what makes single blades of a green.
-  float light = mix(0.62, 1.28, smoothstep(0.0, 1.0, y));
-  light *= 0.86 + 0.28 * blade.y;
+  // A lawn is too low for that, and even.
+  float light = mix(0.6, 1.3, smoothstep(0.0, 1.0, y)) * (0.84 + 0.32 * blade.y);
+  light = mix(1.0, light, mix(0.42, 1.0, vGrassTone.z));
   vec3 colour = vGrassGround * mix(light, 1.0, far * 0.85);
   // Some straw in it, more where the ground is dry.
-  float straw = smoothstep(0.8, 1.0, blade.z * 0.75 + vGrassTone.x * 0.45) * 0.55 * (1.0 - far);
-  colour = mix(colour, vec3(dot(colour, vec3(0.3, 0.6, 0.1))) * vec3(1.55, 1.3, 0.72), straw);
+  float straw = smoothstep(0.8, 1.0, blade.y * 0.75 + vGrassTone.x * 0.45) * 0.5;
+  straw = max(straw * mix(0.3, 1.0, vGrassTone.z), head * 0.7) * (1.0 - far);
+  colour = mix(colour, vec3(dot(colour, vec3(0.3, 0.6, 0.1))) * vec3(1.5, 1.38, 0.7), straw);
+  // White, yellow and violet, as bright as the green they stand in.
+  if (petal > 0.0) {
+    vec3 hue = petal < 1.5 ? vec3(1.0, 1.0, 0.92) : petal < 2.5 ? vec3(1.0, 0.78, 0.1) : vec3(0.58, 0.4, 0.85);
+    colour = hue * (0.25 + 1.6 * dot(vGrassGround, vec3(0.3, 0.6, 0.1)));
+  }
   diffuseColor.rgb *= colour;
 }`;
 
@@ -307,6 +350,8 @@ export interface GrassUniforms {
   readonly grassRings: { value: THREE.Vector3[] };
   readonly grassSlots: { value: Float32Array };
   readonly grassTime: { value: number };
+  /** 1 for an eye near the ground, 0 for one too high above it. */
+  readonly grassNear: { value: number };
 }
 
 function newUniforms(): GrassUniforms {
@@ -324,6 +369,7 @@ function newUniforms(): GrassUniforms {
     },
     grassSlots: { value: new Float32Array(16 * 4) },
     grassTime: { value: 0 },
+    grassNear: { value: 1 },
   };
 }
 
@@ -433,7 +479,6 @@ export class GrassField {
   readonly uniforms = newUniforms();
   private cover: GrassCover | undefined;
   private heights: GrassHeights | undefined;
-  private heightOverGroundM = Infinity;
 
   constructor(parent: THREE.Object3D) {
     this.mesh = new THREE.Mesh(cardGeometry(), grassMaterial(this.uniforms));
@@ -510,11 +555,12 @@ export class GrassField {
   follow(camera: THREE.Camera, isWanted: boolean): void {
     const eye = camera.getWorldPosition(this.uniforms.grassEye.value);
     this.mesh.parent?.worldToLocal(eye);
-    this.heightOverGroundM = eye.y - this.groundNear(eye);
+    const heightM = eye.y - this.groundNear(eye);
+    const near =
+      1 - THREE.MathUtils.smoothstep(heightM, GONE_FROM_M, GONE_AT_M);
+    this.uniforms.grassNear.value = near;
     this.mesh.visible =
-      isWanted &&
-      this.uniforms.grassCover.value !== null &&
-      this.heightOverGroundM < GRASS_REACH_M;
+      isWanted && this.uniforms.grassCover.value !== null && near > 0;
   }
 
   /** The height of the post next to a place; 0 without a height field. */
@@ -534,7 +580,7 @@ export class GrassField {
 
   /** Whether grass that moves can be seen, for a page that draws on demand. */
   get moves(): boolean {
-    return this.mesh.visible && this.heightOverGroundM < WIND_SEEN_M;
+    return this.mesh.visible;
   }
 
   /** What one frame of it costs, for the readouts. */
