@@ -19,18 +19,18 @@ interface Traffic {
 
 /** The classes cars drive on. */
 const TRAFFIC: ReadonlyMap<string, Traffic> = new Map([
-  ["motorway", { perKm: 13, speed: 24 }],
-  ["trunk", { perKm: 15, speed: 16 }],
-  ["primary", { perKm: 15, speed: 12.5 }],
-  ["secondary", { perKm: 13, speed: 11.5 }],
-  ["tertiary", { perKm: 10, speed: 10.5 }],
+  ["motorway", { perKm: 16, speed: 24 }],
+  ["trunk", { perKm: 19, speed: 16 }],
+  ["primary", { perKm: 20, speed: 12.5 }],
+  ["secondary", { perKm: 18, speed: 11.5 }],
+  ["tertiary", { perKm: 13, speed: 10.5 }],
   ["motorway_link", { perKm: 9, speed: 14 }],
   ["trunk_link", { perKm: 9, speed: 11 }],
   ["primary_link", { perKm: 9, speed: 9 }],
   ["secondary_link", { perKm: 8, speed: 9 }],
   ["tertiary_link", { perKm: 7, speed: 9 }],
-  ["unclassified", { perKm: 5, speed: 9 }],
-  ["residential", { perKm: 3.2, speed: 8 }],
+  ["unclassified", { perKm: 6, speed: 9 }],
+  ["residential", { perKm: 4, speed: 8 }],
   ["living_street", { perKm: 1, speed: 3.5 }],
 ]);
 

@@ -36,9 +36,9 @@ import {
 export const MOVING_FIELDS = 11;
 
 /** How far around the eye there is traffic, metres. */
-const REACH_M = 430;
+const REACH_M = 370;
 /** The most vehicles at once. */
-const MOST = 260;
+const MOST = 320;
 /** Lights go round in this time: two halves, each with amber and a pause, s. */
 const ROUND_S = 44;
 const GREEN_S = 17;
