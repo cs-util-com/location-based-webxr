@@ -61,7 +61,7 @@ const MOST_BASE_M = 3;
 const SAME_WAY = Math.cos(Math.PI / 6);
 
 /** Where the volume's walls start and end, metres in the ground's frame. */
-export interface WallHeights {
+interface WallHeights {
   readonly baseM: number;
   readonly eaveM: number;
   /** How much of that is only the relief under the volume. */

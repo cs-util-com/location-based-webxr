@@ -205,8 +205,8 @@ describe("a bridge tower that a road runs through", () => {
     expect([...mesh.positions]).toEqual([...built([pier], pier).positions]);
   });
 
-  it("takes exactly the passage out of any plan, whatever the order", () => {
-    // A plan with buttresses is concave: a cut that is wrong by one wall or
+  it("cuts exactly the passage from any footprint, whatever the order", () => {
+    // A footprint with buttresses is concave: a cut that is wrong by one wall or
     // one turned face changes the volume the mesh encloses.
     fc.assert(
       fc.property(

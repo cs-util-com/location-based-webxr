@@ -157,19 +157,8 @@ export function extrudeBuilding(
     };
   }
 
-  // WALLS. Every ring contributes walls, holes included — a courtyard has
-  // inner-facing walls, and omitting them leaves a building you can see through
-  // from inside the yard.
-  if (options.passage !== undefined) {
-    addPassage(builder, rings, cap, base, eave, options.passage);
-  }
-  for (let r = 0; options.passage === undefined && r < rings.length; r++) {
-    const ring = rings[r];
-    if (ring === undefined) continue;
-    // Outer rings face outward, holes face inward. Getting this wrong makes a
-    // courtyard invisible under backface culling while looking fine in tests.
-    addWalls(builder, ring, base, eave, r === 0);
-  }
+  if (options.passage === undefined) addRingWalls(builder, rings, base, eave);
+  else addPassage(builder, rings, cap, base, eave, options.passage);
 
   // ROOF, from the eaves up. `flat` closes at the eave height.
   const roof = buildRoof(rings, cap, roofOptions);
@@ -194,6 +183,22 @@ export function extrudeBuilding(
     roofVertices,
     roofMethod: roof.method,
   };
+}
+
+/**
+ * WALLS. Every ring contributes walls, holes included — a courtyard has
+ * inner-facing walls, and omitting them leaves a building you can see through
+ * from inside the yard.
+ */
+function addRingWalls(
+  builder: MeshBuilder,
+  rings: readonly (readonly EnuPoint[])[],
+  base: number,
+  eave: number,
+): void {
+  // Outer rings face outward, holes face inward. Getting this wrong makes a
+  // courtyard invisible under backface culling while looking fine in tests.
+  rings.forEach((ring, r) => addWalls(builder, ring, base, eave, r === 0));
 }
 
 /** Adds the surfaces of `roof`, without its gables, and their undersides. */

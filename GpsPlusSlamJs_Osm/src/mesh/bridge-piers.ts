@@ -70,6 +70,10 @@ const midway = (a: EnuPoint, b: EnuPoint): EnuPoint => ({
   y: (a.y + b.y) / 2,
 });
 
+/** Whether a corner lies where none of a nose can: too far, or under the edge. */
+const isNoNose = (out: number, along: number, slack: number): boolean =>
+  out > MOST_NOSE_M || out < -slack || Math.abs(along) > 2 * MOST_ALONG_M;
+
 /** The nose that leaves the ring at corner `i`, if one does. */
 function noseAt(ring: readonly EnuPoint[], i: number): Nose | undefined {
   const at = (k: number): EnuPoint =>
@@ -83,11 +87,9 @@ function noseAt(ring: readonly EnuPoint[], i: number): Nose | undefined {
   for (let k = 1; k < ring.length - 2; k += 1) {
     const corner = at(k);
     const out = outside(start, edge, corner);
-    if (out > MOST_NOSE_M) return undefined;
     const along = ahead(start, edge, corner);
-    if (Math.abs(along) > 2 * MOST_ALONG_M) return undefined;
     const slack = ON_EDGE_M + BENDS * Math.max(0, along);
-    if (out < -slack) return undefined;
+    if (isNoNose(out, along, slack)) return undefined;
     depthM = Math.max(depthM, out);
     const chord = unit(start, corner);
     const isAlong = (from: EnuPoint, to: EnuPoint): boolean =>
