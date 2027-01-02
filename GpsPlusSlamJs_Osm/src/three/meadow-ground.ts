@@ -15,6 +15,7 @@ const MEADOW_PATCHES_M = [50, 170] as const;
 /** The same of the facets: small, so they end sooner. */
 const MEADOW_FACETS_M = [10, 38] as const;
 
+/** `meadowFacet`: a number for each triangle of a slanted net. */
 const DECLARATIONS = /* glsl */ `
 uniform vec2 meadowOffset;
 varying vec2 vMeadowXz;
@@ -31,7 +32,6 @@ float meadowNoise(vec2 p) {
     mix(meadowRandom(i + vec2(0.0, 1.0)), meadowRandom(i + vec2(1.0, 1.0)), f.x),
     f.y) * 2.0 - 1.0;
 }
-// A number for each triangle of a slanted net.
 float meadowFacet(vec2 p) {
   vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547);
   vec2 i = floor(s), f = s - i;
@@ -42,12 +42,12 @@ float meadowFacet(vec2 p) {
 const smooth = ([from, to]: readonly [number, number]): string =>
   `1.0 - smoothstep(${from.toFixed(1)}, ${to.toFixed(1)}, meadowAway)`;
 
+/** GREEN GROUND ONLY: the paint's colour says where grass is. */
 const COLOUR = /* glsl */ `
 {
   float meadowAway = length(vViewPosition);
   float meadowNear = ${smooth(MEADOW_PATCHES_M)};
   vec3 meadowWas = diffuseColor.rgb;
-  // GREEN GROUND ONLY: the paint's colour says where grass is.
   float meadowGreen = smoothstep(0.05, 0.25, (meadowWas.g - max(meadowWas.r, meadowWas.b)) / max(meadowWas.g, 0.001));
   if (meadowNear * meadowGreen > 0.0) {
     vec2 p = vec2(vMeadowXz.x, -vMeadowXz.y) + meadowOffset;

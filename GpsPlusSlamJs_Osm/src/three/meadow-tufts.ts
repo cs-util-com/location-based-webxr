@@ -125,34 +125,44 @@ float tuftRandom(float a, float b) {
 }
 `;
 
-/** Sets `transformed` and the colour. Every length in metres. */
+/**
+ * Sets `transformed` and the colour. Every length in metres. (Notes stand here:
+ * what is inside the text is shipped.)
+ *
+ * - IT SINKS over the second half of its own reach (`tuftUp`), a hand's breadth
+ *   into the ground, which is not quite as flat as its mesh: no line where
+ *   grass ends. `tuftPlain` is 1 from where the plain form takes over.
+ * - A head sits on the blade of its number, which is its stalk. Its petals
+ *   stand up a little round the heart, and the flower looks outward: flat on
+ *   its stalk it is a line to someone who stands beside it.
+ * - THE WIND (`tuftGust`) is a wave that runs over the ground, and a tremble of
+ *   each blade. A blade leans out more towards its tip, and comes down by as
+ *   much.
+ * - The colour goes from the ground's own green to a lighter tip, each tuft a
+ *   little its own.
+ */
 const PLACE = /* glsl */ `
 int tuftKind = int(mod(tuftLook.x, 8.0));
 float tuftSeed = tuftLook.z;
 vec4 tuftBlade = TUFT_BLADE[tuftKind];
 vec4 tuftHead = TUFT_HEAD[tuftKind];
 float tuftAway = length((modelViewMatrix * vec4(tuftPlace, 1.0)).xyz);
-// IT SINKS over the second half of its own reach: no line where grass ends.
 float tuftReach = tuftEnd.x * (tuftKind == 0 || tuftKind == 3 ? 0.55 : 1.0) * (0.5 + 0.5 * tuftRandom(tuftSeed, 7.0));
 float tuftUp = 1.0 - smoothstep(0.5 * tuftReach, tuftReach, tuftAway);
-// 1 from where the plain form takes over.
 float tuftPlain = smoothstep(0.55 * tuftEnd.y, tuftEnd.y, tuftAway);
 float tuftSize = mix(0.55, 1.6, tuftLook.y / 255.0);
 bool tuftIsHead = tuftPart.w > 0.5;
 float tuftId = tuftPart.z;
-// A head sits on the blade of its number, which is its stalk.
 float tuftIsStalk = tuftId < tuftHead.x ? 1.0 : 0.0;
 float tuftTurn = 6.2832 * (tuftId * 0.381966 + tuftRandom(tuftSeed, 1.0)) + 0.9 * tuftRandom(tuftSeed, tuftId + 2.0);
 vec2 tuftOut = vec2(cos(tuftTurn), sin(tuftTurn));
 float tuftLong = tuftBlade.x * (0.7 + 0.5 * tuftRandom(tuftSeed, tuftId + 20.0)) * mix(1.0, tuftHead.w, tuftIsStalk);
 float tuftLean = tuftBlade.w * (0.5 + 0.9 * tuftRandom(tuftSeed, tuftId + 40.0)) * mix(1.0, 0.45, tuftIsStalk);
 float tuftT = tuftIsHead ? 1.0 : tuftPart.y;
-// THE WIND: a wave that runs over the ground, and a tremble of each blade.
 float tuftGust = sin(dot(tuftPlace.xz, vec2(0.21, 0.13)) - tuftTime * 1.1) * 0.6
   + sin(dot(tuftPlace.xz, vec2(-0.07, 0.35)) - tuftTime * 1.9) * 0.3
   + sin(tuftTime * 3.7 + tuftSeed + tuftId * 2.1) * 0.12;
 vec2 tuftBend = tuftOut * tuftLean + vec2(0.85, 0.5) * tuftGust * 0.22;
-// A blade leans out more towards its tip, and comes down by as much.
 float tuftCurve = mix(tuftT * tuftT, tuftT, tuftPlain);
 float tuftRise = tuftT * (1.0 - 0.28 * tuftLean * tuftLean * tuftCurve);
 vec2 tuftAcross = vec2(-tuftOut.y, tuftOut.x);
@@ -162,7 +172,6 @@ tuftAt.xz = tuftOut * tuftBlade.z * tuftRandom(tuftSeed, tuftId + 60.0) + tuftBe
 tuftAt.y = tuftLong * tuftRise;
 vec3 tuftBase = tuftGround[int(tuftLook.w + 0.5)];
 float tuftTone = tuftRandom(tuftSeed, 90.0);
-// FROM THE GROUND'S OWN GREEN to a lighter tip, each tuft a little its own.
 vec3 tuftRoot = tuftBase * 0.55;
 vec3 tuftTip = tuftBase * mix(vec3(0.9, 1.1, 0.7), vec3(1.5, 1.42, 0.9), tuftTone);
 if (tuftKind == 5) tuftTip = tuftBase * vec3(0.66, 0.9, 0.7);
@@ -174,8 +183,6 @@ if (tuftIsHead) {
   float wide = tuftHead.y * isOn * (0.75 + 0.5 * tuftRandom(tuftSeed, tuftId + 80.0)) * (1.0 + 0.5 * tuftPlain);
   if (tuftPart.x >= 0.0) {
     tuftAt.xz += vec2(cos(turn), sin(turn)) * wide * (isEar ? 0.5 : 1.0);
-    // Petals stand up a little round the heart, and the flower looks outward:
-    // flat on its stalk it is a line to someone who stands beside it.
     tuftAt.y += isEar ? 0.0 : tuftHead.z * 0.8 - 0.75 * wide * dot(vec2(cos(turn), sin(turn)), tuftOut);
   } else {
     tuftAt.y += isEar ? tuftHead.z * isOn : 0.0;
@@ -189,7 +196,6 @@ if (tuftIsHead) {
   vTuftColour = mix(tuftRoot, tuftTip, pow(tuftPart.y, 0.8));
 }
 vTuftColour = mix(tuftBase, vTuftColour, smoothstep(0.0, 0.6, tuftUp));
-// A hand's breadth in the ground, where that is not quite as flat as its mesh.
 tuftAt = tuftAt * tuftSize * vec3(0.4 + 0.6 * tuftUp, tuftUp, 0.4 + 0.6 * tuftUp) - vec3(0.0, 0.03, 0.0);
 transformed = tuftPlace + tuftAt;
 `;
