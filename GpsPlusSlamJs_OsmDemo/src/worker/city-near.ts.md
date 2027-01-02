@@ -9,6 +9,7 @@ Builds the city's details near the camera over all its map cells, for `near-view
 - `buildCityNear({ features, ground, grid, window, scheme, detail }): CityDetails` -
   `buildCityDetails` of the library, on the painted ground and within 2400 m of the
   heights' middle, in the scheme's colours, over the paths as the page lifts them.
+  Grass, when the link asks for it, within 700 m: a walk of ten minutes.
 
 ## Invariants & assumptions
 
@@ -18,5 +19,5 @@ Builds the city's details near the camera over all its map cells, for `near-view
 
 ## Tests
 
-`city-near.test.ts`: both ends, steps over their path. `city-builder.test.ts` ("the
+`city-near.test.ts`: both ends, steps over their path, grass only when asked. `city-builder.test.ts` ("the
 details near the camera"): when it is built.

@@ -38,8 +38,8 @@ import { selectEffectiveShadowTier, type DemoRootState } from "./osm-store.js";
 
 /** The layer of an object tagged by the AR shadow prototype (pins, beacons, pole). */
 const AR_CASTER_LAYER = "arCaster";
-/** The ground plane (tagged by `createCityShadows`). */
-const GROUND_LAYER = "ground";
+/** The ground plane (tagged by `createCityShadows`) and the grass on it. */
+export const GROUND_LAYER = "ground";
 /** The userData key a mesh layer's objects carry (`drawMeshLayers`). */
 export const CITY_LAYER_KEY = "cityLayer";
 

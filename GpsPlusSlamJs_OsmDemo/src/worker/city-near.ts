@@ -9,6 +9,8 @@ import {
   groundTintBox,
   type CityDetails,
   type CityGround,
+  type EnuBox,
+  type EnuPoint,
   type HeightfieldData,
   type OsmFeature,
 } from "osm-h3";
@@ -35,6 +37,19 @@ export interface CityNearJob {
 /** How far from the middle of the ground details are built, metres. */
 const REACH_M = 2400;
 
+/**
+ * How far from there grass is worked out, metres: a walk of ten minutes, in a
+ * megabyte or two.
+ */
+const GRASS_BUILT_M = 700;
+
+const boxRound = ({ x, y }: EnuPoint, reachM: number): EnuBox => ({
+  minX: x - reachM,
+  minY: y - reachM,
+  maxX: x + reachM,
+  maxY: y + reachM,
+});
+
 export function buildCityNear(job: CityNearJob): CityDetails {
   const { features, ground, grid, window, scheme, detail } = job;
   const { frame, groundHeightM } = ground;
@@ -53,5 +68,8 @@ export function buildCityNear(job: CityNearJob): CityDetails {
     roadLiftM: groundLift("roads"),
     laneLines: detail.laneLines,
     graves: detail.graves,
+    ...(detail.grass === undefined
+      ? {}
+      : { grassBox: boxRound({ x, y }, GRASS_BUILT_M) }),
   });
 }

@@ -748,6 +748,8 @@ async function main(): Promise<void> {
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
     woodsAuto: woodsKnobs.auto,
     waterLook,
+    grass: cityDetail.grass,
+    reducedMotion,
     perfReadout: woodsKnobs.perf,
     forestNearM: woodsKnobs.forestNearM,
     forestDensityPerHa: woodsKnobs.forestDensityPerHa,

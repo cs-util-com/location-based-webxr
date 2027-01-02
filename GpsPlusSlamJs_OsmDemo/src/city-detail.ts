@@ -6,6 +6,8 @@
  * @see city-detail.ts.md
  */
 
+import { grassLookAtBoot, type GrassLook } from "./grass-look.js";
+
 /**
  * The ground between a city's houses: `off` leaves it as the map's land use
  * paints it, `town` gives dense towns a paved ground of their own, `pavement`
@@ -34,6 +36,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** Blades of grass round the camera; absent for none. */
+  readonly grass?: GrassLook;
 }
 
 /** Nothing of it: AR, and a request that names none. */
@@ -53,6 +57,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
  * - `details=off` draws nothing near the camera, the gravestones included.
  * - `graves=off` leaves the gravestones out.
  * - `lanelines=1` and `parktrees=1`: off without them.
+ * - `grass=a`: blades of grass near the camera (`grass-look.ts`).
  */
 export function cityDetailAtBoot(
   search: string,
@@ -65,11 +70,13 @@ export function cityDetailAtBoot(
     warn(`cityground "${raw}" ignored: it is off, town, pavement or both`);
   }
   const near = params.get("details") !== "off";
+  const grass = near ? grassLookAtBoot(search, warn) : undefined;
   return {
     cityGround: asked ?? DEFAULT_CITY_GROUND,
     near,
     graves: near && params.get("graves") !== "off",
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
+    ...(grass === undefined ? {} : { grass }),
   };
 }

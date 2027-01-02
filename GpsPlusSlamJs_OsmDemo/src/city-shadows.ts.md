@@ -25,7 +25,8 @@ the globe city can wire the same pieces with its own table.
 - (module-internal) `cityShadowLayerOf(object)`, the table's `layerOf`: the layer of a mesh: the AR caster tag first
   (a ground POI pin is an AR caster whatever layer built it), then the
   nearest `userData.cityLayer` up the parents (`drawMeshLayers` tags every
-  layer object; the ground is tagged by `createCityShadows`).
+  layer object; the ground is tagged by `createCityShadows`,
+  the grass on it by `grass-view.ts` with the same `GROUND_LAYER`).
 - `parseCityShadows(search, warn = console.warn)`:
   `?cityShadows=` as a `ShadowChoice`: a tier (`off`, `low`, `phone`,
   `high`), `auto`, or `1` / `on` / `true` for `auto`; absent, `auto`

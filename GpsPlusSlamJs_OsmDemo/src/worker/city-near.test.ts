@@ -15,7 +15,7 @@ const stairsAt = (x: number): OsmFeature => ({
   geometry: [place(x, 0), place(x, 10)],
 });
 
-const build = (features: readonly OsmFeature[], reach: number) => {
+const build = (features: readonly OsmFeature[], reach: number, search = "") => {
   const [low, high] = [place(-reach, -reach), place(reach, reach)];
   return buildCityNear({
     features,
@@ -28,7 +28,7 @@ const build = (features: readonly OsmFeature[], reach: number) => {
       east: high.lng,
     },
     scheme: "painted",
-    detail: cityDetailAtBoot(""),
+    detail: cityDetailAtBoot(search),
   });
 };
 
@@ -51,5 +51,13 @@ describe("buildCityNear", () => {
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(
       groundLift("roads") - 1e-6,
     );
+  });
+
+  // Why this test matters: the worker builds grass for a page that draws it,
+  // and every other link must not pay for it.
+  it("works out grass only for a link that asks for it", () => {
+    expect(build([stairsAt(0)], 200).grass).toBeUndefined();
+    const { grass } = build([stairsAt(0)], 200, "?grass=a");
+    expect(grass?.tiles.some((tile) => tile !== 0)).toBe(true);
   });
 });

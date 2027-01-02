@@ -17,6 +17,7 @@ ground of its towns, and the small things drawn near the camera only.
   - `near`: whatever is seen near by only; off with `details=off`.
   - `graves`: gravestones; off with `graves=off`.
   - `laneLines` (`lanelines=1`) and `parkTrees` (`parktrees=1`): trials, off without.
+  - `grass`: blades of grass, for `grass=a` (`grass-look.ts`); none with `details=off`.
 - `cityDetailAtBoot(search, warn?) -> CityDetail` - from the link.
   An unknown `cityground` is ignored with one warning.
 - `DEFAULT_CITY_GROUND`, `NO_CITY_DETAIL` (all off: AR, and a request without).

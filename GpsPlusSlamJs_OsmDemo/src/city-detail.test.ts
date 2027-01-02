@@ -34,6 +34,14 @@ describe("cityDetailAtBoot", () => {
 
   // Why this test matters: a slow device needs a way to leave the stones out,
   // the one detail with a draw of its own and tens of thousands of triangles.
+  // Why this test matters: grass is a detail near the camera, so the switch for
+  // all of those has to take it away too.
+  it("has grass only when asked, and none without the near details", () => {
+    expect(cityDetailAtBoot("").grass).toBeUndefined();
+    expect(cityDetailAtBoot("?grass=a").grass).toBe("a");
+    expect(cityDetailAtBoot("?grass=a&details=off").grass).toBeUndefined();
+  });
+
   it("leaves the gravestones out only when asked", () => {
     expect(cityDetailAtBoot("?graves=on").graves).toBe(true);
     expect(cityDetailAtBoot("?graves=off").graves).toBe(false);

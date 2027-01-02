@@ -219,6 +219,25 @@ describe("the exact water near the camera", () => {
   });
 });
 
+describe("the grass near the camera", () => {
+  // WHY: `grass-view.ts` is tested without a GPU; these lines sit in a class
+  // that needs one. Without them the grass keeps an old city's colours, grows
+  // over the picture of the real street in AR, or stands still at rest.
+  it("follows the camera over the painted ground, and asks for frames", () => {
+    expect(SOURCE).toMatch(
+      /this\.grass\?\.follow\(\s*this\.camera,\s*this\.isPaintedGroundShown\(\),/,
+    );
+    expect(SOURCE).toMatch(/this\.grass\?\.setTint\(groundTint\);/);
+    expect(SOURCE).toMatch(/this\.grass\?\.setLookWeights\(weights\);/);
+    expect(SOURCE).toMatch(
+      /\} else if \(this\.grassMoves\(\)\) \{\s*this\.keepMoving\(WATER_FRAME_MS\);/,
+    );
+    expect(SOURCE).toMatch(
+      /dispose\(\): void \{[\s\S]*?this\.grass\?\.dispose\(\)/,
+    );
+  });
+});
+
 describe("the details near the camera", () => {
   // WHY: `near-view.ts` is tested without a GPU; these lines sit in a class
   // that needs one. Without the first lane lines are darker than the road at
