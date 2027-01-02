@@ -16,7 +16,6 @@ import {
   schemeLinkValue,
   validateColourScheme,
   type ColourScheme,
-  type ColourSchemeName,
 } from "./colour-schemes.js";
 import { DEFAULT_GROUND_SLOPE_COLOURS } from "./ground-slope-colours.js";
 import { PLATE_COLOUR, relativeLuminance } from "./surface-colours.js";

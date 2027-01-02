@@ -22,7 +22,7 @@ export type Stretch = readonly [from: number, to: number];
 /** A corner of a shape: metres along the road, and left of its middle. */
 export type Spot = readonly [along: number, across: number];
 
-export interface Paint {
+interface Paint {
   readonly rgb: Rgb;
   /** How far it is seen, metres. */
   readonly reachM: number;

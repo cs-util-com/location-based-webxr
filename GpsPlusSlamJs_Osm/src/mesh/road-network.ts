@@ -36,7 +36,7 @@ export interface Junction {
   readonly isRing: boolean;
 }
 
-export interface StreetNode {
+interface StreetNode {
   readonly key: string;
   readonly atM: number;
 }
