@@ -88,8 +88,8 @@ export const TUFT_KIND = {
  * first number on: a camera far from the user must not see the circle end.
  * The page plants anew when the user moves, and draws no tuft farther than 90 m.
  */
-const THIN_M = 250;
-const REACH_M = 350;
+const THIN_M = 200;
+const REACH_M = 300;
 /** The raster that says what ground is where, metres a texel. */
 const TEXEL_M = 0.8;
 /** One tuft at most per cell of this side, metres: two texels. */

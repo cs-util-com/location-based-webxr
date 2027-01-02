@@ -142,7 +142,7 @@ describe("buildMeadowTufts", () => {
     };
     const here = from(0, 0);
     // Near enough for the lawn to lie where the planted circle is still full.
-    const there = from(91.3, -60.7);
+    const there = from(41.3, -30.7);
     // A cell on the very edge may fall to the other side of a texel.
     expect(Math.abs(here.length - there.length)).toBeLessThan(
       here.length * 0.01,
@@ -245,11 +245,11 @@ describe("buildMeadowTufts", () => {
         return away >= from && away < to;
       }).length /
       (to * to - from * from);
-    expect(per(200, 240)).toBeGreaterThan(0.8 * per(0, 200));
-    expect(per(300, 320)).toBeLessThan(0.6 * per(0, 200));
-    expect(per(335, 350)).toBeLessThan(0.15 * per(0, 200));
-    expect(per(350, 900)).toBe(0);
-    expect(per(0, 200)).toBeGreaterThan(0.1);
+    expect(per(150, 200)).toBeGreaterThan(0.8 * per(0, 150));
+    expect(per(250, 270)).toBeLessThan(0.6 * per(0, 150));
+    expect(per(285, 300)).toBeLessThan(0.15 * per(0, 150));
+    expect(per(300, 900)).toBe(0);
+    expect(per(0, 150)).toBeGreaterThan(0.1);
   });
 
   it("gives nothing without ground to plant, at a pole or for bad heights", () => {
