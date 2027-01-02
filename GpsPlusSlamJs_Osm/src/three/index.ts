@@ -90,3 +90,5 @@ export type {
   ForestLayerStats,
 } from "./forest-layer.js";
 export { createForestLayer } from "./forest-layer.js";
+export type { NearModelLayer, NearModelsDrawn } from "./near-model-layer.js";
+export { createNearModelLayer } from "./near-model-layer.js";
