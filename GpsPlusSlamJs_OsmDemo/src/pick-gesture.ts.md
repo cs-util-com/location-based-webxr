@@ -3,17 +3,22 @@
 ## Purpose
 
 Decides whether a pointer release is a pick at all, before `pick.ts` is asked
-what was picked. Three questions with one answer: did it land on the scene's
-drawing surface, was the pointer still, and was it the primary button
-(DEC-R13-8).
+what was picked. Four questions with one answer: did it land on the scene's
+drawing surface, was the pointer still, was it one pointer all the way, and was
+it the primary button.
 
 ## Public API
 
-- `PICK_MOVE_TOLERANCE_PX = 4` — how far the pointer may travel between press
+- `createPickGesture(surface) → { press, move, release }` - what the view uses:
+  it is handed every pointer event, and `release` says whether that one is a
+  pick. Never throws.
+- `TrackedPointer` - `PickPointer` with `pointerId` and `isPrimary`.
+- `PICK_MOVE_TOLERANCE_PX = 4` - how far a mouse may travel between press
   and release and still pick, as a Manhattan sum in CSS pixels.
+- `TOUCH_MOVE_TOLERANCE_PX = 15` - the same for a finger or a pen.
 - `PointerOrigin` — `{ x, y }`, where a `pointerdown` happened.
-- `PickPointer` — `{ button, clientX, clientY, target }`. Deliberately not
-  `PointerEvent`: these four fields are the whole of what the decision reads,
+- `PickPointer` - `{ button, clientX, clientY, pointerType, target }`. Not
+  `PointerEvent`: these fields are the whole of what the decision reads,
   and a test must be able to construct one without a DOM. `target` is compared
   by identity only.
 - `pickOrigin(down, surface) → PointerOrigin | undefined` - the origin of a
@@ -38,6 +43,14 @@ drawing surface, was the pointer still, and was it the primary button
   (`building-view.ts`) and the perf stats panels (the framework's
   `perf-stats-overlay.ts`). A new child that takes pointer events falls
   under this guard: a press or release on it never picks.
+- **A finger has a wider budget than a mouse.** It rolls a few pixels while it
+  taps. With the mouse's 4 px, a tap that slipped by 6 px did nothing. 15 px is
+  what Leaflet allows a tap in the 2D map beside it. Anything that is not
+  `"mouse"` gets it.
+- **The whole path counts, not only its ends.** A drag that comes back to where
+  it began is refused, and so are all fingers of a pinch.
+- **Fingers are not counted.** A release can be lost, and a count would then
+  refuse every later tap. The next first finger (`isPrimary`) starts afresh.
 - **The secondary button never picks** (R13-7, DEC-R13-8). Before this module,
   `building-view.ts` picked on `pointerup` without reading `event.button`, so a
   right-click ordered the NPC _and_ opened the browser's context menu. The
@@ -62,21 +75,17 @@ drawing surface, was the pointer still, and was it the primary button
   the value the view carried inline since W12, and the two axes share the budget
   rather than each getting it. It is a wobble budget, not a drag threshold:
   MapControls has already consumed anything that was really a pan.
-- **The caller clears its origin whatever the answer.** `building-view.ts` sets
-  `downAt = undefined` before consulting this module, so a refused right-click
+- **A release ends the gesture whatever the answer**, so a refused right-click
   cannot leave a stale press for the next release to measure against.
 
 ## Examples
 
 ```ts
-let downAt: PointerOrigin | undefined;
-container.addEventListener("pointerdown", (event) => {
-  downAt = pickOrigin(event, canvas);
-});
+const gesture = createPickGesture(canvas);
+container.addEventListener("pointerdown", (event) => gesture.press(event));
+container.addEventListener("pointermove", (event) => gesture.move(event));
 container.addEventListener("pointerup", (event) => {
-  const from = downAt;
-  downAt = undefined;
-  if (!isPickGesture(from, event, canvas)) return;
+  if (!gesture.release(event)) return;
   onPick(resolvePick(/* … */));
 });
 ```
@@ -90,7 +99,13 @@ drag past the tolerance refused and a wobble at exactly the tolerance accepted;
 both axes summed against one budget; a release with no recorded press refused,
 including when it is also a secondary release; a release on another element
 than the surface, or with no target, refused; `pickOrigin` records a press on
-the surface and nothing for a press elsewhere.
+the surface and nothing for a press elsewhere. `createPickGesture`: a finger
+that rolled 10 px picks; both budgets at and over their limit; a drag that came
+back, and a pinch whichever finger lifts first, refused; a tap after a pinch
+whose end was never seen; one pick per press.
+
+`playwright-tests/map-and-cells.spec.js` has the same with real touch events: a
+drag and a pinch do nothing, a finger that rolls 8 px picks.
 
 `playwright-tests/scene-3d.spec.js` › the right-click case is the end-to-end
 half: a right-click on open ground does not move the agent, while a left-click

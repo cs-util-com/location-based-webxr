@@ -14,43 +14,46 @@ Decides what a click in the 3D view selected (W12). The raycast stays in
 - `ScenePoint` — `{ x, y, z }` in the scene's own frame (`x` east, `y` up, `z`
   **south**). Declared here because this is where it was first needed;
   `route-path.ts` imports the type rather than declaring a second one.
-- `Pick` — `{ kind: "cell", cell }`, `{ kind: "poi", marker }`,
-  `{ kind: "region", region }` or `{ kind: "ground", point }`.
+- `PlacePick` - a spot the agent can be sent to: `{ kind: "ground", point }`, or
+  `{ kind: "building", point }` for a spot on a building or a wall.
+- `Pick` - `{ kind: "cell", cell }`, `{ kind: "poi", marker }`,
+  `{ kind: "region", region, order? }` or a `PlacePick`. `order` is the place
+  clicked in the region.
 - `resolvePick(hits, cellForTriangle) → Pick | undefined` — the nearest hit that
   resolves to something selectable, or the coarsest claim behind it. Never
   throws.
 
-## The precedence chain (DEC-R7b-3a, DEC-R11-17, DEC-R11-21)
+## The precedence chain
 
 Distance is the tie-break **between peers only**:
 
 - **cell / POI** — peers, decided by distance. Precise claims the user aimed at.
-- **ground** — remembered, returned if nothing sharper turned up. **Ordering the
-  agent.**
-- **region** — remembered, returned only when there was no ground hit at all.
-- **a solid object (building or barrier) STOPS the scan** — see below.
+- **region** - remembered, returned if nothing sharper turned up, together with
+  the place clicked in it.
+- **ground** - remembered, returned if there was no region. **Orders the agent.**
+- **a solid object (building or barrier) STOPS the scan** - see below. With no
+  ground in front of it, the spot on it is the place.
 
-**The ground outranks the region, and that is DEC-R11-21 reversing what stage 4
-first shipped.** Finest-claim-wins puts a region above the ground, which is what
-the rest of this chain follows — and against the running demo it made the
-feature unusable: the affordance slabs blanket everything near the user at the
-demo's opening view, so every click resolved to a region and the agent could
-never be ordered anywhere. A region is a flood fill hundreds of metres across,
-where "I clicked in the big translucent area" much more often means "go there".
+**A region does not compete with the ground.** The areas blanket everything near
+the user at the demo's opening view. If a region won alone the agent could never
+be ordered there; if the ground won alone a click on a drawn area would say
+nothing about it. So the answer carries both.
 
-Region selection survives in the 2D map (unchanged) and in 3D wherever the
-ground is not **drawn** — `building-view.ts` keeps a hidden ground plane out of
-the raycast set, which is also what stops that branch being unreachable code.
+- **Where no ground is drawn** there is no place, and the region is only
+  selected: `building-view.ts` keeps a hidden ground plane out of the raycast
+  set.
+- **Only the region ON the ground clicked.** The ray goes on behind the ground
+  and can meet an area in the next valley. A region whose hit lies more than
+  `REGION_DIP_M` (1.5 m of height) under the ground's hit is left out. The limit
+  is not 0, because the slab follows the ground with fewer points and dips under
+  it in places.
 
 ## Invariants & assumptions
 
-- **Buildings are still not selectable — but they are now RAYCAST** (DEC-R11-17).
-  They joined the set as **blockers**: `resolvePick` stops at the first one and
-  never returns it, so a click on a facade resolves to nothing rather than to the
-  ground behind it. That is the original invariant's intent stated positively
-  instead of by omission, and it has a second reason now — a building interior is
-  unreachable since stage 3, so routing there costs the full expansion cap to
-  answer "no route".
+- **Buildings are not selectable, but they are raycast, as blockers**:
+  `resolvePick` stops at the first one and never answers with what is behind it.
+  It answers with the spot on the building. An interior is unreachable, so
+  `agent-route.ts` ends the route at the foot of that spot.
   - Because the scan is nearest-first, the blocker only reaches things BEHIND it:
     a POI pin against a facade and a region slab in front of a building both
     still resolve.
@@ -71,7 +74,7 @@ the raycast set, which is also what stops that branch being unreachable code.
   stay constructible without an ENU frame; the frame lives on the page next to
   the scene anchor and is re-taken on a teleport, so a second copy here would go
   stale exactly when the user moves. `main.ts` converts.
-  - A ground hit with no `point` is skipped rather than defaulted — a destination
+  - A ground or building hit with no `point` is skipped rather than defaulted: a destination
     at the origin would be a confidently wrong place, which this module refuses
     everywhere else too.
 - **An unidentifiable hit is SKIPPED, not fatal** — the click keeps looking
@@ -129,12 +132,13 @@ both directions; unsorted input; empty input; an unidentifiable hit is skipped
 and the search continues; a triangle that maps to no cell; a `null` `faceIndex`;
 the instanced-marker lookup; the region precedence.
 
-The ground block (DEC-R11-17, DEC-R11-21) pins the chain from both ends: a cell
-wins at any distance; **the ground beats a region at any distance**, in both
-orders, with the test naming why the obvious rule is backwards here; a region is
-still selected when there is no ground hit at all; a building in FRONT refuses
-the destination; a building BEHIND does not; a marker or a region in front of a
-building still resolves; and a ground hit without a point is skipped.
+The ground block pins the chain from both ends: a cell wins at any distance; a
+region on the ground answers with the region and the place, also where it dips
+just under the ground; a region behind the hill that was clicked is left out; a
+region is still selected when there is no ground hit at all; a building in FRONT
+answers with the spot on it, a building BEHIND changes nothing; a marker or a
+region in front of a building still resolves; and a ground or building hit
+without a point is skipped.
 
 `playwright-tests/` › "a building stays unpickable, which W12 must not have
 undone" is the end-to-end half of the invariant, and `scene-3d.spec.js` ›

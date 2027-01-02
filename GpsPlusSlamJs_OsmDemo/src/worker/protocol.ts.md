@@ -125,6 +125,9 @@ target }`.
     caller predating the fixed origin is unchanged; nothing predates this call,
     and a route planned in a frame the scene is not drawn in puts the polyline
     where the agent is not.
+  - `planRoute`'s `seenFrom?` marks `to` as a spot on a building or a wall and
+    says where it was seen from; the route then ends at its foot on that side
+    (`agent-route.ts`). Omitted means `to` is the place itself.
 
 ## Examples
 

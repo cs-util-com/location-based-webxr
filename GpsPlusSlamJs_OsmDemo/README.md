@@ -76,14 +76,12 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
    and buildings the scene draws, so **seeing the line go _around_ a city wall
    is the proof** — and a line that goes through one is a visible, reportable
    fact rather than a hidden mis-score.
-   - A click on an affordance cell or a POI marker still selects it; a click on
-     a building selects nothing (it blocks, so the agent is not sent to the
-     ground behind it). **A click on an area orders the agent**:
-     the areas cover much of the ground at a dense site, and while they
-     outranked it the agent could not be ordered at all. An area is drawn as an
-     outline with its hexagon tiles faint inside. A region's
-     details are still one click away on the 2D map, and in 3D with the ground
-     mode set to `none`.
+   - **Every click in the 3D view sends the NPC**, on open ground, an area, an
+     affordance cell, a POI marker or a building. On a building the route ends on
+     the ground at its foot, on the side you look at.
+   - A click on an area, a cell or a marker also shows its details below, the same
+     as in the 2D map. A drag or a pinch does neither.
+   - An area is drawn as an outline with its hexagon tiles faint inside.
    - Wall tops are unreachable by design this round (DEC-R11-10): there is no
      stair or ramp ingress, so an agent that ended up on a wall would mean a
      sub-threshold step had crept in.

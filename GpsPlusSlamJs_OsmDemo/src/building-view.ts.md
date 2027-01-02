@@ -154,10 +154,10 @@ map scored.
     once and reused for every route; freeing it there would make the second route
     draw nothing at all, which three does not report as an error. `dispose()`
     frees it.
-- **The raycast set gained the ground and the buildings in stage 4**
-  (DEC-R11-17). Buildings are still not selectable — `resolvePick` stops at the
-  first one and never returns it — but they must be RAYCAST so a click on a
-  facade does not fall through to the ground behind it. The ground carries
+- **The raycast set holds the ground and the buildings too.** Buildings are not
+  selectable: `resolvePick` stops at the first one and answers with the spot on
+  it. They must be RAYCAST so a click on a facade does not fall through to the
+  ground behind it. The ground carries
   `userData.ground`, and the marker and the membership are one fact rather than
   two: setting the membership without the marker is a silent no-op, which is
   exactly how the first implementation failed (the ray hit the plane, the hit
@@ -172,6 +172,10 @@ map scored.
     cannot say which of its buildings is passable — so a canopy is walkable and
     still swallows the click. Known gap, not an inconsistency to close by making
     canopies solid again.
+- **`onPick(pick, seenFrom)` hands on the camera's position**, in scene
+  coordinates, because only the view knows which side of a building the user
+  looks at. Press, move and release go to one `createPickGesture`
+  ([`pick-gesture.ts`](./pick-gesture.ts.md)), which decides what is a click.
 - **`agentAt()` is where the NEXT order plans from.** Reading the user's
   position for both is what shipped first and made the agent teleport back to
   the start on a second order without moving. `undefined` until the first route

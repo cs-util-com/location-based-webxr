@@ -19,7 +19,7 @@ proof, and a polyline is a far better test artefact than watching a marker move.
   the worker's `planRoute` handler, which holds one index per feature set
   (`worker/obstacle-index-cache.ts`) and answers many clicks from it.
 - `RoutePoint` — `{ position: LatLng, heightM: number }`.
-- `RouteOptions` — `{ frame, field, maxExpansions?, scoreFor? }`.
+- `RouteOptions` - `{ frame, field, maxExpansions?, scoreFor?, onPathAt?, seenFrom? }`.
 - `DEFAULT_ROUTE_EXPANSIONS` = 20 000, module-private (an export nothing
   imports is dead code the gate rejects; it becomes one if a caller ever needs
   to override it by name).
@@ -32,6 +32,22 @@ on a long click. It absorbs **`RangeError` only**: the search documents that as
 its sole throw, so anything else is a fault here or in the inputs and stays loud.
 A bare `catch` cost real time during stage 1, reporting an un-rebuilt library as
 "no route".
+
+## A destination on a building ends at its foot
+
+With `seenFrom` the destination is a spot on something solid, and the route ends
+on the free ground (`insideObstacle` is false) nearest to it.
+
+- **On the side it was seen from.** The nearest free ground of a roof is as often
+  the yard behind the house, which the viewer cannot see.
+- **Never in a closed yard**, unless the agent stands in it: ground of fewer than
+  `OPEN_GROUND_CELLS` (200) cells that can be walked to is passed over. Without
+  this 63 of 300 taps on houses in three city centres found no route, and each of
+  those cost the whole expansion cap. With it, 400 of 400 in four centres did,
+  with 64 ms for the slowest. 50 and 800 cells gave the same routes.
+- **With nothing solid in the spot's own cell, that cell is the goal**, so a
+  marker on open ground is walked to exactly.
+- `FOOT_RINGS` (24, about 150 m) bounds the search. Beyond it there is no route.
 
 ## The cost model (DEC-R13-1, DEC-R13-11 … DEC-R13-13)
 
@@ -135,6 +151,9 @@ if (route !== undefined) drawPolyline(route);
 - Sealed destination → `undefined`; cap reached → `undefined`, not a throw.
 - Heights come from the injected sampler, so the polyline sits on the ground.
 - Unknown ground → no route.
+- A spot on a building ends at its foot: on the viewer's side for both sides,
+  beside the spot on a long facade, past a house that touches the first, past a
+  closed yard (but in it when the agent is), and a spot on free ground stays.
 
 `agent-route.slope.test.ts` — **the guard for a defect every other route test
 was blind to.** All of the above run on ground of a CONSTANT height — mostly

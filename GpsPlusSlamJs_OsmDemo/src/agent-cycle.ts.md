@@ -8,7 +8,10 @@ shows the wait, and reports the two ways it can fail to produce a line
 
 ## Public API
 
-- `createAgentCycle(options) => (to: LatLng, signal: AbortSignal) => Promise<void>`
+- `AgentOrder` - `{ to, seenFrom? }`. `seenFrom` is set when `to` is a spot on a
+  building, a wall or a marker: where it was seen from. It goes to the planner,
+  which ends the route at the foot on that side.
+- `createAgentCycle(options) => (order: AgentOrder, signal: AbortSignal) => Promise<void>`
   that **never rejects**; its caller is a pointer handler, which has nothing to
   catch with. `signal` is aborted when a newer order supersedes this one.
 - `AgentCycleOptions`
@@ -103,6 +106,8 @@ same bearing and the agent walks as far as it can.
   looks like the click was ignored — the agent stops somewhere the user never
   pointed at, with no explanation. Reporting after the draw means the message
   describes something already on screen.
+- **A shortened order drops `seenFrom`**: it ends short of the building, so there
+  is no foot to look for.
 - **"No route" survives.** Clamping makes that refusal rare, not impossible: a
   detour is longer than the crow flies and the cap counts the detour. The two
   messages are distinct and both are tested.
