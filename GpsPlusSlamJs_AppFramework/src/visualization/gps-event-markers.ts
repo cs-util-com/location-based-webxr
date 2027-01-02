@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { getScene, getArWorldGroup } from '../ar/webxr-session';
 import type { LatLong, Vector3 } from 'gps-plus-slam-js';
+import { clamp01 } from '../utils/clamp01';
 import { createLogger } from '../utils/logger';
 import { disposeMeshArray } from './three-dispose';
 import { VIS_COLORS } from './vis-colors';
@@ -147,6 +148,9 @@ export class GpsEventVisualizer {
    * Default `true`: the markers render as before until opted out.
    */
   private markersVisible = true;
+
+  /** Factor on every marker's own opacity, see {@link setOpacityScale}. */
+  private opacityScale = 1;
 
   /**
    * NUE position of every alignment snapshot, in order, with or without a
@@ -357,7 +361,7 @@ export class GpsEventVisualizer {
     const material = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity,
+      opacity: opacity * this.opacityScale,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -380,6 +384,20 @@ export class GpsEventVisualizer {
     for (const mesh of this.rawGpsMarkers) mesh.visible = visible;
     for (const mesh of this.fusedMarkers) mesh.visible = visible;
     for (const mesh of this.snapshotMarkers) mesh.visible = visible;
+  }
+
+  /**
+   * Make the markers added from now on fainter: `scale` (0 to 1, default 1)
+   * multiplies the opacity each marker type has, so their order of emphasis
+   * stays. A value outside the range counts as the nearest end, a non-finite
+   * one as 1.
+   *
+   * Like {@link setSceneSource} it survives {@link clearAll}: whoever sets it
+   * puts it back to 1 when its scene ends, because the singleton is shared
+   * with the replay.
+   */
+  setOpacityScale(scale: number): void {
+    this.opacityScale = Number.isFinite(scale) ? clamp01(scale) : 1;
   }
 
   /**

@@ -181,4 +181,64 @@ describe('GpsCompassCubes', () => {
       expect(spy).toHaveBeenCalledOnce();
     }
   });
+
+  // ---- Opacity ----
+
+  // Why these tests matter: the cubes stand a metre around the viewer, in
+  // front of a camera image. An app may ask for fainter ones; every other app
+  // keeps the solid cubes it has.
+  describe('opacityScale', () => {
+    const meshesOf = (group: THREE.Object3D): THREE.Mesh[] =>
+      group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+    const materialOf = (mesh: THREE.Mesh): THREE.MeshBasicMaterial =>
+      mesh.material as THREE.MeshBasicMaterial;
+
+    it('leaves the cubes solid without it, and with 1 or no number', () => {
+      const all = [
+        compass,
+        createGpsCompassCubes(parent, { opacityScale: 1 }),
+        createGpsCompassCubes(parent, { opacityScale: Number.NaN }),
+      ];
+      for (const mesh of all.flatMap(({ group }) => meshesOf(group))) {
+        expect(materialOf(mesh).transparent).toBe(false);
+        expect(materialOf(mesh).opacity).toBe(1);
+        expect(materialOf(mesh).depthWrite).toBe(true);
+      }
+    });
+
+    it('makes all five cubes see-through, and they hide nothing behind them', () => {
+      const faint = createGpsCompassCubes(parent, { opacityScale: 0.65 });
+
+      const meshes = meshesOf(faint.group);
+      expect(meshes).toHaveLength(5);
+      for (const mesh of meshes) {
+        expect(materialOf(mesh).transparent).toBe(true);
+        expect(materialOf(mesh).opacity).toBe(0.65);
+        expect(materialOf(mesh).depthWrite).toBe(false);
+      }
+    });
+
+    it('draws each letter after its cube, from any angle', () => {
+      // Both are see-through then and sorted by distance: without an order of
+      // its own the letter would change sides as the viewer looks up or down.
+      const faint = createGpsCompassCubes(parent, { opacityScale: 0.65 });
+
+      const labelled = meshesOf(faint.group).filter((m) => m.children.length);
+      expect(labelled).toHaveLength(4);
+      for (const mesh of labelled) {
+        expect(mesh.children[0]!.renderOrder).toBeGreaterThan(mesh.renderOrder);
+      }
+    });
+
+    it('fades the letters with their cubes, as a letter covers more than a cube', () => {
+      const letterOpacities = (group: THREE.Object3D): number[] =>
+        meshesOf(group)
+          .flatMap((mesh) => mesh.children)
+          .map((letter) => (letter as THREE.Sprite).material.opacity);
+
+      const faint = createGpsCompassCubes(parent, { opacityScale: 0.65 });
+      expect(letterOpacities(faint.group)).toEqual([0.65, 0.65, 0.65, 0.65]);
+      expect(letterOpacities(compass.group)).toEqual([1, 1, 1, 1]);
+    });
+  });
 });

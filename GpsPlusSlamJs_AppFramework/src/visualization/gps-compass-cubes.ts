@@ -11,6 +11,7 @@
  */
 
 import * as THREE from 'three';
+import { clamp01 } from '../utils/clamp01';
 import { createTextSprite } from './text-sprite';
 import { disposeObject3D } from './three-dispose';
 import { VIS_COLORS } from './vis-colors';
@@ -27,6 +28,20 @@ export interface GpsCompassCubes {
   /** Remove the group from its parent and dispose resources. */
   dispose(): void;
 }
+
+export interface GpsCompassCubesOptions {
+  /**
+   * Opacity of the cubes and their letters, 0 to 1 (default 1: solid). A
+   * value outside the range counts as the nearest end, a non-finite one as 1.
+   */
+  readonly opacityScale?: number;
+}
+
+/**
+ * Draw order of a letter over a see-through cube. Both are then sorted by
+ * distance, which changes sides as the viewer looks up or down.
+ */
+const LABEL_OVER_FAINT_CUBE_ORDER = 1;
 
 interface CubeSpec {
   name: string;
@@ -71,8 +86,12 @@ const CUBE_SPECS: readonly CubeSpec[] = [
  * Create a static glyph label above a cube via the shared text-sprite helper
  * (64×64 canvas defaults: centered white text on transparent background).
  */
-function createCubeLabel(text: string): THREE.Sprite {
-  const { sprite } = createTextSprite({ text });
+function createCubeLabel(text: string, opacity: number): THREE.Sprite {
+  const { sprite } = createTextSprite({
+    text,
+    renderOrder: opacity < 1 ? LABEL_OVER_FAINT_CUBE_ORDER : 0,
+  });
+  sprite.material.opacity = opacity;
   sprite.name = `label-${text}`;
   // Position above the cube
   sprite.position.set(0, COMPASS_CUBE_SIZE * 1.5, 0);
@@ -85,8 +104,16 @@ function createCubeLabel(text: string): THREE.Sprite {
  *
  * @param parent The Object3D to anchor the compass group to
  *               (typically the CameraFollower).
+ * @param options Optional look, see {@link GpsCompassCubesOptions}.
  */
-export function createGpsCompassCubes(parent: THREE.Object3D): GpsCompassCubes {
+export function createGpsCompassCubes(
+  parent: THREE.Object3D,
+  options: GpsCompassCubesOptions = {}
+): GpsCompassCubes {
+  const { opacityScale = 1 } = options;
+  const opacity = Number.isFinite(opacityScale) ? clamp01(opacityScale) : 1;
+  const isFaint = opacity < 1;
+
   const group = new THREE.Group();
   group.name = 'gps-compass-cubes';
 
@@ -97,13 +124,19 @@ export function createGpsCompassCubes(parent: THREE.Object3D): GpsCompassCubes {
   );
 
   for (const spec of CUBE_SPECS) {
-    const material = new THREE.MeshBasicMaterial({ color: spec.color });
+    const material = new THREE.MeshBasicMaterial({
+      color: spec.color,
+      transparent: isFaint,
+      opacity,
+      // A see-through cube must not hide what is drawn behind it later.
+      depthWrite: !isFaint,
+    });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = spec.name;
     mesh.position.set(...spec.position);
 
     if (spec.label) {
-      mesh.add(createCubeLabel(spec.label));
+      mesh.add(createCubeLabel(spec.label, opacity));
     }
 
     group.add(mesh);

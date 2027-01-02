@@ -93,6 +93,14 @@ export interface OccupancyCubesVisualizerOptions {
    * generous. Non-finite / non-positive = unbounded (legacy). Default 10.
    */
   readonly overCapRadiusM?: number;
+  /**
+   * `renderOrder` of the instanced mesh. Default 0: sorted among the other
+   * see-through objects by the AR origin, wherever the cubes are. Give a
+   * lower value when other see-through overlays share the scene, or cubes
+   * behind one are painted over it. The cubes write depth, so those in front
+   * of an overlay still hide it.
+   */
+  readonly renderOrder?: number;
 }
 
 const DEFAULT_MAX_INSTANCES = 2000;
@@ -146,6 +154,7 @@ export class OccupancyCubesVisualizer {
     );
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.name = MESH_NAME;
+    this.mesh.renderOrder = options.renderOrder ?? 0;
     this.mesh.count = 0;
     this.mesh.frustumCulled = false; // instances spread across the room
     // Instances stay raw WebXR; the mesh node itself converts to the

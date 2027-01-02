@@ -50,6 +50,7 @@ export {
   COMPASS_CUBE_SIZE,
   COMPASS_CUBE_DISTANCE,
   type GpsCompassCubes,
+  type GpsCompassCubesOptions,
   createGpsCompassCubes,
 } from './gps-compass-cubes.js';
 

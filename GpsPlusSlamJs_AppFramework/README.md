@@ -545,8 +545,8 @@ H3-based proximity matching for GPS-anchored points.
   - `OcclusionMesh`: Persistent depth-only occluder built from the occupancy grid, so real geometry hides virtual content. `getTriangles()` hands its surface to a physics engine as `{ positions, indices }`. Its `'view-coverage'` style draws the surface as lines that turn from pale to green by a level per cell.
   - `OccupancyCubesVisualizer` / `pickNearestSubset(...)`: Instanced debug cubes of the occupancy grid.
 - **Markers & overlays**
-  - `GpsEventVisualizer`: Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes and snapshots that arrive then are not built later; the alignment-snapshot positions are still kept.
-  - `createGpsCompassCubes()`: Cardinal direction indicator cubes.
+  - `GpsEventVisualizer`: Three.js spheres for GPS event positions. While `setVisible(false)` is in force no sphere is built, and markers for fixes and snapshots that arrive then are not built later; the alignment-snapshot positions are still kept. `setOpacityScale(scale)` makes the spheres fainter.
+  - `createGpsCompassCubes(parent, { opacityScale? })`: Cardinal direction indicator cubes.
   - `createStandingFigure(options)`: A flat picture of a person that stands in the scene and turns towards the viewer, with poses, fade and shadows.
   - `createTextSprite(options)`: Canvas-backed text sprite.
   - `createCss3dRendererManager()`: CSS3D renderer for HTML-in-3D overlays.

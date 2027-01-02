@@ -60,6 +60,23 @@ describe('OccupancyCubesVisualizer', () => {
     visualizer.dispose();
   });
 
+  // Why: three sorts see-through objects by one point each, for this mesh the
+  // AR origin. Cubes far behind a see-through marker were painted over it
+  // whenever the origin was nearer than the marker; an app that shows both
+  // gives the cubes an earlier place. Without the option nothing changes.
+  it('takes its place in the draw order from the option, 0 without it', () => {
+    const arSpaceNode = new THREE.Group();
+    const plain = new OccupancyCubesVisualizer(arSpaceNode);
+    expect(findMesh(arSpaceNode).renderOrder).toBe(0);
+    plain.dispose();
+
+    const early = new OccupancyCubesVisualizer(arSpaceNode, {
+      renderOrder: -0.5,
+    });
+    expect(findMesh(arSpaceNode).renderOrder).toBe(-0.5);
+    early.dispose();
+  });
+
   it('setVisible toggles the mesh visibility live without clearing it', () => {
     // The mesh-view controller flips this to hide/show cubes without a re-mesh.
     const arSpaceNode = new THREE.Group();

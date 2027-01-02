@@ -23,6 +23,10 @@
   a measured point in one direction, read from its new field `covariance`.
   `measurePoint` now raises both when the rays miss the point by more than the
   assumed aiming error explains.
+- **Fainter debug overlays:** `GpsEventVisualizer.setOpacityScale`, the option
+  `opacityScale` of `createGpsCompassCubes`, and the option `renderOrder` of
+  `OccupancyCubesVisualizer`, which keeps the occupancy cubes from being painted
+  over see-through overlays in front of them. Without them nothing changes.
 
 ### Changed
 

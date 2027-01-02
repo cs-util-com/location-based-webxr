@@ -1072,6 +1072,68 @@ describe('GpsEventVisualizer', () => {
     });
   });
 
+  // Why these tests matter: an app that lays the spheres over a camera image
+  // needs them fainter, while every other app and the replay keep today's
+  // look. The three marker types differ in opacity on purpose (a snapshot
+  // stands out, an accuracy ellipsoid stays faint), so one factor scales all
+  // of them and keeps their order.
+  describe('setOpacityScale', () => {
+    /** The opacities of one fix, one fix with accuracy and one snapshot. */
+    function opacities(): Record<string, number> {
+      visualizer.setZeroRef({ lat: 48.8566, lon: 2.3522 });
+      visualizer.addGpsEvent([10, 5, 20], [1, 2, 3]);
+      visualizer.addGpsEvent([10, 5, 20], [1, 2, 3], {
+        horizontal: 4,
+        vertical: 8,
+      });
+      visualizer.addAlignmentSnapshot([10, 0, 5]);
+      const found: Record<string, number> = {};
+      for (const mesh of [...mockScene.children, ...mockArWorldGroup.children])
+        if (mesh instanceof THREE.Mesh) {
+          const material = mesh.material as THREE.MeshBasicMaterial;
+          expect(material.transparent).toBe(true);
+          expect(material.depthWrite).toBe(false);
+          found[mesh.name] = material.opacity;
+        }
+      return found;
+    }
+
+    it('scales every marker type by the same factor', () => {
+      visualizer.setOpacityScale(0.5);
+
+      const found = opacities();
+      expect(found['raw-gps-0']).toBeCloseTo(0.15);
+      expect(found['fused-0']).toBeCloseTo(0.15);
+      expect(found['raw-gps-1']).toBeCloseTo(0.065);
+      expect(found['alignment-snapshot-0']).toBeCloseTo(0.25);
+    });
+
+    it('keeps the factor over clearAll, which every recording start calls', () => {
+      visualizer.setOpacityScale(0.5);
+      visualizer.clearAll();
+
+      expect(opacities()['fused-0']).toBeCloseTo(0.15);
+    });
+
+    it('is back at the normal look with 1', () => {
+      visualizer.setOpacityScale(0.5);
+      visualizer.setOpacityScale(1);
+
+      expect(opacities()['fused-0']).toBe(0.3);
+    });
+
+    it('takes a factor outside 0 to 1 as the nearest end, and no number as 1', () => {
+      visualizer.setOpacityScale(3);
+      expect(opacities()['fused-0']).toBe(0.3);
+      visualizer.clearAll();
+      visualizer.setOpacityScale(-1);
+      expect(opacities()['fused-0']).toBe(0);
+      visualizer.clearAll();
+      visualizer.setOpacityScale(Number.NaN);
+      expect(opacities()['fused-0']).toBe(0.3);
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // Alignment Snapshot Markers (Issue #1 — feedback session 2026-03-21)
   // ---------------------------------------------------------------------------
