@@ -84,6 +84,37 @@ const action = fc.oneof(
     .map((p) => packagingSucceeded({ ...p, qrAnchors: [] }))
 );
 
+type State = ReturnType<typeof reduce>;
+
+/** Each line is an implication "if A then B", written !A || B. */
+function check(state: State, forSplat: boolean): void {
+  const { main, hint, actions: all } = describeEndPage(state, forSplat);
+  const { packaging, delivered, shared, doubted } = state.sessionExport;
+  const saving = state.photoPositions.phase === 'saving';
+  expect(hint).not.toBe('');
+  for (const one of Object.values(all)) {
+    expect(one.label).not.toBe('');
+    expect(one.text).not.toBe('');
+    expect(!one.busy || one.disabled).toBe(true);
+  }
+  const usable = packaging === 'ready' && !saving;
+  expect(usable || all.show3d.disabled).toBe(true);
+  expect(usable || all.splat.disabled).toBe(true);
+  const mayShare = ['ready', 'failed'].includes(packaging);
+  expect(mayShare || all.share.disabled).toBe(true);
+  // Leaving is never offered where it is refused.
+  const exit = summaryExitDecision(state.sessionExport, saving);
+  expect(exit !== 'block' || all.again.disabled).toBe(true);
+  const safe = shared || (delivered && !doubted);
+  expect([safe, forSplat, main === 'share']).toContain(true);
+}
+
+/** "Packaging N / M" counts up to the last file, never past it. */
+function countsRight(label: string): boolean {
+  const m = /Packaging (\d+) \/ (\d+)/.exec(label);
+  return !m || Number(m[1]) < Number(m[2]);
+}
+
 describe('describeEndPage (properties)', () => {
   it('always offers every action with words, and starts nothing from a zip that is not ready', () => {
     fc.assert(
@@ -95,34 +126,9 @@ describe('describeEndPage (properties)', () => {
           let state = reduce(undefined, init);
           for (const a of actions) {
             state = reduce(state, a);
-            const {
-              main,
-              hint,
-              actions: all,
-            } = describeEndPage(state, forSplat);
-            const { packaging, delivered, shared, doubted } =
-              state.sessionExport;
-            const saving = state.photoPositions.phase === 'saving';
-            expect(hint).not.toBe('');
-            for (const one of Object.values(all)) {
-              expect(one.label).not.toBe('');
-              expect(one.text).not.toBe('');
-              // Each line is an implication "if A then B", written !A || B.
-              expect(!one.busy || one.disabled).toBe(true);
-            }
-            if (packaging !== 'ready' || saving) {
-              expect(all.show3d.disabled && all.splat.disabled).toBe(true);
-            }
-            const mayShare = packaging === 'ready' || packaging === 'failed';
-            expect(mayShare || all.share.disabled).toBe(true);
-            // Leaving is never offered where it is refused.
-            const blocked =
-              summaryExitDecision(state.sessionExport, saving) === 'block';
-            expect(!blocked || all.again.disabled).toBe(true);
-            const safe = shared || (delivered && !doubted);
-            expect(safe || forSplat || main === 'share').toBe(true);
-            const m = /Packaging (\d+) \/ (\d+)/.exec(all.share.label);
-            expect(!m || Number(m[1]) < Number(m[2])).toBe(true);
+            check(state, forSplat);
+            const { share } = describeEndPage(state).actions;
+            expect(countsRight(share.label)).toBe(true);
           }
         }
       ),

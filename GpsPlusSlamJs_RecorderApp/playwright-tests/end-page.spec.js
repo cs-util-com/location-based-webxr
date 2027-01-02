@@ -93,6 +93,48 @@ test('shows the recording in 3D and comes back to the same page @pr', async ({
   });
 });
 
+// Why: the map's own layers lie in the same box. Under them the button that
+// closes the full-size map cannot be seen, and the map covers the whole page.
+test('shows the buttons of the map above its tiles', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.testHooks.recordWalkWithoutAr(4));
+  await expect(show(page)).toBeEnabled();
+  // A walk without AR has no path, and without a path there is no map.
+  await page.evaluate(() => {
+    const path = [
+      { lat: 0.01, lng: 0.02 },
+      { lat: 0.0102, lng: 0.0201 },
+    ];
+    window.testHooks.showSessionSummary({
+      duration: { startTime: 0, endTime: 60_000 },
+      gpsEventCount: 2,
+      refPointCount: 0,
+      imageCount: 0,
+      depthSampleCount: 0,
+      errors: [],
+      qrAnchors: [],
+      firstGps: path[0],
+      lastGps: path[1],
+      totalDistanceMeters: 25,
+      rawGpsPath: path,
+    });
+  });
+  const box = page.locator('#summary-map-container');
+  const layer = (locator) =>
+    locator.evaluate((element) => Number(getComputedStyle(element).zIndex));
+  const tiles = await layer(box.locator('.leaflet-map-pane'));
+  for (const [way, full] of [
+    ['expand', true],
+    ['collapse', false],
+  ]) {
+    const button = page.getByTestId(`btn-map-${way}`);
+    await expect(button).toBeVisible();
+    expect(await layer(button)).toBeGreaterThan(tiles);
+    await button.click();
+    await expect(box).toHaveClass(full ? /is-full/ : /^(?!.*is-full)/);
+  }
+});
+
 // Why: the copy takes the room of a second zip, so it is only made when the
 // person asks for the splat.
 test('hands a normal recording to the splat page on the tap, not before', async ({

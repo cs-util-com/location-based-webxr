@@ -143,9 +143,16 @@ describe('wireEndPage', () => {
     store.dispatch(navigateTo('replay'));
     expect(panel.classList.contains('is-away')).toBe(true);
     expect(panel.hasAttribute('inert')).toBe(true);
+    const wayBack = button('btn-replay-back');
+    expect(wayBack.classList.contains('hidden')).toBe(false);
+    // The browser's own step back, or Back would later lead into the replay.
+    const back = vi.spyOn(window.history, 'back').mockReturnValue();
+    wayBack.click();
+    expect(back).toHaveBeenCalledOnce();
     store.dispatch(navigateTo('summary'));
     expect(panel.classList.contains('is-away')).toBe(false);
     expect(panel.hasAttribute('inert')).toBe(false);
+    expect(wayBack.classList.contains('hidden')).toBe(true);
     expect(document.activeElement).toBe(button('btn-show-3d'));
   });
 

@@ -569,10 +569,6 @@ const endPageActions = createEndPageActions({
     gpsEventVisualizer.clearAll();
   },
   pushReplay: () => pushScreenState('replay'),
-  showWayBack: (shown) =>
-    document
-      .getElementById('btn-replay-back')
-      ?.classList.toggle('hidden', !shown),
   updateStatus,
   leaveFor,
 });
@@ -1294,10 +1290,6 @@ async function main(): Promise<void> {
     onShow3d: () => void endPageActions.showIn3d(),
     onCreateSplat: () => void endPageActions.createSplat(),
   });
-  // The same way as the browser's own Back, so the history stays right.
-  document
-    .getElementById('btn-replay-back')
-    ?.addEventListener('click', () => window.history.back());
 
   wirePhotoPositions();
 

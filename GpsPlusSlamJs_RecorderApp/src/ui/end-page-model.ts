@@ -176,6 +176,14 @@ function showAction(state: EndPageSource, waiting: Waiting): EndAction {
   }
 }
 
+/** Did it leave by Share, or is it known to be whole in its file? Written is
+ *  not enough: it may be in doubt, at Stop or after the positions were added. */
+function isSafe(state: EndPageSource): boolean {
+  const { shared, delivered, doubted } = selectSessionExport(state);
+  const inDoubt = doubted || selectPhotoPositions(state).phase === 'failed';
+  return shared || (delivered && !inDoubt);
+}
+
 /**
  * Share until the zip has left the page or is known to be saved: until then
  * it is the one thing left to do. Then the 3D view; after a scan for a splat
@@ -193,9 +201,7 @@ function mainAction(
     const waits = s.packaging !== 'ready' || scan.status !== 'none';
     if (waits || !splat.disabled) return 'splat';
   }
-  // Written, but not proven whole, at Stop or after the positions were added.
-  const inDoubt = s.doubted || selectPhotoPositions(state).phase === 'failed';
-  return s.shared || (s.delivered && !inDoubt) ? 'show3d' : 'share';
+  return isSafe(state) ? 'show3d' : 'share';
 }
 
 /** The line above the main button: what it waits for, or how safe the

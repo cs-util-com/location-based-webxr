@@ -54,6 +54,7 @@ export function wireEndPage(
   const panel = getRequiredElement('session-summary-panel');
   const list = getRequiredElement('summary-actions');
   const foot = getRequiredElement('summary-main');
+  const wayBack = getRequiredElement('btn-replay-back');
   const hint = getRequiredElement('summary-footnote');
   const buttons = ACTIONS.map((spec) => ({
     ...spec,
@@ -103,6 +104,7 @@ export function wireEndPage(
     if (away === panel.classList.contains('is-away')) return;
     panel.classList.toggle('is-away', away);
     panel.toggleAttribute('inert', away);
+    wayBack.classList.toggle('hidden', !away);
     if (!away) {
       document.getElementById('btn-show-3d')?.focus({ preventScroll: true });
     }
@@ -116,6 +118,8 @@ export function wireEndPage(
     });
   onTap('btn-show-3d', onShow3d);
   onTap('btn-create-splat', onCreateSplat);
+  // The same step as the browser's own Back, so the history stays right.
+  onTap('btn-replay-back', () => window.history.back());
   const unsubscribe = store.subscribe(render);
   return () => {
     unsubscribe();

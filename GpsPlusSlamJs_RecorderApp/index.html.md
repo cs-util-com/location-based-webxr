@@ -130,7 +130,7 @@ The panel has the look of the start screen (class `start`) and the layout of [`s
 | `summary-footnote`      | `p`       | `end-page.ts`        | The line above the main button                                               |
 | `btn-show-3d`           | `button`  | `end-page.ts`        | Plays this recording in 3D                                                   |
 | `btn-create-splat`      | `button`  | `end-page.ts`        | Hands this recording to the splat page                                       |
-| `btn-replay-back`       | `button`  | `main.ts`            | In the HUD: from that 3D view back to the summary; `.hidden` else            |
+| `btn-replay-back`       | `button`  | `end-page.ts`        | In the HUD: from that 3D view back to the summary; `.hidden` else            |
 | `btn-share-session`     | `button`  | `end-page.ts`        | Shares the zip, or retries the packaging (tap bound in `session-summary.ts`) |
 | `btn-view-logs`         | `button`  | `session-summary.ts` | Click opens log panel                                                        |
 | `btn-new-recording`     | `button`  | `end-page.ts`        | Soft reset to the start screen (tap bound in `session-summary.ts`)           |
@@ -275,7 +275,7 @@ Elements that get `.hidden` toggled at runtime:
 | `setup-modal`              | Hidden during AR/recording/replay       | `hud.ts`, `replay-handlers.ts` |
 | `start-page`, its sections | A page of the start screen is open      | `start-screen.ts`              |
 | `ref-point-picker-modal`   | Mark Point button clicked               | `ref-point-picker.ts`          |
-| `btn-replay-back`          | The 3D view was opened from the summary | `main.ts`                      |
+| `btn-replay-back`          | The 3D view was opened from the summary | `end-page.ts`                  |
 
 ---
 

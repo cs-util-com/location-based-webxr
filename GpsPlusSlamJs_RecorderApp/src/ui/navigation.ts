@@ -351,6 +351,7 @@ export function initNavigation(
     const currentStore = getNavigationStore();
     const leavingScreen =
       currentStore?.getState().routing.currentScreen ?? 'setup';
+    const go = (to: AppScreen) => currentStore?.dispatch(navigateTo(to));
 
     if (leavingScreen === 'recording') {
       // Delegate to callback - it handles confirmation dialog,
@@ -362,7 +363,7 @@ export function initNavigation(
     }
 
     if (leavingScreen === 'ar') {
-      currentStore?.dispatch(navigateTo('setup'));
+      go('setup');
       log.info('Back from AR — returning to setup');
       callbacks.onBackToSetup();
       return;
@@ -370,14 +371,14 @@ export function initNavigation(
 
     if (leavingScreen === 'replay') {
       // The step before it is the summary, which is still on the page.
-      currentStore?.dispatch(navigateTo('summary'));
+      go('summary');
       log.info('Back from the 3D view: returning to the summary');
       callbacks.onBackFromReplay();
       return;
     }
 
     if (leavingScreen === 'summary') {
-      currentStore?.dispatch(navigateTo('setup'));
+      go('setup');
       // Clean up the AR history entry so the history stack is clean
       history.replaceState({ screen: 'setup' }, '');
       log.info('Back from summary — returning to setup');

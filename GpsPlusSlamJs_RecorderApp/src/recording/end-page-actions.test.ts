@@ -49,7 +49,6 @@ function setup(zip: Blob | null = ZIP) {
   };
   const begin = vi.fn((): Promise<string | null> => Promise.resolve('id-1'));
   const leaveFor = vi.fn();
-  const showWayBack = vi.fn();
   const actions = createEndPageActions({
     getStore: () => store as unknown as RecorderStore,
     replay,
@@ -57,7 +56,6 @@ function setup(zip: Blob | null = ZIP) {
     keptZipOf: (name) => (name === 'r' ? zip : null),
     clearArScene: note('clear'),
     pushReplay: note('push'),
-    showWayBack,
     updateStatus: vi.fn(),
     leaveFor,
   });
@@ -68,7 +66,6 @@ function setup(zip: Blob | null = ZIP) {
     replay,
     begin,
     leaveFor,
-    showWayBack,
     actions,
     replayState,
   };
@@ -86,11 +83,9 @@ describe('showIn3d', () => {
     // The old markers go first: the replay draws with the same ones.
     expect(t.calls).toEqual(['clear', 'start', 'push']);
     expect(t.replayState()).toBe('idle');
-    expect(t.showWayBack).toHaveBeenLastCalledWith(true);
 
     t.actions.backFrom3d();
     expect(t.calls.at(-1)).toBe('leave');
-    expect(t.showWayBack).toHaveBeenLastCalledWith(false);
     expect(t.store.getState().sessionExport).toBe(before);
   });
 

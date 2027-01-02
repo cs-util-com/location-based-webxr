@@ -35,7 +35,6 @@ interface EndPageActionsDeps {
   readonly clearArScene: () => void;
   /** One step further in the history, so Back leads to this page. */
   readonly pushReplay: () => void;
-  readonly showWayBack: (shown: boolean) => void;
   readonly updateStatus: (text: string) => void;
   /** Go to another page of the site in place of this one. */
   readonly leaveFor: (address: string) => void;
@@ -71,7 +70,6 @@ export function createEndPageActions(deps: EndPageActionsDeps): EndPageActions {
       if (started && stillAt(sessionName)) {
         deps.replay.setIsReplayMode(true);
         dispatch(replayOpened());
-        deps.showWayBack(true);
         deps.pushReplay();
         return;
       }
@@ -82,7 +80,6 @@ export function createEndPageActions(deps: EndPageActionsDeps): EndPageActions {
 
     backFrom3d() {
       deps.replay.leave();
-      deps.showWayBack(false);
       deps.updateStatus('Recording finished');
     },
 

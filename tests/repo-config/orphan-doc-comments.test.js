@@ -206,7 +206,6 @@ const KNOWN_ORPHANS = Object.freeze({
   'GpsPlusSlamJs_OsmDemo/src/picker-places.ts': 1,
   'GpsPlusSlamJs_OsmDemo/src/terrain-cycle.test.ts': 1,
   'GpsPlusSlamJs_RecorderApp/src/ar/ar-session-resources.ts': 1,
-  'GpsPlusSlamJs_RecorderApp/src/ui/session-summary.ts': 1,
 });
 
 describe('doc-comment attachment guard', () => {

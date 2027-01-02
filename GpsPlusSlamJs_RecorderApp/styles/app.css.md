@@ -27,7 +27,7 @@ The structural layout, the overlay stacking, the log panel and the legend colour
 | `.hud-drawer`                                                           | The menu drawer: unfolds by `grid-template-rows` 0fr to 1fr over 220 ms; `contain: inline-size` so it never widens the pill                                  | `hud-overflow-menu.ts`   |
 | `#app:has(> #session-summary-panel:not(.hidden)) > #hud:has(.has-more)` | In debug mode lifts the HUD to z-index 55 over the page after a recording (50), so its menu stays usable there. Else that page covers the HUD and its status | `hud-overflow-menu.ts`   |
 | `#app:has(.hud-pill.has-more) > #session-summary-panel` (`padding-top`) | In debug mode starts that page under the folded pill: `var(--hud-pill-bottom)` (set on `<html>` by the menu) plus 12 px                                      | `hud-overflow-menu.ts`   |
-| `.replay-back`                                                          | "Back" from a recording in 3D to the page after it; on top of the HUD, only in that view                                                                     | `main.ts`                |
+| `.replay-back`                                                          | "Back" from a recording in 3D to the page after it; on top of the HUD, only in that view                                                                     | `end-page.ts`            |
 
 ### Visual rules (class names are JS contracts, colors are safe to restyle)
 
