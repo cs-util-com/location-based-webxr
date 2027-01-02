@@ -33,6 +33,11 @@ WalkRoute`, `{ id, stepless }`). Stepless means no story to play (`story-choice.
     card closing in the frame it opened; required, the compiler names
     every caller that forgets it. A tour with no assets passes `new Set()`.
   - `startWalk(route, order)` - every station waiting.
+  - `keptProgress(progress): KeptProgress | null` - what outlives the page:
+    the stations that no longer wait (`found`, `done`, `skipped`), the
+    finish and what it waits on; no clock. Null while every station waits.
+  - `resumeWalk(route, order, kept)` - the walk from it. A station it does
+    not name waits; a complete tour whose wait fits no station is finished.
   - `applyWalkStep(progress, step): { progress, events }` - one
     `type WalkStep`: `found` (an offered waiting station; the caller
     judged the radius), `focus-distance` (the first distance of a clock

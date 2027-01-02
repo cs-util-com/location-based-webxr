@@ -623,9 +623,10 @@ describe("leaving AR", () => {
         { kind: "found", id: "well" },
         { kind: "skip", id: "tower" },
       ]),
+      kept: true,
     });
     expect(m.text).toBe(
-      "You left AR. Your progress is kept while this page is open.",
+      "You left AR. Your progress is kept on this phone for 12 hours.",
     );
     expect(m.rows).toEqual([
       { id: "gate", title: "The gate", status: "Found" },
@@ -637,6 +638,20 @@ describe("leaving AR", () => {
       kind: "each",
       states: ["found", "here", "skipped", "left"],
     });
+  });
+
+  // Why: a browser may refuse to store anything; the visitor then must not
+  // be told that a reload is safe.
+  it("the away block promises no more than this page's life while the phone keeps nothing", () => {
+    const m = awayModel({
+      stations: TOUR,
+      order: "any",
+      progress: walk("any", done("gate")),
+      kept: false,
+    });
+    expect(m.text).toBe(
+      "You left AR. Your progress is kept while this page is open.",
+    );
   });
 });
 

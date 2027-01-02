@@ -214,6 +214,11 @@ One `figure-memo.ts` serves every stage made here, the story's and the free ones
   the store until the guide's next run) and `walkHasProgress`. `stop()`
   draws the away block on the start page from it (`awayModel`), or
   hides it.
+- `showProgress()` - draws that block now: a tour settled, whose walk the
+  phone may have kept (`walk-keep.ts`).
+- "Start over" (`walk.dom.away.startOver`) asks first (`walk.confirm`), then
+  `walkRestarted`; the stations' media are read ahead again and
+  `walk.onStartedOver` lets the page relabel its start.
 - `walkShown()` - the last render drew the sheet (the guide runs, the
   tour and its walk are known); `ar-entry.ts` passes it to the status as
   `walkRuns` (the tour reads as placed). When it flips, `walk.onShownChange` is called (main: the AR

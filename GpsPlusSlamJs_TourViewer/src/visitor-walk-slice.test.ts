@@ -134,6 +134,9 @@ describe("visitorWalkReducer", () => {
       noGuess: false,
       chosenId: null,
       shownBlocks: {},
+      keepKey: null,
+      kept: false,
+      resumed: false,
     });
     expect(walkOffered(progress(started("any")))).toEqual(["a", "b", "c"]);
     expect(walkOffered(progress(started("fixed")))).toEqual(["a"]);

@@ -216,6 +216,10 @@ control.
   tour on one that can. On a computer-sized screen the same link is also shown
   as a code beside it, "Scan with your phone"; the code follows the window
   when it is widened or narrowed.
+- A walk goes on after a reload: its progress is kept in the browser for 12
+  hours after the last step, for this version of the tour, and the page shows
+  it with "Back to the tour" and "Start over" (which asks first). A changed
+  tour starts fresh.
 - The page is paper-coloured on every device; held sideways, the name and the
   button sit side by side.
 - The tour's archive streams in while the start page shows. A visitor gets no
@@ -502,6 +506,8 @@ Every module has a sidecar `.md` next to it. In `src/`:
 - `creator-setup.ts`: measure, place, finish. The ring uses
   `gps-plus-slam-app-framework/ar/mesh-surface`.
 - `visitor-screen.ts`: the start page and its location request
+- `walk-keep.ts`: a visitor's walk, kept in the browser for 12 hours so that a
+  reload goes on with it
 - `scan-gate.ts` and `viewer-placement.ts`: the visitor's gate and placement
 - `content-placement.ts`: the `tour.json` records and their rendering
 - `tour-flow.ts`: the status line

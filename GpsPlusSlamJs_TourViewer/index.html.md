@@ -732,7 +732,8 @@ is visually hidden (kept for `data-state` and `?debug=1`). The scan
 card's found look is `#scan-card[data-look="found"]` (a check in its
 animation's place). On the start page, `#walk-away` (`walk-away`,
 `walk-away-text`, `walk-away-segments`, `walk-away-rows` with
-`walk-away-row` items) shows the progress after leaving AR, its
+`walk-away-row` items, `walk-start-over`) shows the progress after leaving
+AR or a reload, its
 segments in the prototype's paper colours (`--walk-away-found` #0f766e,
 `--walk-away-left` #ddd6c7, also its rows' border, on rows of
 `--walk-away-row` #fff). The walk's

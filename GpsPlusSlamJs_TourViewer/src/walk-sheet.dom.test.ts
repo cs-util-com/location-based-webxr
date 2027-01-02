@@ -105,6 +105,7 @@ function sheetDom(): WalkSheetDom {
       text: byId("walk-away-text"),
       segments: byId("walk-away-segments"),
       rows: byId("walk-away-rows"),
+      startOver: byId("walk-start-over"),
     },
   };
 }

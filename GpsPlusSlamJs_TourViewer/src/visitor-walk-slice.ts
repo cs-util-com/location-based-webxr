@@ -29,6 +29,10 @@
  * over the page's time by their readers, through `selectUndoableSkip` and
  * `selectNote`; no timer lives here.
  *
+ * A walk outlives its page: `walk-keep.ts` writes it to the phone and reads
+ * it back as the tour opens (`walkOpened`), and the guide's start of the
+ * walk then goes on with it. `walkRestarted` is the visitor's "Start over".
+ *
  * Not recorded: no `visitorWalk/*` action is among the page's persisted
  * prefixes (`tour-viewer-session.ts`), so a dispatch from the store's
  * subscriber does not reorder a recording.
@@ -42,10 +46,12 @@ import { DEFAULT_TOAST_LINGER_MS } from "gps-plus-slam-app-framework/utils/toast
 
 import {
   applyWalkStep,
+  resumeWalk,
   startWalk,
   walkFinished,
   walkOffered,
   walkStatus,
+  type KeptProgress,
   type WalkProgress,
   type WalkRoute,
   type WalkStep,
@@ -120,6 +126,20 @@ export interface VisitorWalkState {
    *  lifetime of `done`): a story's end, a stop and a new AR entry keep
    *  them, a new walk starts without them (`shown-blocks.ts`). */
   readonly shownBlocks: Readonly<Record<string, readonly string[]>>;
+  /** The name the open tour's walk is kept under on the phone
+   *  (`walk-keep.ts`); null: none is kept. */
+  readonly keepKey: string | null;
+  /** The phone holds the walk as it stands: the last write went through. */
+  readonly kept: boolean;
+  /** The walk was read back and no guide has started it yet: its start
+   *  goes on with it instead of starting anew. */
+  readonly resumed: boolean;
+}
+
+/** What is kept of a walk on the phone. */
+export interface KeptWalk extends KeptProgress {
+  readonly chosenId: string | null;
+  readonly shownBlocks: VisitorWalkState["shownBlocks"];
 }
 
 /** The sheet's two states. */
@@ -138,6 +158,9 @@ const initialVisitorWalkState: VisitorWalkState = {
   noGuess: false,
   chosenId: null,
   shownBlocks: {},
+  keepKey: null,
+  kept: false,
+  resumed: false,
 };
 
 /** A new walk (another tour, or the first): everything starts anew. */
@@ -145,6 +168,18 @@ export const walkStarted = createAction<{
   readonly order: TourOrder;
   readonly route: WalkRoute;
 }>("visitorWalk/walkStarted");
+/** A tour opened: the name its walk is kept under, and the walk kept there
+ *  (null: none). */
+export const walkOpened = createAction<{
+  readonly keepKey: string;
+  readonly order: TourOrder;
+  readonly route: WalkRoute;
+  readonly kept: KeptWalk | null;
+}>("visitorWalk/walkOpened");
+/** "Start over": every station of the walk waits again. */
+export const walkRestarted = createAction("visitorWalk/walkRestarted");
+/** Whether the phone took the walk's last write. */
+export const walkKeptSet = createAction<boolean>("visitorWalk/walkKeptSet");
 /** No tour (or no stations): no walk. */
 export const walkCleared = createAction("visitorWalk/walkCleared");
 /** One of the run's transitions (`WalkStep`). */
@@ -226,6 +261,26 @@ function withSheetRules(
   return storyStarts ? closed(kept) : kept;
 }
 
+/** The walk as its tour opens: what the phone kept of it, or none yet. */
+function opened(
+  payload: ReturnType<typeof walkOpened>["payload"],
+): VisitorWalkState {
+  const { keepKey, order, route, kept } = payload;
+  if (kept === null) return { ...initialVisitorWalkState, keepKey };
+  const progress = resumeWalk(route, order, kept);
+  return withOfferRules({
+    ...initialVisitorWalkState,
+    progress,
+    completionSeen: progress.finished,
+    welcomePending: true,
+    chosenId: kept.chosenId,
+    shownBlocks: kept.shownBlocks,
+    keepKey,
+    kept: true,
+    resumed: true,
+  });
+}
+
 /** The list closed: its row arm and its chooser go with it. */
 function closed(state: VisitorWalkState): VisitorWalkState {
   return state.sheet === "peek" && state.rowArmedId === null && !state.chooser
@@ -285,15 +340,36 @@ export function visitorWalkReducer(
   if (walkBatched.match(action)) {
     return action.payload.reduce(visitorWalkReducer, state);
   }
+  if (walkOpened.match(action)) return opened(action.payload);
   if (walkStarted.match(action)) {
+    if (state.resumed) return { ...state, resumed: false };
     return {
       ...initialVisitorWalkState,
+      keepKey: state.keepKey,
       progress: startWalk(action.payload.route, action.payload.order),
     };
   }
-  // Another tour (or none) resets the walk with the guide's other state.
-  if (walkCleared.match(action) || guideTourChanged.match(action)) {
-    return initialVisitorWalkState;
+  if (walkRestarted.match(action)) {
+    const { progress, keepKey } = state;
+    if (progress === null) return state;
+    return {
+      ...initialVisitorWalkState,
+      keepKey,
+      progress: startWalk(progress.stations, progress.order),
+    };
+  }
+  if (walkKeptSet.match(action)) {
+    return state.kept === action.payload
+      ? state
+      : { ...state, kept: action.payload };
+  }
+  if (walkCleared.match(action)) return initialVisitorWalkState;
+  // Another tour resets the walk with the guide's other state; the walk read
+  // back for that tour is its own already.
+  if (guideTourChanged.match(action)) {
+    return state.resumed
+      ? state
+      : { ...initialVisitorWalkState, keepKey: state.keepKey };
   }
   if (walkStepped.match(action)) return stepped(state, action.payload);
   if (blockShown.match(action)) {
@@ -484,6 +560,11 @@ export function walkChoiceOffered(walk: VisitorWalkState): boolean {
 /** The open tour's walk; null: no tour, or none placed yet. */
 export function selectWalkProgress(state: WithWalk): WalkProgress | null {
   return state.visitorWalk.progress;
+}
+
+/** The phone holds the walk as it stands. */
+export function selectWalkKept(state: WithWalk): boolean {
+  return state.visitorWalk.kept;
 }
 
 const NONE_SHOWN: readonly string[] = [];

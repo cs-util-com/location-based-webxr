@@ -290,6 +290,60 @@ export function startWalk(route: WalkRoute, order: TourOrder): WalkProgress {
   };
 }
 
+/** What is kept of a walk while the page is gone: each station that no
+ *  longer waits, and the tour's finish. No clock: the skip clocks run on the
+ *  time of their own visit. */
+export interface KeptProgress {
+  readonly stations: Readonly<Record<string, "found" | "done" | "skipped">>;
+  readonly finished: boolean;
+  readonly finishWaitId: string | null;
+}
+
+/** What to keep of `p`; null while every station waits. */
+export function keptProgress(p: WalkProgress): KeptProgress | null {
+  const moved = p.stations.filter((s) => s.state !== "waiting");
+  if (moved.length === 0) return null;
+  return {
+    stations: Object.fromEntries(
+      moved.map((s) => [
+        s.id,
+        s.skipped ? "skipped" : s.state === "done" ? "done" : "found",
+      ]),
+    ),
+    finished: p.finished,
+    finishWaitId: p.finishWaitId,
+  };
+}
+
+/** The walk `kept` was taken from, on the same route: a station it does not
+ *  name waits. A complete tour waits on the station named, or is finished
+ *  where none fits, so it never stands still. */
+export function resumeWalk(
+  route: WalkRoute,
+  order: TourOrder,
+  kept: KeptProgress,
+): WalkProgress {
+  const fresh = startWalk(route, order);
+  const stations = fresh.stations.map((s): WalkStation => {
+    const was = kept.stations[s.id];
+    if (was === undefined) return s;
+    return {
+      ...s,
+      state: was === "found" ? "found" : "done",
+      skipped: was === "skipped",
+    };
+  });
+  if (stations.some((s) => s.state !== "done")) return { ...fresh, stations };
+  const wait = stations.find((s) => s.id === kept.finishWaitId && !s.skipped);
+  const finished = kept.finished || wait === undefined;
+  return {
+    ...fresh,
+    stations,
+    finished,
+    finishWaitId: finished ? null : wait.id,
+  };
+}
+
 /** Whether the visitor finished the tour (`WalkProgress.finished`). */
 export function walkFinished(p: WalkProgress): boolean {
   return p.finished;

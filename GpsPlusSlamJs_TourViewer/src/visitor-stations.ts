@@ -79,10 +79,12 @@ import { selectManifestStatus } from "./viewer-session-slice.js";
 import { visitorPosition } from "./visitor-position.js";
 import { visitorStartView } from "./visitor-start.js";
 import {
+  selectWalkKept,
   selectWalkProgress,
   selectWalkSheet,
   selectWelcomePending,
   sheetSet,
+  walkRestarted,
   welcomeSet,
 } from "./visitor-walk-slice.js";
 import {
@@ -119,6 +121,10 @@ import {
 
 /** Said once when a visitor comes back into AR with progress. */
 const WELCOME_BACK = "Welcome back - your progress is kept.";
+
+/** Asked before a walk's progress goes. */
+const START_OVER =
+  "Start over? Every station you found or skipped is to find again.";
 
 /** Whether `progress` is the walk of the tour with these stations: a
  *  closed tour's walk stays in the store until the guide's next run. */
@@ -202,6 +208,9 @@ export interface VisitorStations {
   /** The visitor has progress on the open tour:
    *  the start page shows it, and the start reads "Back to the tour". */
   progressKept: () => boolean;
+  /** The open tour's progress on the start page, or nothing there: called
+   *  when a tour settled, whose walk the phone may have kept. */
+  showProgress: () => void;
   /** The walk's sheet shows now: the guide runs. */
   walkShown: () => boolean;
   /** The `?debug=1` lines: the radar's draw time and the frame time; empty without a radar. */
@@ -279,6 +288,11 @@ export function wireVisitorStations(deps: {
     /** The sheet came or went: the AR status re-routes its sentence
      *  (a placement wait gives way to a shown walk). */
     onShownChange?: () => void;
+    /** Asks the visitor before their progress goes; false keeps it. */
+    confirm: (question: string) => boolean;
+    /** The visitor started over: the start no longer says "Back to the
+     *  tour". */
+    onStartedOver: () => void;
     /** The radar and the precision chip; absent: none.
      *  Its canvas is an element: its size is observed. */
     radar?: WalkRadarDom & { readonly canvas: Element };
@@ -765,9 +779,22 @@ export function wireVisitorStations(deps: {
             stations: kept.tour.stations,
             order: kept.tour.order,
             progress: kept.progress,
+            kept: selectWalkKept(arStore.getState()),
           }),
     );
   }
+
+  /** "Start over" on the start page. */
+  function startOver(): void {
+    if (walk === undefined || !walk.confirm(START_OVER)) return;
+    const stationIds = keptWalk()?.progress.stations.map((s) => s.id) ?? [];
+    arStore.dispatch(walkRestarted());
+    // Their media are read ahead again.
+    for (const id of stationIds) prefetch.undone(id);
+    renderAway();
+    walk.onStartedOver();
+  }
+  walk?.dom.away.startOver.addEventListener("click", startOver);
 
   /** A tap on the skip button or the story card's end control: the guide
    *  does the action the tapped control carries. */
@@ -848,6 +875,7 @@ export function wireVisitorStations(deps: {
       renderAway();
     },
     progressKept: () => keptWalk() !== null,
+    showProgress: renderAway,
     walkShown: () => sheetShown,
     debugLines: () => [
       ...(win === null

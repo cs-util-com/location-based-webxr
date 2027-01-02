@@ -66,8 +66,10 @@
  *   the guide has stations to point at and no heading yet this AR entry,
  *   the store's `headingPending` is true and the visitor's status line
  *   asks for a few steps (`visitor-status.ts`); the figure keeps waiting.
- * - **Progress lives as long as the tour stays open** (several AR entries;
- *   saving it across page lives is K3). A different tour starts a new run.
+ * - **Progress lives as long as the tour stays open** (several AR entries),
+ *   and across a reload where the phone kept it (`walk-keep.ts`): the walk
+ *   read back is in the store before the first run starts, which then goes
+ *   on with it. A different tour starts a new run.
  * - **What the radar and the precision chip read**:
  *   the precision kind (`pending | code | gps | weak | none`, the line's
  *   own rules, published to the store only on a change), the camera's
@@ -606,8 +608,9 @@ export function wireStationGuide(deps: StationGuideDeps): StationGuide {
   let runStations: readonly TourStation[] | null = null;
   /** The HUD for this AR session: a resource. */
   let hud: { dispose(): void } | null = null;
-  /** The session ended: a found station's story was cut short and plays
-   *  again on the next session's first tick (the guide's own bookkeeping
+  /** The session ended, or a run starts on a walk read back from the
+   *  phone: a found station's story was cut short and plays again on the
+   *  next tick with a position (the guide's own bookkeeping
    *  of a rule only it applies). */
   let replayFound = false;
   /** When the distance came back while no station is guessed (the no-guess rule's
@@ -824,8 +827,12 @@ export function wireStationGuide(deps: StationGuideDeps): StationGuide {
   function currentRun(): StationRun | null {
     const tour = deps.tour();
     if (tour === null || tour.stations.length === 0) {
-      if (runView !== null) tourChangePending = true;
-      if (walk().progress !== null) change(walkCleared());
+      // Only a walk this guide ran: one read back from the phone waits in
+      // the store for its first run while the stations are held back.
+      if (runView !== null) {
+        tourChangePending = true;
+        if (walk().progress !== null) change(walkCleared());
+      }
       runView = null;
       runStations = null;
       return null;
@@ -844,6 +851,8 @@ export function wireStationGuide(deps: StationGuideDeps): StationGuide {
         }),
       );
       runView = runOver(tour.stations);
+      // A walk read back may hold a story its page's end cut short.
+      replayFound = true;
       noGuessBackAtMs = null;
     }
     return liveRun();

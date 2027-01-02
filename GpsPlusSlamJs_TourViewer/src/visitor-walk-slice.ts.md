@@ -39,11 +39,25 @@ target, with the focus rule `walkFocus` every view reads.
     station guessed: a row's Skip acts on one tap;
   - `noGuess: boolean` - no station is guessed (the guide's
     clock, `walk-no-guess.ts`, decides; `noGuessSet`);
-  - `chosenId: string | null` - the visitor's chosen target.
+  - `chosenId: string | null` - the visitor's chosen target;
+  - `keepKey: string | null`, `kept: boolean` - the name the walk is kept
+    under on the phone (`walk-keep.ts`), and whether the last write went
+    through (`selectWalkKept`);
+  - `resumed: boolean` - the walk was read back and the guide has not
+    started it yet.
+- `type KeptWalk` - what is kept of a walk: `station-run.ts`'s
+  `KeptProgress`, the chosen target and the shown story blocks.
 - Actions (all `visitorWalk/*`):
   - `walkStarted({ order, route })` - a new walk (`route` from
     `walkRoute(stations, assets)`, `assets` the open tour's, anything
-    with `has(id)`; see `station-run.ts.md`): everything else starts anew;
+    with `has(id)`; see `station-run.ts.md`): everything else starts anew.
+    A walk read back (`resumed`) goes on instead;
+  - `walkOpened({ keepKey, order, route, kept })` - a tour opened: the walk
+    the phone kept (`resumeWalk`), with the welcome back armed and a
+    finish already seen, or none yet;
+  - `walkRestarted()` - "Start over": every station waits again. Still a
+    walk, since the guide starts none again for the same tour;
+  - `walkKeptSet(boolean)` - whether the phone took the last write;
   - `walkCleared()` - no tour: the initial state;
   - `walkStepped(step)` - one `WalkStep` through `applyWalkStep`;
   - `skipTaken({ id, atMs })` - the last skip and its note;
@@ -62,7 +76,8 @@ target, with the focus rule `walkFocus` every view reads.
     id) the guide sends null;
   - `walkBatched(actions)` - one guide call's changes, applied in order as
     ONE dispatch;
-  - and the guide slice's `guideTourChanged()` resets it too.
+  - and the guide slice's `guideTourChanged()` resets it too, except a
+    walk read back for that tour.
 - `interface VisitorWalkStore` - what the guide needs of a store
   (`getState`, `dispatch`).
 - `SKIP_UNDO_MS` - the last skip's and the note's window (6 s, the
@@ -102,7 +117,7 @@ target, with the focus rule `walkFocus` every view reads.
   `SKIP_UNDO_MS`) are read over the page's time by their readers
   (`selectUndoableSkip`, `selectNote`); only the settle is an event (`skipSettled`, dispatched once
   when the 6 s have passed, or when the tour moves on).
-- **Not persisted:** `visitorWalk/*` is not among the page's persisted
+- **Not recorded:** `visitorWalk/*` is not among the page's persisted
   prefixes, so the guide's dispatch from inside the store's subscriber
   cannot reorder a recording (lessons-learned: never dispatch a persisted
   action from `store.subscribe`). A recording therefore replays no walk,
@@ -179,6 +194,7 @@ stationId, blockId })` adds one once; it is ignored with no walk.
   `walkStarted`, `walkCleared` and `guideTourChanged` start it empty.
 - `selectShownBlocks(state, stationId)` - that list, or a shared empty
   one.
-- Not persisted (`visitorWalk/*`), as the rest of the walk.
+- Not recorded (`visitorWalk/*`), and kept across a reload, as the rest of
+  the walk.
 - Tests: `visitor-walk-slice.test.ts` "the reached story world blocks
   (B2b)".

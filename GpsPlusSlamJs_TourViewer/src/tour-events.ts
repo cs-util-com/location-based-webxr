@@ -27,6 +27,9 @@ interface VisitorTourViews {
   /** The tour's contact under the error box or the start page's
    *  sentence (`tour-contact.ts`), rendered again for the tour now. */
   readonly renderContact: () => void;
+  /** The walk the phone kept of the tour: its progress and the start's
+   *  label (`visitor-stations.ts` `showProgress`). */
+  readonly renderKeptWalk: () => void;
 }
 
 /** The creator's page: the tour's name in step 3 and the note on what a
@@ -109,6 +112,7 @@ export function wireTourEvents(deps: TourEventsDeps): ArchiveOpenCalls {
             if (tour === null) page.visitorStart.clear();
             else page.visitorStart.present(tour.manifest, tour.loadImage);
             page.renderContact();
+            page.renderKeptWalk();
             page.visitor.tourChanged();
           }
         : (tour) => {

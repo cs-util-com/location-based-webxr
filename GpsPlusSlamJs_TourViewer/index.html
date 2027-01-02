@@ -4262,6 +4262,12 @@
         color: var(--ink-dim);
         font-size: 14px;
       }
+      #walk-start-over {
+        justify-self: start;
+        min-height: 44px;
+        color: var(--ink-dim);
+        font-size: 14px;
+      }
 
       /* ===== The creator's HUD in AR, the owner's H1 (polish round M3) =====
          D-P4: H1 with an action strip. In a creator's session the camera
@@ -4965,6 +4971,14 @@
             aria-hidden="true"
           ></div>
           <ul id="walk-away-rows" data-testid="walk-away-rows"></ul>
+          <button
+            type="button"
+            id="walk-start-over"
+            class="link-button"
+            data-testid="walk-start-over"
+          >
+            Start over
+          </button>
         </section>
       </section>
       <!-- The landing, for a creator: a visitor's way in, the hero, the

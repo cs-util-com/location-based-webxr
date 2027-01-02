@@ -141,6 +141,7 @@ function harness(
           },
           visitor: { tourChanged: record("visitor.tourChanged") },
           renderContact: record("renderContact"),
+          renderKeptWalk: record("renderKeptWalk"),
         }
       : {
           mode,
@@ -384,6 +385,7 @@ describe("a visitor's tour, from open to close", () => {
       "viewerSession/settled",
       "visitorStart.present Old harbour",
       "renderContact",
+      "renderKeptWalk",
       "visitor.tourChanged",
       `setup.presentDraftForTour ${A}`,
       "setup.renderAuthorReadout",
@@ -410,6 +412,7 @@ describe("a visitor's tour, from open to close", () => {
       ...STORE_CLOSE,
       "visitorStart.clear",
       "renderContact",
+      "renderKeptWalk",
       "visitor.tourChanged",
       ...VIEW_CLOSE,
       "viewerSession/failed",

@@ -113,6 +113,8 @@ import { createViewingLog } from "./viewing-log.js";
 import { CAMERA_FRAME_INTERVAL_MS } from "./ar-mode.js";
 import { createQrPerfReport, qrPerfEnabled } from "./qr-perf-report.js";
 import { routeVisitorTap, wireVisitorStations } from "./visitor-stations.js";
+import { wireWalkKeep } from "./walk-keep.js";
+import { pageStorage } from "./page-storage.js";
 import { createVoiceFocus } from "./voice-focus.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 import { createWalkToast } from "./walk-toast.js";
@@ -506,7 +508,16 @@ if (mode === "visitor") {
     characterData: true,
     subtree: true,
   });
-  tourViews = { mode: "visitor", visitorStart, visitor, renderContact };
+  tourViews = {
+    mode: "visitor",
+    visitorStart,
+    visitor,
+    renderContact,
+    renderKeptWalk: () => {
+      stations.showProgress();
+      hooks.renderArEntry();
+    },
+  };
 }
 
 // The setup page's station row and map (polish round M2b, the L5 look):
@@ -1030,6 +1041,15 @@ const walkToast = createWalkToast(
   element("walk-live"),
 );
 
+// A visitor's walk outlives a reload: wired before any tour opens.
+if (mode === "visitor") {
+  wireWalkKeep({
+    store: arStore,
+    storage: pageStorage(),
+    now: () => Date.now(),
+  });
+}
+
 // The visitor's stations and their stories (tour kit plan K4), and the
 // walk's sheet.
 const stations = wireVisitorStations({
@@ -1102,11 +1122,16 @@ const stations = wireVisitorStations({
         text: element("walk-away-text"),
         segments: element("walk-away-segments"),
         rows: element("walk-away-rows"),
+        startOver: element("walk-start-over"),
       },
     },
     toast: walkToast,
     onShownChange: () => {
       hooks.renderArStatus();
+    },
+    confirm: (question) => window.confirm(question),
+    onStartedOver: () => {
+      hooks.renderArEntry();
     },
     // The radar and the precision chip.
     radar: {

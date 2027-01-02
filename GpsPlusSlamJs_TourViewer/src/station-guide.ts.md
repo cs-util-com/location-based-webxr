@@ -123,7 +123,11 @@ activateM)` (each tick, each offered station with a distance: the
   - **Another tour:** `walkStarted` resets the walk (its last skip, note
     and ask with it); no tour, `walkCleared`. The guide slice's
     `guideTourChanged` resets the walk too, and is dispatched before the
-    batch, so the new walk lands after it.
+    batch, so the new walk lands after it. A walk read back from the phone
+    (`walk-keep.ts`) is in the store before the tour's first run: the run
+    goes on with it, and a story its page's end cut short plays again
+    (`replayFound` is set with every new run). Only a walk this guide ran is
+    cleared, so one read back waits while the stations are held back.
   - **What stays in the closure, and why** (the Redux rule): the HUD
     handle (a resource); `last` and the pose cache (derived data, rebuilt
     every tick); `trackedHeading` / `headingReady` (a latch only the guide

@@ -56,7 +56,10 @@ import {
   type CreatorCodesState,
 } from "./creator-codes-slice.js";
 import { visitorGuideReducer } from "./visitor-guide-slice.js";
-import { visitorWalkReducer } from "./visitor-walk-slice.js";
+import {
+  visitorWalkReducer,
+  type VisitorWalkState,
+} from "./visitor-walk-slice.js";
 import { visitorPrefsReducer } from "./visitor-prefs-slice.js";
 import { narrationBoxReducer } from "./narration-box-slice.js";
 import { startQuestionReducer } from "./start-question-slice.js";
@@ -173,6 +176,7 @@ export function createTourViewerStore<
   const documentListener = createListenerMiddleware<{
     tourDocument: TourDocumentState;
     creatorCodes: CreatorCodesState;
+    visitorWalk: VisitorWalkState;
   }>();
   const own = {
     qrDetected: qrDetectedReducer,

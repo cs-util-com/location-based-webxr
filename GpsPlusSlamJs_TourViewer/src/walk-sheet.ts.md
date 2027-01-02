@@ -23,7 +23,8 @@ the peek into the store's `sheetSet`. A thin writer, wired by
   - `render(model | null, { sheet, quick, position, story })` - null hides
     the sheet (the guide does not run).
   - `renderAway(model | null)` - null hides the away block.
-- `WalkSheetDom` - the elements (ids in `index.html.md`).
+- `WalkSheetDom` - the elements (ids in `index.html.md`). The away block's
+  `startOver` is only held here; `visitor-stations.ts` listens to it.
 
 ## Invariants & assumptions
 

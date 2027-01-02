@@ -832,7 +832,7 @@ test("leaving AR shows the progress on the start page; coming back is welcomed",
   const away = page.getByTestId("walk-away");
   await expect(away).toBeVisible();
   await expect(page.getByTestId("walk-away-text")).toHaveText(
-    "You left AR. Your progress is kept while this page is open.",
+    "You left AR. Your progress is kept on this phone for 12 hours.",
   );
   const rows = page.getByTestId("walk-away-row");
   await expect(rows).toHaveCount(4);
@@ -862,6 +862,54 @@ test("leaving AR shows the progress on the start page; coming back is welcomed",
   await waitForTheGuess(page);
   await expect(page.getByTestId("walk-eyebrow")).toHaveText(
     "3 stations to find - nearest",
+  );
+});
+
+test("a reload in the middle of a walk goes on with it, and Start over forgets it", async ({
+  page,
+}) => {
+  // Why this test matters: a phone reloads a page by itself when memory is
+  // short, and the visitor then stood at the third station with nothing
+  // found. The way back must offer itself without AR having run again, and
+  // starting over must hold across the next reload too.
+  await openTheWalk(page);
+  await enterAtTheCode(page);
+  await visit(page, STATIONS[0], 1);
+  await page.reload();
+  const away = page.getByTestId("walk-away");
+  await expect(away).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId("walk-away-row").first()).toContainText(
+    "Found",
+  );
+  const start = page.getByTestId("enter-ar");
+  await expect(start).toHaveText("Back to the tour");
+  await expect(start).toBeEnabled({ timeout: 10000 });
+  await enterAtTheCode(page);
+  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
+    "3 stations to find - nearest",
+  );
+  await start.click(); // in AR: the way out
+
+  // Kept on "Cancel", gone on "OK".
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByTestId("walk-start-over").click();
+  await expect(away).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByTestId("walk-start-over").click();
+  await expect(away).toBeHidden();
+  await expect(start).toHaveText("Start the tour");
+  await page.reload();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-tour-open",
+    "settled",
+    { timeout: 15000 },
+  );
+  await expect(away).toBeHidden();
+  await expect(start).toHaveText("Start the tour");
+  await expect(start).toBeEnabled({ timeout: 10000 });
+  await enterAtTheCode(page);
+  await expect(page.getByTestId("walk-eyebrow")).toHaveText(
+    "4 stations to find - nearest",
   );
 });
 

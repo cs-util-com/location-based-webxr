@@ -203,6 +203,8 @@ export interface WalkSheetDom {
     readonly text: El;
     readonly segments: El;
     readonly rows: El;
+    /** "Start over": asks first, then every station waits again. */
+    readonly startOver: El;
   };
 }
 

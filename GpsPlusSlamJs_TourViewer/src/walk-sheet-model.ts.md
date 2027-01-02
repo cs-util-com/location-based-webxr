@@ -83,9 +83,10 @@ chosen, choosable, mainLabel }` with
     `chosen` (the orange edge); `choosable` (a waiting station of a tour
     with a choice: its title button reads "<title>: <sub>. Guide me
     here", `mainLabel`).
-- `awayModel({ stations, order, progress }): AwayModel` - the start
-  page's block after leaving AR: `text` ("You left AR. Your progress is
-  kept while this page is open."), the same segments and a row per listed
+- `awayModel({ stations, order, progress, kept }): AwayModel` - the start
+  page's block after leaving AR or a reload: `text` ("You left AR. Your
+  progress is kept on this phone for 12 hours.", or "... while this page is
+  open." where the phone keeps nothing), the same segments and a row per listed
   station with its status word.
 - `walkHasProgress(progress | null): boolean` - any station found, done
   or skipped (the away block and "Back to the tour" need one).

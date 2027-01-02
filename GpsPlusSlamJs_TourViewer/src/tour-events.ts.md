@@ -21,8 +21,9 @@ not late-bound hooks.
   `releaseTourMedia`, `confirm(question)` (`window.confirm` on the page)
   and `page`, the mode's own views.
 - `interface VisitorTourViews` - `{ mode: "visitor", visitorStart,
-visitor, renderContact }`: the start page, the visitor screen's line
-  and the contact under the error box.
+visitor, renderContact, renderKeptWalk }`: the start page, the visitor
+  screen's line, the contact under the error box and the progress of a walk
+  the phone kept.
 - `interface CreatorTourViews` - `{ mode: "creator", tourNameField,
 visitorLinkNote, tourKey }`: step 3's tour name, the note on what a
   visitor of the hosted file reads while the tour is not finished, and
@@ -66,7 +67,13 @@ const archive = wireArchiveOpen({
       narration.reset();
     },
     confirm: (question) => window.confirm(question),
-    page: { mode: "visitor", visitorStart, visitor, renderContact },
+    page: {
+      mode: "visitor",
+      visitorStart,
+      visitor,
+      renderContact,
+      renderKeptWalk,
+    },
   }),
 });
 ```

@@ -616,6 +616,8 @@ export function awayModel(input: {
   readonly stations: readonly TourStation[];
   readonly order: TourOrder;
   readonly progress: WalkProgress;
+  /** The phone holds the walk as it stands (`selectWalkKept`). */
+  readonly kept: boolean;
 }): AwayModel {
   const offered = new Set(walkOffered(input.progress));
   const shown = listed(input.stations);
@@ -623,9 +625,10 @@ export function awayModel(input: {
     rowState(input.progress, station.id, null, offered),
   );
   return {
-    // The prototype's "stays on this phone" is false today: progress
-    // lives with the open tour and goes with a reload.
-    text: "You left AR. Your progress is kept while this page is open.",
+    // What is promised is what was written: 12 hours is `WALK_KEEP_MS`.
+    text: input.kept
+      ? "You left AR. Your progress is kept on this phone for 12 hours."
+      : "You left AR. Your progress is kept while this page is open.",
     segments: segmentsOf(states),
     rows: shown.map(({ station, number }, i) => {
       const state = states[i]!;
