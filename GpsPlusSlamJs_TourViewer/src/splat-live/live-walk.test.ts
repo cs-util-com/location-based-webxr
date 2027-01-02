@@ -101,6 +101,32 @@ describe("before the minutes start", () => {
 });
 
 describe("the pieces of a walk", () => {
+  // Why this test matters: a saved splat can be looked at meanwhile, which takes
+  // the picture. The lines must be there again after it, and while the photos of
+  // the next piece are lined up, minutes long, not those of the one before.
+  it("have their lines again once the picture is given back", async () => {
+    let wait = false;
+    const place: PlacePiece = () =>
+      wait ? new Promise(() => {}) : Promise.resolve({ kind: "recorded" });
+    const moreActions = measuredLine([1, 1, -3], [2, 1, -3], 1_700_000_002_000);
+    const { file } = await buildSyntheticRecording({ frames: 48, moreActions });
+    const v = await settled(visit(keptBed(LIVE_DIR), { place }));
+    await v.run.open(new File([file], "walk.zip"));
+    v.run.choose("all");
+    await idle();
+    const again = async () => {
+      v.measure.mockClear();
+      v.run.stepAside();
+      await v.run.comeForward();
+      return v.measure.mock.calls.map(([lines]) => lines.length);
+    };
+    expect(await again()).toEqual([1]);
+    wait = true;
+    await trained(v);
+    expect(v.stood).toHaveLength(3);
+    expect(await again()).toEqual([]);
+  });
+
   // Why this test matters: a line belongs to the one splat that shows its place.
   // In the picture of another piece it would hang in the air, and after a crash
   // the file must still have it.

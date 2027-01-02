@@ -253,6 +253,118 @@ test("the line of the walk plays, is dragged, and works with keys", async ({
   await expect(button(page, "Stop walking")).toBeVisible();
 });
 
+/** A made-up room with a pale wall 5 m ahead, a door and a line measured on it
+ *  and one behind it.
+ *  @param {Page} page */
+const openMeasured = (page) =>
+  page.evaluate(async () => {
+    const helper = "/src/checks/splat-view/tiny-package.ts";
+    const { plyOf, tinyPackage } = await import(/* @vite-ignore */ helper);
+    const line = [
+      Array.from({ length: 31 }, (_, atM) => ({
+        ...{ atM, position: [0, 1.5, -atM / 30], look: [0, 0, -1] },
+      })),
+    ];
+    const grid = Array.from({ length: 41 * 25 }, (_, i) => [
+      ((i % 41) - 20) * 0.2,
+      Math.floor(i / 41) * 0.2 - 0.5,
+    ]);
+    const splats = [
+      ...grid.map(([x, y]) => ({
+        ...{ position: [x, y, -5], scale: [1, 1, 0.1], radiusM: 0.16 },
+        colour: [0.93, 0.92, 0.88],
+      })),
+      ...grid.map(([x, y]) => ({
+        ...{ position: [x, 0, -0.5 - y], scale: [1, 0.1, 1], radiusM: 0.16 },
+        colour: [0.55, 0.45, 0.36],
+      })),
+      ...grid
+        .filter(([x, y]) => x > -0.9 && x < 0 && y > 0 && y < 2)
+        .map(([x, y]) => ({
+          ...{ position: [x, y, -4.9], scale: [1, 1, 0.1], radiusM: 0.13 },
+          colour: [0.3, 0.42, 0.5],
+        })),
+    ];
+    /** @param {string} id @param {number[]} position */
+    const point = (id, position) => ({
+      ...{ id, position, errorM: 0.02, isWeak: false },
+    });
+    /** @param {string} id @param {number[]} a @param {number[]} b
+     *  @param {number} lengthM @param {number} errorM */
+    const measured = (id, a, b, lengthM, errorM) => ({
+      ...{ id, isClosed: false },
+      points: [point(`${id}a`, a), point(`${id}b`, b)],
+      segments: [{ fromId: `${id}a`, toId: `${id}b`, lengthM, errorM }],
+    });
+    const lines = [
+      measured("m1", [-0.9, 0.05, -4.9], [-0.9, 2, -4.9], 1.95, 0.02),
+      measured("m2", [-0.9, 2.1, -4.9], [0, 2.1, -4.9], 0.9, 0.02),
+      measured("m3", [0.4, 1, -7], [2.1, 1, -7], 1.7, 0.04),
+    ];
+    const input = /** @type {HTMLInputElement} */ (
+      document.querySelector('[data-ref="file"]')
+    );
+    const file = await tinyPackage([plyOf(splats)], "gpu", line, { 1: lines });
+    const dt = new DataTransfer();
+    dt.items.add(new File([file], "made-up-splat.zip"));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+  });
+
+/** Above the card and the line of the walk, on the first of the sizes, and the
+ *  part of it with the line behind the wall. */
+const ABOVE = { x: 0, y: 200, width: 393, height: 400 };
+const BEHIND = { x: 225, y: 425, width: 168, height: 30 };
+/** The pixels there in the colour of the measured lines.
+ *  @param {Page} page @param {typeof ABOVE} clip */
+async function linePixels(page, clip) {
+  const png = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const picture = await createImageBitmap(new Blob([bytes]));
+    const { width, height } = picture;
+    const ctx = new OffscreenCanvas(width, height).getContext("2d");
+    if (ctx === null) throw new Error("no 2D context");
+    ctx.drawImage(picture, 0, 0);
+    const { data: px } = ctx.getImageData(0, 0, width, height);
+    let orange = 0;
+    for (let i = 0; i < px.length; i += 4)
+      if (px[i] > 230 && Math.abs(px[i + 1] - 166) < 25 && px[i + 2] < 80)
+        orange++;
+    return orange;
+  }, png);
+}
+
+/**
+ * Why: only a browser has a splat to hide a line behind, and a card that fades.
+ * The switch must take the lines out of the picture and bring them back, also
+ * the one behind the wall, and must cover nothing on any screen.
+ */
+test("the measured lines lie over the splat, and one switch hides them", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(SIZES[0]);
+  await page.goto("/splat/");
+  await expect(button(page, "Open a zip file")).toBeVisible();
+  await openMeasured(page);
+  await phase(page, "view");
+  await uncovered(page);
+  await expect.poll(() => linePixels(page, BEHIND)).toBeGreaterThan(200);
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await apart(page, ["say", "walk"]);
+    await look(page, `measured-${size.width}`);
+  }
+  await page.setViewportSize(SIZES[0]);
+  await page.mouse.click(196, 300);
+  await button(page, "Hide measurements").click();
+  await expect.poll(() => linePixels(page, ABOVE)).toBe(0);
+  await look(page, "measured-hidden");
+  await button(page, "Show measurements").click();
+  await expect.poll(() => linePixels(page, BEHIND)).toBeGreaterThan(200);
+});
+
 /**
  * Why: a page-wide guard holds back what a finger does to a slider until it is
  * sure that it is no swipe. Only a real touch shows that the line still moves.

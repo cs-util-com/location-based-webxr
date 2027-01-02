@@ -18,9 +18,10 @@ back is what that page would save.
 - `plyOf(splats, properties = SPLAT_PROPERTIES) -> ArrayBuffer` - a binary
   little-endian PLY; leaving properties out makes a file that must be
   refused.
-- `tinyPackage(plys, trainer = "gpu", line = null) -> Promise<Blob>` - one finished,
+- `tinyPackage(plys, trainer = "gpu", line = null, measured = {}) -> Promise<Blob>` - one finished,
   good stretch per entry, 30 m each; `null` is a stretch without a splat,
-  `"practice"` makes the placeholder file, and `line` is the walked line.
+  `"practice"` makes the placeholder file, `line` is the walked line, and `measured` the lines measured in a stretch,
+  by its number.
 
 ## Invariants & assumptions
 

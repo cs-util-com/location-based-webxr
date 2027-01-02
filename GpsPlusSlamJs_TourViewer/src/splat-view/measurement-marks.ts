@@ -102,11 +102,12 @@ function textWidth(text: string): number {
 
 function labelOf(text: string, place: Vector3, textColor: string): Flat {
   const canvasWidth = Math.ceil(textWidth(text)) + 60;
-  const { sprite, dispose } = createTextSprite({
+  const label = createTextSprite({
     ...{ text, textColor, canvasWidth, canvasHeight: CANVAS_PX, font: FONT },
     ...{ background: "pill", linearFilters: true, transparent: true },
     ...{ depthWrite: false, renderOrder: 5 },
   });
+  const { sprite } = label;
   sprite.name = text;
   sprite.position.set(...place);
   sprite.center.set(0.5, -LIFT);
@@ -114,7 +115,7 @@ function labelOf(text: string, place: Vector3, textColor: string): Flat {
   if (sprite.material.map !== null)
     sprite.material.map.colorSpace = SRGBColorSpace;
   const width = (LABEL_PX * canvasWidth) / CANVAS_PX;
-  return { sprite, width, height: LABEL_PX, free: dispose };
+  return { sprite, width, height: LABEL_PX, free: () => label.dispose() };
 }
 
 export function createMeasurementMarks(): MeasurementMarks {

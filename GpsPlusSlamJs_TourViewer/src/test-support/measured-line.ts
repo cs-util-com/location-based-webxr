@@ -2,10 +2,7 @@
  * Test-only: one line of 1.87 m as a splat package carries it, and the actions
  * of a recording in which one was measured.
  */
-import {
-  areaClosed,
-  lineFinished,
-} from "gps-plus-slam-app-framework/state/measurements-slice";
+import { lineFinished } from "gps-plus-slam-app-framework/state/measurements-slice";
 import { pointActions } from "gps-plus-slam-app-framework/test-utils/measuring-rays";
 import type { Vector3 } from "gps-plus-slam-app-framework/core";
 

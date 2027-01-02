@@ -42,6 +42,9 @@ progress and a card of words above it.
   (`onSharpen`), "at least" where the first run was ended by hand. It takes no tap in the first 600 ms after it came.
 - **The switch "First / Sharper"** stands there while `canSwitch` (`onSwitch`): a group of two
   buttons, that of the shown splat pressed (`aria-pressed`). A tap on the pressed one does nothing.
+- **"Hide measurements" / "Show measurements"** (`onLines`) stands there while what is shown has
+  measured lines (`hasLines`), for a run and for a saved splat, whose card is otherwise only there with
+  something to say. It fades with the card; its coming and a tap on it bring the card back.
 - The main button takes no tap for as long after it became a file's (SPZ or PLY), "Go on",
   "Good enough" or "Make all", or stopped being one: a file would leave, or a save start, by the second half of a tap.
   So it is with "Save" where "Pause" was: a run ends by itself, also under a thumb on its way.
@@ -74,4 +77,4 @@ progress and a card of words above it.
 ## Tests
 
 `live-page.test.ts` (the start page, the control in each state, the double tap, the card, saving, exporting);
-the rest in the browser run.
+the switch for the measured lines in `live-opening.test.ts`; the rest in the browser run.

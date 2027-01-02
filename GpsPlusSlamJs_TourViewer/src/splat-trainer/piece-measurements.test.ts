@@ -46,7 +46,7 @@ const recordedPose = (second: number): Pose =>
 
 const captures = Array.from({ length: PHOTOS }, (_, i) => ({
   entry: `${String(i)}.jpg`,
-  capturedAt: at(i) as number | null,
+  capturedAt: at(i),
 }));
 const placesOf = (pose: (second: number) => Pose, step = 1) =>
   captures.flatMap(({ entry }, i) =>

@@ -273,6 +273,10 @@ phone's tracking jumped on the way.
   binary PLY layout, or as an SPZ (`01.spz`) in its place, about an
   eighth of the size and the same to the eye, wherever one can be made. Positions are metres in the recording's own frame, y
   up.
+- `measurements`, in the manifest's stretch: the lines and areas measured with the Recorder in this
+  part of the walk, where the splat shows what was measured, with their lengths and errors. Only
+  there where something was measured. It raises no version: a page that does not know it opens the
+  file and passes over it. The files for an editor do not have them.
 - `poses.json`: the camera of every photo that was used, for other
   programs (`src/splat-live/poses-file.ts.md`).
 - A file without splats says so (`placeholder: true`): the practice runs of
@@ -367,6 +371,11 @@ still saves the newest one it showed; that file says that it has no score.
 - **A line of the walk** through all that is finished stands above the control once the run is
   over, and while it is paused with a finished splat: the same as for a saved splat (below). It is
   gone while the page calculates; "Back to start" leads back to the first photo.
+
+- **Lines measured with the Recorder** lie over the splat, each with its length, while it trains and in a
+  saved one. They are drawn over whatever is in front, and move with the photos where these have corrected
+  positions. "Hide measurements" in the card takes them out of the picture; it is only there when
+  something was measured. Of a walk of several splats each shows the lines measured in its part.
 
 - **"Export splat"** beside Save, once the run is over, also early: the splat as one file
   for an editor such as SuperSplat, an SPZ (small) or a PLY (full), named after the

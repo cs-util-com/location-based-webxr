@@ -10,6 +10,8 @@ a level horizon.
 - `createStage(host, { pixelRatio, onChange, onLost }) -> ViewerStage` - puts
   its canvas into `host`. Throws where WebGL 2 is missing.
   - `layer` - `src/splat-view/splat-layer.ts`, already in the scene.
+  - `marks` - `set` and `show` of `src/splat-view/measurement-marks.ts`, already in the
+    scene. The stage keeps them at their size on the screen and disposes them.
   - `graphics` - the graphics card's name as WebGL gives it.
   - `drawnSize()` - the picture's size in the pixels that are drawn, for the log.
   - `resize()`, `narrowFov()`, `halfView()` (the tangents of half the angles),

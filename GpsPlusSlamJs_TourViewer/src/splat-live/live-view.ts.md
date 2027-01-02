@@ -6,7 +6,7 @@ The live page's 3D view, on the viewer's stage and free hands.
 
 ## Public API
 
-- `createLiveView(deps) -> { begin, show, home, repaint, dispose }`; `dispose` ends every `show` that
+- `createLiveView(deps) -> { begin, show, measure, home, repaint, dispose }`; `dispose` ends every `show` that
   waits, and tells that nothing moves any more - throws where no
   picture can be made.
 
@@ -22,6 +22,9 @@ The live page's 3D view, on the viewer's stage and free hands.
   the first one: training waits for that.
 - `home`, also on Escape, goes back to the first photo's place: past a wall there is
   nothing to see that would lead back.
+- `measure(list)` puts the lines measured in the piece into the picture, in the place of those
+  before, and tells the store whether there are any. They stay while the splat is renewed and go at the next
+  `begin`. The store's `linesHidden` hides them.
 - For that moment two splats are in memory.
 - The way to move is the viewer's `glide`: one finger looks and, held still, goes
   ahead; two move sideways and closer. A double tap goes to a thing, and one finger then
@@ -29,5 +32,5 @@ The live page's 3D view, on the viewer's stage and free hands.
 
 ## Tests
 
-`live-view.test.ts` (when it draws, the wait for rest, the older splat's end) on a
+`live-view.test.ts` (when it draws, the wait for rest, the measured lines, the older splat's end) on a
 stage without a picture; the fingers in `free-hands.test.ts`.

@@ -17,11 +17,14 @@ where they are once they left the line.
   walk now), `isAtEnd`, `scaleOf` (the
   metres the line at the bottom spans),
   `shownStretches`, `lookAt`, `goesByItself` (walks, or will after the leap),
-  `heldAt` (the stretches to hold now).
+  `heldAt` (the stretches to hold now), `hasLines` (there are measured lines to show or hide).
 - Actions of a person: `playPressed` (plays, stops, and at the end begins
   again), `slidTo` (any place; one that is 8 m off or more, or not loaded, behind the cover). Both lead back to
   the walk first. Off the walk `freed`, `wayChosen`, `movedFreely`, `wentBack`. `opening` can set `keep`, `opened` a metre to begin at, walking or not (`from`).
-- Actions of the page: `walkedBy` and `steppedOn` (a walk by itself, gliding or
+- `linesSwitched` hides the measured lines and shows them again (`linesHidden`, false at
+  first). It stays so for whatever opens next.
+- Actions of the page: `linesFound` (the splat that is being made, which has no stretches, has
+  measured lines or none; forgotten by `opening`), `walkedBy` and `steppedOn` (a walk by itself, gliding or
   view by view), `seen` (a frame held the stretch), `leapCovered`, `leapEnded`,
   `resumed` (the picture is made anew), `strayedTo` (the metre nearest to
   somebody off the walk).
@@ -65,7 +68,7 @@ store.dispatch(viewerActions.walkedBy(pace * dt)); // every frame
 
 `viewer-slice.test.ts`: opening, walking, seams with room for one and two,
 each kind of gap, pieces that touch, a stop during a leap, the button and the slider,
-off the walk and back, reduced motion, a file without a line, a lost picture.
+off the walk and back, the measured lines, reduced motion, a file without a line, a lost picture.
 `viewer-slice.property.test.ts`: for steps in any order, off the walk and back
 included, the person stays on the walk, crosses gaps by leaps only, and walks on wherever the walk goes
 on; the stretch stood in is the first to be loaded, whatever the lengths.

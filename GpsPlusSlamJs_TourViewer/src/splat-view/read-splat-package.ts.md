@@ -76,6 +76,8 @@ not). After the last two the same `readStretch` can be asked again.
 - **A damaged line costs the line, not the file.** The splats took an hour to
   train and are good; the line only helps to look at them. It is dropped
   whole: with single points left out, a gap would look like a tracking jump.
+- **Damaged `measurements` cost only themselves,** for the same reason. A file without the
+  field opens as before.
 - A name the zip holds twice is refused, never resolved: which entry a
   reader gets would be chance. The manifest's takes the whole file with it,
   a stretch's only that stretch.
@@ -109,7 +111,7 @@ for (const { number } of read.manifest.stretches) {
 `read-splat-package.test.ts`: a package from the page's own writer
 read back byte for byte; no stretch read before it is asked for; every
 manifest field broken once; every refusal kind; a version 0 file; the line,
-and a damaged one; one bad stretch leaving the next readable; a file that
+and a damaged one; the measured lines, a file without and with damaged ones; one bad stretch leaving the next readable; a file that
 goes away after opening, one that was cut off, no room for a stretch, and a
 package in parts.
 `read-spz-package.test.ts`, with the real Spark: an SPZ, a broken one, one that

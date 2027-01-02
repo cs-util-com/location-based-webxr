@@ -61,6 +61,9 @@ frameHeight)` from the framework, unchanged: it already is the
   - `depthSamples` - every depth sample with a well-formed projection
     matrix, pose and point list, packed samples unpacked by the
     framework's action reader.
+  - `measuredActions` - all actions, where something was measured in the recording
+    (`measurementsOfRecording`), for `piece-measurements.ts`; empty for any other, so that
+    they do not stay in memory.
   - `census` - `frames`, `skippedFrames` (photo not in the zip),
     `otherSizeFrames` (photo of another or no recorded size, left out),
     `pathM`, `medianSpacingM`,

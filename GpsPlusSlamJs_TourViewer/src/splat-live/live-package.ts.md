@@ -16,6 +16,8 @@ photos' poses and the run's log.
     - `positionsFile`: the text for `photo-positions/1.json`, where the splat was trained on
       corrected positions: every photo's exact position and the lens, so that whoever gets
       the file has them. Null writes no such entry.
+    - `measurements`: the lines measured in it; the manifest has the field only where there
+      are any.
   - `MissingPiece`: one without a splat, and `why`. The manifest lists it with `splat: null`
     and the reason, so that a viewer shows where the walk has a hole.
   - Of several pieces both texts are joined, each photo or piece as it was.

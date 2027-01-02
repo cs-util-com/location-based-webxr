@@ -39,6 +39,8 @@ leaps behind the cover, the fading of the stretches and their loading.
   metre of the walk goes into the store after each step, so that the stretches
   round the person are held. Back on the walk, the view there fades into the
   walk's; both start from the picture there is.
+- **The measured lines** of a stretch are in the picture while at least half of its splat is,
+  unless the store hides them (`linesHidden`).
 - With reduced motion nothing glides: a new view every 2.5 m, every 2.2 s.
 - A walk by itself starts slowly and slows down where the view turns
   (`paceAt`).

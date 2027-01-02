@@ -42,11 +42,14 @@ What the live page stores of its run, and the check of what comes back.
   it, named after its start's file; the next write stores that form.
 - **Version 2 knew no longer run:** its reader adds `sharper: null`. A page of that version
   that is still open leaves a record of today alone, and says that a newer one made it.
+- **Measured lines** (`source.measurements`) are optional and raise no version: a run from
+  before them has none, and an older page passes over them. Damaged ones are left out by `readStart`;
+  they never cost the splat.
 - `version` stays at the top of the record in every format: an older page knows a newer
   record by nothing else.
 - Everything stays in the browser. The start holds the recording's file name.
 
 ## Tests
 
-`run-keeper.test.ts` (there and back, damaged files); `sharper-kept.test.ts` (the longer
+`run-keeper.test.ts` (there and back, damaged files, the measured lines); `sharper-kept.test.ts` (the longer
 run, records of version 2).

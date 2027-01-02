@@ -18,6 +18,8 @@ package is: the README's "Splat packages".
   may give the splat's `version` (`first` or `sharper`) and `positions`
   (`recorded` or `corrected`). Unknown values are ignored independently.
   The zip may also hold the current run's UTF-8 `run-log.txt`.
+- `PackageStretch.measurements` - the lines and areas measured in the stretch
+  (`package-measurements.ts`), in the frame of the splat; absent without any.
 - `stretchPath(number, kind = "ply") -> string` - `stretches/01.ply` for stretch 1,
   or `.spz`; `SplatFileKind` is the two kinds.
 - `WalkedLine`, `isWalkedLine(value)` - the walked line: unbroken pieces, a
@@ -52,7 +54,8 @@ package is: the README's "Splat packages".
 
 - The types describe a file this app wrote. A file a person picked is
   `unknown` until `read-splat-package.ts` has checked it.
-- A change of a field's meaning or shape needs a new version.
+- A change of a field's meaning or shape needs a new version. A new field that an older page
+  can pass over does not: `measurements` came without one, so older pages still open the file.
   Raising it also decides, in the reader's `packageOf`, how older files read;
   `PackageManifest["version"]` lists the versions that are read.
 - **The line tells where somebody walked,** and which way they looked: a

@@ -103,6 +103,11 @@ dispose() }`. `scan` is the id of the scan of this phone the file is of; it is
   recording, those kept in the browser, or calculated before the training starts. Only
   the calculation shows its stage. Where all fail the recorded ones are used, and the
   log says why. Without `place` nothing stored is looked at.
+- **The lines measured in a piece** are worked out once its photos' positions are settled
+  (`../splat-trainer/piece-measurements.ts`) and are part of its `source`: stored with the run
+  and saved with the splat. The view gets them then, and again when a run comes back or the picture
+  is given back; never those of a piece it does not stand at. With "Only the first" the lines
+  of the other pieces are not in the file, as their splats are not.
 - `files()` and `pack()`: `live-files.ts`. `pack()` always adds `poses.json`, the cameras of the
   photos the worker got, and the positions as `photo-positions/1.json` when a splat was
   trained on corrected ones.
@@ -117,9 +122,9 @@ the session.
 
 `live-sharper.test.ts`: a finished splat that is made sharper, each way it can go wrong, and a reload in between.
 `live-walk.test.ts`: several pieces, on a storage in memory: the question, their turns, a
-failed one, a fault that is no piece's, Save now, a crash in and between them, a full storage, the time, the export.
+failed one, the measured lines of each, a fault that is no piece's, Save now, a crash in and between them, a full storage, the time, the export.
 `live-of-scan.test.ts`: the run of a scan, and that only a whole save lets it go. `live-return.test.ts`: a run of one piece that came back. `live-run.test.ts`: a lost picture, before and while there is a recording, what is saved
 after a failure and at the end, the three taps, the time left, the course from the file
-to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, what goes into
+to the worker, the SPZ and its fallback, the poses, stored positions giving the same job without the stage, the measured lines on corrected positions, what goes into
 the package, and the AR course. The rules it uses are tested in `live-slice`,
 `live-trainer` and `live-package`; the whole in the browser run.
