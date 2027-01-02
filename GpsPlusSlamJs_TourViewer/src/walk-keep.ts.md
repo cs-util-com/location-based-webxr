@@ -60,5 +60,6 @@ wireWalkKeep({
 ## Tests
 
 `walk-keep.test.ts` (two stores over one storage: the page before and after a
-reload; the guide playing a cut-short story again), and
+reload; a storage that is missing, full or holds broken parts; the guide
+playing a cut-short story again), and
 `playwright-tests/visitor-walk.spec.js` "a reload in the middle of a walk".
