@@ -284,7 +284,8 @@ use.
   `fieldTones` and `fieldBoundary`, its meadows in its `meadowTones`
   (`tintLook` passes the same five fields for each look). Absent unless asked, so the Globe and
   the Tour Editor (no tint) build no raster. Tested in `ground-tint.test.ts`
-  ("buildCity's ground tint").
+  ("buildCity's ground tint"). In dry country the colours are dried first
+  (`dry-ground.ts`), and the tint says by how much.
 - `CityOptions.builtUpGround?: boolean` (default false): passed to
   `buildGroundTint` when given; read only with `groundTint: true`. OsmDemo
   asks for it in its painted scheme.

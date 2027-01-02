@@ -19,7 +19,8 @@ one instance.
     until the first `setGroundColour`; `RangeError` otherwise.
   - `neutral()` - the ground's colour without any land use, packed sRGB: the
     applied tint's own neutral, or the last `setGroundColour`, before it the
-    expected ground.
+    expected ground. A tint in looks takes the mixed ground, dried by the tint's
+    `dryness` as its classes were.
   - `showing()` - whether the tint is drawn now.
   - `dispose()` - frees the tint, leaves the ground colour.
 

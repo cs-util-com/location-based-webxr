@@ -43,6 +43,7 @@ import {
   type MeshChunk,
 } from "./chunk-meshes.js";
 import { withoutDoubledFaces } from "./doubled-faces.js";
+import { dryGroundLook, drynessOfWindow } from "./dry-ground.js";
 import { signedArea2, type EnuFrame, type EnuPoint } from "./enu.js";
 import { roofTonesNearby } from "./roof-colours-nearby.js";
 import { roadColour } from "./feature-colours.js";
@@ -701,7 +702,10 @@ function groundTintOf(
   colours: CityColourScheme,
   looks: readonly CityColourScheme[] | undefined,
 ): GroundTint {
-  return buildGroundTint(all, {
+  const dryness = drynessOfWindow(options.window);
+  const tintOf = (scheme: CityColourScheme): GroundTintLook =>
+    dryGroundLook(tintLook(scheme), dryness);
+  const tint = buildGroundTint(all, {
     frame: ground.frame,
     window: options.window,
     ...(options.parcels === undefined ? {} : { parcels: options.parcels }),
@@ -712,9 +716,10 @@ function groundTintOf(
       ? {}
       : { denseTown: options.denseTown }),
     ...(options.shore === undefined ? {} : { shore: options.shore }),
-    ...tintLook(colours),
-    ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
+    ...tintOf(colours),
+    ...(looks === undefined ? {} : { looks: looks.map(tintOf) }),
   });
+  return dryness === 0 ? tint : { ...tint, dryness };
 }
 
 /** The colours of a scheme the ground tint reads. */

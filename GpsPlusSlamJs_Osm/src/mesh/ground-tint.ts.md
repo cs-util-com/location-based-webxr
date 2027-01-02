@@ -248,6 +248,9 @@ tones are fixed counts, so every look's palette indexes the same raster.
   over `residential` and `commercial`: those name a use, not what lies on the
   ground. Every other class stays (`built-up-ground.ts.md`).
 
+- `GroundTint.dryness` is set by `city.ts`, which dries the colours it hands over
+  (`dry-ground.ts.md`); `buildGroundTint` itself knows no climate.
+
 ## The shore
 
 - `BuildGroundTintOptions.shore` (default false): every water texel with land

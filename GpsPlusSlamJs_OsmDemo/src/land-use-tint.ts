@@ -26,7 +26,7 @@
  */
 
 import type * as THREE from "three";
-import type { GroundTint } from "osm-h3";
+import { dryNeutral, type GroundTint } from "osm-h3";
 import {
   applyGroundTint,
   type AppliedGroundTint,
@@ -107,9 +107,12 @@ export function landUseTint(
   // A tint baked in looks fades to a neutral that moves with the blend, so
   // it takes the ground colour and the weights; a fixed tint keeps its own.
   const looked = (): boolean => current?.lookPalettes !== undefined;
+  // ITS CLASSES WERE DRIED for the climate, and the ground among them is too.
+  const lookedGround = (): number =>
+    dryNeutral(groundRgb, current?.dryness ?? 0);
   const applyLooks = (): void => {
     if (applied === undefined || !looked()) return;
-    applied.setNeutral(groundRgb);
+    applied.setNeutral(lookedGround());
     if (lookWeights !== undefined) applied.setLookWeights(lookWeights);
   };
   const untinted = (): number =>
@@ -172,7 +175,7 @@ export function landUseTint(
     },
     neutral() {
       if (applied === undefined) return untinted();
-      return looked() ? groundRgb : (current?.palette[0] ?? groundRgb);
+      return looked() ? lookedGround() : (current?.palette[0] ?? groundRgb);
     },
     showing: () => applied !== undefined && wantedNow(),
     dispose() {

@@ -316,6 +316,7 @@ export {
   GROUND_CLASS_NAMES,
   GROUND_TINT_PALETTE_LENGTH,
 } from "./ground-tint.js";
+export { dryNeutral } from "./dry-ground.js";
 export type { LevelWater } from "./level-water.js";
 export {
   createLevelWater,

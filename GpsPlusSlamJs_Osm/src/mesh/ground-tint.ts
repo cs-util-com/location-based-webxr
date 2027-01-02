@@ -741,6 +741,11 @@ export interface GroundTint {
   /** Present and true when `classes` holds shore marks. */
   readonly hasShore?: true;
   /**
+   * How far the palettes were dried for the climate (`dry-ground.ts`), 0..1;
+   * absent for 0. A page that mixes the neutral itself dries it by this much.
+   */
+  readonly dryness?: number;
+  /**
    * sRGB, `GROUND_TINT_PALETTE_LENGTH` entries in the layout of `classes`:
    * the neutral ground, the classes, the field and meadow tones, and the
    * boundary colour twice.

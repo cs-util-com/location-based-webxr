@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { GroundTint } from "osm-h3";
+import { dryNeutral, type GroundTint } from "osm-h3";
 
 import { landUseTint } from "./land-use-tint.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
@@ -53,6 +53,17 @@ function lookedTint(): GroundTint {
 }
 
 describe("landUseTint with looks", () => {
+  // WHY: the tint's classes are dried for a dry climate when they are built.
+  // The ground among them is mixed here, and a green that stayed would be a
+  // lawn round every sandy field.
+  it("dries the mixed ground as far as the tint was dried", () => {
+    const control = landUseTint(groundMaterial());
+    control.setTint({ ...lookedTint(), dryness: 1 });
+    control.setGroundColour(0xa9b56a);
+    expect(control.neutral()).toBe(dryNeutral(0xa9b56a, 1));
+    expect(control.neutral()).not.toBe(0xa9b56a);
+  });
+
   // WHY: a time-of-day build's tint must follow the blend: the weights set
   // before the tint arrived apply to it, and its neutral (the fade target
   // at the window's edge) follows the mixed ground, or the ground under
