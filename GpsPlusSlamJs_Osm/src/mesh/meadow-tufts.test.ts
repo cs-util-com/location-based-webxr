@@ -182,11 +182,12 @@ describe("buildMeadowTufts", () => {
     );
     const colours = (of: typeof flowers) => new Set(of.map((f) => f.bloom));
     expect(colours(flowers).size).toBeGreaterThan(3);
-    const squares = Map.groupBy(
-      flowers,
-      ({ x, y }) =>
-        `${String(Math.floor(x / 12))},${String(Math.floor(y / 12))}`,
-    );
+    const squares = new Map<string, typeof flowers>();
+    for (const flower of flowers) {
+      const [c, r] = [flower.x, flower.y].map((v) => Math.floor(v / 12));
+      const key = `${String(c)},${String(r)}`;
+      squares.set(key, [...(squares.get(key) ?? []), flower]);
+    }
     const full = [...squares.values()].filter(({ length }) => length >= 6);
     const mean =
       full.reduce((sum, of) => sum + colours(of).size, 0) / full.length;
