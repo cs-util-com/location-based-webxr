@@ -35,6 +35,7 @@ import {
   type CityColourScheme,
 } from "./colour-scheme.js";
 import type { Bbox } from "../spatial/clip.js";
+import type { CityExtras } from "./city-extras.js";
 import {
   chunkMeshes,
   linearChunkColours,
@@ -227,6 +228,12 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * The extras to build into the city itself (`city-extras.ts`): its walls,
+   * roofs, roads and ground. What is seen near the camera only is
+   * `buildCityDetails`'s. Absent: none.
+   */
+  readonly extras?: CityExtras;
 }
 
 /**

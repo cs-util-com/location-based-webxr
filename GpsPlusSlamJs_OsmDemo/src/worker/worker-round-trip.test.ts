@@ -345,6 +345,16 @@ describe("a single city part across the worker boundary", () => {
     const buffers = (of: object) =>
       Object.values(of).map(({ buffer }: { buffer: ArrayBuffer }) => buffer);
     expect(moved({ mesh })).toEqual(buffers(mesh));
+    const models = {
+      corners: new Float32Array(1),
+      places: new Float32Array(2),
+      modelOf: new Uint16Array(1),
+      tints: new Uint8Array(3),
+    };
+    expect(moved({ mesh, models })).toEqual([
+      ...buffers(mesh),
+      ...buffers(models),
+    ]);
     expect(moved({ mesh, graves })).toEqual([
       ...buffers(mesh),
       ...buffers(graves),
