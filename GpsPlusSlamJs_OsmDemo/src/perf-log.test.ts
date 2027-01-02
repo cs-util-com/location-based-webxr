@@ -299,7 +299,7 @@ describe("pickQueryKnobs", () => {
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
           "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2" +
           "&cityShadows=all&cityhaze=m4&streetlight=2&nightbase=1&clouds=live&clouds3d=before&weather=live&roofs=off" +
-          "&markings=off&water=still&cityground=both&details=off&graves=on&lanelines=1&parktrees=1&furniture=off&lookWeights=1&paintevening=1&tagsoft=0.5" +
+          "&markings=off&water=still&cityground=both&details=off&graves=on&with=graves&without=all&grass=a&lanelines=1&parktrees=1&furniture=off&lookWeights=1&paintevening=1&tagsoft=0.5" +
           "&timelapse=60&tiles=off&damping=off&date=2026-06-21&time=21:30",
       ),
     ).toEqual({
@@ -341,6 +341,9 @@ describe("pickQueryKnobs", () => {
       cityground: "both",
       details: "off",
       graves: "on",
+      with: "graves",
+      without: "all",
+      grass: "a",
       lanelines: "1",
       parktrees: "1",
       furniture: "off",

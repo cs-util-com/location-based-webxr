@@ -247,7 +247,13 @@ Read-only link keys, read once at boot and never written back:
   mapped land use paints it, paved, with a pavement along the streets, or both
   (the default).
 - `details=off` draws nothing near the camera only: no lines on sports grounds, no
-  steps, jetties or gravestones. `graves=off` leaves out the stones alone. `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
+  steps, jetties or gravestones, and no extra.
+- `without=<name>,<name>` leaves extra details of the city out and `with=<name>` shows
+  some that are off by default; `all` stands for every one, so `without=all&with=graves`
+  shows the gravestones alone. The names are those of `CITY_EXTRAS` in `osm-h3`; an
+  unknown one is ignored with a warning. So far: `graves`, the gravestones in cemeteries
+  (also `graves=off`).
+- `lanelines=1` adds lane lines, `parktrees=1` trees in parks without any.
 - `grass=a` (a trial) plants blades of grass within 60 m of the camera: short on lawns and
   in parks, high with seed heads and flowers on meadows, straw-coloured in dry lands. They
   sway in the wind, for which a view at rest goes on drawing, and stand still where the

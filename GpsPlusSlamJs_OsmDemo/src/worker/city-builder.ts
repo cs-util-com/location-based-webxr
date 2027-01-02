@@ -373,6 +373,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       request.tagSoftening,
       request.nightStreets === true,
       request.detail?.cityGround,
+      request.detail?.extras,
     ];
     const ownKey = (cell: string): string =>
       JSON.stringify([versionOf(cell), ...inputs]);
@@ -638,6 +639,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       reached.map(versionOf),
       request.water === true,
       request.detail?.cityGround,
+      request.detail?.extras,
     ]);
     if (request.drawn?.ground === key || failedPaint === key) return {};
     try {
@@ -772,7 +774,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       // arrival does not build them all again.
       waits: true,
       drawn: request.drawn?.near,
-      choices: [scheme, detail.graves, detail.laneLines],
+      choices: [scheme, detail.extras, detail.laneLines, detail.grass ?? null],
       build: (job) => buildNear({ ...job, scheme, detail }),
     });
     if (reply === undefined) return {};

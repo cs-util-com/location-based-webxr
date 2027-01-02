@@ -67,7 +67,7 @@ export function buildCityNear(job: CityNearJob): CityDetails {
     colours: lookBuildOf(scheme).colours,
     roadLiftM: groundLift("roads"),
     laneLines: detail.laneLines,
-    graves: detail.graves,
+    extras: detail.extras,
     ...(detail.grass === undefined
       ? {}
       : { grassBox: boxRound({ x, y }, GRASS_BUILT_M) }),
