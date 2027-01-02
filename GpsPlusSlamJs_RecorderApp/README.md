@@ -336,7 +336,7 @@ The code is in [`src/measuring/`](src/measuring/); start with [`wire-measuring.t
 ### Map and markers
 
 - **Live map:** the map button toggles a map that floats below the user in the 3D scene and follows them, turned to the heading. It shows the recorded path and the reference points, earlier ones in green and those of this recording in red. Only the map tiles need a network; recording does not.
-- **GPS markers:** for every GPS event the scene shows a yellow sphere at the raw GPS position and a cyan sphere at the fused position (the AR position under the current alignment). Red spheres mark the best estimate at each alignment update. The spread of yellow against cyan shows at a glance how well the alignment works and which fixes are outliers. In a replay the yellow spheres are scaled to the accuracy of the fix.
+- **GPS markers:** for every GPS event the scene shows a yellow sphere at the raw GPS position and a cyan sphere at the fused position (the AR position under the current alignment). Red spheres mark the best estimate at each alignment update. The spread of yellow against cyan shows at a glance how well the alignment works and which fixes are outliers. While recording, the spheres and the compass markers are faint, so what lies behind them can be read. In a replay the yellow spheres are scaled to the accuracy of the fix.
 - **Other overlays:** captured images as tiles in 3D, occupied voxels from the depth samples, compass markers and performance statistics can be switched under "Show during recording".
 
 ### Recording format

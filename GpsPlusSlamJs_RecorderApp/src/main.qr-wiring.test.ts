@@ -238,6 +238,7 @@ vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
 vi.mock('gps-plus-slam-app-framework/visualization/gps-event-markers', () => ({
   gpsEventVisualizer: {
     setVisible: vi.fn(),
+    setOpacityScale: vi.fn(),
     clearAll: vi.fn(),
     setSceneSource: vi.fn(),
   },

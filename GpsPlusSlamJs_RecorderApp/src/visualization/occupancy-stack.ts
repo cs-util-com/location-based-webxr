@@ -92,6 +92,13 @@ export interface OccupancyStackHandle {
   dispose(): void;
 }
 
+/**
+ * Draw order of the cubes: before every other see-through overlay (0 or
+ * later), or cubes behind a compass cube or a GPS marker are painted over it.
+ * After a replay's accuracy ellipsoids (-1).
+ */
+const CUBES_RENDER_ORDER = -0.5;
+
 /** A visualizer-shaped sink that renders nothing (cubes toggle OFF). */
 const NO_CUBES = { refresh: (): void => {}, clear: (): void => {} };
 
@@ -108,6 +115,7 @@ export function wireOccupancyStack({
   const cubes = showCubes
     ? new OccupancyCubesVisualizer(arWorldGroup, {
         minObservations: occupancy.minConfidence,
+        renderOrder: CUBES_RENDER_ORDER,
       })
     : null;
 

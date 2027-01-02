@@ -337,7 +337,11 @@ vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
   subscribePermissionChanges: vi.fn().mockReturnValue({ unsubscribe: vi.fn() }),
 }));
 vi.mock('gps-plus-slam-app-framework/visualization/gps-event-markers', () => ({
-  gpsEventVisualizer: { setVisible: vi.fn(), clearAll: vi.fn() },
+  gpsEventVisualizer: {
+    setVisible: vi.fn(),
+    setOpacityScale: vi.fn(),
+    clearAll: vi.fn(),
+  },
 }));
 vi.mock(
   'gps-plus-slam-app-framework/visualization/leaflet-map-overlay',
@@ -486,6 +490,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     // recorder setting (occupancy.minConfidence → visualizer.minObservations).
     expect(mockVisualizerCtor).toHaveBeenCalledWith(mockGetArWorldGroup(), {
       minObservations: 3,
+      renderOrder: expect.any(Number),
     });
     expect(mockVisualizerCtor).not.toHaveBeenCalledWith(mockGetScene());
     expect(mockWireOccupancyGridSubscribers).toHaveBeenCalledTimes(1);

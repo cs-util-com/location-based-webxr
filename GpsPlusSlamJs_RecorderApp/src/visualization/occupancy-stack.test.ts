@@ -142,6 +142,9 @@ describe('wireOccupancyStack', () => {
     });
     expect(OccupancyCubesVisualizer).toHaveBeenCalledWith(arWorldGroup, {
       minObservations: 3,
+      // Before every other see-through overlay (they are at 0 or later), so
+      // cubes behind a compass cube or a GPS marker never paint over it.
+      renderOrder: -0.5,
     });
     const opts = wirerOptions();
     expect(opts.grid).toBe(stack.grid);

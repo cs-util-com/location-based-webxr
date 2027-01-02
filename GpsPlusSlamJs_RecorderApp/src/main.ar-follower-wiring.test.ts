@@ -215,7 +215,11 @@ vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
   subscribePermissionChanges: vi.fn().mockReturnValue({ unsubscribe: vi.fn() }),
 }));
 vi.mock('gps-plus-slam-app-framework/visualization/gps-event-markers', () => ({
-  gpsEventVisualizer: { setVisible: vi.fn(), clearAll: vi.fn() },
+  gpsEventVisualizer: {
+    setVisible: vi.fn(),
+    setOpacityScale: vi.fn(),
+    clearAll: vi.fn(),
+  },
 }));
 vi.mock(
   'gps-plus-slam-app-framework/visualization/leaflet-map-overlay',
@@ -337,7 +341,8 @@ describe('Issue 8: CameraFollower wiring in live AR', () => {
 
     expect(mockCreateGpsCompassCubes).toHaveBeenCalledTimes(1);
     expect(mockCreateGpsCompassCubes).toHaveBeenCalledWith(
-      mockFollower.object3D
+      mockFollower.object3D,
+      expect.anything()
     );
   });
 

@@ -17,6 +17,7 @@ Builds the occupancy stack: the framework's `createEnvironmentMesh` (grid + opti
 ## Invariants & assumptions
 
 - **One expression for the shared numbers.** The carve threshold, the occluder's floor and the cube noise floor are all `occupancy.minConfidence`; the camera-move epsilon is `16 · cellSizeM` (one chunk edge) and is set only when a camera-relative window exists (cubes on, or the occluder with `occluderRadiusM > 0`); the refresh throttle is `depth.intervalMs`, with the view coverage at least 1000 ms.
+- **The cubes are drawn before every other see-through overlay** (`renderOrder` -0.5, after a replay's accuracy ellipsoids at -1). three.js sorts the whole cube mesh by one point, usually the AR origin, so at the default order cubes behind a compass cube or a GPS marker were painted over it, depending on where the viewer stood.
 - **Where the options come from is the call site's decision.** Live snapshots them at Enter-AR; replay re-reads `loadRecordingOptions()` per replay so an old recording re-quantizes at the current setting. This module never reads storage.
 - **Publishing the grid stays at the LIVE call site** (`occupancy-grid-provider`): only the live grid feeds the COLMAP export, and the provider is a module-level singleton replay must not clobber.
 - No input validation beyond what the constructors do: the options group arrives already clamped by `recording-options.ts`.

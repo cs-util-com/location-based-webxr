@@ -72,6 +72,15 @@ import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-ex
 const LIVE_FRAME_BLOB_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
+ * Opacity of the GPS spheres and the compass cubes, relative to the
+ * framework's own look. They lie over the camera image: at 0.65 a sphere is
+ * still found at once and a text behind it can be read; at 0.5 the yellow
+ * spheres and the white letters are lost on a bright wall, at 0.8 the letters
+ * still cover what is behind them.
+ */
+const DEBUG_OVERLAY_OPACITY_SCALE = 0.65;
+
+/**
  * The alignment the save-time QR mint places a code through, read live from
  * `state`: the matrix, the zero, the fix count and the GPS extent `tracker`
  * folds, bounded by the device's own movement (its odometry extent).
@@ -171,7 +180,9 @@ export function wireArScene({
   // the cubes were only freed transitively via the follower.
   const follower = resources.cameraFollower;
   scope.wire('Compass cubes', viz.compassCubes, () => {
-    const cubes = createGpsCompassCubes(follower.object3D);
+    const cubes = createGpsCompassCubes(follower.object3D, {
+      opacityScale: DEBUG_OVERLAY_OPACITY_SCALE,
+    });
     return () => cubes.dispose();
   });
 
@@ -241,6 +252,9 @@ export function wireArScene({
   // sphere at all. Live only; replay keeps them visible because clearAll
   // resets the shared singleton's visibility each time it clears.
   gpsEventVisualizer.setVisible(viz.gpsAlignmentMarkers);
+  // Fainter in the live scene only: the replay shares the singleton.
+  gpsEventVisualizer.setOpacityScale(DEBUG_OVERLAY_OPACITY_SCALE);
+  scope.add('GPS marker opacity', () => gpsEventVisualizer.setOpacityScale(1));
 
   // Ref-point views (3D spheres + live-map markers): AR-scoped and wired
   // again at each new recording. Session-scoped views missed imports that

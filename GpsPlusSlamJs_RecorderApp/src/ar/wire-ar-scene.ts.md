@@ -77,6 +77,7 @@ camera follower) construct directly and will propagate a throw to
   `arWorldGroup`, not the scene root, so it rides the alignment matrix like
   the camera does. The camera follower and the survey points are
   deliberately at scene root: both are placed in the GPS world.
+- **GPS spheres and compass cubes are 35 % less opaque** than the framework's own look (`DEBUG_OVERLAY_OPACITY_SCALE`), so the camera image behind them can be read. Live only: the teardown puts the shared marker visualizer back to 1, and a replay looks as before.
 - **Measurements** (`visualization/wire-measurement-display.ts`): always
   wired, in `arContent` when the AR-space correction is on. They stay in view
   when the measuring mode is closed.
@@ -130,7 +131,8 @@ the wiring suites that already pin this behaviour:
 - `main.visualization-toggles-wiring.test.ts` — each `visualization` toggle's
   effect and its read-once-at-Enter-AR semantics; the frame cache is dropped
   even when the tile teardown throws; the revisit stats row only with the
-  revisit correction on, stopped on re-enter.
+  revisit correction on, stopped on re-enter; the faint spheres and cubes, and
+  the spheres back to normal after the teardown.
 - `main.qr-wiring.test.ts`: QR producer wiring and teardown; with the revisit correction on, the QR debug objects and the cyan markers' scene source get its tile hook.
 - `main.map-toggle-wiring.test.ts` — ref-point views' `getMap` seam.
 - `wire-ar-scene.qr-alignment.test.ts`: the QR block's alignment read gives

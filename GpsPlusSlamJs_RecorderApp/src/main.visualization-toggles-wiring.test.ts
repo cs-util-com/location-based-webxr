@@ -105,6 +105,7 @@ const {
     mockCreateGpsCompassCubes: vi.fn(),
     mockGpsEventVisualizer: {
       setVisible: vi.fn(),
+      setOpacityScale: vi.fn(),
       clearAll: vi.fn(),
       getCounts: vi.fn().mockReturnValue({ raw: 0, fused: 0, snapshots: 0 }),
       setZeroRef: vi.fn(),
@@ -603,6 +604,33 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
       await handleEnterARForTesting();
 
       expect(mockGpsEventVisualizer.setVisible).toHaveBeenCalledWith(true);
+    });
+  });
+
+  // Why: the spheres and cubes lie over the camera image, and the person has
+  // to read what is behind them. Both are equally faint, and the shared
+  // visualizer is normal again once the AR scene ends, or a replay opened in
+  // the same page would be faint too.
+  describe('faint debug overlays', () => {
+    it('draws the GPS markers and the compass cubes 35 % less opaque', async () => {
+      await handleEnterARForTesting();
+
+      expect(mockGpsEventVisualizer.setOpacityScale.mock.calls).toEqual([
+        [0.65],
+      ]);
+      expect(mockCreateGpsCompassCubes).toHaveBeenCalledWith(
+        expect.anything(),
+        { opacityScale: 0.65 }
+      );
+    });
+
+    it('puts the markers back to normal when the AR scene is torn down', async () => {
+      await handleEnterARForTesting();
+      resetMainState();
+
+      expect(mockGpsEventVisualizer.setOpacityScale).toHaveBeenLastCalledWith(
+        1
+      );
     });
   });
 
