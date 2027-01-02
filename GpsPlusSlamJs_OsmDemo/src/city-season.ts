@@ -134,7 +134,7 @@ export function createCitySeason(options: CitySeasonOptions): CitySeason {
   };
 
   return {
-    applyToGround: look.applyToGround,
+    ...look,
     setOrigin(next) {
       origin = { lat: next.lat, lng: next.lng };
     },
@@ -143,8 +143,5 @@ export function createCitySeason(options: CitySeasonOptions): CitySeason {
       look.setEye(eye);
       look.applyTo(scene);
     },
-    onTile: look.onTile,
-    matchGlobe: look.matchGlobe,
-    setEnabled: look.setEnabled,
   };
 }

@@ -24,7 +24,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
   mix, or for a chunk without looks, `colors` as before.
 - `treeObjects(placements, { form? })` → one `InstancedMesh` per tree variant present
   (`packInstances` groups and reflects ENU to scene), on shared geometry and
-  material, each flagged `userData.sharedResources`, each instance coloured
+  material, each flagged `userData.sharedResources` and named by
+  `userData.treeVariant`, each instance coloured
   through `instanceColor` from the placement sRGB colour (converted with
   `SRGBColorSpace`). Empty in, empty out. `form: "trunk"` draws the
   trunk-and-crown option instead (`trunk-trees.ts`: four meshes per variant,

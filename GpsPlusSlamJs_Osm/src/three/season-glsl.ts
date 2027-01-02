@@ -46,7 +46,7 @@ vec3 seasonLeafColour( vec3 tone, float own, float leafy, float blooms, float he
   float red = smoothstep( 1.0 - seasonLeaves.z - 0.12, 1.0 - seasonLeaves.z + 0.12, kind );
   vec3 yellow = mix( vec3( 0.47, 0.34, 0.07 ), vec3( 0.55, 0.27, 0.05 ), fract( own * 11.3 ) );
   vec3 rust = mix( vec3( 0.42, 0.14, 0.045 ), vec3( 0.3, 0.13, 0.06 ), fract( own * 17.9 ) );
-  vec3 autumn = mix( yellow, rust, red ) * ( 0.45 + 2.3 * bright );
+  vec3 autumn = mix( yellow, rust, red ) * ( 0.8 + 2.6 * bright );
   tone = mix( tone, autumn, 0.9 * turned * turns );
   // Winter without snow: full crowns in a quiet olive, no bare twigs.
   vec3 quiet = mix( vec3( 0.135, 0.125, 0.062 ), vec3( 0.16, 0.115, 0.07 ), kind ) * ( 0.6 + 2.2 * bright );
@@ -118,10 +118,10 @@ float seasonLies( float heightM, float uneven ) {
 bool seasonWhite( float heightM ) {
   return seasonSnow.x > 0.0 && ( seasonSnow.y > 0.0 || heightM > seasonHeights.y - 380.0 );
 }
-const vec3 SEASON_WHITE = vec3( 0.8, 0.84, 0.9 );
+const vec3 SEASON_WHITE = vec3( 0.93, 0.95, 0.985 );
 /** Snow on a crown: a cap with a ragged edge, whole on the crowns of leaf trees. */
 float seasonCap( vec3 tree, float up, float ragged ) {
-  float reach = mix( 0.62, 0.42, tree.y );
+  float reach = mix( 0.5, 0.4, tree.y );
   float at = 0.62 * tree.x + 0.38 * ( up * 0.5 + 0.5 ) + 0.16 * ( ragged - 0.5 );
   return smoothstep( reach - 0.07, reach + 0.1, at );
 }`;

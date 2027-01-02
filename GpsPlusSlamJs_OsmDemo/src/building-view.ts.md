@@ -589,7 +589,10 @@ the page, the last two only for a link that asks: the view gives the first
 the camera's height and the ground's light each frame, and hands the second the drawn city
 and the sun's height. The third gets the sun's and the camera's height and every
 new lit material before the haze does, and both lights are off between `suspend()` and
-`resume()`. `dispose()` frees all three, once the globe is gone. `hazeAlongView` builds
+`resume()`. `dispose()` frees all three, once the globe is gone. `season`
+(`city-season.ts`) patches the ground's material before its land-use tint and
+gets the scene, the camera and the ground's height before each frame; it is off
+between `suspend()` and `resume()` too. `hazeAlongView` builds
 the rig's haze able to take the mean air density along the line of sight
 (`AtmosphereRigOptions.hazeAlongView`), switched off in the view's own
 frames; the world view switches it on for the frames under the globe's

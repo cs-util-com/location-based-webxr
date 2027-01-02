@@ -324,6 +324,14 @@ drynessAt({ lat: 51.51, lng: -0.13 }); // 0: a lawn is green without water
 - The climates come from a published raster under the BSD 3-Clause License. An
   app that bundles this package passes on its `THIRD-PARTY-NOTICES.txt`.
 
+## The time of year
+
+`seasonAt` in `osm-h3/three` says for a date, a place and its height how far the
+leaves have turned and where snow lies; `createSeasonLook` shows it on a drawn
+city, its woods and the land around, without a draw call or a texture more. See
+[`season-rules.ts.md`](./src/season/season-rules.ts.md) for the rules and
+[`season-look.ts.md`](./src/three/season-look.ts.md) for the steps.
+
 ## Forests: tiles and their renderer
 
 Trees are generated per zoom-16 tile, off the main thread, and drawn by one

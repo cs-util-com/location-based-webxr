@@ -28,6 +28,8 @@ the globe is wanted or a link will want it for certain.
   globe has no fog.
 - `nightBase` ([`night-base.ts`](./night-base.ts.md)), on a page that tries it: its
   tone curve goes onto every tile, as onto the city.
+- `season` ([`city-season.ts`](./city-season.ts.md)), unless the link leaves it out:
+  it hears of every loaded tile and gets the matrix from the globe's world.
 - `WorldGlobe`: `frame(distanceM, shown, level)` (`WorldLevel`: without heights,
   with the land, with the city), `loaded()` (the globe's coarsest pictures cover
   the view; the terrain under the place is there and at rest; it is drawn

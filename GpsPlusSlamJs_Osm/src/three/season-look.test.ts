@@ -8,6 +8,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
+import { enuFrameAt } from "../mesh/enu.js";
+import { buildForestTile, forestTilesAround } from "../mesh/forest-tiles.js";
+import { createForestRenderer } from "./forest-renderer.js";
 import { seasonAt } from "../season/season-rules.js";
 import { SEASON_LEAF_ATTRIBUTE, SEASON_PERIOD_M } from "./season-glsl.js";
 import {
@@ -81,6 +84,60 @@ describe("createSeasonLook", () => {
       }
       expect(surfaces.sort()).toEqual(["0", "1", "2", "3", "4"]);
     }
+  });
+
+  it("finds its places in the far woods' own shader", () => {
+    // Why: that shader is no three.js one; its text is this package's, and a
+    // change there has to keep the two lines the look hangs on.
+    const { patches, patchWith } = recorder();
+    const look = createSeasonLook(patchWith);
+    const wood = { lat: 50, lng: 10 };
+    const parent = new THREE.Scene();
+    const forest = createForestRenderer({ parent, frame: enuFrameAt(wood) });
+    const [key = ""] = forestTilesAround(wood, 1);
+    const corner = (north: number, east: number) => ({
+      lat: wood.lat + north * 0.02,
+      lng: wood.lng + east * 0.02,
+    });
+    const built = buildForestTile(key, {
+      features: [
+        {
+          type: "way",
+          id: 1,
+          tags: { landuse: "forest" },
+          geometry: [
+            corner(-1, -1),
+            corner(-1, 1),
+            corner(1, 1),
+            corner(1, -1),
+            corner(-1, -1),
+          ],
+        },
+      ],
+      heightAt: () => 200,
+      loadedCells: { has: () => true },
+    });
+    if (built.status !== "ok") throw new Error(built.status);
+    forest.addTile(built.tile);
+    forest.stats();
+    look.applyTo(parent);
+    const far = [...patches].filter(
+      ([material]) => material instanceof THREE.ShaderMaterial,
+    );
+    expect(far.length).toBeGreaterThan(0);
+    for (const [material, [patch]] of far) {
+      const { vertexShader, fragmentShader } = material as THREE.ShaderMaterial;
+      const shader = {
+        vertexShader,
+        fragmentShader,
+        uniforms: {},
+      } as unknown as Shader;
+      expect(() => patch?.patch(shader)).not.toThrow();
+      expect(shader.vertexShader).toMatch(
+        /vForestTone = forestToneOf\(t\);\s+vSeasonTree/,
+      );
+    }
+    forest.dispose();
   });
 
   it("patches a material once, however often a frame asks", () => {

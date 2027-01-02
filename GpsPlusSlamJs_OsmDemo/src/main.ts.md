@@ -288,6 +288,9 @@ None. Entry point only, loaded by `index.html`.
   (`streetLightAtBoot`) makes the `NightStreets` for the view and sends
   `nightStreets` with every build request; `?nightbase=` (`nightBaseAtBoot`) makes
   the `NightBase` for the view and the globe.
+- **The time of year:** `createCitySeason` (`city-season.ts`) for the view and the
+  globe, unless `?season=off`. It reads the store's sun and, with `?weather=live`,
+  the same weather source as the sky.
 - **The woods governor knobs:** `?woodsauto=off`, `?treeform=` and
   `?perf=1`, read once by `readWoodsKnobs` (`woods-readout.ts`) with whether
   the pointer is coarse; auto and perf go to `BuildingView`, the tree form

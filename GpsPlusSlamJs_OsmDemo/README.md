@@ -235,6 +235,12 @@ Read-only link keys, read once at boot and never written back:
   also corrects the tone curve for dark colours, which made the night black and
   garish. Deep in the night the sky glows a little too. Not in AR; no draw call
   more.
+- `season=off` leaves out the time of year, which is otherwise shown by the scene's
+  date and place: leaves turn in autumn and flower in spring, snow lies above its
+  line on roofs, meadows and crowns, meadows are pale above the trees, and cold
+  clear mornings are white with frost. In a town below the snow line snow lies
+  only after reported snowfall (`weather=live`). `season=snow` and `season=frost`
+  force theirs, to look at them. Not in AR; no draw call more.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
   ground, the woods and the buildings. The clouds drift then, and are smaller
   than without the key, so that a shadow has an outline a camera near the
