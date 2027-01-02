@@ -213,6 +213,34 @@ describe("createTrafficFlow", () => {
     expect(most).toBeLessThan(0.15);
   });
 
+  it("has all four wheels on a hillside, whichever way it drives", () => {
+    // WHY: tilted to the wrong side, a car has two wheels in the road and two
+    // in the air, and its height in the middle says nothing of it.
+    const side = (x: number, y: number) => 0.12 * y + 0.05 * x;
+    const { network } = networkOf(town(), { height: side });
+    let most = 0;
+    run(network, 40, (flow) => {
+      for (let i = 0; i < flow.count; i += 1) {
+        const [x, up, back, heading, ahead, right] = [
+          ...flow.vehicles.subarray(i * MOVING_FIELDS, i * MOVING_FIELDS + 6),
+        ] as [number, number, number, number, number, number];
+        const [c, s] = [Math.cos(heading), Math.sin(heading)];
+        for (const [f, r] of [
+          [1.4, 0.75],
+          [1.4, -0.75],
+          [-1.4, 0.75],
+          [-1.4, -0.75],
+        ] as const) {
+          const ground = side(x + s * f + c * r, -back + c * f - s * r);
+          const wheel = up + ahead * f + right * r;
+          most = Math.max(most, Math.abs(wheel - ground));
+        }
+      }
+    });
+    // The road itself lies up to 9 cm over the ground.
+    expect(most).toBeLessThan(0.16);
+  });
+
   it("holds the cars before a red light", () => {
     // WHY: a light means nothing when cars run it.
     const { network } = networkOf(town());

@@ -46,6 +46,8 @@ describe("buildCityTraffic", () => {
       ]),
       wayOf(2, { highway: "secondary", bridge: "yes", layer: "1" }, [
         [-70, 0],
+        [-30, 0],
+        [30, 0],
         [70, 0],
       ]),
       wayOf(3, { highway: "secondary" }, [

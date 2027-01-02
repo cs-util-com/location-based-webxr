@@ -105,7 +105,7 @@ const WHEEL_M = 0.75;
 /** Cars wait this far before the edge of the road they cross, metres. */
 const SET_BACK_M = 3;
 /** This near a junction its other roads may lie over a lane, metres. */
-const JUNCTION_NEAR_M = 20;
+const JUNCTION_NEAR_M = 45;
 /** A crossing this near a junction is part of it, metres. */
 const CROSSING_NEAR_M = 17;
 /** A light this far before a junction is for it, metres. */
@@ -609,12 +609,14 @@ class LaneBuilder {
       if (atM - s0 < JUNCTION_NEAR_M) return edge.from;
       return s1 - atM < JUNCTION_NEAR_M ? edge.to : undefined;
     };
+    // WHO DRIVES HERE has the kerb on the right, or else the middle.
+    const isOuter = rightM > 0 === forward;
     let lengthM = 0;
     let before: EnuPoint | undefined;
     for (const atM of marks) {
       const q = placeBeside(walk, atM, rightM);
       const middle = walk.at(atM).p;
-      const place = this.heightOf(road, q, middle, forward, nearAt(atM));
+      const place = this.heightOf(road, q, middle, isOuter, nearAt(atM));
       if (place === undefined) continue;
       if (before) lengthM += Math.hypot(q.x - before.x, q.y - before.y);
       before = q;
@@ -653,27 +655,30 @@ class LaneBuilder {
     { heightAt }: TrafficRoad,
     q: EnuPoint,
     middle: EnuPoint,
-    forward: boolean,
+    isOuter: boolean,
     near: number | undefined,
   ): { up: number; slope: number } | undefined {
-    const own = heightAt(q) ?? heightAt(middle);
-    if (own === undefined) return undefined;
     // WHERE ROADS MEET the higher one is seen, and driven on.
-    const over = near === undefined ? undefined : this.highestAt(near, q);
-    if (over !== undefined && over > own) return { up: over, slope: 0 };
-    const up = own;
+    const topAt = (p: EnuPoint): number | undefined => {
+      const own = heightAt(p);
+      const over = near === undefined ? undefined : this.highestAt(near, p);
+      return own === undefined || (over !== undefined && over > own)
+        ? over
+        : own;
+    };
+    const up = topAt(q) ?? topAt(middle);
+    if (up === undefined) return undefined;
     // TOWARDS THE MIDDLE, where the road surely is.
     const away = Math.hypot(middle.x - q.x, middle.y - q.y);
     if (away < 0.2) return { up, slope: 0 };
     const part = Math.min(1, (2 * WHEEL_M) / away);
-    const inner = heightAt({
+    const inner = topAt({
       x: q.x + (middle.x - q.x) * part,
       y: q.y + (middle.y - q.y) * part,
     });
     if (inner === undefined) return { up, slope: 0 };
     const outwards = (up - inner) / (part * away);
-    const isRight = forward !== this.options.left;
-    return { up, slope: isRight ? outwards : -outwards };
+    return { up, slope: isOuter ? outwards : -outwards };
   }
 
   build(lit: ReadonlyMap<number, EnuPoint>): TrafficNetwork {

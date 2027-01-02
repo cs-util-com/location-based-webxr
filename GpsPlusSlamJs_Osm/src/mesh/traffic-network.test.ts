@@ -243,6 +243,14 @@ describe("buildTrafficNetwork", () => {
               [bend / 4, -90],
             ]),
           ];
+          // ONE THAT LEAVES AT A SMALL ANGLE lies over the other's lanes.
+          features.push(
+            wayOf(9, { highway: "residential" }, [
+              [0, 0],
+              [60, 9],
+              [100, 40],
+            ]),
+          );
           const network = networkOf(features, height);
           for (const buffer of Object.values(network)) {
             expect(buffer.every(Number.isFinite)).toBe(true);
@@ -269,6 +277,29 @@ describe("buildTrafficNetwork", () => {
       ),
       { numRuns: 40 },
     );
+  });
+
+  // Why this test matters: with the slope turned round, a car on a hillside
+  // has its wheels in the air on one side and in the road on the other.
+  it("says to which side the road falls", () => {
+    const street = (y: number, tags: Record<string, string>) =>
+      wayOf(y + 500, { highway: "primary", ...tags }, [
+        [-100, y],
+        [100, y],
+      ]);
+    const { points, lanes } = networkOf(
+      [street(0, {}), street(99, { oneway: "yes", lanes: "2" })],
+      (_x, y) => 0.1 * y,
+    );
+    const all = rows(points, LANE_POINT_FIELDS);
+    for (const lane of rows(lanes, LANE_FIELDS)) {
+      const first = lane[LANE.firstPoint]!;
+      // East has the lower south on its right, west the higher north.
+      const isEast = all[first + 1]![0]! > all[first]![0]!;
+      for (const [, , , slope] of all.slice(first, first + lane[LANE.points]!))
+        expect(slope).toBeCloseTo(isEast ? -0.1 : 0.1, 2);
+    }
+    expect(lanes.length).toBe(4 * LANE_FIELDS);
   });
 
   // Why this test matters: cars appear in the same places at every visit only

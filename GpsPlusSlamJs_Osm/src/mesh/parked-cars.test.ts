@@ -134,7 +134,9 @@ describe("buildParkedCars", () => {
         [50, 40],
       ]),
       nodeOf(5, { highway: "bus_stop" }, [-100, -6]),
-      nodeOf(6, { natural: "tree" }, [100, -4]),
+      ...[90, 94, 98, 102, 106].map((x, i) =>
+        nodeOf(60 + i, { natural: "tree" }, [x, -4.3]),
+      ),
     ];
     const cars = parkedIn(features);
     const half = 1.7;
@@ -143,7 +145,7 @@ describe("buildParkedCars", () => {
     expect(away(cars, 50)).toBeGreaterThan(0.6 + half);
     const right = cars.filter(({ y }) => y < 0);
     expect(away(right, -100)).toBeGreaterThan(8);
-    const beside = right.filter(({ x }) => Math.abs(x - 100) < 1.5);
+    const beside = right.filter(({ x }) => Math.abs(x - 98) < 9);
     expect(beside).toHaveLength(0);
     const rails = wayOf(7, { railway: "tram" }, [
       [-150, -3.6],
