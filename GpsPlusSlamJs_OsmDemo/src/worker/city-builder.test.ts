@@ -1376,7 +1376,7 @@ describe("the details near the camera", () => {
     const first = ask()!;
     expect(first.built).toBeDefined();
     expect(ask({}, first.key)).toBeUndefined();
-    expect(ask({ graves: true }, first.key)?.built).toBeDefined();
+    expect(ask({ extras: ["graves"] }, first.key)?.built).toBeDefined();
     expect(ask({ laneLines: true }, first.key)?.built).toBeDefined();
     expect(buildNear).toHaveBeenCalledTimes(3);
   });
@@ -1524,6 +1524,23 @@ describe("the details near the camera", () => {
     expect(off.every((key) => key !== undefined)).toBe(true);
     expect(both[0]).not.toBe(off[0]);
     expect(both[1]).not.toBe(off[1]);
+  });
+
+  // WHY: an extra may change walls, roads or the painted ground. AR leaves most
+  // of them out, and its city would keep the walls of the page's.
+  it("ask for the paint and the cells of the extras they name", () => {
+    const { world } = seen();
+    const keys = (extras: CityDetail["extras"]) => {
+      const reply = world.builder.forUpdate({
+        ...world.request(),
+        detail: { ...detail, extras },
+      });
+      return [reply.ground?.key, reply.part?.buildKey];
+    };
+    const [none, some] = [keys([]), keys(["graves"])];
+    expect(none.every((key) => key !== undefined)).toBe(true);
+    expect(some[0]).not.toBe(none[0]);
+    expect(some[1]).not.toBe(none[1]);
   });
 });
 

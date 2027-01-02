@@ -23,6 +23,9 @@ import {
 } from "osm-h3";
 import { glslFloat } from "gps-plus-slam-app-framework/utils/glsl-float";
 
+import { createNearModelLayer, type NearModelsDrawn } from "osm-h3/three";
+
+import { CITY_LAYER_KEY, NEAR_MODELS_SHADOW_LAYER } from "./city-shadows.js";
 import type { PartShift } from "./held-city.js";
 
 /** How far gravestones are seen, metres. */
@@ -250,6 +253,8 @@ export class NearView {
     detailMaterial(),
   );
   private readonly stones = new THREE.Mesh(stoneGeometry(), stoneMaterial());
+  /** Cars, signs and whatever else stands in many places. */
+  private readonly models = createNearModelLayer();
   private built: CityDetails | undefined;
   private withRoads = true;
   private chosenAt: THREE.Vector3 | undefined;
@@ -267,6 +272,8 @@ export class NearView {
       mesh.raycast = () => undefined;
       this.object.add(mesh);
     }
+    this.models.object.userData[CITY_LAYER_KEY] = NEAR_MODELS_SHADOW_LAYER;
+    this.object.add(this.models.object);
     parent.add(this.object);
   }
 
@@ -277,15 +284,21 @@ export class NearView {
   setGain(gain: number): void {
     this.lines.material.color.setScalar(gain);
     this.stones.material.color.setScalar(gain);
+    this.models.setGain(gain);
   }
 
   /** What the last `follow` drew, for the readouts and the tests. */
-  get drawn(): { readonly triangles: number; readonly stones: number } {
+  get drawn(): {
+    readonly triangles: number;
+    readonly stones: number;
+    readonly models: NearModelsDrawn;
+  } {
     return {
       triangles: this.lines.visible
         ? this.lines.geometry.drawRange.count / 3
         : 0,
       stones: this.stones.visible ? this.stones.geometry.instanceCount : 0,
+      models: this.models.drawn,
     };
   }
 
@@ -307,6 +320,7 @@ export class NearView {
       this.built = built;
       this.chosenAt = undefined;
       this.takeLines(built?.mesh);
+      this.models.show(built?.models);
     }
     if (shift === undefined) return;
     this.object.position.set(shift.x, shift.up, -shift.y);
@@ -336,23 +350,25 @@ export class NearView {
 
   /**
    * Once per frame, before it is drawn. `isWanted`: whether the city's ground
-   * is there to stand on.
+   * is there to stand on. True when the shadow maps must be drawn again.
    */
-  follow(camera: THREE.Camera, isWanted: boolean): void {
+  follow(camera: THREE.Camera, isWanted: boolean): boolean {
     this.object.visible = isWanted && this.built !== undefined;
-    if (!this.object.visible) return;
+    if (!this.object.visible) return false;
     this.object.updateWorldMatrix(true, false);
     camera.getWorldPosition(this.eye);
     this.object.worldToLocal(this.eye);
+    const hasNewCasters = this.models.follow(this.eye, this.withRoads);
     if (
       this.chosenAt !== undefined &&
       this.chosenAt.distanceTo(this.eye) < STEP_M
     ) {
-      return;
+      return hasNewCasters;
     }
     this.chosenAt = this.eye.clone();
     this.chooseLines(this.built!.mesh);
     this.chooseStones(this.built!.graves);
+    return hasNewCasters;
   }
 
   private chooseLines({ indices, blocks }: NearDetailMesh): void {
@@ -423,6 +439,7 @@ export class NearView {
 
   dispose(): void {
     this.object.removeFromParent();
+    this.models.dispose();
     for (const mesh of [this.lines, this.stones]) {
       mesh.geometry.dispose();
       mesh.material.dispose();
