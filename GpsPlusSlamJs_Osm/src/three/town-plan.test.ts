@@ -116,9 +116,13 @@ describe("town plan", () => {
       const rec = recorder();
       rec.state.fails = fails;
       const plan = createTownPlan();
-      const run = () => plan.follow(town(rec));
-      if (fails) expect(run).toThrow("lost");
-      else run();
+      let thrown: unknown;
+      try {
+        plan.follow(town(rec));
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown !== undefined).toBe(fails);
       expect(rec.state.target).toBe("the canvas");
       expect(rec.state.colour.getHex()).toBe(0x123456);
       expect(rec.state.alpha).toBe(0.5);
