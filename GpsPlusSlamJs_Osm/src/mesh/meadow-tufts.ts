@@ -102,8 +102,8 @@ const HEDGE_CLEAR_M = 0.7;
 /** A texel's centre can be this far from a tuft in it, metres. */
 const TEXEL_SLACK_M = TEXEL_M / 2;
 /** How far beside a path grass grows thicker, metres: a lot, and a little. */
-const EDGE_M = 1.3;
-const NEAR_EDGE_M = 3.4;
+const EDGE_M = 2;
+const NEAR_EDGE_M = 5;
 const TREE_EDGE_M = 1.5;
 const BARRIER_EDGE_M = 1;
 
@@ -123,10 +123,10 @@ interface Growth {
 }
 
 const GROWTH: ReadonlyMap<GroundClass, Growth> = new Map<GroundClass, Growth>([
-  ["grass", { open: 0.1, edge: 0.55, tall: 0.1, bloom: 0.4 }],
-  ["park", { open: 0.13, edge: 0.6, tall: 0.15, bloom: 0.45 }],
-  ["cemetery", { open: 0.08, edge: 0.45, tall: 0.1, bloom: 0.3 }],
-  ["meadow", { open: 0.42, edge: 0.7, tall: 0.75, bloom: 0.6 }],
+  ["grass", { open: 0.18, edge: 0.95, tall: 0.15, bloom: 0.5 }],
+  ["park", { open: 0.22, edge: 1, tall: 0.25, bloom: 0.55 }],
+  ["cemetery", { open: 0.12, edge: 0.6, tall: 0.1, bloom: 0.3 }],
+  ["meadow", { open: 0.5, edge: 0.8, tall: 0.75, bloom: 0.65 }],
   ["orchard", { open: 0.3, edge: 0.5, tall: 0.5, bloom: 0.4 }],
   ["scrub", { open: 0.34, edge: 0.5, tall: 0.9, bloom: 0.2 }],
   ["wetland", { open: 0.45, edge: 0.6, tall: 1, bloom: 0.15 }],
@@ -142,7 +142,7 @@ interface Weather {
   readonly blooms: readonly number[];
 }
 
-const WILD: Growth = { open: 0.3, edge: 0.6, tall: 0.55, bloom: 0.5 };
+const WILD: Growth = { open: 0.42, edge: 0.6, tall: 0.55, bloom: 0.5 };
 const DRY_WILD: Growth = { open: 0.22, edge: 0.4, tall: 0.9, bloom: 0.2 };
 const WHITE = 0;
 const YELLOW = 1;
@@ -457,8 +457,8 @@ function tuftOf(
   const beside = pull === PULL.edge || pull === PULL.tree;
   const near = pull === PULL.near ? 1.7 : 1;
   const share = beside
-    ? growth.edge * (0.35 + 0.65 * clump)
-    : Math.min(growth.edge, growth.open * near) * 2 * clump;
+    ? growth.edge * (0.45 + 0.55 * clump)
+    : Math.min(growth.edge, growth.open * near) * (0.25 + 2.4 * clump * clump);
   if (cellRandom(row, col, 2) >= share) return undefined;
   const tall = clamp01(growth.tall + (pull === PULL.tree ? 0.45 : 0));
   const pick = cellRandom(row, col, 3);

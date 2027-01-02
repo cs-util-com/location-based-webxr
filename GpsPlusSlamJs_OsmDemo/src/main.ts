@@ -80,7 +80,7 @@ import {
   groundPaintKnobs,
   pixelRatioCap,
 } from "./url-state.js";
-import { cityDetailAtBoot, NO_CITY_DETAIL } from "./city-detail.js";
+import { cityDetailAtBoot, cityDetailInAr } from "./city-detail.js";
 import { createLightDialog } from "./light-dialog.js";
 import {
   followLiveWeather,
@@ -535,7 +535,7 @@ async function main(): Promise<void> {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     parkTrees: cityDetail.parkTrees,
-    cemeteryTrees: cityDetail.graves,
+    cemeteryTrees: cityDetail.extras.includes("graves"),
     ...(ringOn ? { ring: true } : {}),
     ...(skipNeighbours ? { skipNeighbours } : {}),
     ...(worldShown ? { besideGlobe: true } : {}),
@@ -1770,7 +1770,8 @@ async function main(): Promise<void> {
     // THE EXACT WATER lies on the ground plane, which AR does not draw.
     water: () => waterLook !== "paint" && arSession === undefined,
     // SO DO THE DETAILS of the ground and of what stands near the camera.
-    detail: () => (arSession === undefined ? cityDetail : NO_CITY_DETAIL),
+    detail: () =>
+      arSession === undefined ? cityDetail : cityDetailInAr(cityDetail),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     nightStreets,

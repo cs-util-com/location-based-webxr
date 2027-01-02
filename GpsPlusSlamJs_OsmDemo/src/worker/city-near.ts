@@ -52,7 +52,7 @@ export function buildCityNear(job: CityNearJob): CityDetails {
     colours: lookBuildOf(scheme).colours,
     roadLiftM: groundLift("roads"),
     laneLines: detail.laneLines,
-    graves: detail.graves,
     ...(detail.grassTufts && { tuftsRound: { x, y } }),
+    extras: detail.extras,
   });
 }

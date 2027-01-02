@@ -28,8 +28,8 @@ export const TUFT_REACH_M = 90;
 /** From here on a tuft is drawn in its plain form, metres. */
 export const TUFT_PLAIN_M = 22;
 /** The most tufts drawn of each form. */
-export const MAX_NEAR_TUFTS = 700;
-export const MAX_PLAIN_TUFTS = 2600;
+export const MAX_NEAR_TUFTS = 500;
+export const MAX_PLAIN_TUFTS = 2300;
 
 /** The camera moves or turns this far before the tufts are chosen again. */
 const STEP_M = 2;
@@ -40,7 +40,7 @@ const MARGIN_M = 9;
 const BLADES = 8;
 /** Blades of the plain form; the others are gone where it takes over. */
 const PLAIN_BLADES = 5;
-const HEADS = 3;
+const HEADS = 5;
 
 /**
  * The shapes, in the order of `TUFT_KIND`: the length and the width of a blade
@@ -49,12 +49,12 @@ const HEADS = 3;
  * longer than the blades their stalks are.
  */
 const SHAPES: readonly (readonly number[])[] = [
-  [0.2, 0.05, 0.13, 0.75, 0, 0, 0, 1],
-  [0.52, 0.06, 0.14, 0.7, 0, 0, 0, 1],
-  [0.4, 0.045, 0.12, 0.55, 3, 0.05, 0.2, 1.65],
-  [0.13, 0.05, 0.14, 0.9, 3, 0.085, 0.025, 1.15],
-  [0.36, 0.045, 0.13, 0.65, 3, 0.12, 0.045, 1.5],
-  [0.22, 0.13, 0.05, 1.15, 0, 0, 0, 1],
+  [0.3, 0.095, 0.17, 0.8, 0, 0, 0, 1],
+  [0.6, 0.1, 0.17, 0.7, 0, 0, 0, 1],
+  [0.46, 0.08, 0.15, 0.6, 4, 0.05, 0.22, 1.7],
+  [0.15, 0.08, 0.2, 0.9, 5, 0.06, 0.02, 1.35],
+  [0.38, 0.08, 0.17, 0.7, 5, 0.07, 0.03, 1.6],
+  [0.26, 0.17, 0.06, 1.15, 0, 0, 0, 1],
 ];
 
 /** The colours of flowers, sRGB, in the order `mesh/meadow-tufts.ts` names them. */
@@ -92,11 +92,15 @@ function tuftGeometry(): {
     if (blade < PLAIN_BLADES) plain.push(a, b, tip);
   }
   for (let head = 0; head < HEADS; head += 1) {
-    const ring = [0, 1, 2, 3, 4].map((k) => vertex(k, 0, head, 1));
     const top = vertex(-1, 1, head, 1);
-    ring.forEach((v, k) => near.push(v, ring[(k + 1) % 5]!, top));
-    plain.push(ring[0]!, ring[1]!, top, ring[1]!, ring[3]!, top);
-    plain.push(ring[3]!, ring[0]!, top);
+    // FIVE PETALS with gaps between them; the plain form has two wide ones.
+    for (let petal = 0; petal < 5; petal += 1) {
+      const [a, b] = [-0.38, 0.38].map((half) =>
+        vertex(petal + 0.5 + half, 0, head, 1),
+      );
+      near.push(a!, b!, top);
+      if (petal === 0 || petal === 2) plain.push(a!, b!, top);
+    }
   }
   return {
     parts: new THREE.Float32BufferAttribute(parts, 4),
@@ -133,7 +137,7 @@ float tuftReach = tuftEnd.x * (tuftKind == 0 || tuftKind == 3 ? 0.55 : 1.0) * (0
 float tuftUp = 1.0 - smoothstep(0.5 * tuftReach, tuftReach, tuftAway);
 // 1 from where the plain form takes over.
 float tuftPlain = smoothstep(0.55 * tuftEnd.y, tuftEnd.y, tuftAway);
-float tuftSize = mix(0.7, 1.45, tuftLook.y / 255.0);
+float tuftSize = mix(0.55, 1.6, tuftLook.y / 255.0);
 bool tuftIsHead = tuftPart.w > 0.5;
 float tuftId = tuftPart.z;
 // A head sits on the blade of its number, which is its stalk.
@@ -159,19 +163,20 @@ tuftAt.y = tuftLong * tuftRise;
 vec3 tuftBase = tuftGround[int(tuftLook.w + 0.5)];
 float tuftTone = tuftRandom(tuftSeed, 90.0);
 // FROM THE GROUND'S OWN GREEN to a lighter tip, each tuft a little its own.
-vec3 tuftRoot = tuftBase * 0.62;
-vec3 tuftTip = tuftBase * mix(vec3(0.92, 1.0, 0.8), vec3(1.42, 1.3, 1.0), tuftTone);
+vec3 tuftRoot = tuftBase * 0.55;
+vec3 tuftTip = tuftBase * mix(vec3(0.9, 1.1, 0.7), vec3(1.5, 1.42, 0.9), tuftTone);
 if (tuftKind == 5) tuftTip = tuftBase * vec3(0.66, 0.9, 0.7);
 if (tuftKind == 2) tuftTip = mix(tuftTip, ${vec3(EAR_RGB)}, 0.3);
 if (tuftIsHead) {
   float isOn = tuftId < tuftHead.x ? 1.0 : 0.0;
   float turn = 1.25664 * tuftPart.x + tuftSeed;
   bool isEar = tuftKind == 2;
-  float wide = tuftHead.y * isOn * (0.75 + 0.5 * tuftRandom(tuftSeed, tuftId + 80.0));
+  float wide = tuftHead.y * isOn * (0.75 + 0.5 * tuftRandom(tuftSeed, tuftId + 80.0)) * (1.0 + 0.5 * tuftPlain);
   if (tuftPart.x >= 0.0) {
     tuftAt.xz += vec2(cos(turn), sin(turn)) * wide * (isEar ? 0.5 : 1.0);
-    // Petals stand up a little round the heart.
-    tuftAt.y += isEar ? 0.0 : tuftHead.z * 0.8;
+    // Petals stand up a little round the heart, and the flower looks outward:
+    // flat on its stalk it is a line to someone who stands beside it.
+    tuftAt.y += isEar ? 0.0 : tuftHead.z * 0.8 - 0.75 * wide * dot(vec2(cos(turn), sin(turn)), tuftOut);
   } else {
     tuftAt.y += isEar ? tuftHead.z * isOn : 0.0;
   }
