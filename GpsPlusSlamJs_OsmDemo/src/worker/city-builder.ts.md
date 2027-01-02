@@ -12,9 +12,17 @@ worker can answer something else in between.
   - `look(request)`: what a full pass can say before it builds anything: the
     cells, how many are owed, and the levelled heights when the page has
     others. The areas go to the page with it. It too forgets what failed.
-  - `forUpdate(request)`: for a full pass. Builds the cell under the user when
+  - `forUpdate(request, ahead?)`: for a full pass. Builds the cell under the user when
     it is owed, and no other. Forgets which cells and paint failed, so a refresh
-    tries them again.
+    tries them again. When the page draws nothing of that cell, `ahead` gets its
+    houses as soon as they stand, in a part of their own (`restIsDue`): the
+    streets and all after them take as long again (houses 3.3 s after the start
+    of the build instead of 9.7 s in Cologne, in a browser on a server CPU).
+    - That part has another key, so the cell stays owed: a pass that is given up
+      there leaves houses, and the next one builds the cell whole.
+    - An older drawing is never replaced by houses alone.
+    - The cells around the user come in one piece: each step draws the trees and
+      markers of all parts again, and they end no sooner for it.
   - `forNextCell(request)`: builds the next owed cell, the user's first, then
     the nearest. `undefined` while a full pass runs.
   - Both are `Steps` (`osm-h3`): run them with `runSteps`, or in pieces with

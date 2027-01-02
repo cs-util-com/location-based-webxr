@@ -35,8 +35,11 @@ export interface UpdatePass {
   readonly ground: Pick<HeldTerrain, "version">;
   /** Whether the city is built with this pass ({@link buildsWithThisPass}). */
   readonly buildsNow: boolean;
-  /** Builds the user's cell and whatever else is due: seconds, with rests. */
-  readonly build: () => Promise<CityUpdate>;
+  /**
+   * Builds the user's cell and whatever else is due: seconds, with rests. What
+   * it gives to `send` is drawn meanwhile.
+   */
+  readonly build: (send: (ahead: CityUpdate) => void) => Promise<CityUpdate>;
 }
 
 /**
@@ -53,7 +56,9 @@ export async function publishPass(pass: UpdatePass): Promise<PassReply> {
   const scene = { city, ...pass.areas() };
   if (!pass.buildsNow) return scene;
   pass.send(pass.groundIsDue ? { scene } : { snapshot, scene });
-  const built = { city: await pass.build() };
+  const built = {
+    city: await pass.build((ahead) => pass.send({ scene: { city: ahead } })),
+  };
   // OTHER HEIGHTS CAN COME WHILE THE BUILD RESTS, and nothing else would put
   // the areas on them: the cells are built again for it, the areas are not.
   return pass.ground.version === standsOn

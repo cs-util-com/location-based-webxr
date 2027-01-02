@@ -2,7 +2,7 @@ import { PROGRESSIVE_RADII, SCORE_DISK_MAX_RADIUS } from "osm-h3";
 import { describe, expect, it } from "vitest";
 
 import type { DemoSnapshot } from "../demo-pipeline.js";
-import type { UpdateScene, UpdateStep } from "./protocol.js";
+import type { CityUpdate, UpdateScene, UpdateStep } from "./protocol.js";
 import { buildsWithThisPass, publishPass } from "./update-pass.js";
 
 /**
@@ -29,6 +29,8 @@ async function play(options: {
   readonly ground?: () => Promise<void>;
   /** Better heights come while the houses are built. */
   readonly groundMoves?: boolean;
+  /** What the build has ready before its end. */
+  readonly housesAhead?: CityUpdate;
 }) {
   const ground = { version: 1 };
   const events: string[] = [];
@@ -54,8 +56,9 @@ async function play(options: {
       return { slabs, underground };
     },
     ground,
-    build() {
+    build(send) {
       events.push("houses");
+      if (options.housesAhead !== undefined) send(options.housesAhead);
       if (options.groundMoves === true) ground.version += 1;
       return Promise.resolve(houses);
     },
@@ -98,6 +101,19 @@ describe("publishPass", () => {
       "houses",
     ]);
     expect(steps).toEqual([{ snapshot }, { scene }]);
+  });
+
+  it("sends the houses on while their cell is still built", async () => {
+    // WHY: the streets take as long again as the houses. The step brings no
+    // areas: those are on screen, and their buffers have moved to the page.
+    const housesAhead = { cells: ["own"], owed: 1 };
+    const { events, steps } = await play({
+      groundIsDue: false,
+      buildsNow: true,
+      housesAhead,
+    });
+    expect(events.slice(-2)).toEqual(["houses", "send scene"]);
+    expect(steps.at(-1)).toEqual({ scene: { city: housesAhead } });
   });
 
   it("puts the areas on better heights that came while it built", async () => {

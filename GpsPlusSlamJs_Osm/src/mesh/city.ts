@@ -226,7 +226,21 @@ export interface CityOptions {
    * already draws benches and bins. RangeError for an unknown kind.
    */
   readonly furniture?: readonly FurnitureKind[];
+  /**
+   * Told once of the finished buildings, seconds before the roads are there,
+   * for a caller of `buildCitySteps` that shows them at once: the city rests
+   * right after. The `City` at the end has the same arrays, so a caller that
+   * moves their buffers away finds them empty there; nothing in between reads
+   * them.
+   */
+  readonly onBuildings?: (buildings: CityBuildings) => void;
 }
+
+/** What of a {@link City} is finished before its roads. */
+export type CityBuildings = Pick<
+  City,
+  "buildings" | "volumes" | "barriers" | "fallbackBuildings"
+>;
 
 /**
  * The road look a city may set (`buildRoads`'s options): `rankStepM` the
@@ -532,6 +546,7 @@ export function* buildCitySteps(
         : (item) => buildingLooks(item, roofPaint),
     ),
   );
+  options.onBuildings?.({ buildings, volumes, barriers, fallbackBuildings });
   yield;
   const roadOptions = roadBuildOptions(options.roads, ground);
   const cityRoadParts =

@@ -113,11 +113,13 @@ const slabBuffers = (slabs: RegionSlabs | undefined) =>
     tiles.indices.buffer,
   ]);
 
-/** The same for a step ahead of the reply, which carries no part of the city. */
+/** The same for a step ahead of the reply. */
 export function transferablesOfStep(step: UpdateStep): Transferable[] {
-  return slabBuffers(step.scene?.slabs).filter(
-    (buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer,
-  );
+  const part = step.scene?.city.part;
+  return [
+    ...slabBuffers(step.scene?.slabs),
+    ...partBuffers(part === undefined ? [] : [part]),
+  ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
 }
 
 const partBuffers = (parts: readonly CityPart[]) =>

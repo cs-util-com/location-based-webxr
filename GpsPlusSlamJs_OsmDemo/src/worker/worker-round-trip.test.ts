@@ -302,6 +302,18 @@ describe("a single city part across the worker boundary", () => {
     const step = { scene: reply } as unknown as UpdateStep;
     expect(transferablesOfStep(step)).toEqual(buffers);
     expect(transferablesOfStep({})).toEqual([]);
+    expect(transferablesOfStep({})).toEqual([]);
+    // And the houses ahead of the rest of their cell.
+    const mesh = {
+      positions: new Float32Array(9),
+      normals: new Float32Array(9),
+      indices: new Uint32Array(3),
+    };
+    const part = { buildings: [{ mesh }], plates: [], roads: [] };
+    const houses = { scene: { city: { part } } } as unknown as UpdateStep;
+    expect(transferablesOfStep(houses)).toEqual(
+      Object.values(mesh).map(({ buffer }) => buffer),
+    );
   });
 
   // WHY: a city of canals has four megabytes of water. Copied, the page stops

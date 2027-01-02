@@ -11,7 +11,7 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 - `cityPartSteps(job): Steps<BuiltCityPart>`: the same as `buildCityPart` in
   steps, which is what the worker runs.
 - `buildCityPart({ features, ground, clip, choices, skip?, settles?, skipSquares?,
-bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
+bridgeWays?, streets?, onHouses? }) -> { geometry, groundTint?, waterPillars? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).
@@ -29,6 +29,9 @@ bridgeWays?, streets? }) -> { geometry, groundTint?, waterPillars? }`
     out.
   - `bridgeWays`: ways of other cells that belong to this one's bridges. Read
     for the height of the decks, never drawn.
+  - `onHouses(houses)`: takes the buildings and their counters as soon as they
+    stand, at a rest, seconds before the part is finished. The part's own
+    `buildings` are empty then, because the taker may move their buffers away.
   - `streets`: roads of other cells under its bridges: they lift those bridges,
     and a low one stays open over them (`CityOptions.streets`). Never drawn.
 
@@ -64,6 +67,6 @@ const { geometry, groundTint } = buildCityPart({
 ## Tests
 
 `worker/city-part.test.ts`: the clip, the markers and their hosts, no double
-marker, the counters, and what `skip` and
+marker, the counters, the houses handed over before the streets, and what `skip` and
 `skipSquares` leave out and what they do not. `worker/plate-clip-call-site.test.ts` pins that the
 worker passes the clip.

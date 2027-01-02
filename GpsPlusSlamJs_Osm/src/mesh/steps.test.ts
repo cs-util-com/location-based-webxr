@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
-import { buildCity, buildCitySteps, type CityOptions } from "./city.js";
+import {
+  buildCity,
+  buildCitySteps,
+  type CityBuildings,
+  type CityOptions,
+} from "./city.js";
 import { enuFrameAt } from "./enu.js";
 import { runSteps, type Steps } from "./steps.js";
 
@@ -56,5 +61,25 @@ describe("a city in steps", () => {
     expect(step.value).toEqual(buildCity(features, { frame }, options));
     // More than the buildings: their invented roofs and the roads rest too.
     expect(rests).toBeGreaterThan(step.value.volumes.length);
+  });
+
+  it("hands the buildings over at a rest, long before the roads are there", () => {
+    // WHY: the roads take as long again. A caller that shows the houses at once
+    // needs the finished ones, and a rest at which to send them.
+    let handed: CityBuildings | undefined;
+    const steps = buildCitySteps(
+      features,
+      { frame },
+      { ...options, onBuildings: (buildings) => (handed = buildings) },
+    );
+    let step = steps.next();
+    while (step.done !== true && handed === undefined) step = steps.next();
+    expect(step.done).toBe(false);
+    let later = 0;
+    for (; step.done !== true; step = steps.next()) later += 1;
+    expect(later).toBeGreaterThan(10);
+    const { buildings, volumes, barriers, fallbackBuildings } = step.value;
+    expect(volumes.length).toBeGreaterThan(0);
+    expect(handed).toEqual({ buildings, volumes, barriers, fallbackBuildings });
   });
 });

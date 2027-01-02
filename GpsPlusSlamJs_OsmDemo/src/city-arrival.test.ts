@@ -51,6 +51,16 @@ describe("createCityArrival", () => {
     expect(told).toEqual(["whole city", "whole city", "first part"]);
   });
 
+  // WHY: the houses come before their streets. The land may come then, but
+  // an orbit that starts there times half a city.
+  it("does not take houses alone for the whole city", () => {
+    const { housesDrawn, partDrawn, told } = cityArrival(false);
+    housesDrawn();
+    expect(told).toEqual(["first part"]);
+    partDrawn();
+    expect(told).toEqual(["first part", "whole city"]);
+  });
+
   // WHY: without a ring nothing else ever says that the city is whole.
   it("takes the first part for the whole city without a ring", () => {
     const { partDrawn, told } = cityArrival(false);

@@ -346,7 +346,13 @@ export {
   FIELD_TONE_COUNT,
   MEADOW_TONE_COUNT,
 } from "./field-parcels.js";
-export type { City, CityGround, CityOptions, CityRoadOptions } from "./city.js";
+export type {
+  City,
+  CityBuildings,
+  CityGround,
+  CityOptions,
+  CityRoadOptions,
+} from "./city.js";
 export {
   buildCity,
   buildCityGroundTint,

@@ -27,6 +27,7 @@ import {
   type AreaPlate,
   type BarrierVolume,
   type BuildingVolume,
+  type CityBuildings,
   type CityGround,
   type CityOptions,
   type GroundTint,
@@ -74,7 +75,25 @@ export interface CityPartJob {
    * over them, and a low one is open there.
    */
   readonly streets?: readonly OsmFeature[];
+  /**
+   * Takes the houses as soon as they stand, seconds before the rest. THEY ARE
+   * NOT IN THE PART THEN: whoever takes them may move their buffers away.
+   */
+  readonly onHouses?: (houses: Houses) => void;
 }
+
+/** The buildings of a part, and the counters that speak of them. */
+export type Houses = Pick<
+  TransferableMesh,
+  | "buildings"
+  | "volumes"
+  | "parts"
+  | "guessedHeights"
+  | "approximateRoofs"
+  | "inventedRoofCount"
+  | "fallbackBuildings"
+  | "barriers"
+>;
 
 type Skip = NonNullable<CityOptions["skip"]>;
 
@@ -106,15 +125,17 @@ export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
   // library's `buildCity`, so the globe draws the same one. Barriers are
   // drawn because `nav/obstacles.ts` blocks agents with them: dodging
   // geometry the viewer cannot see would look like a fault.
-  const { skip, skipSquares } = job;
+  const { skip, skipSquares, onHouses } = job;
   const notDrawn: Skip = (key) =>
     skip?.(key) === true || skipSquares?.(key) === true;
   const city = yield* buildCitySteps(all, ground, {
     ...demoCityOptions(job.choices),
     skip: notDrawn,
     ...(job.streets === undefined ? {} : { streets: job.streets }),
+    ...(onHouses === undefined
+      ? {}
+      : { onBuildings: (built) => onHouses(housesOf(built)) }),
   });
-  const { volumes } = city;
   yield;
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size
   // and an area's size is unbounded: one administrative boundary of 25 001
@@ -137,7 +158,8 @@ export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
   );
   return {
     geometry: {
-      buildings: city.buildings,
+      ...housesOf(city),
+      ...(onHouses === undefined ? {} : { buildings: [] }),
       trees: city.trees,
       furniture: city.furniture,
       // ALSO THOSE ANOTHER CELL HAS: the page draws each once. Left out here,
@@ -157,18 +179,25 @@ export function* cityPartSteps(job: CityPartJob): Steps<BuiltCityPart> {
       ...markers,
       roads: city.roads,
       roadCount: city.roadCount,
-      volumes: volumes.length,
-      parts: volumes.filter((v) => v.parentFeature !== undefined).length,
-      guessedHeights: volumes.filter((v) => v.heights.heightIsGuessed).length,
-      // THE REAL FLAG, not a proxy: a gabled roof on an actual rectangle is
-      // exact, and that is the common case.
-      approximateRoofs: volumes.filter((v) => v.roofIsApproximate).length,
-      inventedRoofCount: volumes.filter((v) => v.roofIsInvented).length,
-      fallbackBuildings: city.fallbackBuildings,
-      barriers: city.barriers.length,
     },
     waterPillars: city.waterPillars,
     ...(city.groundTint === undefined ? {} : { groundTint: city.groundTint }),
+  };
+}
+
+function housesOf(city: CityBuildings): Houses {
+  const { volumes } = city;
+  return {
+    buildings: city.buildings,
+    volumes: volumes.length,
+    parts: volumes.filter((v) => v.parentFeature !== undefined).length,
+    guessedHeights: volumes.filter((v) => v.heights.heightIsGuessed).length,
+    // THE REAL FLAG, not a proxy: a gabled roof on an actual rectangle is
+    // exact, and that is the common case.
+    approximateRoofs: volumes.filter((v) => v.roofIsApproximate).length,
+    inventedRoofCount: volumes.filter((v) => v.roofIsInvented).length,
+    fallbackBuildings: city.fallbackBuildings,
+    barriers: city.barriers.length,
   };
 }
 

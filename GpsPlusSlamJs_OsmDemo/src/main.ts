@@ -1846,7 +1846,8 @@ async function main(): Promise<void> {
     sunFollow.followMeshScheme(part.colourScheme);
     // After `dataChanged()`, so the orbit's forest wait reads the layer
     // asked for this city's tiles.
-    cityArrival.partDrawn();
+    if (part.restIsDue === true) cityArrival.housesDrawn();
+    else cityArrival.partDrawn();
   };
   /** What a reply says beside its city: the worker's report and the ring. */
   const takeReport = ({

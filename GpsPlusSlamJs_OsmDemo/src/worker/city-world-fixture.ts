@@ -257,6 +257,8 @@ export function cityWorld({
     },
     /** A neighbour's data; false when nobody wants it. */
     arrive: (file: OsmTileResult): boolean => cells?.accept(file) === true,
+    /** The user's cell is downloaded, and nothing is built yet. */
+    index: (file: OsmTileResult) => void index.set(file.tile, file),
     /** The first half of an update: the user's place, before its data. */
     startUpdate(at: LatLng = position) {
       position = at;

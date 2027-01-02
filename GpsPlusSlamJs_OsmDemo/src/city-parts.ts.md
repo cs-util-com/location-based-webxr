@@ -24,7 +24,9 @@ objects, and the objects of the others keep their buffers.
   is known here and `clear()` takes it.
 - A layer's `scope` (`mesh-layers.ts`) says who owns its objects:
   - `part` (buildings, roads, plates): each part its own, moved by the part's
-    shift, which is ADDED to the lift the layer gave them.
+    shift, which is ADDED to the lift the layer gave them. The buildings hang on
+    the part's own list of them, so houses that came ahead stay as they are when
+    the rest of their part comes.
   - `joined` (trees, furniture, markers): one set over all parts, so the number
     of draws does not grow with the cells. Each placement is moved by its
     part's shift, a marker together with the hosts it can stand on. Built anew
@@ -83,7 +85,8 @@ const { added, stats } = parts.draw(placed, { layers, context, looksOf });
 
 ## Tests
 
-`city-parts.test.ts`: adding a part leaves the others' objects untouched,
+`city-parts.test.ts`: adding a part leaves the others' objects untouched, and
+the rest of a cell its houses,
 removing disposes exactly its own, parts on two reference heights and two
 frames stand at the same absolute place (tree, lamp, markers on ground and
 roof, plates and roads with their lift), a draw that throws leaves the old

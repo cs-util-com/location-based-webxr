@@ -32,4 +32,5 @@ for (let s = steps.next(); ; s = steps.next()) {
 
 `steps.test.ts`: the result and an error of the steps, and that a city built in
 steps is the city built at once, with rests inside the houses, their invented
-roofs and the roads.
+roofs and the roads. The buildings are handed over at a rest, before the roads,
+and are those of the finished city.

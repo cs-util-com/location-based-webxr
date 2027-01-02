@@ -111,6 +111,39 @@ describe("applyCityUpdate", () => {
   });
 });
 
+/**
+ * WHY THESE TESTS MATTER. The houses of a new cell come seconds before its
+ * streets. Their buffers moved to the page then, so the part that follows has
+ * none: joined wrongly, a cell ends with streets and no house.
+ */
+describe("the houses ahead of their cell", () => {
+  const buildings = [{} as CityPart["buildings"][number]];
+  const houses = part("a", "houses of 1", { buildings, volumes: 3 });
+  const rest = part("a", "1", {
+    housesAhead: "houses of 1",
+    volumes: 3,
+    roadCount: 2,
+  });
+  const cells = ["a"];
+
+  it("stay as they are when the rest comes", () => {
+    const first = applyCityUpdate(EMPTY_CITY, { part: houses, cells, owed: 1 });
+    expect(drawnKeys(first).parts).toEqual({ a: "houses of 1" });
+    const whole = applyCityUpdate(first, { part: rest, cells, owed: 0 });
+    expect(names(whole)).toEqual(["a1"]);
+    expect(whole.parts[0]?.roadCount).toBe(2);
+    // THE SAME LIST, or they go to the GPU a second time.
+    expect(whole.parts[0]?.buildings).toBe(buildings);
+  });
+
+  it("are asked for again when they are not the ones the rest belongs to", () => {
+    for (const before of [EMPTY_CITY, cityOf("a")]) {
+      const after = applyCityUpdate(before, { part: rest, cells, owed: 0 });
+      expect(after.parts).toEqual(before.parts);
+    }
+  });
+});
+
 describe("wholeCityPart", () => {
   // WHY: a switch that rebuilds the city says "Applying" until this names a
   // part. Told of the first rebuilt cell, it would say done and unlock while

@@ -263,7 +263,9 @@ function wantedOf(
   }
   if (row.scope === "part") {
     return city.parts.map(({ part, shift }) => ({
-      owner: part,
+      // THE HOUSES BY THEIR OWN LIST: they can come before the rest of their
+      // part, and stay drawn when that comes.
+      owner: row.layer === "buildings" ? part.buildings : part,
       inputs: [],
       shift,
       mesh: () => meshOf(part),

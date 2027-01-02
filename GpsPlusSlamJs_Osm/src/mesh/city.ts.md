@@ -48,7 +48,11 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   drawn of it.
 - `buildCitySteps(features, ground, options): Steps<City>` - the same city in
   steps ([`steps.ts`](steps.ts.md)), for a worker that answers something else in
-  between; `buildCity` runs all of them at once.
+  between; `buildCity` runs all of them at once. `options.onBuildings` is told
+  once of the finished `CityBuildings` (the chunks, the volumes, the barriers,
+  the count of fallbacks) right before a rest, for a caller that shows the houses
+  while the roads are still built. They are the arrays of the `City` at the end:
+  nothing in between reads the chunks, so their buffers may be moved away.
 - `buildCity(features, ground, { withinM })` keeps only volumes, barriers
   and trees whose own position (a mesh's centroid, a tree's placement) lies
   within `withinM` metres of the origin in both directions. **A building is

@@ -9,6 +9,8 @@ must not wait for the neighbour ring (the load's time mark) and what must
 ## Public API
 
 - `createCityArrival({ waitsForRing, firstPart, cityDrawn }) -> CityArrival`
+  - `housesDrawn()`: call it for houses that are drawn before their streets.
+    Tells `firstPart` at the very first ones, never `cityDrawn`.
   - `partDrawn()`: call it for every drawn part. Tells `cityDrawn` when the
     city is whole, then `firstPart` at the very first part.
   - `ringSettled()`: call it when every cell of the ring is drawn or failed.
@@ -38,4 +40,4 @@ cityArrival.partDrawn();
 
 - `city-arrival.test.ts`: the first part told once and before the ring; the
   whole city at the settled ring and at later parts; a ring that settles
-  first; no ring.
+  first; no ring; houses alone are not the whole city.

@@ -36,6 +36,10 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
 - **An old part stays until it is replaced.** The same cell's new part
   replaces it. The part of a cell that left goes once nothing is owed, because
   the hole it would leave is filled by then.
+- **Houses can come before the rest of their cell** (`restIsDue`). The rest
+  names their key in `housesAhead` and has no buildings; the page puts its own
+  list in, the same object, so nothing is uploaded twice. Without exactly those
+  houses the rest is not taken, and the cell's key asks for a whole build.
 - The squares belong to no cell, so no reply drops them: they stay until others
   come, also empty ones.
 - **A failed cell can still be in view.** The worker leaves it out of the
@@ -68,7 +72,8 @@ view.render(placedCity(city, { frameOrigin, referenceHeightM }), tint);
 
 ## Tests
 
-`held-city.test.ts`: replacing, leaving and failed cells, the keys, the shifts
+`held-city.test.ts`: replacing, leaving and failed cells, houses ahead of their
+cell, the keys, the shifts
 with and without terrain data, the paint in a moved frame, the notes about what
 failed and when each goes, `sameDrawing`, when a part speaks for the whole city, and the counted cells.
 

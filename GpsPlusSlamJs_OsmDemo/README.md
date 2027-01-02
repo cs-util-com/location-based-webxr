@@ -380,7 +380,8 @@ Read-only link keys, read once at boot and never written back:
   - A start that takes more than 10 s says so over the 3D view. If the worker's file
     has not come by then, it is asked for once more.
   - The scored areas are drawn as soon as they are there, on the flat map and
-    then in 3D once the ground stands; the houses of the cell follow. They wait
+    then in 3D once the ground stands; the houses of the cell follow, and its
+    streets, trees and painted ground after those. They wait
     for the wider rings of areas too, unless one of those needs a download.
   - A tap comes first: a build gives way every 250 ms, but for the ground paint,
     the water and the details near the camera, which are one step each (0.5

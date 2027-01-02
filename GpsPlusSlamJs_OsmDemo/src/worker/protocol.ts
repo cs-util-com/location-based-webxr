@@ -191,6 +191,14 @@ export interface CityPart
    */
   readonly buildKey: string;
   /**
+   * Set when this part's houses came in a step before it: the key of the part
+   * that brought them. `buildings` is empty then, and the page keeps the ones
+   * it has (`held-city.ts`).
+   */
+  readonly housesAhead?: string;
+  /** Set for houses that came ahead: the rest of the cell is still built. */
+  readonly restIsDue?: true;
+  /**
    * The colour scheme this part was BUILT in: the page applies that scheme's
    * ground, plates and trim, and the dropdown's switch ends on it. Absent
    * means the default.
@@ -407,18 +415,21 @@ export interface UpdateResult {
  * What an `update` has ready before its reply: the areas are scored seconds
  * before the houses of the cell are built, and nobody should wait for those.
  *
- * A step has `snapshot`, `scene` or both. Each comes at most once per call.
+ * A step has `snapshot`, `scene` or both. The snapshot and the areas come at
+ * most once per call. A later `scene` has the city alone, with the houses of
+ * the user's cell, when nothing of that cell is on screen: its streets take as
+ * long again.
  */
 export interface UpdateStep {
   /** The scored areas, for the flat map. */
   readonly snapshot?: DemoSnapshot;
   /** The same areas standing on their ground, for the 3D view. */
-  readonly scene?: UpdateScene;
+  readonly scene?: Pick<UpdateScene, "city"> & Partial<UpdateScene>;
 }
 
-/** What a pass draws in 3D without building any part of the city. */
+/** What a pass draws in 3D before the user's cell is built. */
 export interface UpdateScene {
-  /** The cells and heights of this place; never a part. */
+  /** The cells and heights of this place, and no part yet. */
   readonly city: CityUpdate;
   readonly slabs: RegionSlabs;
   readonly underground: readonly Float32Array[];

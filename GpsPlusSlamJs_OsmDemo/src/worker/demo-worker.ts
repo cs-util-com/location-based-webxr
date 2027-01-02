@@ -922,10 +922,10 @@ async function handle<K extends WorkerCallKind>(
           fetchTilesForScoreWorkingSet(DemoPipeline.chunkFor(position)),
           (cell) => heldResultOf(cell) !== undefined,
         ),
-        async build() {
+        async build(sendAhead) {
           const start = nowMs();
           const city = await buildInPieces(
-            cityBuilder.forUpdate(cityRequest),
+            cityBuilder.forUpdate(cityRequest, sendAhead),
             reportMemory,
             signal,
           );

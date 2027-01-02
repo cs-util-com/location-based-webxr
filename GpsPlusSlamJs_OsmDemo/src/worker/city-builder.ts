@@ -24,6 +24,7 @@ import {
   type HeightfieldData,
   type LatLng,
   type OsmFeature,
+  type OsmFeatureKey,
   type OsmTileResult,
   type Steps,
   type WaterPillar,
@@ -147,8 +148,15 @@ export interface CityBuilder {
    * IN STEPS, like `forNextCell`, and only one of all of them at a time: a
    * caller that rests between two steps drops the build when it takes up
    * another request.
+   *
+   * With `ahead` the houses of that cell are given to it as soon as they
+   * stand, in a part of their own, when the page draws nothing of the cell. The
+   * part of the reply then lacks them (`CityPart.housesAhead`).
    */
-  forUpdate(request: CityRequest): Steps<CityUpdate>;
+  forUpdate(
+    request: CityRequest,
+    ahead?: (city: CityUpdate) => void,
+  ): Steps<CityUpdate>;
   /**
    * Builds the next owed cell, the user's first, then the nearest. Undefined
    * while a full pass runs.
@@ -173,6 +181,18 @@ interface CellBridges {
   readonly streets: readonly OsmFeature[];
   readonly stamps: readonly string[];
 }
+
+/** What a part lacks while only its houses stand. */
+const NO_THINGS = {
+  restIsDue: true,
+  trees: [],
+  furniture: [],
+  plates: [],
+  plateCount: 0,
+  poi: [],
+  roads: [],
+  roadCount: 0,
+} as const;
 
 /** The key of the border squares where there are none to draw. */
 const NO_SQUARES = "none";
@@ -456,13 +476,31 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       CityPartJob,
       "features" | "skip" | "settles" | "skipSquares" | "bridgeWays" | "streets"
     >,
+    ahead?: (houses: CityPart) => void,
   ): Steps<CityPart> {
     const { request, window, area } = planned;
     // BEFORE THE FIRST STEP, together with the ground it builds on: other
     // heights can come in a rest, and their zero is not this part's.
-    const placement = sources.placement(request.frameOrigin);
+    const made = {
+      cell,
+      ...sources.placement(request.frameOrigin),
+      colourScheme: request.scheme,
+      inventedRoofs: request.inventedRoofs,
+      markings: request.markings,
+    };
+    // ANOTHER KEY THAN THE PART'S: houses alone are a cell that is still owed.
+    const housesKey = `houses of ${buildKey}`;
+    let housesAhead: string | undefined;
     const { geometry, waterPillars = [] } = yield* build({
       ...job,
+      ...(ahead === undefined
+        ? {}
+        : {
+            onHouses(houses) {
+              housesAhead = housesKey;
+              ahead({ ...NO_THINGS, ...made, buildKey: housesKey, ...houses });
+            },
+          }),
       ground: sources.ground(request.frameOrigin),
       clip: area.clip,
       // THE PAINT IS ONE PICTURE over all cells, so no part brings its own.
@@ -470,36 +508,38 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     });
     pillars.set(cell, waterPillars);
     return {
-      cell,
+      ...made,
       buildKey,
-      ...placement,
-      colourScheme: request.scheme,
-      inventedRoofs: request.inventedRoofs,
-      markings: request.markings,
+      ...(housesAhead === undefined ? {} : { housesAhead }),
       ...geometry,
     };
   }
 
-  const buildCell = (planned: Plan, cell: string): Steps<CityPart> => {
+  const buildCell = (
+    planned: Plan,
+    cell: string,
+    ahead?: (houses: CityPart) => void,
+  ): Steps<CityPart> => {
     const earlier = planned.order
       .slice(0, planned.order.indexOf(cell))
       .map((other) => ({ ...featuresOf(other), box: tileBounds(other) }));
     const { byKey, open } = featuresOf(cell);
     const box = tileBounds(cell);
-    return buildPart(planned, cell, planned.keys.get(cell)!, {
+    const job = {
       features: byKey.values(),
-      skip: (key) => earlier.some((of) => of.byKey.has(key)),
-      settles(key) {
+      skip: (key: OsmFeatureKey) => earlier.some((of) => of.byKey.has(key)),
+      settles(key: OsmFeatureKey) {
         const feature = byKey.get(key);
         if (feature?.type !== "node") return false;
         const holding = earlier.filter((of) => of.byKey.has(key));
         const boxes = holding.map((of) => of.box);
         return knowsBetter(box, boxes, feature.position);
       },
-      skipSquares: (key) => open.has(key),
+      skipSquares: (key: OsmFeatureKey) => open.has(key),
       bridgeWays: planned.bridges.get(cell)!.ways,
       streets: planned.bridges.get(cell)!.streets,
-    });
+    };
+    return buildPart(planned, cell, planned.keys.get(cell)!, job, ahead);
   };
 
   /** The squares no cell can place alone, each as the cell that draws it has it. */
@@ -782,14 +822,30 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   };
 
   /** Builds `cell` of the plan, and answers for the whole city. */
-  function* answer(planned: Plan, cell: string | undefined): Steps<CityUpdate> {
+  function* answer(
+    planned: Plan,
+    cell: string | undefined,
+    ahead?: (city: CityUpdate) => void,
+  ): Steps<CityUpdate> {
     const { request } = planned;
     if (cell === undefined) {
       return yield* wholeCity(planned, owedCells(planned).length);
     }
     try {
       const stop = timed("cell");
-      const part = yield* buildCell(planned, cell);
+      // ONLY WHERE NOTHING IS DRAWN: an older drawing has streets and trees,
+      // and would lose them for as long as this build takes.
+      const isBare = request.drawn?.parts[cell] === undefined;
+      const sendHouses = (houses: CityPart) =>
+        ahead?.({
+          ...cellsOf(planned, owedCells(planned).length),
+          part: houses,
+        });
+      const part = yield* buildCell(
+        planned,
+        cell,
+        ahead !== undefined && isBare ? sendHouses : undefined,
+      );
       stop();
       return {
         part,
@@ -832,13 +888,14 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
         ...heightsOf(planned),
       };
     },
-    *forUpdate(request) {
+    *forUpdate(request, ahead) {
       tryAllAgain();
       const planned = plan(request);
       const own = cellUnder(request.position);
       return yield* answer(
         planned,
         owedCells(planned).includes(own) ? own : undefined,
+        ahead,
       );
     },
     *forNextCell(request) {

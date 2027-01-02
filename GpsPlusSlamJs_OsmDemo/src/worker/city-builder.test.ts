@@ -13,7 +13,13 @@ import {
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
-import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
+import {
+  applyCityUpdate,
+  drawnKeys,
+  EMPTY_CITY,
+  wholeCityPart,
+  type HeldCity,
+} from "../held-city.js";
 import { clipBoxAround, groundCentre } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { createCityBuilder } from "./city-builder.js";
@@ -22,7 +28,7 @@ import { buildCityPart } from "./city-part.js";
 import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
 import type { buildCityNear } from "./city-near.js";
-import type { DrawnHeights } from "./protocol.js";
+import type { CityUpdate, DrawnHeights } from "./protocol.js";
 import type { buildCityWater } from "./city-water.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
@@ -165,6 +171,54 @@ describe("the order of the cells", () => {
     expect(world.sources.resultOf(own)).toBeDefined();
     expect(world.held().cells).not.toContain(own);
     expect(world.held().parts).toHaveLength(world.held().cells.length);
+  });
+});
+
+describe("the houses of a cell nothing is drawn of", () => {
+  // WHY: the streets take as long again as the houses, and the user looks at
+  // bare ground meanwhile. Put together wrongly the cell has no house in the
+  // end, or keeps a key that says it is finished when the streets are missing.
+  const playHouses = (world: CityWorld) => {
+    const steps: CityUpdate[] = [];
+    const reply = runSteps(
+      world.inSteps.forUpdate(world.request(), (step) => steps.push(step)),
+    );
+    return { steps, reply };
+  };
+
+  it("come ahead, and with the rest make the part of a build in one go", () => {
+    const city = smallCity();
+    const world = cityWorld({ ring: false });
+    world.startUpdate();
+    world.index(fileOf(own, city));
+    const { steps, reply } = playHouses(world);
+    const whole = world.finishUpdate().part!;
+    expect(whole.volumes).toBeGreaterThan(0);
+
+    expect(steps).toHaveLength(1);
+    // Still owed: a pass the page gives up must not leave houses alone.
+    expect(steps[0]).toMatchObject({ cells: [own], owed: 1 });
+    expect(steps[0]?.part).toMatchObject({
+      cell: own,
+      volumes: whole.volumes,
+      roadCount: 0,
+    });
+    const first = applyCityUpdate(EMPTY_CITY, steps[0]!);
+    expect(drawnKeys(first).parts[own]).not.toBe(whole.buildKey);
+    const { housesAhead, ...joined } = applyCityUpdate(first, reply).parts[0]!;
+    expect(housesAhead).toBeDefined();
+    expect(joined).toEqual(whole);
+  });
+
+  it("do not take the place of an older drawing", () => {
+    // WHY: its streets and trees would go from the screen for seconds.
+    const world = cityWorld({ ring: false });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    world.raiseGround(1);
+    const { steps, reply } = playHouses(world);
+    expect(steps).toEqual([]);
+    expect(reply.part?.housesAhead).toBeUndefined();
   });
 });
 

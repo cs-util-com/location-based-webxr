@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
 import type { Bounds } from "../fetch-extent.js";
 import type { DemoCityChoices } from "./city-options.js";
-import { buildCityPart } from "./city-part.js";
+import { buildCityPart, cityPartSteps, type Houses } from "./city-part.js";
 
 /** A synthetic place: nothing here depends on where on Earth it is. */
 const frame = enuFrameAt({ lat: 47, lng: 8 });
@@ -302,6 +302,37 @@ describe("what an earlier cell draws", () => {
     expect(without([house], [house]).poi).toEqual([]);
     // The point is drawn elsewhere: the house still needs no second marker.
     expect(without([house, point], [point]).poi).toEqual([]);
+  });
+});
+
+describe("the houses ahead of the rest", () => {
+  // WHY: their buffers move to the page while the streets are still built. In
+  // the finished part they would be empty arrays, drawn as no house at all.
+  it("are handed over once, before the streets, and are not in the part", () => {
+    const features = [
+      square({ building: "house" }, 0, 0, 10),
+      square({ leisure: "park" }, 30, 30, 20),
+    ];
+    const job = {
+      features,
+      ground: { frame, groundHeightM: () => GROUND_M },
+      clip: boxOf(500),
+      choices,
+    };
+    const whole = buildCityPart(job).geometry;
+    const handed: Houses[] = [];
+    const steps = cityPartSteps({
+      ...job,
+      onHouses: (houses) => handed.push(houses),
+    });
+    let step = steps.next();
+    while (step.done !== true && handed.length === 0) step = steps.next();
+    // At a rest, so that a caller can send them on.
+    expect(step.done).toBe(false);
+    while (step.done !== true) step = steps.next();
+    expect(handed).toHaveLength(1);
+    expect(handed[0]).toMatchObject({ volumes: 1, buildings: whole.buildings });
+    expect(step.value.geometry).toEqual({ ...whole, buildings: [] });
   });
 });
 

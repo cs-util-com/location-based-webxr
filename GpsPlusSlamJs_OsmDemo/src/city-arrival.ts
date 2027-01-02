@@ -7,6 +7,8 @@
  */
 
 export interface CityArrival {
+  /** The houses of a part were drawn, and its streets are still built. */
+  housesDrawn(): void;
   /** A part of the city was drawn. */
   partDrawn(): void;
   /** Every cell of the ring is drawn or failed; true the first time only. */
@@ -24,12 +26,16 @@ export function createCityArrival(options: {
   let whole = !options.waitsForRing;
   let firstTold = false;
   let settled = false;
+  const housesDrawn = (): void => {
+    if (firstTold) return;
+    firstTold = true;
+    options.firstPart();
+  };
   return {
+    housesDrawn,
     partDrawn() {
       if (whole) options.cityDrawn();
-      if (firstTold) return;
-      firstTold = true;
-      options.firstPart();
+      housesDrawn();
     },
     ringSettled() {
       if (settled) return false;

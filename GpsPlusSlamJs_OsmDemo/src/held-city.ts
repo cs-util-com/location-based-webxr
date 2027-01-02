@@ -109,7 +109,8 @@ export interface PlacedCity {
  */
 export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
   const byCell = new Map(held.parts.map((part) => [part.cell, part]));
-  if (update.part !== undefined) byCell.set(update.part.cell, update.part);
+  const part = update.part && withHouses(update.part, byCell);
+  if (part !== undefined) byCell.set(part.cell, part);
   const ordered = update.cells.flatMap((cell) => byCell.get(cell) ?? []);
   const named = new Set(update.cells);
   // A failed cell can still be in view when nothing is owed. Its last
@@ -132,6 +133,21 @@ export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
     ...(update.near === undefined ? {} : { near: update.near }),
     trouble: troubleAfter(held.trouble, update),
   };
+}
+
+/**
+ * The part with the houses that came before it; undefined when they are not
+ * here: the cell then stays as it is, and its key asks for a whole build.
+ */
+function withHouses(
+  part: CityPart,
+  byCell: ReadonlyMap<string, CityPart>,
+): CityPart | undefined {
+  if (part.housesAhead === undefined) return part;
+  const before = byCell.get(part.cell);
+  return before?.buildKey === part.housesAhead
+    ? { ...part, buildings: before.buildings }
+    : undefined;
 }
 
 function troubleAfter(before: CityTrouble, update: CityUpdate): CityTrouble {

@@ -217,6 +217,22 @@ describe("CityParts", () => {
     }
   });
 
+  // WHY: the houses of a new cell come seconds before its streets. Drawn again
+  // with them, the page would upload the largest part of the cell twice.
+  it("keeps the houses on screen when the rest of their cell comes", () => {
+    const whole = fullPart("a");
+    const houses = { ...whole, plates: [], roads: [], buildKey: "houses" };
+    const { root, draw } = drawn(houses);
+    const standing = root.children.filter(isPart);
+    expect(standing).toHaveLength(1);
+    const gone = disposals(root);
+    const { added } = draw(HERE, whole);
+    expect(added.filter(isPart)).toHaveLength(2);
+    expect(root.children.filter(isPart)).toHaveLength(3);
+    expect(standing[0]?.parent).toBe(root);
+    expect(gone.get(standing[0]!)?.()).toBe(0);
+  });
+
   // WHY: trees, lamps and markers share geometry and materials across every
   // draw, and three.js draws a disposed one as nothing, without an error.
   it("never disposes the shared resources of the joined sets", () => {

@@ -12,8 +12,10 @@ the houses last. Out of `demo-worker.ts`, which a test cannot import.
      then nothing more is drawn or built and the promise rejects.
   3. `look()` levels the ground and names the city's cells, `areas()` puts the
      areas on that ground.
-  4. A pass that builds sends them as a step, then calls `build()`, which holds
-     the worker for seconds (with rests), and returns only the city. When
+  4. A pass that builds sends them as a step, then calls `build(send)`, which
+     holds the worker for seconds (with rests), and returns only the city. What
+     the build gives to `send` (the houses of a cell that nothing is drawn of)
+     goes out as one more step, without areas. When
      `ground.version` has moved meanwhile, the areas come again on the new
      heights.
   5. A pass that builds nothing returns the scene. That is one message without
@@ -37,5 +39,5 @@ the houses last. Out of `demo-worker.ts`, which a test cannot import.
 ## Tests
 
 `update-pass.test.ts`: the order of the events with and without a wait for the
-ground, a pass that builds nothing with and without that wait, nothing after a
+ground, the houses ahead of their cell, a pass that builds nothing with and without that wait, nothing after a
 rejected wait, the areas again after better heights, and which passes build.

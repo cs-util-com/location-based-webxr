@@ -51,7 +51,9 @@ target }`.
   before the reply; it settles nothing. `isWorkerStep(value)` guards it and
   refuses a reply. Only `update` has steps: `UpdateStep`, the `snapshot` for the
   flat map, the `scene` (areas, outlines, cells, heights) for the 3D view, or
-  both, each at most once. `UpdateResult.slabs` and `underground` are absent
+  both, each at most once. A later `scene` has the `city` alone, with the houses of
+  a cell that nothing is drawn of (`CityPart.restIsDue`); the part in the reply
+  names them in `housesAhead` and has no `buildings`. `UpdateResult.slabs` and `underground` are absent
   when a step brought them. `WorkerStepOf<K>` is the step type of a call kind.
 - `CityBuildFailure` - `cell`, `message`, `stack?`, `failedBuild`. Part of the
   reply, so the pass still carries its snapshot and the page keeps the map.
