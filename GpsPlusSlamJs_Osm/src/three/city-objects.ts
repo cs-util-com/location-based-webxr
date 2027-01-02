@@ -27,6 +27,7 @@ import {
 import { crownHull } from "./crown-hull.js";
 import { builtInstanceColour, repackInstanceSight } from "./instance-sight.js";
 import { applyLookColours, type LookMix } from "./look-colours.js";
+import { instancesAsShadows, setShadowSource } from "./small-shadows.js";
 import { streetFurnitureObjects } from "./street-furniture.js";
 import {
   checkedTreeLookWeights,
@@ -336,6 +337,7 @@ function crownMesh(
     instanced.instanceColor.needsUpdate = true;
   }
   instanced.userData = { sharedResources: true };
+  setShadowSource(instanced, instancesAsShadows(instanced, Infinity));
   const looks = linearTreeLooks(packed.lookColours);
   if (looks !== undefined) crownLooks.set(instanced, looks);
   return instanced;

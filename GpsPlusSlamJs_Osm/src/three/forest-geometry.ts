@@ -254,6 +254,35 @@ export function forestTreeInFrame(
   );
 }
 
+const crownPlace = new THREE.Vector3();
+const crownTurn = new THREE.Quaternion();
+const crownSize = new THREE.Vector3();
+const CROWN_UP = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Places a unit crown (`forestCrownGeometry`) as the near ring draws tree
+ * `index` of `words`, in the frame: the vertex shader's `forestYaw`, crown
+ * lift and crown height on the CPU.
+ */
+export function forestCrownMatrix(
+  words: Uint32Array,
+  index: number,
+  uniform: THREE.Vector4,
+  out: THREE.Matrix4,
+): THREE.Matrix4 {
+  const t = decodeTree(words, index);
+  const yaw = ((words[index * 4 + 3] ?? 0) & 0xff) * ((2 * Math.PI) / 256);
+  crownPlace.copy(forestTreeInFrame(words, index, uniform));
+  crownPlace.y += t.needle ? FOREST_NEEDLE_LIFT_M : FOREST_BROAD_LIFT * t.height;
+  crownTurn.setFromAxisAngle(CROWN_UP, yaw);
+  crownSize.set(
+    t.width,
+    t.needle ? t.height : FOREST_BROAD_CROWN * t.height,
+    t.width,
+  );
+  return out.compose(crownPlace, crownTurn, crownSize);
+}
+
 /** One list a sort wrote: how many trees, and which of its records changed. */
 export interface ForestSortedList {
   readonly count: number;

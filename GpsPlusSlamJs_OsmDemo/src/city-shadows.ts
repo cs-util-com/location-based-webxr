@@ -12,6 +12,7 @@
 
 import * as THREE from "three";
 import type { HeightfieldData } from "osm-h3";
+import { createSmallShadows, type SmallShadowsPacked } from "osm-h3/three";
 import { applyShadowCasting } from "gps-plus-slam-app-framework/visualization/shadow-casting";
 import type { CityBox } from "gps-plus-slam-app-framework/visualization/shadow-fit";
 import { enableSunShadows } from "gps-plus-slam-app-framework/visualization/sun-shadow";
@@ -200,6 +201,11 @@ export interface CityShadows {
   resume(): void;
   /** The casters were rebuilt or added (a build, props, beacons). */
   castersChanged(): void;
+  /**
+   * Trees or other small casters came, went or were switched: the near map
+   * alone is drawn again, in the next frame.
+   */
+  smallCastersChanged(): void;
   /** The view placed the sun along this unit direction. */
   sunChanged(sunDir: Vec3): void;
   /** Before each render: the maps this frame renders. */
@@ -208,6 +214,8 @@ export interface CityShadows {
   readonly tier: ShadowTier;
   /** Map renders requested so far, every tier together. */
   readonly renders: number;
+  /** What the near map was last given besides the houses. */
+  readonly smallShadows: SmallShadowsPacked;
   /** How many meshes cast in the current mode. */
   readonly casterCount: number;
   /** Changes with every re-application of the flags. */
@@ -324,6 +332,25 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   let relief: GroundRelief = FLAT;
   let halfExtentM = config.groundHalfExtentM;
   let disposed = false;
+  const small = createSmallShadows(sun);
+  let isSmallOld = false;
+  scene.add(small.object);
+
+  /**
+   * Packs the small casters for the near map, whenever it is to be drawn. They
+   * stay in the scene until it was: a frame can end without drawing the city.
+   * With one map over the whole city they would be less than a texel each.
+   */
+  const followSmall = (isNearDue: boolean): void => {
+    const hasNear = controller?.farLight !== undefined;
+    if (hasNear && (isNearDue || (isSmallOld && sun.shadow.intensity > 0))) {
+      content.updateWorldMatrix(true, true);
+      small.pack(content);
+      isSmallOld = false;
+      sun.shadow.needsUpdate = true;
+    }
+    small.show(hasNear && sun.shadow.needsUpdate);
+  };
 
   const countCasters = (): number => {
     let n = 0;
@@ -434,6 +461,9 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
       buildGeneration += 1;
       applyMode();
     },
+    smallCastersChanged() {
+      isSmallOld = true;
+    },
     sunChanged(dir) {
       if (!live()) return;
       sunDir = [dir[0], dir[1], dir[2]];
@@ -446,13 +476,15 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
         (city.centre[0] !== ground.position.x ||
           city.centre[2] !== ground.position.z);
       if (city === undefined || moved) city = measureCity();
-      return controller.update({
+      const plan = controller.update({
         sunDir,
         target: view.target,
         cameraDistanceM: view.cameraDistanceM,
         city,
         casterGeneration: generation(),
       });
+      followSmall(plan.near);
+      return plan;
     },
     get mode() {
       return mode;
@@ -463,6 +495,9 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     get renders() {
       return rendersBefore + (controller?.renders ?? 0);
     },
+    get smallShadows() {
+      return small.packed;
+    },
     get casterCount() {
       return casterCount;
     },
@@ -472,6 +507,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
     dispose() {
       if (disposed) return;
       releaseController();
+      small.dispose();
       disposed = true;
     },
   };

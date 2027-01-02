@@ -37,6 +37,7 @@ import {
 } from "../mesh/trees.js";
 import { crownHull } from "./crown-hull.js";
 import { copyItem, uploadPrefix } from "./instance-buffers.js";
+import { setShadowSource, type ShadowSource } from "./small-shadows.js";
 import {
   checkedTreeLookWeights,
   linearTreeLooks,
@@ -285,6 +286,24 @@ function lodMesh(
   return mesh;
 }
 
+/** In a wider map than this the trees' shadows are of the far level, metres. */
+const SHADOW_NEAR_M = 240;
+
+/**
+ * Every tree of the form that stands in the map, whichever level it is drawn
+ * in: the levels follow the eye, and the map is not drawn again for that.
+ */
+const shadowsOf =
+  ({ layout, meshes }: FormLod): ShadowSource =>
+  ({ halfWidthM, holds }, take) => {
+    const level: Level = halfWidthM > SHADOW_NEAR_M ? "far" : "near";
+    for (let i = 0; i < layout.total; i++) {
+      if (!holds(layout.centres[i * 3]!, layout.centres[i * 3 + 2]!)) continue;
+      take(meshes.crown[level].geometry, layout.crownMatrices, i);
+      take(meshes.trunk[level].geometry, layout.trunkMatrices, i);
+    }
+  };
+
 /**
  * Four instanced meshes per form present (crown and trunk, near and far),
  * each drawing nothing until its first sort (before its first render, or
@@ -311,6 +330,7 @@ export function trunkTreeObjects(
       taken: 0,
       sightM: Infinity,
     };
+    setShadowSource(form.meshes.crown.near, shadowsOf(form));
     for (const part of ["crown", "trunk"] as const) {
       for (const level of ["near", "far"] as const) {
         const mesh = form.meshes[part][level];

@@ -2497,7 +2497,10 @@ export class BuildingView {
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
       requestFrame: () => this.requestFrame(),
-      treesArrived: () => this.firstDraw.arrived("forests"),
+      treesArrived: () => {
+        this.firstDraw.arrived("forests");
+        this.cityShadows.smallCastersChanged();
+      },
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();

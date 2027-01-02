@@ -37,11 +37,14 @@ import {
 } from "../mesh/street-furniture.js";
 import type { EnuPoint } from "../mesh/enu.js";
 import { modelGeometry, modelMaterial } from "./model-geometry.js";
+import { setShadowSource } from "./small-shadows.js";
 
 /** Items further than this from the eye are not drawn, metres. */
 export const FURNITURE_CUT_M = 80;
 /** The eye must move this far before the items are repacked, metres. */
 export const FURNITURE_REPACK_M = 4;
+/** In a shadow map wider than this to each side furniture is a dot, metres. */
+const FURNITURE_SHADOW_M = 170;
 
 /** The lamps' fixed colour, a dark steel grey (packed sRGB). */
 const LAMP_RGB = 0x5a6167;
@@ -179,9 +182,18 @@ export function streetFurnitureObjects(
       furnitureModel: model,
       guessed: items.map((item) => ({ key: item.key, fields: item.guessed })),
     };
+    const matrices = items.map((item) => matrixOf(item, heightM));
+    // EVERY ITEM, not only those within the cut: that follows the eye, and the
+    // shadow map is not drawn again for it.
+    setShadowSource(mesh, ({ halfWidthM, holds }, take) => {
+      if (halfWidthM > FURNITURE_SHADOW_M) return;
+      for (const { elements } of matrices) {
+        if (holds(elements[12], elements[14])) take(geometry, elements, 0);
+      }
+    });
     packStates.set(mesh, {
       items,
-      matrices: items.map((item) => matrixOf(item, heightM)),
+      matrices,
       cutM,
       repackM,
       packedAt: undefined,

@@ -22,6 +22,18 @@ export {
   TREE_LOD_NEAR_M,
   TREE_LOD_REPACK_M,
 } from "./trunk-trees.js";
+export type {
+  ShadowSource,
+  ShadowSquare,
+  SmallShadows,
+  SmallShadowsPacked,
+  TakeCaster,
+} from "./small-shadows.js";
+export {
+  createSmallShadows,
+  instancesAsShadows,
+  setShadowSource,
+} from "./small-shadows.js";
 export { repackBeforeRender, repackInstancesFor } from "./before-render.js";
 export { areaObject } from "./area-object.js";
 export type { SightEye } from "./instance-sight.js";

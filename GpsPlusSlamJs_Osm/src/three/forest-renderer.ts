@@ -29,11 +29,13 @@ import {
   FOREST_TONE_SLOTS,
   FOREST_TREE_GLSL,
   forestCrownGeometry,
+  forestCrownMatrix,
   forestExtentSphere,
   forestHandOffM,
   forestPlacementUniform,
   forestStandInQuad,
   forestTileExtent,
+  forestTreeInFrame,
   forestTreeRing,
   mixForestTones,
   partitionForestRun,
@@ -44,6 +46,7 @@ import {
   type ForestTileExtent,
 } from "./forest-geometry.js";
 import { insertAfterAnchor } from "./shader-anchor.js";
+import { setShadowSource, type ShadowSource } from "./small-shadows.js";
 
 /**
  * The near ring's default radius: crowns as geometry out to here. A fifth
@@ -99,6 +102,10 @@ export const FOREST_SORT_TREES = 8000;
 const FOREST_BOX_SLACK_M = 0.5;
 /** The near ring's crown sets: today's crowns, or close-up and mid ones. */
 export type ForestCrownSet = "plain" | "detail";
+/** In a shadow map wider than this to each side the woods cast none, metres. */
+const FOREST_SHADOW_M = 240;
+/** The crown that casts: the near ring's plain one, a few triangles. */
+const FOREST_SHADOW_CROWN: ForestCrownShape = "plain";
 /** The tiles of one stand-in batch: a zoom-14 parent holds 4 x 4 zoom-16 tiles. */
 const FOREST_BATCH_SLOTS = 16;
 
@@ -311,8 +318,31 @@ class Forest implements ForestRenderer {
     // Its trees are placed by its own vertex shader, which an override
     // material (the AO's normal pass) does not run.
     this.object.userData["aoNormals"] = false;
+    setShadowSource(this.object, this.shadows);
     options.parent.add(this.object);
   }
+
+  /** The near crowns in the shadow map's square, as the near ring draws them. */
+  private readonly shadows: ShadowSource = ({ halfWidthM, holds }, take) => {
+    if (halfWidthM > FOREST_SHADOW_M) return;
+    const at = new THREE.Matrix4();
+    for (const { tile, placement, near } of this.entries.values()) {
+      if (near === undefined) continue;
+      const [broad, needle] = this.nearCounts(tile);
+      for (const [first, count, isNeedle] of [
+        [0, broad, false],
+        [tile.broadleafCount, needle, true],
+      ] as const) {
+        const crown = forestCrownGeometry(isNeedle, FOREST_SHADOW_CROWN);
+        for (let i = first; i < first + count; i++) {
+          const foot = forestTreeInFrame(tile.words, i, placement);
+          if (!holds(foot.x, foot.z)) continue;
+          forestCrownMatrix(tile.words, i, placement, at);
+          take(crown, at.elements, 0);
+        }
+      }
+    }
+  };
 
   private get nearM(): number {
     return this.uniforms.forestRing.value.x;
