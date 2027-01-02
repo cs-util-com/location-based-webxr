@@ -371,3 +371,22 @@ export {
   furnitureModelOf,
   furnitureWithinCut,
 } from "./street-furniture.js";
+export type { CityTraffic, CityTrafficOptions } from "./city-traffic.js";
+export { buildCityTraffic } from "./city-traffic.js";
+export { PARKED_FIELDS } from "./parked-cars.js";
+export type { TrafficNetwork } from "./traffic-network.js";
+export type { TrafficFlow, TrafficFlowOptions } from "./traffic-flow.js";
+export {
+  createTrafficFlow,
+  isCrossingTaken,
+  lightAt,
+  MOVING_FIELDS,
+} from "./traffic-flow.js";
+export type { VehicleArea, VehicleKind } from "./vehicle-kinds.js";
+export {
+  drivesLeft,
+  VEHICLE_KINDS,
+  VEHICLE_SIZE_M,
+  vehicleAreaAt,
+  vehicleNumber,
+} from "./vehicle-kinds.js";
