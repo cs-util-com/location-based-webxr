@@ -25,6 +25,7 @@ import { AUTOSAVE_MAX_BYTES } from "gps-plus-slam-app-framework/storage/autosave
 import { shellIcon } from "../../shell-icons.js";
 
 import { clockText } from "../../read-along.js";
+import { textKey } from "../../text-key.js";
 import {
   normalVoiceCredit,
   VOICE_CREDIT_MAX,
@@ -100,17 +101,6 @@ export interface NarrationSection {
   settled(): Promise<void>;
   /** Take dropped or chosen files (a voice, a timing). */
   takeFiles(files: readonly File[]): Promise<void>;
-}
-
-/** A timing text's short key for the file names chosen here: its length
- *  and a 32-bit FNV-1a hash, so the map never holds whole timings (a long
- *  text's word track runs to hundreds of kilobytes). */
-function timingKey(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  }
-  return `${String(text.length)}:${(h >>> 0).toString(16)}`;
 }
 
 /** What a running action says on its button. */
@@ -320,7 +310,7 @@ export function createNarrationSection(
   let last: { result: NarrationResult; timingText: string } | null = null;
   let notesOpen = false;
   /** The files' names chosen here: a voice's by its asset id, a timing's
-   *  by its text's key (`timingKey`), so an undo names what the tour holds
+   *  by its text's key (`textKey`), so an undo names what the tour holds
    *  again. */
   const voiceNames = new Map<string, string>();
   const timingNames = new Map<string, string>();
@@ -553,7 +543,7 @@ export function createNarrationSection(
           "ln-fn",
           (facts.timingText === null
             ? undefined
-            : timingNames.get(timingKey(facts.timingText))) ??
+            : timingNames.get(textKey(facts.timingText))) ??
             "The read-along timing",
         ),
         el(
@@ -909,7 +899,7 @@ export function createNarrationSection(
       const text = JSON.stringify(done.timing);
       const written = await deps.edit(at.blockId, { kind: "timing", text });
       if (written === "refused") return;
-      timingNames.set(timingKey(text), file.name);
+      timingNames.set(textKey(text), file.name);
       if (shown(at)) {
         importError = null;
         last = { result: importResult(file.name, done), timingText: text };
@@ -940,8 +930,8 @@ export function createNarrationSection(
       const name =
         facts?.timingText == null
           ? undefined
-          : timingNames.get(timingKey(facts.timingText));
-      if (name !== undefined) timingNames.set(timingKey(text), name);
+          : timingNames.get(textKey(facts.timingText));
+      if (name !== undefined) timingNames.set(textKey(text), name);
       if (shown(at)) last = { result: lineUpResult(done), timingText: text };
       const missing = done.unvoiced.length;
       deps.say(
