@@ -267,6 +267,11 @@ for (const viewport of PHONES) {
       await page.mouse.up();
       expect(await frame(page, 0)).not.toBe(bent);
       await expect(hint).toBeHidden();
+      // Nothing of the footer is there, unless it has something to say.
+      await expect(page.locator("#try-out footer")).toBeHidden();
+      await page.goto("/character-try-out.html?play=skeleton&character=gone");
+      await expect(page.locator("#note")).toBeVisible();
+      await expect(page.locator("#who")).toBeHidden();
     });
 
     test("has targets for a thumb, and says when there is no sensor", async ({
