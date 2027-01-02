@@ -238,9 +238,10 @@ Read-only link keys, read once at boot and never written back:
 - `noon=bright` draws a high sun as bright and flat as it is. Without the key a
   summer noon is calmer: the light comes from at most about 42 degrees up, slopes
   turned to it are lighter and hollows darker, loud greens are softer, light
-  surfaces less white, and the light is a little warm against a cool shade. It
-  comes in between 25 and 42 degrees of sun height, so mornings, evenings, nights
-  and winter noons are the same with both, and only in the schemes with the map's
+  surfaces less white, and the light is a little warm against a cool shade. The
+  light is lowered from 30 degrees of sun height on and the rest comes in between 35
+  and 55, so early mornings, evenings, nights and winter noons are the same with
+  both, and only in the schemes with the map's
   own light (`painted`, `oldtown`, `warmworld`). The light dialog has a box for it.
   No draw call and no pass over the picture more.
 - `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the

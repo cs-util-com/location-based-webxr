@@ -11,7 +11,7 @@ cool shade. Sums and two shader patches: no texture, light or pass.
 ## Public API
 
 - `noonShareAt(elevationRad) -> number`: how much of the look a sun at this height gets,
-  0 up to 25 degrees, 1 from 42 on. `RangeError` for a height that is not finite.
+  0 up to 35 degrees, 1 from 55 on. `RangeError` for a height that is not finite.
 - `noonLightDirection(sun, weight) -> Vector3`: the unit vector toward the light for
   a sun in the unit direction `sun` (y up). Same side of the sky; `weight` 0 is the
   true sun. `noonLightDeg(sunDeg)` is the height alone.

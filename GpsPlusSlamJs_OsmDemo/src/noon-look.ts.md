@@ -30,7 +30,7 @@ look.
 
 ## Invariants and assumptions
 
-- **How much of it is shown:** the sun's share (0 at 25 degrees, 1 at 42) times the map
+- **How much of it is shown:** the sun's share (0 at 35 degrees, 1 at 55) times the map
   light's weight; for what changes the ground's colour also times what the
   distance leaves. So the other schemes, AR, mornings, evenings and nights are
   drawn as without it.

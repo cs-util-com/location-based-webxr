@@ -25,9 +25,12 @@ export const NOON_LIGHT = Object.freeze({
   lowerBandDeg: 12,
   /** From here to the zenith the light goes back to the sun's own height. */
   zenithFromDeg: 80,
-  /** The heights of the sun over which everything else comes in, degrees. */
-  shareFromDeg: 25,
-  shareFullDeg: 42,
+  /**
+   * The heights of the sun over which everything else comes in, degrees. Nine
+   * in a summer morning has 46: fronts in the shade may not get darker then.
+   */
+  shareFromDeg: 35,
+  shareFullDeg: 55,
   /** How much of a noon brightening is taken away. */
   lessGain: 0.4,
   /** How much darker a hollow is, and how much lighter a ridge. */
@@ -140,7 +143,7 @@ function tintBy(
 
 /** A loud green keeps this much of its chroma, and steps toward olive. */
 const KEPT_CHROMA = 0.66;
-const OLIVE = [1.03, 0.97, 1] as const;
+const OLIVE = [1.04, 0.97, 0.95] as const;
 const LUMA = [0.2126, 0.7152, 0.0722] as const;
 
 /**

@@ -28,10 +28,12 @@ describe("the noon light", () => {
   // Why this matters: morning, evening and winter noon are good as they are;
   // the look may not touch them at all.
   it("leaves a low sun as it is", () => {
-    for (const deg of [-30, -5, 0, 10, 24.9]) {
+    for (const deg of [-30, -5, 0, 10, 29.9]) {
       expect(noonShareAt(deg * DEG)).toBe(0);
       expect(noonLightDirection(sunAt(deg), 1)).toEqual(sunAt(deg));
     }
+    expect(noonShareAt(35 * DEG)).toBe(0);
+    expect(noonShareAt(46 * DEG)).toBeLessThan(0.6);
     expect(noonShareAt(NOON_LIGHT.shareFullDeg * DEG)).toBeCloseTo(1, 9);
   });
 
