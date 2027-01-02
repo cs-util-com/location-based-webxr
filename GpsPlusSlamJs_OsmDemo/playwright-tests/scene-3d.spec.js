@@ -2355,11 +2355,9 @@ test.describe("the NPC agent", () => {
 
     // NOTHING IS TURNED OFF FIRST, and that is the assertion hiding in the
     // setup. For one commit this test had to `uncheck` the `areas` layer,
-    // because a region slab outranked the ground and the four `battleArea`
-    // slabs blanket everything near the user at this fixture — so every click
-    // resolved to a region and the agent could never be ordered. DEC-R11-21
-    // reversed that precedence, and the demo's DEFAULT configuration is what
-    // this test now runs against.
+    // because the `battleArea` slabs blanket everything near the user at this
+    // fixture and a click on a region ordered nobody. It does now, so this test
+    // runs against the demo's DEFAULT configuration.
     const canvas = page.locator("#scene canvas");
     const box = await canvas.boundingBox();
     if (box === null) throw new Error("no canvas box");
@@ -2571,22 +2569,18 @@ test.describe("the NPC agent", () => {
       // A SWEEP, FOR THE REASON THE OLDER GRID-PICK TEST SWEEPS: the fixture's
       // grid covers the centre of the view, but which pixel is over a CELL
       // depends on how large a working set that run happened to score. A fixed
-      // point landed on a region slab instead, which opens the panel and orders
-      // nothing — so a single click would fail intermittently, and a weaker
-      // assertion would pass on the wrong thing.
+      // point landed on a region slab instead, so a single click would fail
+      // intermittently, and a weaker assertion would pass on the wrong thing.
       //
-      // THE PAIR IS SELF-DISCRIMINATING, which is what makes this a test of
-      // DEC-R13-6 rather than of two unrelated facts:
-      //
-      // - a REGION click opens the panel and leaves the route alone;
-      // - a GROUND click orders the agent and opens no panel;
-      // - only a CELL does both, which is exactly the behaviour this stage adds.
+      // A REGION does both as well, so the panel has to be a CELL's: a region's
+      // has the list of figures (`.panel-stats`), a cell's has not. A GROUND
+      // click orders the agent and opens no panel.
       //
       // Opening the panel alone is what shipped BEFORE this stage, and ordering
       // alone is the naive fix, so either half on its own proves nothing.
       // THE PANEL IS CLOSED BEFORE EVERY CLICK, and that is not tidiness
       // (raised in review on #276). It stays open once opened, so without this
-      // a region click on one offset could leave it visible and a GROUND click
+      // a cell click on one offset could leave it visible and a GROUND click
       // on the next offset could change the route — two different clicks
       // satisfying the two halves, which is precisely the vacuous pass this
       // pair was written to prevent. Closing first makes "visible" mean "THIS
@@ -2612,6 +2606,7 @@ test.describe("the NPC agent", () => {
             box.y + box.height / 2 + dy,
           );
           if (!(await panel.isVisible())) continue;
+          if (await panel.locator(".panel-stats").isVisible()) continue;
           if (await routeChanged(before)) return true;
         }
         return false;

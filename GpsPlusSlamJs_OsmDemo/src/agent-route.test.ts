@@ -509,6 +509,23 @@ describe("a destination on a solid thing ends at its foot", () => {
     expect(end!.y < 10 || Math.abs(end!.x) > 20).toBe(true);
   });
 
+  it("passes over a closed yard, but not when the agent stands in it", () => {
+    // Four wings around a yard of 30 m. The spot is on the north wing, seen
+    // from the south over the roofs: the yard is nearest, and has no gate.
+    const wings = [
+      house(1, -30, 20, 30, 60),
+      house(2, -30, 90, 30, 130),
+      house(3, -70, 20, -15, 130),
+      house(4, 15, 20, 70, 130),
+    ];
+    const spot = at(0, 91);
+    const seenFrom = at(0, -100);
+    const inYard = (end: { x: number; y: number } | undefined) =>
+      Math.abs(end!.x) < 15 && end!.y > 60 && end!.y < 90;
+    expect(inYard(endOf(wings, at(0, 0), spot, seenFrom))).toBe(false);
+    expect(inYard(endOf(wings, at(0, 70), spot, seenFrom))).toBe(true);
+  });
+
   it("leaves a spot on free ground where it is", () => {
     const end = endOf([BLOCK], at(0, 0), at(60, 40), at(0, -100));
     expect(Math.hypot(end!.x - 60, end!.y - 40)).toBeLessThan(5);

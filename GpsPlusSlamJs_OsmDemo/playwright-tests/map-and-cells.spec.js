@@ -808,13 +808,8 @@ test.describe("selecting a region", () => {
     await page.locator("#layer-cells").uncheck();
     await expect(page.locator("#map path.affordance-cell")).toHaveCount(0);
 
-    // AND THE GROUND HIDDEN, which is the narrow case DEC-R11-21 left this
-    // behaviour alive in. Stage 4 made a click on drawn ground ORDER THE AGENT,
-    // and the ground outranks a region — because the slabs blanket the demo's
-    // opening view, and with the old order the agent could never be ordered at
-    // all. `building-view.ts` keeps a hidden ground plane out of the raycast
-    // set, so with the "none" ground mode the slab genuinely is the thing under
-    // the pointer and this route to `regionSelected` still exists.
+    // AND THE GROUND HIDDEN, the case without a place to go to: the region is
+    // then only a selection. On drawn ground the next test clicks it.
     await setting(page, "#ground-mode", (c) => c.selectOption("none"));
 
     const canvas = page.locator("#scene canvas");
@@ -828,6 +823,77 @@ test.describe("selecting a region", () => {
     // The SAME panel and the same mode a 2D click produces -- one selection, one
     // explanation, and the panel does not know which view produced it.
     await expect(panel.locator(".panel-stats")).toContainText("median");
+  });
+
+  test("shows the area AND sends the figure on a tap on the 3D ground, and neither on a drag or a pinch", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS: on a phone a tap on a drawn area did nothing. The
+    // finger rolls a few pixels while it taps, and that was taken for a drag;
+    // and when it was not, the area under it stayed silent. Only the page shows
+    // that the real touch events, the scene, the store, the panel and the
+    // worker work together.
+    await stubNetwork(page);
+    await page.goto(`${AT_FIXTURE}&ring=off`);
+    await waitForRefresh(page);
+    await expectNoPanelOpen(page);
+
+    const scene = page.locator("#scene");
+    const panel = page.locator("#details");
+    const box = await page.locator("#scene canvas").boundingBox();
+    if (box === null) throw new Error("no canvas box");
+    const touch = await page.context().newCDPSession(page);
+    /** Puts fingers down, moves them, and lifts them all. */
+    const gesture = async (from, to) => {
+      const points = (list) =>
+        list.map(([dx, dy], id) => ({
+          x: box.x + box.width * 0.5 + dx,
+          y: box.y + box.height * 0.72 + dy,
+          id,
+        }));
+      const send = (type, list) =>
+        touch.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: points(list),
+        });
+      for (let n = 1; n <= from.length; n++) {
+        await send("touchStart", from.slice(0, n));
+      }
+      await send("touchMove", to);
+      await send("touchEnd", []);
+    };
+
+    await gesture([[0, 0]], [[90, 0]]);
+    await gesture(
+      [
+        [-40, 0],
+        [40, 0],
+      ],
+      [
+        [-40, 3],
+        [40, 0],
+      ],
+    );
+    // The tap comes last, so the worker has answered whatever the two before
+    // it would have asked: then the first route on screen would be theirs.
+    await expect(panel).toBeHidden();
+    await expect(scene).not.toHaveAttribute("data-routing");
+
+    // A finger that rolls 8 px.
+    await gesture([[0, 0]], [[5, 3]]);
+    await expect(panel.locator(".panel-stats")).toContainText("median");
+    await expect
+      .poll(() => scene.getAttribute("data-route"), REPAINT)
+      .not.toBeNull();
+    const figures = panel.locator(".panel-stats dt");
+    const inScene = await figures.allTextContents();
+
+    // THE SAME DETAILS as a click on an area in the 2D map.
+    await panel.locator(".panel-close").click();
+    await expect(panel).toBeHidden();
+    await page.locator("#map .region-fill").first().click({ force: true });
+    await expect(panel).toBeVisible();
+    expect(await figures.allTextContents()).toStrictEqual(inScene);
   });
 
   test("replaces a region selection when a cell is selected", async () => {

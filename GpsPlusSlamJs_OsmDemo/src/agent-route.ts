@@ -129,12 +129,19 @@ export interface RouteOptions {
 const FOOT_RINGS = 24;
 
 /**
+ * Free ground of fewer cells than this is a closed yard, not a place to send
+ * the agent to. 200 cells are about 90 m by 90 m.
+ */
+const OPEN_GROUND_CELLS = 200;
+
+/**
  * The cell at the foot of a spot on a building or wall: the free one nearest to
  * it among those on the side it was seen from.
  *
  * THE VIEWER'S SIDE, because the nearest free ground of a roof is as often the
  * yard behind the house, which the user cannot see and the agent may have no
- * way into.
+ * way into. Ground that is walled in is passed over for the same reason, unless
+ * the agent is in there too.
  *
  * With nothing solid in the spot's own cell that cell is the answer, so a
  * marker on open ground is walked to exactly. `undefined` when no free cell is
@@ -145,6 +152,7 @@ function footCell(
   frame: EnuFrame,
   spot: LatLng,
   seenFrom: LatLng,
+  agentCell: string,
 ): string | undefined {
   const own = latLngToCell(spot.lat, spot.lng, AFFORDANCE_RES);
   if (index.obstaclesIn(own).length === 0) return own;
@@ -157,18 +165,37 @@ function footCell(
     const towardsEye = x * (eye.x - at.x) + y * (eye.y - at.y);
     return towardsEye < 0 ? Infinity : Math.hypot(x, y);
   };
+  const walledIn = new Set<string>();
   // OUTWARD IN STEPS, so an ordinary house asks a few dozen cells and only a
   // hall asks thousands.
   for (let rings = 3; rings <= FOOT_RINGS; rings *= 2) {
-    let best: { cell: string; metres: number } | undefined;
-    for (const cell of gridDisk(own, rings)) {
-      const metres = metresTo(cell);
-      if (metres >= (best?.metres ?? Infinity)) continue;
-      if (!insideObstacle(index, cell)) best = { cell, metres };
+    const nearestFirst = gridDisk(own, rings)
+      .map((cell) => ({ cell, metres: metresTo(cell) }))
+      .filter(({ metres }) => metres < Infinity)
+      .sort((a, b) => a.metres - b.metres);
+    for (const { cell } of nearestFirst) {
+      if (walledIn.has(cell) || insideObstacle(index, cell)) continue;
+      const around = groundAround(index, cell);
+      if (around.size >= OPEN_GROUND_CELLS || around.has(agentCell)) {
+        return cell;
+      }
+      for (const closed of around) walledIn.add(closed);
     }
-    if (best !== undefined) return best.cell;
   }
   return undefined;
+}
+
+/** The cells that can be walked to from `cell`, up to `OPEN_GROUND_CELLS`. */
+function groundAround(index: ObstacleIndex, cell: string): Set<string> {
+  const reached = new Set([cell]);
+  // A set is walked in insertion order, so cells added on the way are visited.
+  for (const from of reached) {
+    for (const to of gridDisk(from, 1)) {
+      if (reached.size >= OPEN_GROUND_CELLS) return reached;
+      if (!crossesObstacle(index, from, to)) reached.add(to);
+    }
+  }
+  return reached;
 }
 
 /**
@@ -214,7 +241,7 @@ export function planRouteWithIndex(
   const goalCell =
     options.seenFrom === undefined
       ? latLngToCell(to.lat, to.lng, AFFORDANCE_RES)
-      : footCell(index, options.frame, to, options.seenFrom);
+      : footCell(index, options.frame, to, options.seenFrom, startCell);
   if (goalCell === undefined) return undefined;
 
   const levelsAt = (cell: string) => obstacleLevelsAt(index, cell, groundAt);
