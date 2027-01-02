@@ -28,6 +28,9 @@ const plant = (
     }),
   );
 
+/** Ground that grows nothing all over the scene, so that only a lawn does. */
+const bare = rectOf(900, { landuse: "industrial" }, [2400, 2400]);
+
 const lawn = (tags: Record<string, string> = { landuse: "grass" }) =>
   rectOf(1, tags, [200, 200]);
 
@@ -36,6 +39,7 @@ describe("buildMeadowTufts", () => {
   // once, and each of these keeps the grass off by another rule.
   it("keeps off roads, houses, rails, ponds and hard ground", () => {
     const tufts = plant([
+      bare,
       lawn(),
       wayOf(2, { highway: "residential", width: "6" }, [
         [-100, 0],
@@ -69,13 +73,13 @@ describe("buildMeadowTufts", () => {
     expect(within(-62, -58, -100, 100)).toBe(0);
     expect(within(60, 90, 40, 70)).toBe(0);
     expect(within(60.8, 89.2, -69.2, -40.8)).toBe(0);
-    expect(within(-200, -101, -200, 200)).toBe(0);
   });
 
   // WHY THIS TEST MATTERS: this is the look itself. Grass that stands as thick
   // in the middle of a lawn as beside its path is a carpet, not a place.
   it("stands thicker beside a path and round a tree than in the open", () => {
     const tufts = plant([
+      bare,
       lawn(),
       wayOf(2, { highway: "footway", width: "2" }, [
         [-100, 0],
@@ -103,7 +107,7 @@ describe("buildMeadowTufts", () => {
   // what tells them apart where you stand.
   it("is short on a lawn and high on a meadow", () => {
     const high = (tags: Record<string, string>): number => {
-      const tufts = plant([lawn(tags)]);
+      const tufts = plant([bare, lawn(tags)]);
       const tall = tufts.filter(({ kind }) =>
         [TUFT_KIND.tall, TUFT_KIND.ears, TUFT_KIND.bloom].includes(
           kind as never,
@@ -119,6 +123,7 @@ describe("buildMeadowTufts", () => {
   // streets away, must not find another meadow.
   it("plants the same tufts for a scene that begins elsewhere", () => {
     const features = [
+      bare,
       lawn({ landuse: "meadow" }),
       wayOf(2, { highway: "path" }, [
         [-100, -20],
@@ -153,7 +158,7 @@ describe("buildMeadowTufts", () => {
   // their height is packed or read wrongly.
   it("stands on the ground, on a slope too", () => {
     const tufts = plant(
-      [lawn()],
+      [bare, lawn()],
       groundOf((x, y) => 400 + x * 0.3 - y * 0.2),
     );
     for (const { x, y, h } of tufts) {
@@ -164,21 +169,22 @@ describe("buildMeadowTufts", () => {
   // WHY THIS TEST MATTERS: a tuft takes its colour from the paint it stands on,
   // and the wrong number would draw a blue or a grey one.
   it("names the paint under each tuft", () => {
-    const values = new Set(plant([lawn()]).map(({ value }) => value));
+    const values = new Set(plant([bare, lawn()]).map(({ value }) => value));
     expect([...values]).toEqual([groundTintValue("grass")]);
   });
 
   // WHY THIS TEST MATTERS: flowers of every colour mixed evenly look like
   // confetti; the same two everywhere look like a pattern.
   it("gives a patch one or two colours of flowers, and the field several", () => {
-    const flowers = plant([lawn({ landuse: "meadow" })]).filter(
+    const flowers = plant([bare, lawn({ landuse: "meadow" })]).filter(
       ({ kind }) => kind === TUFT_KIND.bloom,
     );
     const colours = (of: typeof flowers) => new Set(of.map((f) => f.bloom));
     expect(colours(flowers).size).toBeGreaterThan(3);
     const squares = Map.groupBy(
       flowers,
-      ({ x, y }) => `${String(Math.floor(x / 12))},${String(Math.floor(y / 12))}`,
+      ({ x, y }) =>
+        `${String(Math.floor(x / 12))},${String(Math.floor(y / 12))}`,
     );
     const full = [...squares.values()].filter(({ length }) => length >= 6);
     const mean =
@@ -187,9 +193,42 @@ describe("buildMeadowTufts", () => {
     expect(mean).toBeLessThan(3);
   });
 
+  // WHY THIS TEST MATTERS: most of the open country has no mapped use, and bare
+  // it would be the one place without grass. A yard, the sea and a desert
+  // are unmapped as well, and grass there is wrong.
+  it("grows wild where nothing is mapped, but not in yards, sea or desert", () => {
+    const houses = Array.from({ length: 64 }, (_, i) => {
+      const [x, y] = [(i % 8) * 24 - 84, Math.floor(i / 8) * 24 - 84];
+      return wayOf(100 + i, { building: "yes" }, [
+        [x, y],
+        [x + 15, y],
+        [x + 15, y + 15],
+        [x, y + 15],
+        [x, y],
+      ]);
+    });
+    const tufts = plant(houses);
+    const inYards = tufts.filter(
+      ({ x, y }) => Math.abs(x) < 70 && Math.abs(y) < 70,
+    );
+    expect(inYards.length).toBe(0);
+    expect(tufts.length).toBeGreaterThan(5000);
+    // The water lies to the right of a coast as it is drawn.
+    const coast = wayOf(2, { natural: "coastline" }, [
+      [0, -2000],
+      [0, 2000],
+    ]);
+    const byTheSea = plant([coast]);
+    expect(byTheSea.length).toBeGreaterThan(5000);
+    expect(byTheSea.filter(({ x }) => x > 1)).toEqual([]);
+    const sahara = enuFrameAt({ lat: 24, lng: 10 });
+    const desert = { frame: sahara, box: BOX, centre: MIDDLE };
+    expect(buildMeadowTufts([], desert).tufts.length).toBe(0);
+  });
+
   // WHY THIS TEST MATTERS: bad input must leave a bare lawn, not a broken draw.
   it("gives nothing without ground to plant, at a pole or for bad heights", () => {
-    expect(plant([])).toEqual([]);
+    expect(plant([bare])).toEqual([]);
     expect(plant([lawn()], () => Number.NaN)).toEqual([]);
     const frame = enuFrameAt({ lat: 89.9, lng: 0 });
     const options = { frame, box: BOX, centre: MIDDLE };

@@ -16,14 +16,16 @@ import {
   type OsmFeature,
 } from "../model/osm-feature.js";
 import { isBelowSurface } from "../model/below-surface.js";
+import { climateAt, type Climate } from "../region/climate.js";
 import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
 import { barrierKind } from "./barriers.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
+import { BUILT_UP_MIN_SHARE, paintBuiltGround } from "./built-up-ground.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { meadowTone } from "./field-parcels.js";
 import {
   fillPolygon,
-  GROUND_CLASS_TIERS,
+  footprintShares,
   groundClassOf,
   groundTintValue,
   isUnderPaint,
@@ -37,6 +39,7 @@ import {
 } from "./ground-tint.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 import { isRoad, roadWidthM } from "./roads.js";
+import { coastOf, seaMask } from "./sea.js";
 import { mixedBits } from "./stable-jitter.js";
 import { isTree } from "./trees.js";
 
@@ -79,9 +82,6 @@ export const TUFT_KIND = {
   /** Broad leaves. */
   leaf: 5,
 } as const;
-
-/** How many colours a flower can have. */
-export const TUFT_BLOOMS = 8;
 
 /** How far from the middle tufts are placed, metres. */
 const REACH_M = 700;
@@ -132,6 +132,56 @@ const GROWTH: ReadonlyMap<GroundClass, Growth> = new Map<GroundClass, Growth>([
   ["wetland", { open: 0.45, edge: 0.6, tall: 1, bloom: 0.15 }],
 ]);
 
+/** What a climate does to the grass. */
+interface Weather {
+  /** What grows where the map names nothing; absent where that is bare. */
+  readonly wild?: Growth;
+  /** How much of the high grass has gone to seed. */
+  readonly ears: number;
+  /** Which flowers there are, as places in the page's list of colours. */
+  readonly blooms: readonly number[];
+}
+
+const WILD: Growth = { open: 0.3, edge: 0.6, tall: 0.55, bloom: 0.5 };
+const DRY_WILD: Growth = { open: 0.22, edge: 0.4, tall: 0.9, bloom: 0.2 };
+const WHITE = 0;
+const YELLOW = 1;
+const RED = 2;
+const BLUE = 3;
+const VIOLET = 4;
+const PINK = 5;
+const CREAM = 6;
+const ORANGE = 7;
+
+const WEATHER: Readonly<Record<Climate, Weather>> = {
+  "tropical-wet": { wild: WILD, ears: 0.2, blooms: [WHITE, PINK, ORANGE, RED] },
+  "tropical-dry": {
+    wild: DRY_WILD,
+    ears: 0.8,
+    blooms: [YELLOW, ORANGE, PINK, CREAM],
+  },
+  // NOTHING WILD in a desert and in the ice: what is watered there is mapped.
+  desert: { ears: 0.5, blooms: [WHITE, PINK] },
+  steppe: { wild: DRY_WILD, ears: 0.8, blooms: [YELLOW, VIOLET, CREAM] },
+  mediterranean: {
+    wild: DRY_WILD,
+    ears: 0.65,
+    blooms: [RED, YELLOW, WHITE, VIOLET],
+  },
+  temperate: {
+    wild: WILD,
+    ears: 0.45,
+    blooms: [WHITE, YELLOW, WHITE, RED, BLUE, VIOLET, YELLOW, PINK],
+  },
+  continental: {
+    wild: WILD,
+    ears: 0.5,
+    blooms: [WHITE, YELLOW, BLUE, VIOLET, WHITE, ORANGE],
+  },
+  boreal: { wild: WILD, ears: 0.35, blooms: [WHITE, VIOLET, PINK, CREAM] },
+  polar: { ears: 0.3, blooms: [WHITE, CREAM] },
+};
+
 export interface BuildMeadowTuftsOptions {
   readonly frame: EnuFrame;
   readonly groundHeightM?: (position: LatLng) => number;
@@ -140,6 +190,9 @@ export interface BuildMeadowTuftsOptions {
   /** The middle of what is planted, ENU metres: where the user is. */
   readonly centre: EnuPoint;
 }
+
+/** Ground the map says nothing of, in the raster: 0 there is bare ground. */
+const UNMAPPED = 255;
 
 /** The two rasters: the tint value of soft ground (0: none), and the pull. */
 interface Ground {
@@ -203,8 +256,9 @@ function touches(
 }
 
 /** The value of each ground that grows something, and what it grows. */
-function growthByValue(): (Growth | undefined)[] {
+function growthByValue({ wild }: Weather): (Growth | undefined)[] {
   const byValue: (Growth | undefined)[] = [];
+  byValue[UNMAPPED] = wild;
   for (const [cls, growth] of GROWTH) byValue[groundTintValue(cls)] = growth;
   const meadow = GROWTH.get("meadow")!;
   for (let tone = 0; tone < 4; tone += 1) {
@@ -237,7 +291,7 @@ function sortedFeatures(
       continue;
     }
     const cls = groundClassOf(feature.tags);
-    if (cls !== undefined && GROUND_CLASS_TIERS.get(cls) !== 0) {
+    if (cls !== undefined) {
       if (isUnderPaint(feature, cls)) continue;
       const polygons = paintedPolygons(feature, frame).filter(
         (rings) => rings[0] !== undefined && touches(rings[0], box, 0),
@@ -264,6 +318,33 @@ function sortedFeatures(
   return { areas: paintOrder(areas), walls, lines, trees };
 }
 
+/** Takes the open sea and the yards between houses off the unmapped ground. */
+function clearUnmapped(
+  soft: ByteRaster,
+  box: EnuBox,
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): void {
+  const { data, width, height } = soft;
+  const middles = (from: number, length: number) =>
+    Float64Array.from({ length }, (_, i) => from + (i + 0.5) * TEXEL_M);
+  const sea = seaMask(
+    coastOf(features, frame),
+    middles(box.minX, width),
+    middles(box.minY, height),
+  );
+  sea?.forEach((isSea, i) => {
+    if (isSea === 1 && data[i] === UNMAPPED) data[i] = 0;
+  });
+  const over = new Uint8Array(256);
+  over[UNMAPPED] = 1;
+  paintBuiltGround(data, soft, footprintShares(box, features, frame), {
+    value: 0,
+    minShare: BUILT_UP_MIN_SHARE,
+    over,
+  });
+}
+
 function groundOf(
   features: readonly OsmFeature[],
   frame: EnuFrame,
@@ -280,6 +361,7 @@ function groundOf(
     originY: box.minY,
   });
   const [soft, pull] = [raster(), raster()];
+  soft.data.fill(UNMAPPED);
   const fill = (rings: readonly (readonly EnuPoint[])[], value: number) => {
     fillPolygon(soft.data, soft, box, rings, (data, r, c0, c1) => {
       data.fill(value, r * width + c0, r * width + c1 + 1);
@@ -302,6 +384,7 @@ function groundOf(
       }
     });
   }
+  clearUnmapped(soft, box, features, frame);
   // THE WIDE BANDS FIRST, so that the strong pull beside one path stays where
   // the weak one of the next crosses it.
   for (const { line, clearM, edgeM } of lines) {
@@ -364,6 +447,7 @@ const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 /** The kind and size of the tuft of a cell, or undefined for a bare one. */
 function tuftOf(
   growth: Growth,
+  { ears, blooms }: Weather,
   pull: number,
   row: number,
   col: number,
@@ -383,7 +467,8 @@ function tuftOf(
   // ONE OR TWO COLOURS in a patch, others in the next.
   const patch = [Math.floor(row / 23), Math.floor(col / 23)] as const;
   const second = cellRandom(row, col, 6) < 0.3 ? 8 : 7;
-  const bloom = Math.floor(cellRandom(...patch, second) * TUFT_BLOOMS);
+  const bloom =
+    blooms[Math.floor(cellRandom(...patch, second) * blooms.length)]!;
   const size = 0.25 + 0.5 * cellRandom(row, col, 9) + 0.25 * clump;
   if (pick < growth.bloom * flowers) {
     const kind = isHigh ? TUFT_KIND.bloom : TUFT_KIND.daisy;
@@ -391,8 +476,11 @@ function tuftOf(
   }
   if (beside && pick > 0.84) return { kind: TUFT_KIND.leaf, size };
   if (!isHigh) return { kind: TUFT_KIND.turf, size };
-  const ears = patches(row, col, 11, 10) > 0.5 && pick < 0.7;
-  return { kind: ears ? TUFT_KIND.ears : TUFT_KIND.tall, size };
+  const isRipe = 0.3 + 0.4 * patches(row, col, 11, 10) < ears;
+  return {
+    kind: isRipe && pick < 0.75 ? TUFT_KIND.ears : TUFT_KIND.tall,
+    size,
+  };
 }
 
 /** A tuft before it is packed. */
@@ -411,9 +499,10 @@ function plantBand(
   band: number,
   { soft, pull, box }: Ground,
   { frame, groundHeightM }: BuildMeadowTuftsOptions,
+  weather: Weather,
   put: (tuft: Placed) => void,
 ): void {
-  const growths = growthByValue();
+  const growths = growthByValue(weather);
   const { rowsPerDeg, colsPerDeg } = gridAt(band);
   const sw = frame.toLatLng({ x: box.minX, y: box.minY });
   const ne = frame.toLatLng({ x: box.maxX, y: box.maxY });
@@ -442,13 +531,14 @@ function plantBand(
       const value = data[r * width + c]!;
       const growth = growths[value];
       if (growth === undefined) continue;
-      const tuft = tuftOf(growth, pull.data[r * width + c]!, row, col);
+      const tuft = tuftOf(growth, weather, pull.data[r * width + c]!, row, col);
       if (tuft === undefined) continue;
       const h = groundHeightM?.(at) ?? 0;
       // ONE BAD NUMBER would spoil the whole block.
       if (!Number.isFinite(h)) continue;
       const seed = Math.floor(cellRandom(row, col, 13) * 256);
-      put({ x, y, h, ...tuft, seed, value });
+      // The paint's own value of ground no area names is 0.
+      put({ x, y, h, ...tuft, seed, value: value === UNMAPPED ? 0 : value });
     }
   }
 }
@@ -507,11 +597,12 @@ export function buildMeadowTufts(
       : undefined;
   if (box === undefined) return pack(blocks);
   const ground = groundOf(features, frame, box);
+  const weather = WEATHER[climateAt(middle)];
   const [from, to] = [box.minY, box.maxY].map((y) =>
     bandOf(frame.toLatLng({ x: 0, y }).lat),
   );
   for (let band = from!; band <= to!; band += 1) {
-    plantBand(band, ground, options, (tuft) => {
+    plantBand(band, ground, options, weather, (tuft) => {
       const cell = (v: number): number => Math.floor(v / TUFT_BLOCK_M);
       const key = `${cell(tuft.x)},${cell(tuft.y)}`;
       const block = blocks.get(key);

@@ -57,7 +57,7 @@ const SHAPES: readonly (readonly number[])[] = [
   [0.22, 0.13, 0.05, 1.15, 0, 0, 0, 1],
 ];
 
-/** The colours of flowers, sRGB, as many as `TUFT_BLOOMS`. */
+/** The colours of flowers, sRGB, in the order `mesh/meadow-tufts.ts` names them. */
 const BLOOMS: readonly number[] = [
   0xf6f2e4, 0xf2c83c, 0xd9503a, 0x6f86d6, 0xa779c4, 0xe79ab2, 0xf3e3a0,
   0xe99a3e,
@@ -83,8 +83,7 @@ function tuftGeometry(): {
   const parts: number[] = [];
   const near: number[] = [];
   const plain: number[] = [];
-  const vertex = (...part: number[]): number =>
-    parts.push(...part) / 4 - 1;
+  const vertex = (...part: number[]): number => parts.push(...part) / 4 - 1;
   for (let blade = 0; blade < BLADES; blade += 1) {
     const [a, b] = [vertex(-1, 0, blade, 0), vertex(1, 0, blade, 0)];
     const [c, d] = [vertex(-0.8, 0.5, blade, 0), vertex(0.8, 0.5, blade, 0)];
@@ -209,7 +208,10 @@ function tuftMaterial(uniforms: TuftUniforms): THREE.MeshStandardMaterial {
       ["#include <common>", DECLARATIONS],
       // THE LIGHT OF THE GROUND: a tuft lit by its own faces would stand out
       // as a dark or a white speck, and the shadow's look-up needs a normal.
-      ["#include <beginnormal_vertex>", "\nobjectNormal = vec3(0.0, 1.0, 0.0);"],
+      [
+        "#include <beginnormal_vertex>",
+        "\nobjectNormal = vec3(0.0, 1.0, 0.0);",
+      ],
       ["#include <begin_vertex>", PLACE],
     ] as const;
     const fragment = [
