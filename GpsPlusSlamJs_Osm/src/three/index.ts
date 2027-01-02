@@ -87,3 +87,9 @@ export type {
 export { createForestLayer } from "./forest-layer.js";
 export type { NearModelLayer, NearModelsDrawn } from "./near-model-layer.js";
 export { createNearModelLayer } from "./near-model-layer.js";
+export type {
+  TrafficDrawn,
+  TrafficFrame,
+  TrafficLayer,
+} from "./traffic-layer.js";
+export { createTrafficLayer, TRAFFIC_FRAME_MS } from "./traffic-layer.js";
