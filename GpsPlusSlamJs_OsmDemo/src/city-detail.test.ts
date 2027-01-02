@@ -22,14 +22,18 @@ describe("cityDetailAtBoot", () => {
     ]);
   });
 
-  // Why this test matters: what is shown to try (lane lines, park trees) must
-  // stay off for every visitor until a link asks for it.
+  // Why this test matters: what is shown to try (park trees) must stay off for
+  // every visitor until a link asks for it, and a slow device needs a way to
+  // leave the paint on the roads out.
   it("shows the finished details, and the trials only when asked", () => {
     const usual = cityDetailAtBoot("");
     expect(usual).toMatchObject({ near: true, graves: true });
-    expect(usual).toMatchObject({ laneLines: false, parkTrees: false });
+    expect(usual).toMatchObject({ laneLines: true, parkTrees: false });
     const asked = cityDetailAtBoot("?lanelines=1&parktrees=1");
     expect(asked).toMatchObject({ laneLines: true, parkTrees: true });
+    for (const off of ["?lanelines=0", "?lanelines=off"]) {
+      expect(cityDetailAtBoot(off).laneLines).toBe(false);
+    }
   });
 
   // Why this test matters: a slow device needs a way to leave the stones out,

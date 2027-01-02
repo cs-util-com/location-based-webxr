@@ -186,43 +186,23 @@ function groupLightness(scheme: ColourScheme): {
   };
 }
 
-/**
- * The smallest of the pairwise lightness distances: all three, or without
- * roads against ground for the one scheme exempt from that pair
- * ({@link ROADS_APART_BY_HUE}).
- */
-function leastDistance(
-  scheme: ColourScheme,
-  { roadsAgainstGround = true }: { roadsAgainstGround?: boolean } = {},
-): number {
+/** The smallest of the pairwise lightness distances. */
+function leastDistance(scheme: ColourScheme): number {
   const { buildings, roads, ground } = groupLightness(scheme);
   return Math.min(
     Math.abs(buildings - roads),
     Math.abs(buildings - ground),
-    roadsAgainstGround ? Math.abs(roads - ground) : Number.POSITIVE_INFINITY,
+    Math.abs(roads - ground),
   );
 }
 
 /**
- * The one scheme whose roads are told from the ground by hue and chroma
- * rather than by lightness: the painted land cover keeps today's grey roads
- * (car roads mean L* 68.4) on a green-olive base of about the same lightness
- * (L* 71.2), so the lightness rule's roads-against-ground pair cannot hold
- * there. It is exempt from that pair ALONE: buildings stay held against both
- * roads and ground, and its roads are held to {@link
- * MIN_ROAD_GROUND_CHROMA_DISTANCE} instead.
- */
-const ROADS_APART_BY_HUE: ColourSchemeName = "painted";
-
-/**
  * The floor, in CIELAB a*b* units (the hue and chroma part of the colour
- * difference, lightness left out), between the ground and EVERY car-road
- * colour of {@link ROADS_APART_BY_HUE}, class and surface alike. Per colour,
- * not a mean, so no road class or surface can sit on the ground's colour.
- * A HEX PROXY like the lightness groups. Measured: class colours 41-47,
- * surfaces from 15.3 (grass) and 20.2 (sand). Swept: 10 and 15 pass; 16
- * fails the grass surface, 21 also sand, 30 eight surfaces; no floor up to
- * 40 fails a class colour.
+ * difference, lightness left out), between the painted ground and
+ * EVERY car-road colour on it, class and surface alike. Per colour, not a
+ * mean, so no road class or surface can sit on the ground's colour: gravel,
+ * sand and grass are as light as the ground. A HEX PROXY like the lightness
+ * groups.
  */
 const MIN_ROAD_GROUND_CHROMA_DISTANCE = 15;
 
@@ -293,14 +273,11 @@ describe("the schemes", () => {
   it("keep buildings, roads and ground apart in lightness", () => {
     // Why this test matters: a scheme whose streets match its walls or its
     // ground loses the streets, and the trim scales buildings and roads
-    // together, so only the colours can keep them apart. One named scheme
-    // keeps its roads apart from the ground by hue instead (its own test).
+    // together, so only the colours can keep them apart.
     for (const name of COLOUR_SCHEME_NAMES) {
       const scheme = COLOUR_SCHEMES[name];
       expect(
-        leastDistance(scheme, {
-          roadsAgainstGround: name !== ROADS_APART_BY_HUE,
-        }),
+        leastDistance(scheme),
         `${name}: ${JSON.stringify(groupLightness(scheme))}`,
       ).toBeGreaterThanOrEqual(MIN_LIGHTNESS_DISTANCE);
     }
@@ -525,6 +502,11 @@ const PAINTED_CITY_FIELDS = [
   "meadowTones",
   "fieldBoundary",
   "houseColours",
+  // Roads in the tones of what they are made of.
+  "roads",
+  "roadSurfaces",
+  "defaultRoad",
+  "variedRoads",
 ];
 
 describe("the painted scheme", () => {
@@ -539,9 +521,9 @@ describe("the painted scheme", () => {
   });
 
   it("keeps today's city colours except the named fields", () => {
-    // Why this test matters: the scheme recolours the ground and calms the
-    // mapped building colours. A field
-    // changed outside this list would repaint buildings, roads or trees
+    // Why this test matters: the scheme recolours the ground and the roads and
+    // calms the mapped building colours. A field
+    // changed outside this list would repaint buildings or trees
     // unnoticed, and the named list is the one place that says what may differ.
     const keys = new Set([
       ...Object.keys(today.city),
@@ -604,16 +586,9 @@ describe("the painted scheme", () => {
   });
 
   it("keeps every car road apart from its ground by hue and chroma", () => {
-    // Why this test matters: this scheme is exempt from the lightness rule's
-    // roads-against-ground pair (grey roads on an olive base of the same
-    // lightness), so this is what still keeps its streets visible: a road
-    // class or surface tinted toward the ground's olive would vanish on it.
-    // The exemption is also pinned: it covers this one scheme and only
-    // because that pair really fails there, so a retune that restores the
-    // lightness gap ends the exemption here.
-    expect(ROADS_APART_BY_HUE).toBe("painted");
-    const { roads, ground } = groupLightness(painted);
-    expect(Math.abs(roads - ground)).toBeLessThan(MIN_LIGHTNESS_DISTANCE);
+    // Why this test matters: the mean keeps asphalt apart from the olive
+    // ground by lightness, not gravel, sand or grass: one of those tinted
+    // toward the olive would vanish on it.
     for (const rgb of streetColours(painted)) {
       expect(
         chromaDistance(rgb, painted.city.ground),

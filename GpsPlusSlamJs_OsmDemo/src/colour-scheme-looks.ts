@@ -786,12 +786,11 @@ export const BLUE_HOUR: ColourScheme = {
  * (`PAINTED_CITY_PALETTE`, whose tones are tuned there). Only
  * the ground-facing colours change (the base, the land use and the plates), and
  * mapped building colours are read as house colours; the rest of the buildings,
- * roads and trees stay today's. Exempt from today's
+ * and the trees stay today's. Exempt from today's
  * land-use chroma cap: this look's land cover is meant to be read as colour.
- * Exempt as well from the roads-against-ground pair of the lightness rule:
- * today's grey roads and the olive base sit about 3 L* apart, so the roads
- * are told from the ground by hue and chroma, and the tests hold every car
- * road colour at least 15 a*b* units from the base instead. The page opens in
+ * Its car roads have the tones of asphalt, concrete and setts (`withRoadTones`):
+ * darker than the ground by 20 L* and more, and every one at least 15 a*b*
+ * units from it. The page opens in
  * it, paired with the painted ground appearance.
  */
 export const PAINTED: ColourScheme = {
