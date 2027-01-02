@@ -3,6 +3,7 @@
  *
  * @see ar-smaller-picture.ts.md
  */
+import { inTime } from "../ar-edit-loader.js";
 import { OPTIMIZER_SETTINGS } from "../editor/asset-shelf/optimizer-settings.js";
 import {
   optimizePicture,
@@ -14,10 +15,9 @@ type Answer = { readonly blob: Blob } | { readonly reason: string };
 type Step = (picture: Blob) => Promise<Answer>;
 
 /** Loaded with the first picture: most visits add none. */
-const inEditorWorker: Step = async (picture) =>
-  (await import("../editor/asset-shelf/optimizer-client.js")).pictureInWorker(
-    picture,
-    OPTIMIZER_SETTINGS,
+const inEditorWorker: Step = (picture) =>
+  import("../editor/asset-shelf/optimizer-client.js").then((client) =>
+    client.pictureInWorker(picture),
   );
 
 const onThisPage: Step = (picture) =>
@@ -34,7 +34,8 @@ export async function smallerPicture(
   picture: Blob,
   { inWorker = inEditorWorker, onPage = onThisPage } = {},
 ): Promise<Blob | null> {
-  const answer = await inWorker(picture).catch(() => onPage(picture));
+  // In time: a connection that stalls gives no error.
+  const answer = await inTime(inWorker(picture)).catch(() => onPage(picture));
   return "blob" in answer &&
     answer.blob.size <= picture.size * OPTIMIZER_SETTINGS.keepAbove
     ? answer.blob

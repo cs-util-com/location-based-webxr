@@ -6,6 +6,7 @@
  */
 import { expect, it, vi } from "vitest";
 
+import { LOADED_WITHIN_MS } from "../ar-edit-loader.js";
 import { smallerPicture } from "./ar-smaller-picture.js";
 
 const picture = new Blob(["x".repeat(100)]);
@@ -27,6 +28,57 @@ it("makes it smaller on the page when the Worker fails", async () => {
   expect(await smallerPicture(picture, { inWorker, onPage })).toBe(small);
   expect(onPage).toHaveBeenCalledExactlyOnceWith(picture);
 });
+
+const CLIENT = "../editor/asset-shelf/optimizer-client.js";
+
+/** The Worker's file never comes: it says nothing, not even an error. */
+async function stallWorkerFile(asked: () => void): Promise<void> {
+  class StalledWorker extends EventTarget {
+    postMessage = asked;
+    terminate = vi.fn();
+  }
+  vi.stubGlobal("Worker", StalledWorker);
+  await import(CLIENT);
+}
+
+/** The code on the page that starts the Worker never comes. */
+function stallPageSide(asked: () => void): void {
+  vi.resetModules();
+  vi.doMock(CLIENT, () => {
+    asked();
+    return new Promise<never>(() => undefined);
+  });
+}
+
+// Why: on a connection that stalls, the code neither comes nor fails. "Add"
+// waits for the picture, so nothing else could be added meanwhile. A Worker
+// that is only slow must not have its work done twice.
+it.each([
+  ["the Worker's file", stallWorkerFile],
+  ["the Worker's page side", stallPageSide],
+])(
+  "makes it smaller on the page once %s took too long, and not before",
+  async (_what, stall) => {
+    const asked = Promise.withResolvers<void>();
+    await stall(asked.resolve);
+    vi.useFakeTimers();
+    try {
+      const onPage = vi.fn(() => Promise.resolve(made(small)));
+      const answer = smallerPicture(picture, { onPage });
+      await asked.promise;
+      await vi.advanceTimersByTimeAsync(LOADED_WITHIN_MS - 1);
+      expect(onPage).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(onPage).toHaveBeenCalledExactlyOnceWith(picture);
+      expect(await answer).toBe(small);
+    } finally {
+      vi.useRealTimers();
+      vi.doUnmock(CLIENT);
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 // Why: no test environment here has a `Worker`, as a browser that refuses one.
 it("goes to the page by itself where there is no Worker", async () => {

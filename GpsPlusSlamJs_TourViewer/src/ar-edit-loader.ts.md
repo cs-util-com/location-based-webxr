@@ -19,6 +19,10 @@ creator's page loads at its start.
   - `fetchPart`, `reachHost`, `idle` - given by tests; by default the
     `import()`, a `HEAD` request for the page's own script past the browser's
     copy, and `requestIdleCallback` (a timeout where the browser has none).
+- `inTime(work, late?)` - `work`'s answer or its own error, or a
+  `HostOutOfReach` once `LOADED_WITHIN_MS` have passed; `late` runs just
+  before that. `work` itself goes on. Also limits the Worker that makes a
+  picture smaller (`ar-edit/ar-smaller-picture.ts`).
 
 ## Invariants & assumptions
 

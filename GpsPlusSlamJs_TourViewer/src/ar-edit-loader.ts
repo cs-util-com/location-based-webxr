@@ -25,6 +25,26 @@ export interface ArEditLoader {
  *  weak signal is said. */
 export const LOADED_WITHIN_MS = 20_000;
 
+/** `work`, or a {@link HostOutOfReach} once {@link LOADED_WITHIN_MS} have
+ *  passed, after `late`. */
+export async function inTime<T>(
+  work: Promise<T>,
+  late?: () => void,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      late?.();
+      reject(new HostOutOfReach("the code did not come in time"));
+    }, LOADED_WITHIN_MS);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Longest wait for an idle moment (ms): an AR session draws every frame,
  *  so one may not come by itself. */
 const IDLE_WITHIN_MS = 10_000;
@@ -83,19 +103,10 @@ export function createArEditLoader({
   }
   async function load(): Promise<ArEditPart> {
     const fetching = shared();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        // It may hang for good: the next try asks anew.
-        if (part === fetching) part = null;
-        reject(new HostOutOfReach("the code did not come in time"));
-      }, LOADED_WITHIN_MS);
+    return inTime(fetching, () => {
+      // It may hang for good: the next try asks anew.
+      if (part === fetching) part = null;
     });
-    try {
-      return await Promise.race([fetching, late]);
-    } finally {
-      clearTimeout(timer);
-    }
   }
   return {
     load,

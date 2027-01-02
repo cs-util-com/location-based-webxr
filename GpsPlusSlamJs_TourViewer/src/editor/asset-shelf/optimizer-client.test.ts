@@ -8,6 +8,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { LOADED_WITHIN_MS } from "../../ar-edit-loader.js";
 import { OptimizerCrashed } from "./asset-optimizers.js";
 import {
   createOptimizerHost,
@@ -527,5 +528,26 @@ describe("one picture in a Worker of its own", () => {
     );
     expect(await ended).toBe(expected);
     expect(w.terminated).toBe(true);
+  });
+
+  // Why: a Worker whose file stalls never answers and gives no error. The page
+  // makes the picture smaller itself by then and needs the memory.
+  it("ends a silent Worker when the page stops waiting for it", async () => {
+    const limit = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(limit.signal);
+    const w = fakeWorker();
+    const ended = pictureInWorker(
+      new Blob(["p"]),
+      OPTIMIZER_SETTINGS,
+      () => w,
+    ).catch((error: Error) => error.name);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(LOADED_WITHIN_MS);
+    expect(w.terminated).toBe(false);
+    limit.abort();
+    expect(await ended).toBe("AbortError");
+    expect(w.terminated).toBe(true);
+    timeout.mockRestore();
   });
 });

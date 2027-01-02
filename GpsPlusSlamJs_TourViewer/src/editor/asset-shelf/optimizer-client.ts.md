@@ -9,7 +9,7 @@
 - `OptimizerPage`: the part of `document` the watchdog uses, so a test can fake it.
 - `OPTIMIZER_SILENCE_MS`: 120 000 (2 minutes), how long a Worker holding runs may send nothing before it counts as crashed.
 - `spawnOptimizerWorker()`: the device seam, `new Worker(new URL("./asset-optimizer.worker.ts", import.meta.url), { type: "module" })`; not unit-tested.
-- `pictureInWorker(picture, settings, spawn = spawnOptimizerWorker)`: one picture through a Worker of its own, terminated with the answer or the failure; for a page without a shelf (the phone's, `ar-edit/ar-smaller-picture.ts`). Rejects as a run does.
+- `pictureInWorker(picture, settings = OPTIMIZER_SETTINGS, spawn = spawnOptimizerWorker)`: one picture through a Worker of its own, terminated with the answer, the failure, or after 20 s without an answer (an `AbortError`), when the page that waits does the work itself; for a page without a shelf (the phone's, `ar-edit/ar-smaller-picture.ts`). Rejects as a run does.
 
 ## Invariants
 
@@ -30,4 +30,4 @@
 
 ## Tests
 
-`optimizer-client.test.ts` with a fake Worker (fake timers for the watchdog): lazy spawn, a silent Worker counted as crashed after `OPTIMIZER_SILENCE_MS` while progress keeps it alive and a settled run leaves no watchdog, a new run that does not restart a silent Worker's wait, a run whose `postMessage` throws rejected with no phantom run left, the wait paused while the page is hidden and restarted when shown, correlation and progress, failure words, abort, crash and respawn, close, malformed answers (extension of another kind or none allowed, a zero or fractional size, no Blob, kept or failed without words), a model report carried through, and one that does not read (or whose slider stop does not) dropped; a conversion report carried through and one that does not read dropped; `who` in the crash and silence words; `pictureInWorker` ending its Worker after an answer and after a crash.
+`optimizer-client.test.ts` with a fake Worker (fake timers for the watchdog): lazy spawn, a silent Worker counted as crashed after `OPTIMIZER_SILENCE_MS` while progress keeps it alive and a settled run leaves no watchdog, a new run that does not restart a silent Worker's wait, a run whose `postMessage` throws rejected with no phantom run left, the wait paused while the page is hidden and restarted when shown, correlation and progress, failure words, abort, crash and respawn, close, malformed answers (extension of another kind or none allowed, a zero or fractional size, no Blob, kept or failed without words), a model report carried through, and one that does not read (or whose slider stop does not) dropped; a conversion report carried through and one that does not read dropped; `who` in the crash and silence words; `pictureInWorker` ending its Worker after an answer, after a crash, and when the page stops waiting for it.
