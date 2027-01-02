@@ -23,6 +23,8 @@ describe("buildGrassCover, for any layout", () => {
           fc.pre(Math.hypot(a[0] - b[0], a[1] - b[1]) > 1);
           const tags = { highway: "footway" };
           const features = [
+            // Bare ground all round, so that the lawn has an edge to keep.
+            rectOf(4, { landuse: "industrial" }, [900, 900]),
             rectOf(1, { landuse: "grass" }, [200, 200]),
             rectOf(2, { building: "yes" }, [houseM, houseM], turn),
             wayOf(3, tags, [a, b]),

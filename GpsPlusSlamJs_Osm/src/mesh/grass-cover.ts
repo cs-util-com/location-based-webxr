@@ -4,8 +4,8 @@
  * heaths of the map, without the houses, paths, tracks, walls, water and beds
  * on them.
  *
- * ONLY WHERE THE MAP SAYS SO. Ground that nobody mapped can be a car park or a
- * desert, so nothing grows there.
+ * ONE GUESS: ground that nobody mapped has open grass where the climate is a
+ * green one and no houses stand close. Everywhere else it stays bare.
  *
  * @see grass-cover.ts.md
  */
@@ -17,12 +17,15 @@ import {
   type OsmFeature,
   type OsmTags,
 } from "../model/osm-feature.js";
+import { climateAt, drynessAt } from "../region/climate.js";
 import { barrierKind, resolveBarrier } from "./barriers.js";
 import { isBridgeWay } from "./bridge-decks.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
+import { BUILT_UP_MIN_SHARE, paintBuiltGround } from "./built-up-ground.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import {
   fillPolygon,
+  footprintShares,
   groundClassOf,
   isPedestrianArea,
   paintedPolygons,
@@ -33,7 +36,13 @@ import {
 } from "./ground-tint.js";
 import { isRailTrack } from "./rail-tracks.js";
 import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
+import {
+  PAVEMENT_GAP_M,
+  PAVEMENT_WIDTH_M,
+  pavementSides,
+} from "./pavements.js";
 import { isRoad, roadWidthM } from "./roads.js";
+import { coastOf, seaMask } from "./sea.js";
 
 /** What grows on a metre of ground; 0 is nothing. */
 export const GRASS_KIND = Object.freeze({
@@ -41,7 +50,16 @@ export const GRASS_KIND = Object.freeze({
   park: 2,
   meadow: 3,
   rough: 4,
+  open: 5,
 });
+
+/** Mapped, and not as grass. In the work only: the result says 0. */
+const BARE = 255;
+
+/** Unmapped ground is green up to this dryness, 0 to 1. */
+const GREEN_DRYNESS = 0.35;
+/** From this dryness on, a mapped grassland is tufts on bare soil. */
+const TUFTS_DRYNESS = 0.6;
 
 /** The side of a tile, metres, and its metres in all. */
 export const GRASS_TILE_M = 32;
@@ -73,6 +91,8 @@ export interface GrassCover {
    */
   readonly latticeX: number;
   readonly latticeY: number;
+  /** How dry the place is, 0 to 1 (`drynessAt`). */
+  readonly dryness: number;
   readonly cols: number;
   readonly rows: number;
   /**
@@ -96,25 +116,27 @@ export interface BuildGrassCoverOptions {
   readonly box: EnuBox;
 }
 
-/** The kind of grass an area's tags ask for; 0 for none. */
-function grassKindOf(tags: OsmTags): number {
+/** The kind of grass an area's tags ask for, `BARE` for none. */
+function grassKindOf(tags: OsmTags, dryness: number): number {
   const { landuse, leisure, natural, surface } = tags;
-  if (surface !== undefined && surface !== "grass") return 0;
-  if (tags["garden:type"] === "roof_garden") return 0;
+  if (surface !== undefined && surface !== "grass") return BARE;
+  if (tags["garden:type"] === "roof_garden") return BARE;
   if (natural === "heath") return GRASS_KIND.rough;
   switch (groundClassOf(tags)) {
     case "grass":
     case "cemetery":
       return GRASS_KIND.lawn;
     case "park":
-      return leisure === "park" || leisure === "garden" ? GRASS_KIND.park : 0;
+      return leisure === "park" || leisure === "garden"
+        ? GRASS_KIND.park
+        : BARE;
     case "meadow":
-      return GRASS_KIND.meadow;
+      return dryness < TUFTS_DRYNESS ? GRASS_KIND.meadow : GRASS_KIND.rough;
     case "orchard":
       // A VINEYARD has the same paint, and bare soil under its rows.
-      return landuse === "orchard" ? GRASS_KIND.meadow : 0;
+      return landuse === "orchard" ? GRASS_KIND.meadow : BARE;
     default:
-      return 0;
+      return BARE;
   }
 }
 
@@ -133,6 +155,7 @@ const isBareArea = (t: OsmTags): boolean =>
 /** The work in hand: one byte a metre, and which tiles hold any grass. */
 interface Field extends ByteRaster {
   readonly box: EnuBox;
+  readonly dryness: number;
 }
 
 const boxOf = (points: readonly EnuPoint[], growM = 0): EnuBox => {
@@ -248,29 +271,75 @@ function paintAreas(
 ): void {
   const kinds = new Map<string, number>();
   const entries: GroundTintEntry[] = [];
-  // THE GRASS FIRST: another use matters only where it lies over some.
-  const lawns = features
-    .filter(({ tags }) => grassKindOf(tags) !== 0)
-    .map((lawn) => degreesOf(lawn));
   for (const feature of features) {
     const cls = groundClassOf(feature.tags);
     if (cls === undefined) continue;
-    const kind = grassKindOf(feature.tags);
-    if (kind === 0) {
-      const own = degreesOf(feature);
-      if (!lawns.some((lawn) => overlap(lawn, own))) continue;
-    }
     const polygons = paintedPolygons(feature, frame).filter((rings) =>
       meet(boxOf(rings[0] ?? []), field.box),
     );
     if (polygons.length === 0) continue;
     const key = featureKey(feature);
-    kinds.set(key, kind);
+    kinds.set(key, grassKindOf(feature.tags, field.dryness));
     const areaM2 = polygons.reduce((sum, p) => sum + polygonAreaM2(p), 0);
     entries.push({ key, cls, areaM2, polygons });
   }
   for (const { key, polygons } of paintOrder(entries)) {
-    for (const rings of polygons) fill(field, rings, kinds.get(key) ?? 0);
+    for (const rings of polygons) fill(field, rings, kinds.get(key) ?? BARE);
+  }
+}
+
+/**
+ * Keeps the guess off the pavements a street's tags ask for. BEFORE the areas:
+ * where one is mapped beside the street, the drawn pavement gives way too.
+ */
+function pavePavements(
+  field: Field,
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): void {
+  for (const feature of features) {
+    if (feature.type !== "way" || !isRoad(feature)) continue;
+    if (!pavementSides(feature.tags).includes("yes")) continue;
+    const isSeparate = ["", ":both", ":left", ":right"].some(
+      (side) => feature.tags[`sidewalk${side}`] === "separate",
+    );
+    const widthM = isSeparate ? PAVEMENT_GAP_M : PAVEMENT_WIDTH_M;
+    const line = feature.geometry.map((p) => frame.toEnu(p));
+    const halfM = roadWidthM(feature.tags) / 2 + widthM + CLEAR_M;
+    fillPolylineBand(field, line, false, halfM, BARE);
+  }
+}
+
+/** Open grass on what is still unmapped, clear of the sea and of houses. */
+function guessOpenGrass(
+  field: Field,
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+): void {
+  const { data, width, height, originX, originY } = field;
+  const isGreen =
+    field.dryness <= GREEN_DRYNESS && climateAt(frame.origin) !== "polar";
+  if (!isGreen || !data.includes(0)) return;
+  const centres = (from: number, length: number) =>
+    Float64Array.from({ length }, (_, i) => from + i + 0.5);
+  const sea = seaMask(
+    coastOf(features, frame),
+    centres(originX, width),
+    centres(originY, height),
+  );
+  sea?.forEach((isSea, i) => {
+    if (isSea === 1) data[i] = BARE;
+  });
+  // BY THE PAINT'S OWN RULE: what it paints as homes is no meadow.
+  const over = new Uint8Array(256);
+  over[0] = 1;
+  paintBuiltGround(data, field, footprintShares(field.box, features, frame), {
+    value: BARE,
+    minShare: BUILT_UP_MIN_SHARE,
+    over,
+  });
+  for (let i = 0; i < data.length; i += 1) {
+    if (data[i] === 0) data[i] = GRASS_KIND.open;
   }
 }
 
@@ -366,6 +435,7 @@ export function buildGrassCover(
   const [width, height] = [cols * GRASS_TILE_M, rows * GRASS_TILE_M];
   const field: Field = {
     data: new Uint8Array(width * height),
+    dryness: drynessAt(frame.origin),
     width,
     height,
     texelM: 1,
@@ -379,7 +449,12 @@ export function buildGrassCover(
     },
   };
   const near = nearby(features, frame, field.box);
+  pavePavements(field, near, frame);
   paintAreas(field, near, frame);
+  guessOpenGrass(field, near, frame);
+  field.data.forEach((kind, i) => {
+    if (kind === BARE) field.data[i] = 0;
+  });
   clearThings(field, near, frame);
 
   const tiles = new Int32Array(cols * rows);
@@ -407,6 +482,7 @@ export function buildGrassCover(
     originY,
     latticeX,
     latticeY,
+    dryness: field.dryness,
     cols,
     rows,
     tiles,

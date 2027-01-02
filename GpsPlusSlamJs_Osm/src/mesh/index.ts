@@ -313,7 +313,9 @@ export {
   groundTintBox,
   isPedestrianArea,
   DEFAULT_LAND_USE_RGB,
+  type EnuBox,
   GROUND_CLASS_NAMES,
+  GROUND_SHORE_BASE,
   GROUND_TINT_PALETTE_LENGTH,
 } from "./ground-tint.js";
 export type { LevelWater } from "./level-water.js";

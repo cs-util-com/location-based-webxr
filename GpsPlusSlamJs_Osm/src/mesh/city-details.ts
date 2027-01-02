@@ -10,6 +10,7 @@ import { withBridgeDecks } from "./bridge-decks.js";
 import type { CityColourScheme } from "./colour-scheme.js";
 import type { EnuFrame } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
+import { buildGrassCover, type GrassCover } from "./grass-cover.js";
 import { buildGraves, type Graves } from "./graves.js";
 import type { EnuBox } from "./ground-tint.js";
 import { addLaneLines } from "./lane-lines.js";
@@ -32,6 +33,8 @@ export interface CityDetailsOptions {
   readonly laneLines?: boolean;
   /** Gravestones. Default true. */
   readonly graves?: boolean;
+  /** Where grass is worked out. Absent: nowhere. */
+  readonly grassBox?: EnuBox;
 }
 
 export interface CityDetails {
@@ -39,6 +42,8 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
+  /** Where blades of grass stand, when asked for. */
+  readonly grass?: GrassCover;
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -77,5 +82,14 @@ export function buildCityDetails(
   return {
     mesh: out.build(),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
+    // WITHOUT A MAP all ground would be guessed as open.
+    ...(options.grassBox === undefined || features.length === 0
+      ? {}
+      : {
+          grass: buildGrassCover(features, {
+            ...plain,
+            box: options.grassBox,
+          }),
+        }),
   };
 }

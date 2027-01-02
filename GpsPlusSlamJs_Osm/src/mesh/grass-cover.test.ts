@@ -59,8 +59,100 @@ describe("buildGrassCover", () => {
     expect(grassAt(cover([rectOf(1, tags, [60, 40])]), 0, 0)).toBe(0);
   });
 
-  it("grows nothing where the map names nothing", () => {
-    expect(grassAt(cover([]), 0, 0)).toBe(0);
+  // Why these tests matter: most of the open country is mapped as nothing, and
+  // stands bare without a guess. The same guess is wrong in a desert, between
+  // houses and in the sea.
+  describe("where the map names nothing", () => {
+    const openAt = (lat: number, lng: number) => {
+      const frame = enuFrameAt({ lat, lng });
+      return grassAt(buildGrassCover([], { frame, box: BOX }), 0, 0);
+    };
+
+    it("guesses open grass in a green climate only", () => {
+      expect(openAt(46.98, 7.78)).toBe(GRASS_KIND.open);
+      expect(openAt(36.17, -115.14)).toBe(0);
+      expect(openAt(72, -40)).toBe(0);
+    });
+
+    it("leaves the ground between houses bare", () => {
+      const houses = [-30, 0, 30].flatMap((x) =>
+        [-30, 0, 30].map((y) =>
+          areaOf(100 + x * 7 + y, { building: "yes" }, [
+            [x - 9, y - 9],
+            [x + 9, y - 9],
+            [x + 9, y + 9],
+            [x - 9, y + 9],
+          ]),
+        ),
+      );
+      const built = cover(houses);
+      expect(grassAt(built, 15, 15)).toBe(0);
+      expect(grassAt(built, 300, 300)).toBe(GRASS_KIND.open);
+    });
+
+    // Why this test matters: a street's pavement is drawn from the street's
+    // tags alone, and the guess grew blades through its paving.
+    it("keeps off the pavement a street is mapped with", () => {
+      const line: [number, number][] = [
+        [-100, 0],
+        [100, 0],
+      ];
+      const at = (sidewalk: Record<string, string>, y: number) => {
+        const tags = { highway: "residential", ...sidewalk };
+        return grassAt(cover([wayOf(1, tags, line)]), 0, y);
+      };
+      // Half the street is 3 m wide, and its pavement another 3 m.
+      expect(at({ sidewalk: "both" }, 5.5)).toBe(0);
+      expect(at({ sidewalk: "both" }, 8.5)).toBe(GRASS_KIND.open);
+      expect(at({ sidewalk: "no" }, 5.5)).toBe(GRASS_KIND.open);
+      expect(at({}, 5.5)).toBe(GRASS_KIND.open);
+      // A path mapped on its own has the paving reach as far as itself.
+      expect(at({ "sidewalk:both": "separate" }, 8.5)).toBe(0);
+    });
+
+    it("leaves the sea alone", () => {
+      // Land lies to the left of a coastline: here to the north.
+      const coast = wayOf(1, { natural: "coastline" }, [
+        [900, 0],
+        [-900, 0],
+      ]);
+      const reversed = wayOf(1, { natural: "coastline" }, [
+        [-900, 0],
+        [900, 0],
+      ]);
+      const sides = [coast, reversed].map((line) => [
+        grassAt(cover([line]), 0, 50),
+        grassAt(cover([line]), 0, -50),
+      ]);
+      expect(sides).toEqual([
+        [0, GRASS_KIND.open],
+        [GRASS_KIND.open, 0],
+      ]);
+    });
+  });
+
+  // Why this test matters: grassland of a dry land is tufts on bare soil, and a
+  // lush meadow there is the first thing a visitor from there sees as false.
+  it("grows rough tufts on the grassland of a dry climate", () => {
+    const frame = enuFrameAt({ lat: 36.17, lng: -115.14 });
+    const ring = [
+      [-50, -50],
+      [50, -50],
+      [50, 50],
+      [-50, 50],
+      [-50, -50],
+    ].map(([x, y]) => frame.toLatLng({ x: x!, y: y! }));
+    const of = (tags: Record<string, string>) =>
+      grassAt(
+        buildGrassCover([{ type: "way", id: 1, tags, geometry: ring }], {
+          frame,
+          box: BOX,
+        }),
+        0,
+        0,
+      );
+    expect(of({ natural: "grassland" })).toBe(GRASS_KIND.rough);
+    expect(of({ leisure: "park" })).toBe(GRASS_KIND.park);
   });
 
   // Why this test matters: blades in a house, on a path or in a pond give the
@@ -181,6 +273,6 @@ describe("buildGrassCover", () => {
       [0, 0],
     ]);
     const tree = nodeOf(4, { natural: "tree" }, [3, 3]);
-    expect(cover([broken, tree]).cells.length).toBe(0);
+    expect(cover([broken, tree])).toEqual(cover([]));
   });
 });

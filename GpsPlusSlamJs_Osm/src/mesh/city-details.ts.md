@@ -6,9 +6,10 @@ Everything a city shows near the camera only, from one call.
 
 ## Public API
 
-- `buildCityDetails(features, options) -> { mesh, graves? }`. `options`: `frame`,
+- `buildCityDetails(features, options) -> { mesh, graves?, grass? }`. `options`: `frame`,
   `groundHeightM?`, `box`, `colours`, `roadLiftM`, `laneLines?` (default false),
   `graves?` (default true). `graves` is absent where there are none.
+  `grassBox?`: where `grass` (`grass-cover.ts`) is worked out; none without it.
 - No error modes of its own; `features` holds every feature once.
 
 ## Invariants & assumptions
@@ -17,10 +18,13 @@ Everything a city shows near the camera only, from one call.
   the time, and in 22 cities no step changed without it. Mapped stairs on a deck would
   lie on the ground under it.
 - Nothing is built outside `box`.
+- No grass without a single feature: no map came, and all ground would be guessed as
+  open country.
 - Cost, seven city cells on a server CPU: 0.45 to 0.64 s (Porto, Cologne, Amsterdam,
   Paris), 0.8 to 1.2 s with lane lines; the mesh 0.3 to 8 MB (Sydney's marinas are the
   most).
 
 ## Tests
 
-`city-details.test.ts`: every kind reaches the build, nothing outside the box.
+`city-details.test.ts`: every kind reaches the build, nothing outside the box, grass only
+where asked and with a map.

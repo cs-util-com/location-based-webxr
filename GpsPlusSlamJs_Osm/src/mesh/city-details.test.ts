@@ -66,4 +66,14 @@ describe("buildCityDetails", () => {
     expect(mesh.indices.length).toBe(0);
     expect(graves).toBeUndefined();
   });
+
+  // Why this test matters: grass is a trial of its own, and where no map came
+  // the guess of open ground would plant a town not loaded yet.
+  it("grows grass where asked, and none without a map", () => {
+    expect(build().grass).toBeUndefined();
+    expect(build({ grassBox: BOX }).grass?.tiles.some((t) => t !== 0)).toBe(
+      true,
+    );
+    expect(build({ grassBox: BOX }, []).grass).toBeUndefined();
+  });
 });

@@ -46,7 +46,7 @@ import {
 export const PAVEMENT_WIDTH_M = 3;
 
 /** A footpath farther from the carriageway than this is another path, metres. */
-const GAP_LIMIT_M = 7;
+export const PAVEMENT_GAP_M = 7;
 
 /** The streets that have a pavement in a town. */
 const STREETS: ReadonlySet<string> = new Set([
@@ -285,7 +285,7 @@ function reachOfStreets(
   for (const feature of features) {
     if (!isStreet(feature)) continue;
     // The middle of the widest band, longer at a bend, is well within it.
-    const reachM = roadWidthM(feature.tags) + 2 * (GAP_LIMIT_M + 12);
+    const reachM = roadWidthM(feature.tags) + 2 * (PAVEMENT_GAP_M + 12);
     for (const position of feature.geometry) {
       const { x, y } = frame.toEnu(position);
       box.minX = Math.min(box.minX, x - reachM);
@@ -309,7 +309,7 @@ function indexed(
     const halfM = roadWidthM(feature.tags) / 2;
     for (let i = 1; i < line.length; i += 1) {
       const segment = [line[i - 1]!, line[i]!] as const;
-      paths.add(segment, GAP_LIMIT_M + 12, { line: segment, halfM });
+      paths.add(segment, PAVEMENT_GAP_M + 12, { line: segment, halfM });
     }
   };
   // ONLY WHERE STREETS RUN is anything looked up. A river's mouth or a forest is
@@ -350,7 +350,7 @@ function surroundingsOf(
   /** To the far edge of the nearest footpath beside: the path lies on the band. */
   const gapAt = (section: Section, side: 1 | -1, halfM: number): number => {
     let widthM = PAVEMENT_WIDTH_M;
-    let nearestM = halfM + GAP_LIMIT_M;
+    let nearestM = halfM + PAVEMENT_GAP_M;
     for (const { line, halfM: pathHalfM } of paths.at(section.p)) {
       const distance = pathDistance(section, side, line);
       if (distance === undefined || distance >= nearestM) continue;

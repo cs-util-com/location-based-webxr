@@ -15,6 +15,7 @@ Internal to the library: `buildCity` builds them with `roads: { pavements: true 
   modes; a ground that is not a number reads as 0.
 - `pavementSides(tags) -> [left, right]`: `"yes"`, `"no"` or undefined per side,
   from `sidewalk`, `sidewalk:both`, `sidewalk:left` and `sidewalk:right`.
+- `PAVEMENT_GAP_M` (7): a footpath farther from the carriageway is another path.
 - `PAVEMENT_WIDTH_M` (3), `pavementLiftM(rankStepM?)`: two rank steps under the
   lowest path.
 
