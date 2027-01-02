@@ -17,6 +17,7 @@ import {
   type HeightfieldData,
 } from "osm-h3";
 
+import { groundCentre } from "./build-window.js";
 import { createHeldTerrain } from "./held-terrain.js";
 import {
   createTerrainLoads,
@@ -32,6 +33,17 @@ const RING = { extentM: 192, spacingM: 48 };
 
 const at = (x: number, y: number) => FRAME.toLatLng({ x, y });
 
+/** Metres east of the origin, in another map cell. */
+const NEXT_CELL_M = 3000;
+
+/** The lattice point the ground of a place is centred on. */
+const centreAt = (x: number, y: number) => {
+  const cell = FRAME.toEnu(groundCentre(at(x, y)));
+  const onLattice = (metres: number) =>
+    Math.round(metres / RING.spacingM) * RING.spacingM;
+  return { x: onLattice(cell.x), y: onLattice(cell.y) };
+};
+
 const requestAt = (x: number, y: number): TerrainRequest => ({
   centre: at(x, y),
   frameOrigin: ORIGIN,
@@ -39,6 +51,10 @@ const requestAt = (x: number, y: number): TerrainRequest => ({
   spacingM: SPACING_M,
   outer: RING,
 });
+
+/** A request from the middle of the ground, on its near square. */
+const middle = centreAt(0, 0);
+const atMiddle = requestAt(middle.x, middle.y);
 
 const after = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -69,6 +85,8 @@ interface Course {
   readonly rimHeight?: number | undefined;
   /** When the globe's heights at the rim are there. */
   readonly rimMs?: number;
+  /** How much the near ground rises per metre to the east. */
+  readonly slope?: number;
 }
 
 /** The loads on fake sources: near ground at 100 m, at 110 once upgraded. */
@@ -105,8 +123,13 @@ function start(course: Course) {
       const side = (extentM * 2) / spacingM + 1;
       const centre = centreEnu ?? { x: 0, y: 0 };
       sampledAt.push(centre);
+      const { slope = 0 } = course;
       return {
-        heights: new Float32Array(side * side).fill(nearHeight),
+        heights: Float32Array.from(
+          { length: side * side },
+          (_, i) =>
+            nearHeight + slope * (centre.x - extentM + (i % side) * spacingM),
+        ),
         side,
         extentM,
         centreEnu: centre,
@@ -227,14 +250,14 @@ describe("createTerrainLoads", () => {
       upgradeMs: 3000,
       outerMs: 100,
     });
-    const first = await timed(loads.load(requestAt(0, 0), live));
+    const first = await timed(loads.load(atMiddle, live));
     expect(first.ms).toBe(500);
     expect(first.value.field?.extentM).toBe(RING.extentM);
     expect(first.value.field?.datum).toBe(100);
     expect(first.value.upgradePending).toBe(true);
-    held.meshBuilt(requestAt(0, 0).centre);
+    held.meshBuilt(atMiddle.centre);
 
-    const second = await timed(loads.upgrade(requestAt(0, 0), live));
+    const second = await timed(loads.upgrade(atMiddle, live));
     expect(second.value.field?.extentM).toBe(RING.extentM);
     expect(second.value.field?.datum).toBe(110);
     expect(second.value.meshOutdated).toBe(true);
@@ -249,9 +272,9 @@ describe("createTerrainLoads", () => {
       upgradeMs: 3000,
       upgradeRefused: true,
     });
-    await timed(loads.load(requestAt(0, 0), live));
-    held.meshBuilt(requestAt(0, 0).centre);
-    const { value } = await timed(loads.upgrade(requestAt(0, 0), live));
+    await timed(loads.load(atMiddle, live));
+    held.meshBuilt(atMiddle.centre);
+    const { value } = await timed(loads.upgrade(atMiddle, live));
     expect(value.field?.extentM).toBe(RING.extentM);
     expect(value.field?.datum).toBe(100);
     expect(value.meshOutdated).toBe(false);
@@ -267,7 +290,7 @@ describe("createTerrainLoads", () => {
       outerMs: 100,
     });
     const before = held.gridStamp;
-    for (const [i, x] of [0, 480].entries()) {
+    for (const [i, x] of [0, NEXT_CELL_M].entries()) {
       const request = requestAt(x, 0);
       const loaded = await timed(loads.load(request, live));
       expect(loaded.value.field?.extentM).toBe(RING.extentM);
@@ -280,21 +303,21 @@ describe("createTerrainLoads", () => {
     }
   });
 
-  // Why this test matters: the ground is read on a lattice, so a step of a few
-  // metres, or a load of the same place again, reads the very same heights.
-  // Rebuilding every cell of the city for them takes seconds.
+  // Why this test matters: other heights build every cell of the city again,
+  // half a minute of work. A walk or a tap inside the user's map cell must read
+  // the very same ones, and only another cell brings another ground.
   it("rebuilds nothing when a load brings the heights that are held", async () => {
     const { loads, held, live } = start({ nearMs: 200, outerMs: 100 });
     await timed(loads.load(requestAt(0, 0), live));
     const stamp = held.gridStamp;
-    for (const x of [0, 20]) {
+    for (const x of [0, 20, 300, -90]) {
+      expect(groundCentre(at(x, 0))).toEqual(groundCentre(ORIGIN));
       held.meshBuilt(requestAt(x, 0).centre);
       const { value } = await timed(loads.load(requestAt(x, 0), live));
       expect(value.meshOutdated).toBe(false);
       expect(held.gridStamp).toBe(stamp);
     }
-    // Past the middle between two points of the lattice the grid moves.
-    await timed(loads.load(requestAt(30, 0), live));
+    await timed(loads.load(requestAt(NEXT_CELL_M, 0), live));
     expect(held.gridStamp).not.toBe(stamp);
   });
 
@@ -369,14 +392,16 @@ describe("createTerrainLoads", () => {
     await timed(loads.load(requestAt(0, 0), live));
     const late = loads.upgrade(requestAt(0, 0), live);
     late.catch(() => undefined);
-    const moved = await timed(loads.load(requestAt(480, 0), live));
+    const moved = await timed(loads.load(requestAt(NEXT_CELL_M, 0), live));
     expect(outerSignals.map((signal) => signal?.aborted)).toEqual([
       true,
       false,
     ]);
     await expect(late).rejects.toMatchObject({ name: "AbortError" });
-    expect(moved.value.centreEnu.x).toBeCloseTo(480, 6);
-    expect(held.grid?.centreEnu.x).toBeCloseTo(480, 6);
+    const { x } = centreAt(NEXT_CELL_M, 0);
+    expect(x).not.toBe(centreAt(0, 0).x);
+    expect(moved.value.centreEnu.x).toBeCloseTo(x, 6);
+    expect(held.grid?.centreEnu.x).toBeCloseTo(x, 6);
   });
 
   // Why this test matters: a load the page gave up must not write the held
@@ -395,19 +420,51 @@ describe("createTerrainLoads", () => {
     expect(loads.centre).toBeUndefined();
   });
 
-  // Why this test matters: read at other points after each small step, the far
-  // hills would shift a little at every load. The place the user asked for
+  // Why this test matters: the ground and the box of a build lie around the same
+  // point, the middle of the user's map cell, or the houses at one side would
+  // stand beyond the ground. On the lattice the far hills are read at the same
+  // points from every cell. The place the user asked for
   // stays the name of the load, or the city would wait for a ground that never
   // comes.
-  it("centres the ground on a fixed lattice and keeps the user's own place", async () => {
+  it("centres the ground on the user's map cell and keeps the user's own place", async () => {
     const { loads, live, sampledAt } = start({});
     const request = requestAt(30, -70);
     const { value } = await timed(loads.load(request, live));
-    expect(sampledAt[0]?.x).toBeCloseTo(48, 6);
-    expect(sampledAt[0]?.y).toBeCloseTo(-48, 6);
+    const { x, y } = centreAt(30, -70);
+    expect(sampledAt[0]?.x).toBeCloseTo(x, 6);
+    expect(sampledAt[0]?.y).toBeCloseTo(y, 6);
     expect(value.field?.centreEnu).toEqual(value.centreEnu);
     expect(loads.centre).toMatchObject(request.centre);
     expect(loads.frameOrigin).toEqual(ORIGIN);
+  });
+
+  // Why this test matters: the camera turns round a point at height zero over
+  // the user. On a slope the middle of the cell lies far above or below them,
+  // and measured from there the camera would look into the hill or at the sky.
+  // The zero must still not pass for other heights, or each tap on a slope would
+  // build the whole city again.
+  it("measures the heights from the ground under the user, wherever in the cell", async () => {
+    const wide = { extentM: 2400, outer: { extentM: 3600, spacingM: 48 } };
+    const { loads, held, live } = start({ slope: 0.01, outerHeight: 110 });
+    const stamps: number[] = [];
+    for (const x of [0, 300]) {
+      const request = { ...requestAt(x, 0), ...wide };
+      const { value } = await timed(loads.load(request, live));
+      const ground = createHeightfieldCache()(value.field);
+      expect(ground?.heightAt({ x, y: 0 })).toBeCloseTo(0, 3);
+      expect(ground?.heightAt({ x: x + 100, y: 0 })).toBeCloseTo(1, 3);
+      stamps.push(held.gridStamp);
+    }
+    expect(new Set(stamps).size).toBe(1);
+  });
+
+  // Why this test matters: in AR the heights are measured from the ellipsoid. A
+  // zero under the user there would put the whole city a hundred metres off.
+  it("leaves the zero of heights above the ellipsoid alone", async () => {
+    const { loads, live } = start({ slope: 0.01 });
+    const request = { ...requestAt(300, 0), geoidUndulationM: 47 };
+    const { value } = await timed(loads.load(request, live));
+    expect(value.field?.datum).toBe(100);
   });
 
   // Why this test matters: a page that does not ask for the far ground must not

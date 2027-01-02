@@ -1,36 +1,36 @@
 /**
- * The ground one build covers: a box around the user, and how far the user
- * may walk before it moves.
+ * The ground one build covers: a box around the user's map cell, which stays
+ * while the user is in that cell.
  *
  * @see build-window.ts.md
  */
 
+import { cellToLatLng } from "h3-js";
 import { metresToDegrees, TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
 
 import type { Bounds } from "../fetch-extent.js";
+import { cellUnder } from "./cell-order.js";
 
 /**
  * Over-keeping of the box around the drawn ground. Without it the box ends
  * exactly where the ground plane does, and an area would be cut at the edge
- * the camera can see.
+ * the camera can see. It also covers the 34 m that the ground's own centre lies
+ * beside the box's at most (`terrain-loads.ts`).
  */
 const CLIP_SLACK = 1.05;
 
 /**
- * Degrees between the places a build window is centred on: 111 m of latitude.
+ * The point the ground around `position` is centred on, and with it the box of
+ * every build: the middle of the user's map cell.
  *
- * A BUCKET AND NOT THE POSITION, or every step would rebuild the whole city.
- * The user is then at most 79 m from the box's centre, which `CLIP_SLACK`
- * covers (120 m on the near ground, 278 m on the far one, whose centre may lie
- * 34 m from the user's).
+ * NOT THE USER. Both are in the key of every drawn cell, so a centre that went
+ * with the user would build the whole city again for each walk of 100 m, with
+ * the same picture. The user is at most 1.6 km from it, and the seven cells
+ * reach 4.1 km from it at most.
  */
-const POSITION_BUCKET_DEG = 0.001;
-
-/** The centre of the bucket `position` lies in. */
-export function buildCentre(position: LatLng): LatLng {
-  const toBucket = (value: number): number =>
-    Math.round(value / POSITION_BUCKET_DEG) * POSITION_BUCKET_DEG;
-  return { lat: toBucket(position.lat), lng: toBucket(position.lng) };
+export function groundCentre(position: LatLng): LatLng {
+  const [lat, lng] = cellToLatLng(cellUnder(position));
+  return { lat, lng };
 }
 
 /** A box of `halfWidthM`, and a little more, around `centre`. */
@@ -62,7 +62,7 @@ export interface BuildArea {
 /** The area of a build at `position`, on ground measured to `groundReachM`. */
 export function buildArea(position: LatLng, groundReachM: number): BuildArea {
   return {
-    clip: clipBoxAround(buildCentre(position), groundReachM),
+    clip: clipBoxAround(groundCentre(position), groundReachM),
     holdsRing: groundReachM > TERRAIN_EXTENT_M,
   };
 }

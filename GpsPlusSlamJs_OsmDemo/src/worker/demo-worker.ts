@@ -74,7 +74,7 @@ import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField } from "osm-h3";
 import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice } from "../look-choice.js";
-import { clipBoxAround } from "./build-window.js";
+import { buildArea } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
 import { WorkerTimesLog } from "./worker-times.js";
@@ -467,7 +467,7 @@ async function buildInPieces<T extends CityUpdate | undefined>(
 
 /** The window the forest tiles of now must lie in. */
 function forestWindowAt(position: LatLng): typeof forestWindow {
-  return fetchedWindow(heldCells(), clipBoxAround(position, groundReachM()));
+  return fetchedWindow(heldCells(), buildArea(position, groundReachM()).clip);
 }
 
 /** Builds one more cell of the city, or says that now is not the time. */

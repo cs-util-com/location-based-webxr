@@ -1508,6 +1508,34 @@ export async function enableCellLayer(page) {
 }
 
 /**
+ * Where the user and the drawn ground are, metres in the scene's frame: the
+ * user's place comes from the address, which every walk rewrites.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+export async function userAndGround(page) {
+  const params = new URL(page.url()).searchParams;
+  const scene = page.locator("#scene");
+  const numbers = async (/** @type {string} */ name) =>
+    ((await scene.getAttribute(name)) ?? "").split(",").map(Number);
+  const [lat0 = NaN, lng0 = NaN] = await numbers("data-frame-origin");
+  const [x = NaN, y = NaN] = await numbers("data-ground-centre");
+  const [reachM = NaN] = await numbers("data-ground-reach");
+  const perDegree = 111_320;
+  const east =
+    (Number(params.get("lng")) - lng0) *
+    perDegree *
+    Math.cos((lat0 * Math.PI) / 180);
+  const north = (Number(params.get("lat")) - lat0) * perDegree;
+  return {
+    /** How far the user is from where the scene is anchored. */
+    walkedM: Math.hypot(east, north),
+    /** How much ground lies between the user and the nearest edge of it. */
+    groundAheadM: reachM - Math.max(Math.abs(east - x), Math.abs(north - y)),
+  };
+}
+
+/**
  * Walk the user by clicking bare map — a spot chosen at runtime, not pinned.
  *
  * WHY THIS EXISTS — a real failure, not a precaution. `map-view.ts` binds region

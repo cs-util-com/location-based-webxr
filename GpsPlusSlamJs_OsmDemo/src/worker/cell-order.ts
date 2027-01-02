@@ -80,7 +80,13 @@ export function cityCells(
     if (seven.has(cell)) all.add(cell);
     else if (onGround(cell, area)) others.push(cell);
   }
-  const visited = nearestFirst(others, position).slice(0, KEPT_VISITED_CELLS);
+  // BY THE USER'S CELL, like all that the city is built from: by the user's own
+  // place a walk inside the cell could change the choice, and with it the keys.
+  const [lat, lng] = cellToLatLng(cellUnder(position));
+  const visited = nearestFirst(others, { lat, lng }).slice(
+    0,
+    KEPT_VISITED_CELLS,
+  );
   for (const cell of visited) all.add(cell);
   return { visited, all };
 }

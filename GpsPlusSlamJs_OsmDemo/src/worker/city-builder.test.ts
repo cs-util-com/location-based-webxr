@@ -14,9 +14,10 @@ import {
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
 import { drawnKeys, wholeCityPart, type HeldCity } from "../held-city.js";
-import { buildCentre, clipBoxAround } from "./build-window.js";
+import { clipBoxAround, groundCentre } from "./build-window.js";
 import { demoCityOptions } from "./city-options.js";
 import { createCityBuilder } from "./city-builder.js";
+import { OUTER_RING } from "./outer-heights.js";
 import { buildCityPart } from "./city-part.js";
 import type { CityDetails } from "osm-h3";
 import { NO_CITY_DETAIL, type CityDetail } from "../city-detail.js";
@@ -118,13 +119,14 @@ describe("the order of the cells", () => {
     );
   });
 
-  it("builds the cells nearest to the new place first after a move", () => {
-    // WHY: every part is outdated then, and the user looks at what is near,
-    // not at what was built first at the place before.
+  it("builds the cells nearest to the user first when all are outdated", () => {
+    // WHY: the user looks at what is near, not at what was built first at the
+    // place before.
     const world = cityWorld();
     const city = smallCity();
     world.visit(HOME, city);
     const north = at(-300, 1800);
+    world.raiseGround(1);
     world.startUpdate(north);
     world.finishUpdate();
     expect(cellUnder(north)).toBe(own);
@@ -249,25 +251,36 @@ describe("when a cell is built again", () => {
     for (const bottom of low) expect(bottom).toBeGreaterThan(30);
   });
 
-  it("stands still for a step and follows a walk", () => {
-    // WHY: a build costs seconds. 600 m in steps of 20 m cross the bucket
-    // five or six times; the position as it is would rebuild at every step,
-    // and no position at all would let the user walk off the drawn ground.
-    const world = cityWorld({ ring: false });
-    let builds = 0;
-    for (let step = 0; step <= 30; step++) {
-      world.startUpdate(at(0, step * 20));
-      if (world.finishUpdate(fileOf(own, [])).part !== undefined) builds += 1;
+  it("builds nothing for a walk or a tap inside the user's cell", () => {
+    // WHY: a build of the seven cells costs half a minute of the worker's time,
+    // and wherever in the cell the user goes the picture is the same.
+    const world = ready();
+    world.endGroundAt(OUTER_RING.extentM);
+    world.startUpdate();
+    world.finishUpdate();
+    world.settle();
+    const { parts } = world.held();
+    const places = [at(0, 300), at(-300, 1800), at(-300, 600), HOME];
+    for (const place of places) {
+      expect(cellUnder(place)).toBe(own);
+      world.startUpdate(place);
+      expect(world.finishUpdate()).toEqual({
+        cells: world.held().cells,
+        owed: 0,
+      });
     }
-    expect(builds).toBeGreaterThanOrEqual(5);
-    expect(builds).toBeLessThanOrEqual(8);
-    const east = cityWorld({ ring: false });
-    east.startUpdate(HOME);
-    east.finishUpdate(fileOf(own, []));
-    east.startUpdate(at(2, 0));
-    expect(east.finishUpdate().part).toBeUndefined();
-    east.startUpdate(at(300, 0));
-    expect(east.finishUpdate().part).toBeDefined();
+    expect(world.held().parts).toEqual(parts);
+  });
+
+  it("follows the user into another cell", () => {
+    // WHY: the drawn ground moves with the user's cell. Areas cut to the old
+    // box would end on it.
+    const world = ready();
+    const east = at(2126, 1147);
+    expect(cellUnder(east)).not.toBe(own);
+    world.startUpdate(east);
+    const { part } = world.finishUpdate(fileOf(cellUnder(east), smallCity()));
+    expect(part?.cell).toBe(cellUnder(east));
   });
 });
 
@@ -377,7 +390,7 @@ describe("the build window", () => {
     // window.
     const north = at(-400, 2100);
     const build = vi.fn(buildCityPart);
-    const clip = clipBoxAround(buildCentre(north), TERRAIN_EXTENT_M);
+    const clip = clipBoxAround(groundCentre(north), TERRAIN_EXTENT_M);
     const boxes = (cells: readonly string[]) => fetchedWindow(cells, clip)!;
     const seven = boxes(ringFlower(north));
     const visited = gridDisk(own, 2).find(
@@ -567,7 +580,7 @@ describe("what a cell leaves to an earlier one", () => {
     // WHY: a held neighbour the user walks into can come from the server
     // again, newer, in its old place. The cells behind it left out what its
     // old file drew, and must draw what the new one does not.
-    // One step over the border, so nothing but the file tells the two apart.
+    // One step over the border.
     const make = featureMaker();
     const x = [...Array(500).keys()].find(
       (x) => cellUnder(at(x + 1, -150)) !== own,
@@ -578,7 +591,6 @@ describe("what a cell leaves to an earlier one", () => {
     const added = make.box({ building: "house" }, 1500, -1000, 10, 10);
     const world = cityWorld();
     world.startUpdate(at(x, -150));
-    const before = world.extent();
     world.finishUpdate(fileOf(own, [house]));
     world.arrive(fileOf(second, [house]));
     world.next();
@@ -598,7 +610,6 @@ describe("what a cell leaves to an earlier one", () => {
 
     world.startUpdate(at(x + 1, -150));
     world.finishUpdate(fileOf(second, [added], 2));
-    expect(world.extent()).toEqual(before);
     world.settle();
     expect(drawers()).toEqual([second, holders[1]]);
     expect(volumes(world)).toBe(2);
@@ -1672,9 +1683,9 @@ describe("the ground paint", () => {
     world.startUpdate(at(0, 250));
     world.finishUpdate();
     world.settle();
-    expect(world.held().parts.map((part) => part.buildKey)).not.toEqual(built);
+    expect(world.held().parts.map((part) => part.buildKey)).toEqual(built);
     expect(paint).not.toHaveBeenCalled();
-    // On the near ground the picture follows the user, as the ground does.
+    // On the near ground alone the picture ends where the ground does.
     world.endGroundAt(2400);
     world.startUpdate(HOME);
     world.finishUpdate();

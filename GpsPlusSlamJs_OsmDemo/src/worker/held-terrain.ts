@@ -51,7 +51,7 @@ export interface HeldTerrain {
   meshOutdated(arrival: Omit<TerrainArrival, "terrainStamp">): boolean;
 }
 
-/** What a grid's heights mean: where each post lies, and above which zero. */
+/** Where each post of a grid lies. */
 const layoutOf = (grid: HeightfieldData): readonly (number | undefined)[] => [
   grid.side,
   grid.extentM,
@@ -59,7 +59,6 @@ const layoutOf = (grid: HeightfieldData): readonly (number | undefined)[] => [
   grid.fine?.extentM,
   grid.centreEnu.x,
   grid.centreEnu.y,
-  grid.datum,
   grid.heights.length,
 ];
 
@@ -70,6 +69,9 @@ const layoutOf = (grid: HeightfieldData): readonly (number | undefined)[] => [
  * sampled again from an unchanged store is the same to the last bit. A grid
  * that lies or reaches elsewhere differs even where the two overlap. Of the
  * posts filled for want of a height only the height counts, not how many.
+ *
+ * THE ZERO DOES NOT COUNT: it follows the user, each part names the one it was
+ * built above, and the page moves the part by the difference.
  */
 function sameHeights(
   a: HeightfieldData | undefined,
@@ -98,7 +100,8 @@ export function createHeldTerrain(
   const relevel = (): void => {
     const next = raw && level(raw);
     if (next === grid) return;
-    if (!sameHeights(grid, next)) version += 1;
+    // THE ZERO COUNTS HERE: the page measures from this very grid.
+    if (grid?.datum !== next?.datum || !sameHeights(grid, next)) version += 1;
     grid = next;
   };
   return {

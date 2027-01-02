@@ -16,7 +16,7 @@ import {
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
 import { applyCityUpdate, drawnKeys, EMPTY_CITY } from "../held-city.js";
-import { buildCentre, clipBoxAround } from "./build-window.js";
+import { groundCentre, clipBoxAround } from "./build-window.js";
 import { cityCells, ringFlower } from "./cell-order.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
@@ -332,7 +332,7 @@ describe("the roads, areas and squares of a real quarter", () => {
     expect(held.owed).toBe(0);
     expect(held.squares!.roads.length).toBeGreaterThan(0);
 
-    const clip = clipBoxAround(buildCentre(position), TERRAIN_EXTENT_M);
+    const clip = clipBoxAround(groundCentre(position), TERRAIN_EXTENT_M);
     const window = fetchedWindow(
       [...ringFlower(position), ...drawnCells],
       clip,

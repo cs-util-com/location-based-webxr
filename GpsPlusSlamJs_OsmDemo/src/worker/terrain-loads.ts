@@ -8,6 +8,8 @@
  */
 
 import {
+  enuFrameAt,
+  heightfieldFrom,
   terrainWindowFor,
   type ElevationProvider,
   type HeightfieldData,
@@ -19,6 +21,7 @@ import {
 
 import { nowMs } from "../monotonic-clock.js";
 import { describeTerrain } from "../terrain-note.js";
+import { groundCentre } from "./build-window.js";
 import type { HeldTerrain } from "./held-terrain.js";
 import {
   readOuterHeights,
@@ -172,11 +175,14 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
         : { absoluteDatum: { undulationMetres: geoidUndulationM } }),
     });
     if (request.outer === undefined) return near;
-    return withRim(
+    const whole = withRim(
       withOuterPart(near, request.outer, read?.heights),
       read?.rim,
       RIM_BAND_M,
     );
+    return geoidUndulationM === undefined
+      ? measuredFrom(whole, frame.toEnu(request.centre))
+      : whole;
   };
 
   /**
@@ -304,6 +310,20 @@ function missingFrom(
   return outer !== undefined && outer.heights === undefined ? "far" : undefined;
 }
 
+/**
+ * The grid with its zero on the ground at `point`.
+ *
+ * UNDER THE USER, not under the middle of the grid: the camera turns round a
+ * point at height zero, and on a slope the two lie far apart.
+ */
+function measuredFrom(
+  field: HeightfieldData,
+  point: { readonly x: number; readonly y: number },
+): HeightfieldData {
+  const overOldZero = heightfieldFrom(field).heightAt(point);
+  return { ...field, datum: field.datum + overOldZero };
+}
+
 /** The place as the gate and the mesh name it: the user's own, unmoved. */
 function keyOf(request: TerrainRequest): GateCentre {
   return { ...request.centre, undulationM: request.geoidUndulationM };
@@ -312,22 +332,26 @@ function keyOf(request: TerrainRequest): GateCentre {
 /**
  * The square to fetch and to sample.
  *
- * With an outer part its centre is the next point of a lattice of the outer
- * spacing, fixed in the scene's frame: read at other points after each small
- * step, the far hills would shift a little at every load.
+ * With an outer part it lies around the user's map cell (`groundCentre`), not
+ * around the user: the whole city is built again for other heights, and a
+ * square that went with the user would give every point of its seam other ones. Its
+ * centre is the next point of a lattice of the outer spacing, fixed in the
+ * scene's frame.
  */
 function windowOf(
   request: TerrainRequest,
 ): ReturnType<typeof terrainWindowFor> {
   const { centre, frameOrigin = centre, extentM, outer } = request;
-  const window = terrainWindowFor({ frameOrigin, centre, extentM });
-  if (outer === undefined) return window;
+  if (outer === undefined) {
+    return terrainWindowFor({ frameOrigin, centre, extentM });
+  }
+  const frame = enuFrameAt(frameOrigin);
   const onLattice = (metres: number): number =>
     Math.round(metres / outer.spacingM) * outer.spacingM;
-  const { x, y } = window.sampleCentreEnu;
+  const { x, y } = frame.toEnu(groundCentre(centre));
   return terrainWindowFor({
     frameOrigin,
-    centre: window.frame.toLatLng({ x: onLattice(x), y: onLattice(y) }),
+    centre: frame.toLatLng({ x: onLattice(x), y: onLattice(y) }),
     extentM,
   });
 }

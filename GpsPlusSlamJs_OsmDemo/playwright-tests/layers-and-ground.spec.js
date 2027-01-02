@@ -23,6 +23,7 @@ import {
   stubNetwork,
   waitForRefresh,
   waitForRing,
+  userAndGround,
   walkByMapClick,
   withPinnedSunDate,
   REPAINT,
@@ -353,7 +354,7 @@ test.describe("the layer toggles", () => {
       await expect(drawn).toHaveCount(0, { timeout: 30000 });
     });
 
-    await test.step("keeps ONE frame across a walk while the ground follows the user", async () => {
+    await test.step("keeps ONE frame across a walk, on ground that covers the user", async () => {
       // WHY THIS TEST MATTERS, AND WHY IT IS NOT A SCREENSHOT DIFF. "The scene
       // does not jump" needs a machine-readable definition. A canvas comparison
       // cannot supply one here: the user has moved, so the picture MUST change,
@@ -362,11 +363,13 @@ test.describe("the layer toggles", () => {
       // expressed in — every published vertex is relative to it, so if it holds
       // across a step then nothing moved underneath the user.
       //
-      // The counterweight is in the same assertion: the sampled ground window has
-      // to FOLLOW the user, or the frame standing still is bought by the terrain
-      // ceasing to cover where they are standing — at which point
+      // The counterweight is in the same step: the ground must still cover the
+      // place the user walked to, or the frame standing still is bought by a
+      // terrain that ends where they are standing - at which point
       // `surfaceHeight`'s per-axis clamp extrudes the edge profile outward as
-      // stripes that look like terrain and are not (finding R2-9).
+      // stripes that look like terrain and are not. It lies round the user's
+      // map cell, so a walk inside the cell must NOT move it: the whole city
+      // would be built again.
       //
       // This is the regression the whole of round 5 exists for, and the one the
       // unit tests can only assert a piece of each: the frame is decided in
@@ -381,11 +384,6 @@ test.describe("the layer toggles", () => {
       const originAtStart = await frameOrigin();
       const centreAtStart = await groundCentre();
       expect(originAtStart).not.toBeNull();
-      // The scene opens anchored where the user is, so the window starts on top
-      // of the frame origin. Without this the "it moved" assertion below could be
-      // satisfied by a window that was never there in the first place.
-      expect(centreAtStart).toBe("0,0");
-
       // A MAP CLICK, which is how this demo simulates a walk — well inside the
       // 5 km re-anchor threshold, so it is travel rather than a discontinuity.
       // Near the corner of the map so the move is a few hundred metres, which is
@@ -397,20 +395,19 @@ test.describe("the layer toggles", () => {
       // outside every region at run time. See `walkByMapClick`.
       await walkByMapClick(page);
       await waitForRefresh(page);
-      await expect.poll(groundCentre, REPAINT).not.toBe(centreAtStart);
+      await expect
+        .poll(async () => (await userAndGround(page)).walkedM, REPAINT)
+        .toBeGreaterThan(20);
 
       // THE FRAME IS UNCHANGED. Not "close to": the anchor is a held value, so any
       // difference at all means something re-derived it from the position.
       expect(await frameOrigin()).toBe(originAtStart);
 
-      // AND THE GROUND MOVED WITH THE USER. Parsed rather than merely compared,
-      // so a window that jumped to some unrelated place would not pass for one
-      // that followed a click a few hundred metres away.
-      const moved = (await groundCentre()) ?? "";
-      const [dx, dy] = moved.split(",").map(Number);
-      expect(Number.isFinite(dx) && Number.isFinite(dy)).toBe(true);
-      expect(Math.hypot(dx ?? 0, dy ?? 0)).toBeGreaterThan(20);
-      expect(Math.hypot(dx ?? 0, dy ?? 0)).toBeLessThan(5000);
+      // AND THE GROUND STAYED, and still reaches well past the user.
+      expect(await groundCentre()).toBe(centreAtStart);
+      const { walkedM, groundAheadM } = await userAndGround(page);
+      expect(walkedM).toBeLessThan(5000);
+      expect(groundAheadM).toBeGreaterThan(750);
     });
 
     /** The canvas as a string; a full data URL, never its length. */

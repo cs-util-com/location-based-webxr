@@ -1,46 +1,80 @@
+import { isDeepStrictEqual } from "node:util";
+
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { enuFrameAt, TERRAIN_EXTENT_M } from "osm-h3";
 
 import { tileBounds } from "../fetch-extent.js";
-import { buildArea, buildCentre, clipBoxAround } from "./build-window.js";
-import { ringFlower } from "./cell-order.js";
+import { buildArea, clipBoxAround, groundCentre } from "./build-window.js";
+import { cellUnder, ringFlower } from "./cell-order.js";
 import { OUTER_RING } from "./outer-heights.js";
 
 /**
  * The box one build covers.
  *
- * WHY THESE TESTS MATTER. The box must reach every edge of the drawn ground
- * from wherever inside its bucket the user stands, or a park ends in a
- * straight line the camera can see; and it must not follow each step, or each
- * step rebuilds the city.
+ * WHY THESE TESTS MATTER. The box is in the key of every drawn cell, so each
+ * move of it builds the whole city again. It may move only when the user comes
+ * into another map cell, and must still hold all the ground that is drawn
+ * around them, or a park ends in a straight line the camera can see.
  */
 
+/**
+ * Evenly spread to the limit on both sides. NOT `fc.double`: most of what it
+ * draws lies next to zero, which is one place in the sea.
+ */
+const anyDegree = (limit: number) =>
+  fc
+    .integer({ min: -limit * 10_000, max: limit * 10_000 })
+    .map((steps) => steps / 10_000);
+
 describe("the build window", () => {
-  it("stays put for a step and moves with a walk", () => {
-    expect(buildCentre({ lat: 47.0001, lng: 8.0002 })).toEqual(
-      buildCentre({ lat: 47, lng: 8 }),
+  const HERE = { lat: 47.0003, lng: 8.0002 };
+
+  it("stays wherever in one map cell the user stands, and moves with the cell", () => {
+    // WHY: a tap 300 m away would build all seven cells again for the same
+    // picture.
+    const cell = cellUnder(HERE);
+    const centre = groundCentre(HERE);
+    const frame = enuFrameAt(HERE);
+    fc.assert(
+      fc.property(
+        fc.integer({ min: -3000, max: 3000 }),
+        fc.integer({ min: -3000, max: 3000 }),
+        (x, y) => {
+          const there = frame.toLatLng({ x, y });
+          const same = cellUnder(there) === cell;
+          expect(isDeepStrictEqual(groundCentre(there), centre)).toBe(same);
+        },
+      ),
     );
-    expect(buildCentre({ lat: 47.001, lng: 8 })).not.toEqual(
-      buildCentre({ lat: 47, lng: 8 }),
-    );
-    expect(buildCentre({ lat: 47, lng: 8.001 })).not.toEqual(
-      buildCentre({ lat: 47, lng: 8 }),
+  });
+
+  it("keeps drawn ground around the user from the corner of any cell", () => {
+    // WHY: the ground's fine part is centred there too. A user at a cell's
+    // corner must not stand at its end, nor beyond it where the far part fails
+    // to load.
+    fc.assert(
+      fc.property(anyDegree(75), anyDegree(175), (lat, lng) => {
+        const user = { lat, lng };
+        const { x, y } = enuFrameAt(user).toEnu(groundCentre(user));
+        const offM = Math.max(Math.abs(x), Math.abs(y));
+        expect(TERRAIN_EXTENT_M - offM).toBeGreaterThan(750);
+      }),
+      { numRuns: 3000 },
     );
   });
 
   it.each([0, 47, -33, 69])(
-    "covers the drawn ground around the user from a bucket's corner at %i°",
+    "covers the drawn ground, which lies up to 34 m beside its centre, at %i°",
     (lat) => {
-      // Just inside the corner of the bucket.
-      const user = { lat: lat + 0.000499, lng: 8.000499 };
-      const box = clipBoxAround(buildCentre(user), 2400);
-      const frame = enuFrameAt(user);
+      const centre = { lat, lng: 8 };
+      const box = clipBoxAround(centre, 2400);
+      const frame = enuFrameAt(centre);
       for (const [x, y] of [
-        [2400, 2400],
-        [-2400, 2400],
-        [2400, -2400],
-        [-2400, -2400],
+        [2434, 2434],
+        [-2434, 2434],
+        [2434, -2434],
+        [-2434, -2434],
       ] as const) {
         const corner = frame.toLatLng({ x, y });
         expect(corner.lat).toBeLessThan(box.north);
@@ -55,14 +89,13 @@ describe("the build window", () => {
 describe("the area of a build", () => {
   it("holds the user's cell and its neighbours whole on the far ground", () => {
     // WHY: an area is cut to this box. One that ended inside the seven cells
-    // would cut a wood on ground that is drawn, and would move the paint's
-    // picture, which is then made again, with every 111 m. The size of a map
+    // would cut a wood on ground that is drawn. The size of a map
     // cell differs by more than a third from place to place, so any place.
     fc.assert(
       fc.property(
-        fc.double({ min: -75, max: 75, noNaN: true }),
+        anyDegree(75),
         // Clear of the date line, where a cell's box is no box.
-        fc.double({ min: -175, max: 175, noNaN: true }),
+        anyDegree(175),
         (lat, lng) => {
           const user = { lat, lng };
           const { clip, holdsRing } = buildArea(user, OUTER_RING.extentM);
@@ -84,7 +117,7 @@ describe("the area of a build", () => {
   it("is the box of the ground's own size on the near ground alone", () => {
     const user = { lat: 47.0003, lng: 8.0002 };
     expect(buildArea(user, TERRAIN_EXTENT_M)).toEqual({
-      clip: clipBoxAround(buildCentre(user), TERRAIN_EXTENT_M),
+      clip: clipBoxAround(groundCentre(user), TERRAIN_EXTENT_M),
       holdsRing: false,
     });
   });

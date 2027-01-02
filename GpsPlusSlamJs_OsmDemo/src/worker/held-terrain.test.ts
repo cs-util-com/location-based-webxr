@@ -145,7 +145,6 @@ describe("createHeldTerrain", () => {
   it.each<[string, Partial<HeightfieldData>]>([
     // The smallest step a post's 32-bit number can take at 1 m.
     ["one post", { heights: Float32Array.of(1, 1, 1, 1 + 2 ** -23) }],
-    ["the zero the heights are measured from", { datum: -48 }],
     ["the place of the grid", { centreEnu: { x: 0, y: 48 } }],
     ["its reach", { extentM: 20 }],
     ["its fine middle", { fine: { side: 2, extentM: 5 } }],
@@ -155,6 +154,23 @@ describe("createHeldTerrain", () => {
     worker.update();
     worker.load({ ...gridAt(1), ...change });
     expect(worker.update()).toBe(true);
+  });
+
+  // Why this test matters: the zero follows the user, so that the camera's pivot
+  // lies on the ground under them. Every part names the zero it was built above
+  // and the page moves it by the difference: building the city again for a zero
+  // would cost half a minute for each tap. The ground itself is drawn anew, or
+  // the page would go on measuring from the old one.
+  it("asks for no rebuild but names another ground when only the zero differs", () => {
+    const worker = drive();
+    worker.load(gridAt(1));
+    worker.update();
+    const { version } = worker.held;
+    const moved = { ...gridAt(1), datum: -48 };
+    worker.load(moved);
+    expect(worker.update()).toBe(false);
+    expect(worker.held.version).not.toBe(version);
+    expect(worker.held.grid).toBe(moved);
   });
 
   // Why this test matters: a gap is filled with a height, and a builder reads

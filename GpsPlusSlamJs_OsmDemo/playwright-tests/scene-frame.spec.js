@@ -18,6 +18,7 @@ import {
   AT_FIXTURE,
   stubNetwork,
   waitForRefresh,
+  userAndGround,
   walkByMapClick,
   REPAINT,
 } from "./fixtures.js";
@@ -228,16 +229,24 @@ test.describe("the scene frame during a DEM outage", () => {
     // The outage is real: the status line says so rather than reporting relief.
     await expect(page.locator("#status")).toContainText(/terrain unavailable/);
 
-    await expect.poll(groundCentre, REPAINT).toBe("0,0");
+    await expect.poll(groundCentre, REPAINT).not.toBe(null);
+    const before = await groundCentre();
     await expect(scene).toHaveAttribute("data-ground-reach", "2400");
 
-    await walkByMapClick(page);
+    // Into another map cell: the ground lies round the user's cell. Sixteen
+    // times the metres a pixel, and still inside the 5 km of one anchor.
+    for (let i = 0; i < 4; i += 1) {
+      await page.locator("#map .leaflet-control-zoom-out").click();
+      await expect(page.locator("#map .leaflet-zoom-anim")).toHaveCount(0);
+    }
+    await walkByMapClick(page, { minDistancePx: 150 });
     await waitForRefresh(page);
 
     // THE POINT: the window still moved with the user, outage or not.
-    await expect.poll(groundCentre, REPAINT).not.toBe("0,0");
-    const moved = (await groundCentre()) ?? "";
-    const [dx, dy] = moved.split(",").map(Number);
-    expect(Math.hypot(dx ?? 0, dy ?? 0)).toBeGreaterThan(20);
+    await expect.poll(groundCentre, REPAINT).not.toBe(before);
+    const { walkedM, groundAheadM } = await userAndGround(page);
+    expect(walkedM).toBeGreaterThan(1500);
+    expect(walkedM).toBeLessThan(5000);
+    expect(groundAheadM).toBeGreaterThan(750);
   });
 });
