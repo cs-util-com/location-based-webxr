@@ -304,16 +304,31 @@ const SHARED_IN_VIEWER_FOLDERS = new Set([
 
 /**
  * What the late part of the AR page (`src/ar-edit/`) brings along of
- * the editor's inspector and of what that needs, by folder under
+ * the editor's inspector and of what that needs, and of the Worker that
+ * makes a picture smaller (one file for every kind), by folder under
  * `src/editor/`. The repo-config test names a missing one and one that is
  * no longer reached.
  */
 const IN_THE_AR_SHEET = {
   "asset-shelf": [
+    "asset-optimizer.worker.ts",
+    "asset-optimizers.ts",
+    "glb-file.ts",
+    "mesh-distance.ts",
+    "mesh-simplify.ts",
+    "model-lod.ts",
+    "model-quantize.ts",
+    "model-step.ts",
+    "model-textures.ts",
+    "ogg-opus.ts",
+    "optimizer-client.ts",
     "optimizer-protocol.ts",
     "optimizer-settings.ts",
     "picture-step.ts",
     "shelf-panel-model.ts",
+    "skin-pose.ts",
+    "sound-optimizer.ts",
+    "sound-step.ts",
     "video-size.ts",
   ],
   "model-convert": ["import-formats.ts"],
