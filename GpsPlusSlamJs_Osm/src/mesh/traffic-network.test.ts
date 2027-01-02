@@ -37,6 +37,7 @@ function networkOf(
     box: BOX,
     roadLiftM: LIFT_M,
     left: false,
+    cyclistsPerKm: 5,
   };
   return buildTrafficNetwork(
     features,

@@ -11,6 +11,7 @@ What drives where: the kinds of vehicles with their sizes, how often each is see
 - `VehicleArea`, `vehicleAreaAt(place)`: the area a place is in; Europe is what no other box holds.
 - `vehicleFor(area, share)`: the everyday vehicle for a number from 0 to 1; a number outside gives the first or last of the mix.
 - `drivesLeft(place)`: whether traffic keeps left.
+- `cyclistsPerKm(place)`: how many ride on a kilometre of cycle lane: 18 in the Low Countries and Denmark, 9 in the rest of Europe and in Japan, 5 elsewhere. Chosen by eye; no count stands behind them.
 
 Nothing throws.
 

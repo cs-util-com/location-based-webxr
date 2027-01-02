@@ -37,6 +37,7 @@ function networkOf(
     box: BOX,
     roadLiftM: ROAD_LIFT_M,
     left,
+    cyclistsPerKm: 5,
   };
   const roads = trafficRoads(features, options);
   return { roads, network: buildTrafficNetwork(features, roads, options) };

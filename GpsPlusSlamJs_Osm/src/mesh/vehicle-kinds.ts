@@ -151,6 +151,16 @@ export const vehicleAreaAt = (place: LatLng): VehicleArea =>
     ? "europe"
     : (AREAS.find(([, box]) => isIn(place, box))?.[0] ?? "europe");
 
+/** The Low Countries, Denmark and the plain between them. */
+const CYCLING: Box = [50.7, 2.5, 57.8, 12.7];
+
+/** How many cyclists ride on a kilometre of a cycle lane. */
+export function cyclistsPerKm(place: LatLng): number {
+  if (isIn(place, CYCLING)) return 18;
+  const area = vehicleAreaAt(place);
+  return area === "europe" || area === "japan" ? 9 : 5;
+}
+
 /** The everyday vehicle for a number from 0 to 1. */
 export function vehicleFor(area: VehicleArea, share: number): VehicleKind {
   const mix: Mix = MIXES[area];

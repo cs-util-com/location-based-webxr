@@ -21,6 +21,7 @@ import {
   type TrafficNetwork,
 } from "./traffic-network.js";
 import {
+  cyclistsPerKm,
   drivesLeft,
   vehicleAreaAt,
   type VehicleArea,
@@ -95,6 +96,7 @@ export function buildCityTraffic(
     box,
     roadLiftM,
     left,
+    cyclistsPerKm: cyclistsPerKm(middle),
   };
   const roads = trafficRoads(features, on);
   const network = buildTrafficNetwork(features, roads, on);

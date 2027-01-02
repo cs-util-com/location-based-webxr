@@ -96,6 +96,8 @@ export interface TrafficNetworkOptions extends BuildRoadsOptions {
   readonly roadLiftM: number;
   /** Whether traffic keeps left. */
   readonly left: boolean;
+  /** Cyclists on a kilometre of a cycle lane. */
+  readonly cyclistsPerKm: number;
 }
 
 /** The farthest two points of a lane lie apart, metres. */
@@ -155,13 +157,13 @@ const isCyclePath = (tags: OsmTags): boolean =>
 const nodeKey = ({ lat, lng }: LatLng): string =>
   `${lat.toFixed(7)},${lng.toFixed(7)}`;
 
-const lineOf = (way: Way, { frame }: TrafficNetworkOptions): EnuPoint[] =>
+const lineOf = (way: Way, { frame }: BuildRoadsOptions): EnuPoint[] =>
   dedupe(way.geometry.map((p) => frame.toEnu(p)));
 
 /** The roads with traffic in the box, each once. */
 export function trafficRoads(
   features: readonly OsmFeature[],
-  options: TrafficNetworkOptions,
+  options: Omit<TrafficNetworkOptions, "cyclistsPerKm">,
 ): TrafficRoad[] {
   const ways = features.filter(
     (feature): feature is Way =>
@@ -482,14 +484,19 @@ class LaneBuilder {
       of: { index: number; of: number; speed: number; perKm: number },
       isCycle: boolean,
     ) => this.addLane(edge, rightM, forward, of, isCycle);
+    const cyclists = {
+      index: 0,
+      of: 1,
+      speed: CYCLE_SPEED,
+      perKm: this.options.cyclistsPerKm,
+    };
     if (layout === undefined) {
       const direction = wayDirection(way.tags);
       const side = Math.min(CYCLE_SIDE_M, widthM / 4);
-      const of = { index: 0, of: 1, speed: CYCLE_SPEED, perKm: 6 };
       if (direction !== -1)
-        add(direction === 0 ? sign * side : 0, true, of, true);
+        add(direction === 0 ? sign * side : 0, true, cyclists, true);
       if (direction !== 1)
-        add(direction === 0 ? -sign * side : 0, false, of, true);
+        add(direction === 0 ? -sign * side : 0, false, cyclists, true);
       return;
     }
     const { lanes, speed, perKm } = layout;
@@ -502,8 +509,7 @@ class LaneBuilder {
       layout,
       this.options.left,
     )) {
-      const of = { index: 0, of: 1, speed: CYCLE_SPEED, perKm: 5 };
-      add(rightM, forward, of, true);
+      add(rightM, forward, cyclists, true);
     }
   }
 

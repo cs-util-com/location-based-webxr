@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { vehicleColours } from "./vehicle-colours.js";
 import {
+  cyclistsPerKm,
   drivesLeft,
   VEHICLE_KINDS,
   vehicleAreaAt,
@@ -49,6 +50,19 @@ describe("drivesLeft", () => {
     ];
     expect(left.filter((p) => !drivesLeft(p))).toEqual([]);
     expect(right.filter(drivesLeft)).toEqual([]);
+  });
+});
+
+describe("cyclistsPerKm", () => {
+  // Why this test matters: a town where everybody cycles looks wrong with two
+  // cyclists in it, and one where few do looks wrong with a stream of them.
+  it("has most where most people cycle", () => {
+    const most = [at(52.37, 4.9), at(55.68, 12.57)].map(cyclistsPerKm);
+    const some = [at(48.2, 16.37), at(35.68, 139.7)].map(cyclistsPerKm);
+    const few = [at(40.7, -74), at(-37.8, 145)].map(cyclistsPerKm);
+    expect(Math.min(...most)).toBeGreaterThan(1.5 * Math.max(...some));
+    expect(Math.min(...some)).toBeGreaterThan(Math.max(...few));
+    expect(Math.min(...few)).toBeGreaterThan(0);
   });
 });
 
