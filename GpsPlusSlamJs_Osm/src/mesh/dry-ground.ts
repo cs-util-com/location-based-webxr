@@ -25,7 +25,7 @@ interface DryTone {
 /** Bare sand and gravel: a warm beige. */
 const SAND: DryTone = { hueDeg: 81, chroma: 0.5, lighter: 9 };
 /** Grass that has dried on its stem: straw. */
-const STRAW: DryTone = { hueDeg: 87, chroma: 0.74, lighter: 7 };
+const STRAW: DryTone = { hueDeg: 86, chroma: 0.6, lighter: 8 };
 /** Low grey-green bushes with bare soil between them. */
 const SAGE: DryTone = { hueDeg: 92, chroma: 0.55, lighter: 4 };
 

@@ -84,10 +84,15 @@ function cap(
 /** A stone half in the ground: low, blunt and a little crooked. */
 function drawStone(out: NearDetailBuilder, salt: number): void {
   const level = (h: number, radius: number, k: number): Point3[] =>
-    ring({ ...O, h }, 6, (i) => radius * (1 + 0.2 * wobble(i, salt + k)));
-  const [foot, shoulder] = [level(0, 0.21, 0), level(0.09, 0.17, 0)];
+    ring({ ...O, h }, 5, (i) => radius * (1 + 0.35 * wobble(i, salt + k)));
+  const foot = level(0, 0.21, 0);
+  // EACH CORNER AS HIGH AS IT LIKES: an even one is the shell of a turtle.
+  const shoulder = level(0.09, 0.14, 1).map((p, i) => ({
+    ...p,
+    h: p.h * (1 + 0.6 * wobble(i, salt + 2)),
+  }));
   wall(out, foot, shoulder, COPY_TINT);
-  const top = { x: 0.03 * wobble(1, salt), y: 0.03 * wobble(2, salt), h: 0.13 };
+  const top = { x: 0.07 * wobble(1, salt), y: 0.07 * wobble(2, salt), h: 0.12 };
   cap(out, shoulder, top, COPY_TINT);
 }
 
