@@ -19,8 +19,10 @@ Everything a city shows near the camera only, from one call.
   lie on the ground under it.
 - Nothing is built outside `box`.
 - Cost, seven city cells on a server CPU: 0.45 to 0.64 s (Porto, Cologne, Amsterdam,
-  Paris), 0.8 to 1.2 s with lane lines; the mesh 0.3 to 8 MB (Sydney's marinas are the
-  most).
+  Paris); the mesh 0.3 to 8 MB (Sydney's marinas are the most).
+- Lane lines add 0.3 to 0.5 s, 1 to 2.2 MB and 22,000 to 49,000 triangles to a cell (New
+  York, Berlin, Los Angeles, Tokyo, London on hilly ground). A third of the time and more
+  goes into the ribbons and the bridge decks, which the road layer works out too.
 
 - **An extra is one line here,** with its name from the list: `city-extras.ts.md` has the
   example.

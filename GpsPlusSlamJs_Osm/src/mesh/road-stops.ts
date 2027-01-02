@@ -54,6 +54,12 @@ const isPaintedCrossing = (tags: OsmTags): boolean => {
   return !["unmarked", "no"].includes(tags["crossing"] ?? "");
 };
 
+/** A crossing mapped as a path that says what it is painted in. */
+const isCrossingPath = (tags: OsmTags): boolean =>
+  tags["footway"] === "crossing" &&
+  tags["crossing:markings"] !== undefined &&
+  isPaintedCrossing(tags);
+
 const markingsOf = (tags: OsmTags): string => tags["crossing:markings"] ?? "";
 
 /** Reads the signs and the crossings once for all streets. */
@@ -68,12 +74,7 @@ export function roadSigns(features: readonly OsmFeature[]): RoadSigns {
       if (tags["highway"] === "crossing" && isPaintedCrossing(tags)) {
         crossings.set(key, markingsOf(tags));
       }
-    } else if (
-      feature.type === "way" &&
-      tags["footway"] === "crossing" &&
-      tags["crossing:markings"] !== undefined &&
-      isPaintedCrossing(tags)
-    ) {
+    } else if (feature.type === "way" && isCrossingPath(tags)) {
       for (const node of feature.geometry.slice(1, -1)) {
         crossings.set(nodeKey(node), markingsOf(tags));
       }
@@ -102,6 +103,97 @@ function waysOf(
   return near === undefined ? [] : [near > 0 ? 1 : -1];
 }
 
+/** Cars of one way that wait: before `edgeM`, for what ends at `untilM`. */
+interface Wait {
+  readonly way: 1 | -1;
+  readonly edgeM: number;
+  readonly untilM: number;
+  readonly isYield: boolean;
+}
+
+const waitBefore = (
+  { from, to }: Junction,
+  way: 1 | -1,
+  isYield: boolean,
+): Wait =>
+  way === 1
+    ? { way, edgeM: from, untilM: to, isYield }
+    : { way, edgeM: to, untilM: from, isYield };
+
+/**
+ * Whether a sign on the junction's own node is for every way: a light is; a
+ * stop sign there does not say who has to stop.
+ */
+const isForAll = (tags: OsmTags): boolean =>
+  tags["highway"] !== "give_way" &&
+  (tags["highway"] !== "stop" || tags["stop"] === "all");
+
+/** A LIGHT BEHIND THE JUNCTION repeats the one before it. */
+const isBehind = (
+  atM: number,
+  way: 1 | -1,
+  junctions: readonly Junction[],
+): boolean =>
+  junctions.some((one) => {
+    const past = (atM - (way === 1 ? one.to : one.from)) * way;
+    return (one.atM - atM) * way < 0 && past < 4;
+  });
+
+/** Where the junction a sign stands before begins, as its cars come to it. */
+const nextEdge = (
+  atM: number,
+  way: 1 | -1,
+  junctions: readonly Junction[],
+): number | undefined =>
+  junctions
+    .map((one) => (way === 1 ? one.from : one.to))
+    .filter((edge) => {
+      const away = (edge - atM) * way;
+      return away > -6 && away < SIGN_REACH_M / 2;
+    })
+    .sort((a, b) => (a - b) * way)[0];
+
+/** Who waits at a sign that stands at `atM`; `halfM`: of a crossing there. */
+function waitsAtSign(
+  tags: OsmTags,
+  street: Street,
+  { atM, halfM }: { readonly atM: number; readonly halfM: number },
+  junctions: readonly Junction[],
+): Wait[] {
+  const own = junctions.find((junction) => junction.atM === atM);
+  if (own !== undefined) {
+    const ways = isForAll(tags) ? drivenWays(street) : [];
+    return ways.map((way) => waitBefore(own, way, false));
+  }
+  return waysOf(tags, street, atM, junctions)
+    .filter((way) => !isBehind(atM, way, junctions))
+    .map((way) => ({
+      way,
+      edgeM: atM,
+      untilM: nextEdge(atM, way, junctions) ?? atM + way * halfM,
+      isYield: tags["highway"] === "give_way",
+    }));
+}
+
+/** WHO COMES TO A ROUNDABOUT gives way to those on it. */
+const waitsAtRings = (
+  street: Street,
+  junctions: readonly Junction[],
+  lengthM: number,
+): Wait[] =>
+  junctions
+    .filter(({ isRing }) => isRing)
+    .flatMap((ring) =>
+      drivenWays(street)
+        .filter((way) => (ring.atM - lengthM / 2) * way > 0)
+        .map((way) => waitBefore(ring, way, true)),
+    );
+
+const drivenWays = ({ feature }: Street): readonly (1 | -1)[] => {
+  const oneWay = oneWayOf(feature.tags);
+  return oneWay === 0 ? [1, -1] : [oneWay];
+};
+
 /** The stops on a street, each way's first one where several follow closely. */
 export function roadStops(
   street: Street,
@@ -111,80 +203,26 @@ export function roadStops(
   const { lengthM, nodes } = plan;
   const junctions = plan.junctions.filter(({ isMinor }) => !isMinor);
   const crossings = nodes.filter(({ key }) => signs.crossings.has(key));
-  const found: RoadStop[] = [];
-
-  /** A line for `way` before `edgeM`, and before a crossing just before that. */
-  const stopBefore = (
-    way: 1 | -1,
-    edgeM: number,
-    untilM: number,
-    isYield: boolean,
-  ): void => {
-    // COUNTED ALONG THE CARS' OWN WAY from here on.
-    const own = (m: number): number => (way === 1 ? m : lengthM - m);
-    const first = crossings
-      .map(({ atM }) => own(atM))
-      .filter((m) => m > own(edgeM) - CROSSING_REACH_M && m < own(edgeM) + 2)
-      .map((m) => m - CROSSING_HALF_M - BEFORE_CROSSING_M);
-    const at = Math.min(own(edgeM), ...first);
-    if (at < LEAST_M || at > lengthM) return;
-    found.push({ way, atM: own(at), untilM, isYield });
-  };
-
-  const oneWay = oneWayOf(street.feature.tags);
-  const ways: readonly (1 | -1)[] = oneWay === 0 ? [1, -1] : [oneWay];
-  for (const { key, atM } of nodes) {
+  const waits = nodes.flatMap(({ key, atM }) => {
     const tags = signs.at.get(key);
-    if (tags === undefined) continue;
-    const isYield = tags["highway"] === "give_way";
-    const own = junctions.find((junction) => junction.atM === atM);
-    if (own !== undefined) {
-      // A STOP SIGN on the junction itself does not say who has to stop.
-      if (tags["highway"] === "stop" && tags["stop"] !== "all") continue;
-      if (isYield) continue;
-      for (const way of ways) {
-        const [edge, until] =
-          way === 1 ? [own.from, own.to] : [own.to, own.from];
-        stopBefore(way, edge, until, false);
-      }
-      continue;
-    }
-    for (const way of waysOf(tags, street, atM, junctions)) {
-      // A LIGHT BEHIND THE JUNCTION repeats the one before it.
-      const isBehind = junctions.some((one) => {
-        const end = way === 1 ? one.to : one.from;
-        const past = (atM - end) * way;
-        return (one.atM - atM) * way < 0 && past < 4;
-      });
-      if (isBehind) continue;
-      const next = junctions
-        .map((one) => (way === 1 ? one.from : one.to))
-        .filter((edge) => {
-          const away = (edge - atM) * way;
-          return away > -6 && away < SIGN_REACH_M / 2;
-        })
-        .sort((a, b) => (a - b) * way)[0];
-      const isOn = signs.crossings.has(key);
-      stopBefore(
-        way,
-        atM,
-        next ?? atM + way * (isOn ? CROSSING_HALF_M : 0),
-        isYield,
-      );
-    }
-  }
-  // WHO COMES TO A ROUNDABOUT gives way to those on it.
-  for (const ring of junctions.filter(({ isRing }) => isRing)) {
-    for (const way of ways) {
-      const isAhead =
-        way === 1 ? ring.atM > lengthM / 2 : ring.atM < lengthM / 2;
-      if (!isAhead) continue;
-      const [edge, until] =
-        way === 1 ? [ring.from, ring.to] : [ring.to, ring.from];
-      stopBefore(way, edge, until, true);
-    }
-  }
-  return firstOfEach(found);
+    const halfM = signs.crossings.has(key) ? CROSSING_HALF_M : 0;
+    return tags ? waitsAtSign(tags, street, { atM, halfM }, junctions) : [];
+  });
+  waits.push(...waitsAtRings(street, junctions, lengthM));
+  return firstOfEach(
+    waits.flatMap(({ way, edgeM, untilM, isYield }) => {
+      // COUNTED ALONG THE CARS' OWN WAY from here on.
+      const own = (m: number): number => (way === 1 ? m : lengthM - m);
+      // BEFORE A CROSSING that lies just before the edge.
+      const first = crossings
+        .map(({ atM }) => own(atM))
+        .filter((m) => m > own(edgeM) - CROSSING_REACH_M && m < own(edgeM) + 2)
+        .map((m) => m - CROSSING_HALF_M - BEFORE_CROSSING_M);
+      const at = Math.min(own(edgeM), ...first);
+      if (at < LEAST_M || at > lengthM) return [];
+      return [{ way, atM: own(at), untilM, isYield }];
+    }),
+  );
 }
 
 /** Of stops that follow closely the first one a driver meets, lights before signs. */

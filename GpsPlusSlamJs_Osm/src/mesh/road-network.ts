@@ -154,6 +154,40 @@ function armsOf(
 const isRingWay = ({ feature: { tags } }: Street): boolean =>
   ["roundabout", "circular"].includes(tags["junction"] ?? "");
 
+/** The way a street runs through one of its nodes: FORWARD, as it is drawn. */
+function headingAt(
+  street: Street,
+  atM: number,
+  own: readonly Arm[],
+  isFirst: boolean,
+): EnuPoint {
+  const [first, second] = own;
+  // Of a node inside it that is the second of its two arms, of the first node
+  // of a closed ring the first one.
+  const { geometry } = street.feature;
+  const isClosed = nodeKey(geometry[0]!) === nodeKey(geometry.at(-1)!);
+  if (atM === 0 || (second && isClosed && isFirst)) return first!.d;
+  return second ? second.d : { x: -first!.d.x, y: -first!.d.y };
+}
+
+/** How far the streets that cross reach along a street, from their node. */
+function reachOf(
+  halfM: number,
+  ahead: EnuPoint,
+  crossing: readonly Arm[],
+): readonly [from: number, to: number] {
+  let [from, to] = [0, 0];
+  for (const { street, d } of crossing) {
+    const cosine = d.x * ahead.x + d.y * ahead.y;
+    const sine = Math.max(FLATTEST, Math.sqrt(1 - cosine * cosine));
+    const slantM = (halfM * cosine) / sine;
+    const reachM = street.widthM / 2 / sine;
+    from = Math.min(from, Math.min(0, slantM) - reachM);
+    to = Math.max(to, Math.max(0, slantM) + reachM);
+  }
+  return [from, to];
+}
+
 /** The junction a street has at a node; none where it only goes on. */
 function junctionAt(
   street: Street,
@@ -163,31 +197,12 @@ function junctionAt(
   const own = arms.filter((arm) => arm.street === street);
   const others = arms.filter((arm) => arm.street !== street);
   if (own.length === 0 || own.length + others.length < 3) return undefined;
-  const [first] = own;
-  // FORWARD along the street: of a node inside it the second of its two arms,
-  // of the first node of a closed ring the first one.
-  const { geometry } = street.feature;
-  const isClosed = nodeKey(geometry[0]!) === nodeKey(geometry.at(-1)!);
-  const isEnd = atM === 0 || (own.length > 1 && isClosed && own[0] === arms[0]);
-  const ahead = isEnd
-    ? first!.d
-    : own.length > 1
-      ? own[1]!.d
-      : { x: -first!.d.x, y: -first!.d.y };
+  const ahead = headingAt(street, atM, own, own[0] === arms[0]);
   const isOneLine = (arm: Arm): boolean =>
     Math.abs(arm.d.x * ahead.x + arm.d.y * ahead.y) > ONE_LINE;
   const crossing = others.filter((arm) => !isOneLine(arm));
   if (crossing.length === 0) return undefined;
-  const halfM = street.widthM / 2;
-  let [from, to] = [0, 0];
-  for (const { street: other, d } of crossing) {
-    const cosine = d.x * ahead.x + d.y * ahead.y;
-    const sine = Math.max(FLATTEST, Math.sqrt(1 - cosine * cosine));
-    const slantM = (halfM * cosine) / sine;
-    const reachM = other.widthM / 2 / sine;
-    from = Math.min(from, Math.min(0, slantM) - reachM);
-    to = Math.max(to, Math.max(0, slantM) + reachM);
-  }
+  const [from, to] = reachOf(street.widthM / 2, ahead, crossing);
   const goesOn =
     own.length > 1 ||
     others.some((arm) => isOneLine(arm) && arm.street.order === street.order);

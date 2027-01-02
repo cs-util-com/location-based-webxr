@@ -120,16 +120,21 @@ function splitOf(
   const forward = wholeNumber(tags["lanes:forward"]);
   const backward = wholeNumber(tags["lanes:backward"]);
   const left = count - both;
-  const ahead =
-    forward ??
-    (backward === undefined
-      ? left % 2 === 0
-        ? left / 2
-        : undefined
-      : left - backward);
+  const ahead = forwardOf(left, forward, backward);
   if (ahead === undefined || ahead < 1 || ahead >= left) return undefined;
   if (backward !== undefined && ahead + backward !== left) return undefined;
   return [ahead, both, left - ahead];
+}
+
+/** The lanes forward of `left` lanes that go one way or the other. */
+function forwardOf(
+  left: number,
+  forward: number | undefined,
+  backward: number | undefined,
+): number | undefined {
+  if (forward !== undefined) return forward;
+  if (backward !== undefined) return left - backward;
+  return left % 2 === 0 ? left / 2 : undefined;
 }
 
 const WAY_NAMES: readonly (readonly [LaneWay, string])[] = [
@@ -195,38 +200,99 @@ function busLanes(
 }
 
 type Side = "left" | "right";
+type CycleLane = Pick<Lane, "way" | "colour" | "isSoft">;
+type CarLane = Omit<Lane, "left" | "right">;
+
+/** A road with the cycle lanes at its edges. */
+interface Sides {
+  readonly tags: OsmTags;
+  readonly habits: RoadHabits;
+  readonly onLeft: CycleLane | undefined;
+  readonly onRight: CycleLane | undefined;
+}
+
+/** Whether a cycle lane runs on a side; `isKerb`: the one the cars keep to. */
+function hasCycleLane(tags: OsmTags, side: Side, isKerb: boolean): boolean {
+  const named = tags[`cycleway:${side}`] ?? tags["cycleway:both"];
+  if (named !== undefined) return named === "lane";
+  const plain = tags["cycleway"];
+  if (plain === "opposite_lane") return !isKerb;
+  return plain === "lane" && (isKerb || oneWayOf(tags) === 0);
+}
 
 /** The cycle lane on one side of the road, if the map names one there. */
 function cycleLaneAt(
   tags: OsmTags,
   side: Side,
   habits: RoadHabits,
-): Pick<Lane, "way" | "colour" | "isSoft"> | undefined {
+): CycleLane | undefined {
   const oneWay = oneWayOf(tags);
-  const kerb: Side = habits.keepsLeft === (oneWay !== -1) ? "left" : "right";
-  const plain = tags["cycleway"];
-  const isThere =
-    (tags[`cycleway:${side}`] ?? tags["cycleway:both"]) === "lane" ||
-    (tags[`cycleway:${side}`] === undefined &&
-      tags["cycleway:both"] === undefined &&
-      ((plain === "lane" && (oneWay === 0 || side === kerb)) ||
-        (plain === "opposite_lane" && side !== kerb)));
-  if (!isThere) return undefined;
+  const isKerb = (side === "left") === (habits.keepsLeft === (oneWay !== -1));
+  if (!hasCycleLane(tags, side, isKerb)) return undefined;
   const read = (what: string): string | undefined =>
     tags[`cycleway:${side}:${what}`] ??
     tags[`cycleway:both:${what}`] ??
     tags[`cycleway:${what}`];
   const along: LaneWay = (side === "right") === !habits.keepsLeft ? 1 : -1;
-  const against =
-    read("oneway") === "-1" || (plain === "opposite_lane" && side !== kerb);
-  const way: LaneWay =
-    oneWay === 0 ? along : against ? (-oneWay as LaneWay) : oneWay;
+  const isAgainst =
+    read("oneway") === "-1" ||
+    (tags["cycleway"] === "opposite_lane" && !isKerb);
   const mapped = mappedSurfaceColour(read("surface:colour"));
   return {
-    way,
+    way: oneWay === 0 ? along : isAgainst ? (-oneWay as LaneWay) : oneWay,
     colour: mapped === "plain" ? undefined : (mapped ?? habits.cycleLane),
     isSoft: ["advisory", "dashed", "pictogram"].includes(read("lane") ?? ""),
   };
+}
+
+/** The lanes of cars and buses that go one way, from the road's left. */
+function lanesGoing(
+  way: LaneWay,
+  count: number,
+  { tags, habits, onLeft, onRight }: Sides,
+): CarLane[] {
+  // SEEN AS IT IS DRIVEN: against the road its left lane is our last.
+  const [l, r] = way === -1 ? [onRight, onLeft] : [onLeft, onRight];
+  const isLeft = l?.way === way && way !== 0;
+  const isRight = r?.way === way && way !== 0;
+  const lanes = {
+    count,
+    cycleAt: isLeft === isRight ? "" : isLeft ? "left" : "right",
+  } as const;
+  const turns = listFor(tags, "turn:lanes", way, lanes);
+  const own = busLanes(tags, way, lanes, habits.keepsLeft).map(
+    (isBus, i): CarLane => ({
+      use: isBus ? "bus" : "car",
+      way,
+      turns: (turns?.[i] ?? "").split(";").filter((one) => one !== ""),
+      colour: isBus ? habits.busLane : undefined,
+      isSoft: false,
+    }),
+  );
+  return way === -1 ? own.reverse() : own;
+}
+
+/** All lanes of cars and buses, from the road's left. */
+function carLanes(
+  count: number,
+  split: ReturnType<typeof splitOf>,
+  sides: Sides,
+): CarLane[] {
+  if (split === undefined) {
+    const lane = { use: "car", way: 0, colour: undefined } as const;
+    return Array.from({ length: count }, () => ({
+      ...lane,
+      turns: [],
+      isSoft: false,
+    }));
+  }
+  const [forward, both, backward] = split;
+  const ahead = lanesGoing(1, forward, sides);
+  const middle = lanesGoing(0, both, sides);
+  const back = lanesGoing(-1, backward, sides);
+  return sides.habits.keepsLeft
+    ? [...ahead, ...middle, ...back]
+    : [...back, ...middle, ...ahead];
 }
 
 /** The lanes across a road; undefined where it has no lines. */
@@ -236,10 +302,8 @@ export function laneLayout(
   habits: RoadHabits,
 ): LaneLayout | undefined {
   if (!isPainted(tags) || !(widthM > 0)) return undefined;
-  const [onLeft, onRight] = [
-    cycleLaneAt(tags, "left", habits),
-    cycleLaneAt(tags, "right", habits),
-  ];
+  const onLeft = cycleLaneAt(tags, "left", habits);
+  const onRight = cycleLaneAt(tags, "right", habits);
   const count = laneCount(tags) ?? (onLeft || onRight ? 1 : undefined);
   if (count === undefined) return undefined;
   const split = splitOf(tags, count);
@@ -247,57 +311,24 @@ export function laneLayout(
   const from = widthM / 2 - (onLeft ? cycleM : 0);
   const to = -widthM / 2 + (onRight ? cycleM : 0);
   const laneM = (from - to) / count;
-  const cars: Omit<Lane, "left" | "right">[] = [];
-  const add = (way: LaneWay, number: number): void => {
-    // SEEN AS IT IS DRIVEN: against the road its left lane is our last.
-    const [l, r] = way === -1 ? [onRight, onLeft] : [onLeft, onRight];
-    const isLeft = l?.way === way && way !== 0;
-    const isRight = r?.way === way && way !== 0;
-    const lanes = {
-      count: number,
-      cycleAt: isLeft === isRight ? "" : isLeft ? "left" : "right",
-    } as const;
-    const turns = listFor(tags, "turn:lanes", way, lanes);
-    const buses = busLanes(tags, way, lanes, habits.keepsLeft);
-    const own = buses.map((isBus, i): (typeof cars)[number] => ({
-      use: isBus ? "bus" : "car",
-      way,
-      turns: (turns?.[i] ?? "").split(";").filter((one) => one !== ""),
-      colour: isBus ? habits.busLane : undefined,
-      isSoft: false,
-    }));
-    cars.push(...(way === -1 ? own.reverse() : own));
-  };
-  if (split === undefined) {
-    const nothing = { turns: [], colour: undefined, isSoft: false };
-    for (let i = 0; i < count; i += 1) {
-      cars.push({ use: "car", way: 0, ...nothing });
-    }
-  } else {
-    const [forward, both, backward] = split;
-    const [first, last] = habits.keepsLeft
-      ? ([1, -1] as const)
-      : ([-1, 1] as const);
-    add(first, first === 1 ? forward : backward);
-    add(0, both);
-    add(last, last === 1 ? forward : backward);
-  }
-  const plain = { use: "cycle", turns: [] } as const;
+  const cars = carLanes(count, split, { tags, habits, onLeft, onRight });
+  const cycles = (
+    lane: CycleLane | undefined,
+    left: number,
+    right: number,
+  ): Lane[] =>
+    lane ? [{ use: "cycle", turns: [], ...lane, left, right }] : [];
   return {
     isOneWay: oneWayOf(tags) !== 0,
     isSplitKnown: split !== undefined,
     lanes: [
-      ...(onLeft
-        ? [{ ...plain, ...onLeft, left: widthM / 2, right: from }]
-        : []),
+      ...cycles(onLeft, widthM / 2, from),
       ...cars.map((lane, i) => ({
         ...lane,
         left: from - i * laneM,
         right: from - (i + 1) * laneM,
       })),
-      ...(onRight
-        ? [{ ...plain, ...onRight, left: to, right: -widthM / 2 }]
-        : []),
+      ...cycles(onRight, to, -widthM / 2),
     ],
   };
 }

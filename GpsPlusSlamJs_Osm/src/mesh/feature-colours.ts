@@ -229,23 +229,22 @@ export function roadColour(
   colours: RoadColours = DEFAULT_ROAD_COLOURS,
 ): Rgb {
   const highway = tags["highway"] ?? "";
-  const { variedRoads } = colours;
-  const mapped =
-    variedRoads && highway !== "footway"
-      ? mappedSurfaceColour(tags["surface:colour"])
-      : undefined;
-  if (typeof mapped === "number") return mapped;
+  const painted = paintedColour(tags, colours);
+  if (painted !== undefined) return painted;
   if (highway === "footway" && tags["footway"] === "sidewalk") {
     return colours.sidewalk;
   }
-  if (PEDESTRIAN.has(highway)) {
-    return colours.roads.get(highway) ?? colours.defaultRoad;
-  }
-  const tone =
-    surfaceColour(tags, colours) ??
-    colours.roads.get(highway) ??
-    colours.defaultRoad;
-  return variedRoads ? streetTone(tone, tags) : tone;
+  const byClass = colours.roads.get(highway) ?? colours.defaultRoad;
+  if (PEDESTRIAN.has(highway)) return byClass;
+  const tone = surfaceColour(tags, colours) ?? byClass;
+  return colours.variedRoads ? streetTone(tone, tags) : tone;
+}
+
+/** The colour the map names for a road's surface, where streets differ. */
+function paintedColour(tags: OsmTags, colours: RoadColours): Rgb | undefined {
+  if (!colours.variedRoads || tags["highway"] === "footway") return undefined;
+  const mapped = mappedSurfaceColour(tags["surface:colour"]);
+  return mapped === "plain" ? undefined : mapped;
 }
 
 /** A car road's surface colour, when the colours rank surface first. */

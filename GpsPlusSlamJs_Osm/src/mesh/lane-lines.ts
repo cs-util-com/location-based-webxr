@@ -212,6 +212,72 @@ function isFast(tags: OsmTags): boolean {
   return Number(speed[1]) * (speed[2] === undefined ? 1 : 1.609) >= 65;
 }
 
+/** How the lines of one road are painted. */
+interface LineStyle {
+  readonly white: Rgb;
+  /** The colour of the line between the two ways, and whether it is double. */
+  readonly centre: Rgb;
+  readonly isDouble: boolean;
+  readonly mayOvertake: boolean;
+  readonly dash: Dash;
+}
+
+const lineAt = (
+  across: number,
+  rgb: Rgb,
+  more: Partial<Pick<Line, "dash" | "way" | "widthM">> = {},
+): Line => ({ across, rgb, widthM: LINE_M, ...more });
+
+/** From the middle of a double line to each of its two, metres. */
+const DOUBLE_OFF_M = (LINE_M + DOUBLE_GAP_M) / 2;
+
+/** The line between two lanes that go different ways. */
+function centreLines(left: Lane, right: Lane, style: LineStyle): Line[] {
+  const { centre, dash } = style;
+  const at = left.right;
+  if (left.way === 0 || right.way === 0) {
+    // A LANE TO TURN FROM BOTH WAYS: broken on its own side, solid outside.
+    const inwards = left.way === 0 ? DOUBLE_OFF_M : -DOUBLE_OFF_M;
+    return [
+      lineAt(at + inwards, centre, { dash }),
+      lineAt(at - inwards, centre),
+    ];
+  }
+  if (style.isDouble) {
+    return [
+      lineAt(at + DOUBLE_OFF_M, centre),
+      lineAt(at - DOUBLE_OFF_M, centre),
+    ];
+  }
+  // Solid before either way's stop.
+  return [lineAt(at, centre, style.mayOvertake ? { dash, way: 0 } : {})];
+}
+
+/** The line between two lanes, whatever they are. */
+function linesBetween(
+  left: Lane,
+  right: Lane,
+  isSplitKnown: boolean,
+  style: LineStyle,
+): Line[] {
+  const { white, dash } = style;
+  const at = left.right;
+  if (left.use === "cycle" || right.use === "cycle") {
+    const isSoft = left.isSoft || right.isSoft;
+    return [lineAt(at, white, isSoft ? { dash: SOFT_DASH } : {})];
+  }
+  if (!isSplitKnown) return [lineAt(at, white, { dash })];
+  if (left.way !== right.way) return centreLines(left, right, style);
+  const isBusEdge = left.use !== right.use;
+  return [
+    lineAt(
+      at,
+      white,
+      isBusEdge ? { widthM: BROAD_LINE_M } : { dash, way: left.way },
+    ),
+  ];
+}
+
 /** The lines a layout has, each where it lies across the road. */
 function linesOf(
   tags: OsmTags,
@@ -220,53 +286,25 @@ function linesOf(
   { habits, white }: Pick<Job, "habits" | "white">,
 ): Line[] {
   const fast = isFast(tags);
-  const dash = fast ? FAST_DASH : habits.dash;
-  const centre = habits.yellowCentre ? YELLOW : white;
-  const offM = (LINE_M + DOUBLE_GAP_M) / 2;
   const cars = lanes.filter(({ use }) => use !== "cycle");
-  const double = habits.doubleCentre || cars.length >= 4;
-  const lines: Line[] = [];
-  const add = (
-    across: number,
-    rgb: Rgb,
-    more: Partial<Pick<Line, "dash" | "way" | "widthM">> = {},
-  ): void => {
-    lines.push({ across, rgb, widthM: LINE_M, ...more });
+  const style: LineStyle = {
+    white,
+    centre: habits.yellowCentre ? YELLOW : white,
+    isDouble: habits.doubleCentre || cars.length >= 4,
+    mayOvertake: tags["overtaking"] !== "no",
+    dash: fast ? FAST_DASH : habits.dash,
   };
-  lanes.slice(1).forEach((right, i) => {
-    const left = lanes[i]!;
-    const at = left.right;
-    if (left.use === "cycle" || right.use === "cycle") {
-      const isSoft = left.isSoft || right.isSoft;
-      add(at, white, isSoft ? { dash: SOFT_DASH } : {});
-    } else if (!isSplitKnown) {
-      add(at, white, { dash });
-    } else if (left.way === right.way) {
-      const isBusEdge = left.use !== right.use;
-      add(
-        at,
-        white,
-        isBusEdge ? { widthM: BROAD_LINE_M } : { dash, way: left.way },
-      );
-    } else if (left.way === 0 || right.way === 0) {
-      // A LANE TO TURN FROM BOTH WAYS: broken on its own side, solid outside.
-      const inwards = left.way === 0 ? offM : -offM;
-      add(at + inwards, centre, { dash });
-      add(at - inwards, centre);
-    } else if (double) {
-      for (const side of [offM, -offM]) add(at + side, centre);
-    } else if (tags["overtaking"] === "no") {
-      add(at, centre);
-    } else {
-      // Solid before either way's stop.
-      add(at, centre, { dash, way: 0 });
-    }
-  });
+  const lines = lanes
+    .slice(1)
+    .flatMap((right, i) => linesBetween(lanes[i]!, right, isSplitKnown, style));
   if (fast) {
     const edge = widthM / 2 - EDGE_INSET_M;
     const inner = habits.yellowCentre && isOneWay ? YELLOW : white;
-    add(edge, lanes[0]!.way === -1 ? white : inner);
-    add(-edge, lanes[0]!.way === -1 ? inner : white);
+    const isAgainst = lanes[0]!.way === -1;
+    lines.push(
+      lineAt(edge, isAgainst ? white : inner),
+      lineAt(-edge, isAgainst ? inner : white),
+    );
   }
   return lines;
 }
