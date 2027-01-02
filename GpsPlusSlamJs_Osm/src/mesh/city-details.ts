@@ -8,11 +8,12 @@
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
 import type { CityColourScheme } from "./colour-scheme.js";
-import type { EnuFrame } from "./enu.js";
+import type { EnuFrame, EnuPoint } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
 import { buildGraves, type Graves } from "./graves.js";
 import type { EnuBox } from "./ground-tint.js";
 import { addLaneLines } from "./lane-lines.js";
+import { buildMeadowTufts, type MeadowTufts } from "./meadow-tufts.js";
 import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
 import { addPierDecks } from "./pier-decks.js";
 import { addSportsMarks } from "./sports-marks.js";
@@ -32,6 +33,8 @@ export interface CityDetailsOptions {
   readonly laneLines?: boolean;
   /** Gravestones. Default true. */
   readonly graves?: boolean;
+  /** Tufts of grass and flowers round this place. Default none. */
+  readonly tuftsRound?: EnuPoint;
 }
 
 export interface CityDetails {
@@ -39,6 +42,8 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
+  /** Tufts of grass and flowers, only where they were asked for. */
+  readonly tufts?: MeadowTufts;
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -77,5 +82,12 @@ export function buildCityDetails(
   return {
     mesh: out.build(),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
+    ...(options.tuftsRound && {
+      tufts: buildMeadowTufts(features, {
+        ...plain,
+        box,
+        centre: options.tuftsRound,
+      }),
+    }),
   };
 }

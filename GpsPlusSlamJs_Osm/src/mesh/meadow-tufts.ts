@@ -1,0 +1,523 @@
+/**
+ * Where tufts of grass and flowers stand round the middle of a city: few and
+ * large, close together along paths, fences and tree trunks, loose in the open.
+ * The worker places them; the page draws the blocks near its camera
+ * (`three/meadow-tufts.ts`).
+ *
+ * THE SAME TUFTS AT EVERY VISIT: each comes from its own cell of a grid on the
+ * Earth, never from the frame of the scene or from the order of the data.
+ *
+ * @see meadow-tufts.ts.md
+ */
+
+import {
+  featureKey,
+  type LatLng,
+  type OsmFeature,
+} from "../model/osm-feature.js";
+import { isBelowSurface } from "../model/below-surface.js";
+import { metresPerDegreeAt } from "../spatial/metres-per-degree.js";
+import { barrierKind } from "./barriers.js";
+import { isBuilding, isBuildingPart } from "./building-heights.js";
+import type { EnuFrame, EnuPoint } from "./enu.js";
+import { meadowTone } from "./field-parcels.js";
+import {
+  fillPolygon,
+  GROUND_CLASS_TIERS,
+  groundClassOf,
+  groundTintValue,
+  isUnderPaint,
+  meadowTintValue,
+  paintedPolygons,
+  paintOrder,
+  polygonAreaM2,
+  type EnuBox,
+  type GroundClass,
+  type GroundTintEntry,
+} from "./ground-tint.js";
+import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
+import { isRoad, roadWidthM } from "./roads.js";
+import { mixedBits } from "./stable-jitter.js";
+import { isTree } from "./trees.js";
+
+/** Plain buffers: this crosses a worker boundary. */
+export interface MeadowTufts {
+  /**
+   * {@link TUFT_FIELDS} bytes per tuft, block after block: east and north in
+   * its block (256ths of its side), the height over the block's lowest tuft
+   * in {@link TUFT_HEIGHT_UNIT_M} (low byte first), the kind with the colour of
+   * its flowers (`kind + 8 * bloom`), its size, a seed, and the value of its
+   * ground in the tint's palette.
+   */
+  readonly tufts: Uint8Array;
+  /**
+   * {@link TUFT_BLOCK_FIELDS} numbers per block: the east, height and minus
+   * north of its south-west corner at its lowest tuft, how far its tufts go up
+   * from there, its first tuft and how many.
+   */
+  readonly blocks: Float32Array;
+}
+
+export const TUFT_FIELDS = 8;
+export const TUFT_BLOCK_FIELDS = 6;
+/** The side of a block, metres. */
+export const TUFT_BLOCK_M = 32;
+export const TUFT_HEIGHT_UNIT_M = 0.02;
+
+/** What a tuft is. The page's table of shapes has this order. */
+export const TUFT_KIND = {
+  /** A short fan of blades. */
+  turf: 0,
+  /** Long blades that hang over. */
+  tall: 1,
+  /** Stalks with ears. */
+  ears: 2,
+  /** Low flowers, as in a lawn. */
+  daisy: 3,
+  /** Flowers on stalks, as in a meadow. */
+  bloom: 4,
+  /** Broad leaves. */
+  leaf: 5,
+} as const;
+
+/** How many colours a flower can have. */
+export const TUFT_BLOOMS = 8;
+
+/** How far from the middle tufts are placed, metres. */
+const REACH_M = 700;
+/** The raster that says what ground is where, metres a texel. */
+const TEXEL_M = 0.8;
+/** One tuft at most per cell of this side, metres: two texels. */
+const CELL_M = 2 * TEXEL_M;
+/** The grid's ruler is the one of a band of latitude this high, degrees. */
+const BAND_DEG = 0.1;
+/** No grid beyond: its columns run together at a pole. */
+const MAX_LAT = 85;
+
+/** Free of tufts beside a road, a wall, a rail and water, metres. */
+const ROAD_CLEAR_M = 0.3;
+const WALL_CLEAR_M = 0.5;
+const RAIL_CLEAR_M = 2.2;
+const HEDGE_CLEAR_M = 0.7;
+/** A texel's centre can be this far from a tuft in it, metres. */
+const TEXEL_SLACK_M = TEXEL_M / 2;
+/** How far beside a path grass grows thicker, metres: a lot, and a little. */
+const EDGE_M = 1.3;
+const NEAR_EDGE_M = 3.4;
+const TREE_EDGE_M = 1.5;
+const BARRIER_EDGE_M = 1;
+
+/** How thick the grass stands at a place. */
+const PULL = { none: 0, near: 1, edge: 2, tree: 3 } as const;
+
+/** What grows on a kind of ground. Shares are per cell. */
+interface Growth {
+  /** Cells with a tuft in the open. */
+  readonly open: number;
+  /** Cells with a tuft right beside a path, a fence or a trunk. */
+  readonly edge: number;
+  /** How much of it is high grass. */
+  readonly tall: number;
+  /** How much of it flowers where flowers are. */
+  readonly bloom: number;
+}
+
+const GROWTH: ReadonlyMap<GroundClass, Growth> = new Map<GroundClass, Growth>([
+  ["grass", { open: 0.1, edge: 0.55, tall: 0.1, bloom: 0.4 }],
+  ["park", { open: 0.13, edge: 0.6, tall: 0.15, bloom: 0.45 }],
+  ["cemetery", { open: 0.08, edge: 0.45, tall: 0.1, bloom: 0.3 }],
+  ["meadow", { open: 0.42, edge: 0.7, tall: 0.75, bloom: 0.6 }],
+  ["orchard", { open: 0.3, edge: 0.5, tall: 0.5, bloom: 0.4 }],
+  ["scrub", { open: 0.34, edge: 0.5, tall: 0.9, bloom: 0.2 }],
+  ["wetland", { open: 0.45, edge: 0.6, tall: 1, bloom: 0.15 }],
+]);
+
+export interface BuildMeadowTuftsOptions {
+  readonly frame: EnuFrame;
+  readonly groundHeightM?: (position: LatLng) => number;
+  /** Nothing is placed outside it. */
+  readonly box: EnuBox;
+  /** The middle of what is planted, ENU metres: where the user is. */
+  readonly centre: EnuPoint;
+}
+
+/** The two rasters: the tint value of soft ground (0: none), and the pull. */
+interface Ground {
+  readonly soft: ByteRaster;
+  readonly pull: ByteRaster;
+  readonly box: EnuBox;
+}
+
+/** The grid of a band of latitude: how many cells a degree has. */
+interface Grid {
+  readonly rowsPerDeg: number;
+  readonly colsPerDeg: number;
+}
+
+function gridAt(band: number): Grid {
+  const { north, east } = metresPerDegreeAt((band + 0.5) * BAND_DEG);
+  return { rowsPerDeg: north / CELL_M, colsPerDeg: east / CELL_M };
+}
+
+const bandOf = (lat: number): number => Math.floor(lat / BAND_DEG);
+
+/** The square that is planted, its corner on a line of the grid. */
+function plantedBox(
+  { frame, box, centre }: BuildMeadowTuftsOptions,
+  grid: Grid,
+): EnuBox | undefined {
+  const wanted = {
+    minX: Math.max(box.minX, centre.x - REACH_M),
+    minY: Math.max(box.minY, centre.y - REACH_M),
+    maxX: Math.min(box.maxX, centre.x + REACH_M),
+    maxY: Math.min(box.maxY, centre.y + REACH_M),
+  };
+  // ALSO FALSE FOR A NUMBER THAT IS NONE.
+  if (!(wanted.maxX > wanted.minX && wanted.maxY > wanted.minY)) {
+    return undefined;
+  }
+  // ON THE GRID, so that the texels lie on the Earth as the cells do: a border
+  // between lawn and path falls the same way in every scene.
+  const corner = frame.toLatLng({ x: wanted.minX, y: wanted.minY });
+  const { x, y } = frame.toEnu({
+    lat: Math.floor(corner.lat * grid.rowsPerDeg) / grid.rowsPerDeg,
+    lng: Math.floor(corner.lng * grid.colsPerDeg) / grid.colsPerDeg,
+  });
+  return { ...wanted, minX: x, minY: y };
+}
+
+/** Whether any part of a line can lie in the box, `growM` wide. */
+function touches(
+  line: readonly EnuPoint[],
+  box: EnuBox,
+  growM: number,
+): boolean {
+  let [west, east, south, north] = [true, true, true, true];
+  for (const { x, y } of line) {
+    west &&= x < box.minX - growM;
+    east &&= x > box.maxX + growM;
+    south &&= y < box.minY - growM;
+    north &&= y > box.maxY + growM;
+  }
+  return !(west || east || south || north);
+}
+
+/** The value of each ground that grows something, and what it grows. */
+function growthByValue(): (Growth | undefined)[] {
+  const byValue: (Growth | undefined)[] = [];
+  for (const [cls, growth] of GROWTH) byValue[groundTintValue(cls)] = growth;
+  const meadow = GROWTH.get("meadow")!;
+  for (let tone = 0; tone < 4; tone += 1) {
+    byValue[meadowTintValue(tone)] = meadow;
+  }
+  return byValue;
+}
+
+/** Sorts the features by what they do to the grass. */
+function sortedFeatures(
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+  box: EnuBox,
+) {
+  const areas: GroundTintEntry[] = [];
+  const walls: (readonly (readonly EnuPoint[])[])[] = [];
+  const lines: { line: EnuPoint[]; clearM: number; edgeM: number }[] = [];
+  const trees: EnuPoint[] = [];
+  const addLine = (feature: OsmFeature, clearM: number, edgeM: number) => {
+    if (feature.type !== "way") return;
+    const line = feature.geometry.map((p) => frame.toEnu(p));
+    if (!touches(line, box, clearM + NEAR_EDGE_M)) return;
+    lines.push({ line, clearM, edgeM });
+  };
+  for (const feature of features) {
+    if (feature.type === "node") {
+      if (!isTree(feature)) continue;
+      const p = frame.toEnu(feature.position);
+      if (touches([p], box, TREE_EDGE_M)) trees.push(p);
+      continue;
+    }
+    const cls = groundClassOf(feature.tags);
+    if (cls !== undefined && GROUND_CLASS_TIERS.get(cls) !== 0) {
+      if (isUnderPaint(feature, cls)) continue;
+      const polygons = paintedPolygons(feature, frame).filter(
+        (rings) => rings[0] !== undefined && touches(rings[0], box, 0),
+      );
+      const areaM2 = polygons.reduce((sum, p) => sum + polygonAreaM2(p), 0);
+      areas.push({ key: featureKey(feature), cls, areaM2, polygons });
+    }
+    if (isBelowSurface(feature)) continue;
+    if (isBuilding(feature) || isBuildingPart(feature)) {
+      for (const rings of paintedPolygons(feature, frame)) {
+        if (touches(rings[0] ?? [], box, 0)) walls.push(rings);
+      }
+    } else if (isRoad(feature)) {
+      addLine(feature, roadWidthM(feature.tags) / 2 + ROAD_CLEAR_M, EDGE_M);
+    } else if (feature.tags["railway"] !== undefined) {
+      addLine(feature, RAIL_CLEAR_M, 0);
+    } else {
+      const barrier = barrierKind(feature.tags);
+      if (barrier === undefined) continue;
+      if (barrier === "hedge") addLine(feature, HEDGE_CLEAR_M, 0);
+      else addLine(feature, 0, BARRIER_EDGE_M);
+    }
+  }
+  return { areas: paintOrder(areas), walls, lines, trees };
+}
+
+function groundOf(
+  features: readonly OsmFeature[],
+  frame: EnuFrame,
+  box: EnuBox,
+): Ground {
+  const width = Math.ceil((box.maxX - box.minX) / TEXEL_M);
+  const height = Math.ceil((box.maxY - box.minY) / TEXEL_M);
+  const raster = (): ByteRaster => ({
+    data: new Uint8Array(width * height),
+    width,
+    height,
+    texelM: TEXEL_M,
+    originX: box.minX,
+    originY: box.minY,
+  });
+  const [soft, pull] = [raster(), raster()];
+  const fill = (rings: readonly (readonly EnuPoint[])[], value: number) => {
+    fillPolygon(soft.data, soft, box, rings, (data, r, c0, c1) => {
+      data.fill(value, r * width + c0, r * width + c1 + 1);
+    });
+  };
+  const { areas, walls, lines, trees } = sortedFeatures(features, frame, box);
+  for (const { key, cls, polygons } of areas) {
+    polygons.forEach((rings, i) => {
+      // THE TONE OF THE PAINT UNDER IT: a tuft wears the colour of its meadow.
+      fill(
+        rings,
+        cls === "meadow"
+          ? meadowTintValue(meadowTone(key, i))
+          : groundTintValue(cls),
+      );
+      // A tuft leans over the edge of its own texel, and not into a pond.
+      if (cls !== "water") return;
+      for (const ring of rings) {
+        fillPolylineBand(soft, ring, true, WALL_CLEAR_M + TEXEL_SLACK_M, 0);
+      }
+    });
+  }
+  // THE WIDE BANDS FIRST, so that the strong pull beside one path stays where
+  // the weak one of the next crosses it.
+  for (const { line, clearM, edgeM } of lines) {
+    if (edgeM !== EDGE_M) continue;
+    fillPolylineBand(pull, line, false, clearM + NEAR_EDGE_M, PULL.near);
+  }
+  for (const { line, clearM, edgeM } of lines) {
+    fillPolylineBand(pull, line, false, clearM + edgeM, PULL.edge);
+  }
+  for (const { x, y } of trees) {
+    const ends = [
+      { x: x - 0.01, y },
+      { x: x + 0.01, y },
+    ];
+    fillPolylineBand(pull, ends, false, TREE_EDGE_M, PULL.tree);
+  }
+  for (const rings of walls) {
+    fill(rings, 0);
+    for (const ring of rings) {
+      fillPolylineBand(soft, ring, true, WALL_CLEAR_M + TEXEL_SLACK_M, 0);
+    }
+  }
+  for (const { line, clearM } of lines) {
+    if (clearM === 0) continue;
+    fillPolylineBand(soft, line, false, clearM + TEXEL_SLACK_M, 0);
+  }
+  return { soft, pull, box };
+}
+
+/** A number in [0, 1) of a cell: the same everywhere and every time. */
+const cellRandom = (row: number, col: number, salt: number): number =>
+  mixedBits(
+    Math.imul(row, 0x9e3779b1) ^
+      Math.imul(col, 0x85ebca6b) ^
+      Math.imul(salt, 0xcc9e2d51),
+  );
+
+const smooth = (t: number): number => t * t * (3 - 2 * t);
+
+/** Soft noise in [0, 1) over the grid, `cells` of it from one value to the next. */
+function patches(
+  row: number,
+  col: number,
+  cells: number,
+  salt: number,
+): number {
+  const [r, c] = [row / cells, col / cells];
+  const [r0, c0] = [Math.floor(r), Math.floor(c)];
+  const [u, v] = [smooth(r - r0), smooth(c - c0)];
+  const south =
+    cellRandom(r0, c0, salt) * (1 - v) + cellRandom(r0, c0 + 1, salt) * v;
+  const north =
+    cellRandom(r0 + 1, c0, salt) * (1 - v) +
+    cellRandom(r0 + 1, c0 + 1, salt) * v;
+  return south * (1 - u) + north * u;
+}
+
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+/** The kind and size of the tuft of a cell, or undefined for a bare one. */
+function tuftOf(
+  growth: Growth,
+  pull: number,
+  row: number,
+  col: number,
+): { readonly kind: number; readonly size: number } | undefined {
+  // CLUMPS AND GAPS: even spread over a lawn reads as a pattern at once.
+  const clump = clamp01((patches(row, col, 6, 1) - 0.3) / 0.45);
+  const beside = pull === PULL.edge || pull === PULL.tree;
+  const near = pull === PULL.near ? 1.7 : 1;
+  const share = beside
+    ? growth.edge * (0.35 + 0.65 * clump)
+    : Math.min(growth.edge, growth.open * near) * 2 * clump;
+  if (cellRandom(row, col, 2) >= share) return undefined;
+  const tall = clamp01(growth.tall + (pull === PULL.tree ? 0.45 : 0));
+  const pick = cellRandom(row, col, 3);
+  const isHigh = cellRandom(row, col, 4) < tall;
+  const flowers = clamp01((patches(row, col, 9, 5) - 0.45) / 0.25);
+  // ONE OR TWO COLOURS in a patch, others in the next.
+  const patch = [Math.floor(row / 23), Math.floor(col / 23)] as const;
+  const second = cellRandom(row, col, 6) < 0.3 ? 8 : 7;
+  const bloom = Math.floor(cellRandom(...patch, second) * TUFT_BLOOMS);
+  const size = 0.25 + 0.5 * cellRandom(row, col, 9) + 0.25 * clump;
+  if (pick < growth.bloom * flowers) {
+    const kind = isHigh ? TUFT_KIND.bloom : TUFT_KIND.daisy;
+    return { kind: kind + 8 * bloom, size };
+  }
+  if (beside && pick > 0.84) return { kind: TUFT_KIND.leaf, size };
+  if (!isHigh) return { kind: TUFT_KIND.turf, size };
+  const ears = patches(row, col, 11, 10) > 0.5 && pick < 0.7;
+  return { kind: ears ? TUFT_KIND.ears : TUFT_KIND.tall, size };
+}
+
+/** A tuft before it is packed. */
+interface Placed {
+  readonly x: number;
+  readonly y: number;
+  readonly h: number;
+  readonly kind: number;
+  readonly size: number;
+  readonly seed: number;
+  readonly value: number;
+}
+
+/** Calls `put` for each tuft of one band of latitude. */
+function plantBand(
+  band: number,
+  { soft, pull, box }: Ground,
+  { frame, groundHeightM }: BuildMeadowTuftsOptions,
+  put: (tuft: Placed) => void,
+): void {
+  const growths = growthByValue();
+  const { rowsPerDeg, colsPerDeg } = gridAt(band);
+  const sw = frame.toLatLng({ x: box.minX, y: box.minY });
+  const ne = frame.toLatLng({ x: box.maxX, y: box.maxY });
+  const south = Math.max(sw.lat, band * BAND_DEG);
+  const north = Math.min(ne.lat, (band + 1) * BAND_DEG);
+  const [r0, r1] = [
+    Math.floor(south * rowsPerDeg),
+    Math.ceil(north * rowsPerDeg),
+  ];
+  const [c0, c1] = [
+    Math.floor(sw.lng * colsPerDeg),
+    Math.ceil(ne.lng * colsPerDeg),
+  ];
+  const { data, width, height, originX, originY } = soft;
+  for (let row = r0; row <= r1; row += 1) {
+    for (let col = c0; col <= c1; col += 1) {
+      const at = {
+        lat: (row + 0.1 + 0.8 * cellRandom(row, col, 11)) / rowsPerDeg,
+        lng: (col + 0.1 + 0.8 * cellRandom(row, col, 12)) / colsPerDeg,
+      };
+      if (bandOf(at.lat) !== band) continue;
+      const { x, y } = frame.toEnu(at);
+      const c = Math.floor((x - originX) / TEXEL_M);
+      const r = Math.floor((y - originY) / TEXEL_M);
+      if (c < 0 || r < 0 || c >= width || r >= height) continue;
+      const value = data[r * width + c]!;
+      const growth = growths[value];
+      if (growth === undefined) continue;
+      const tuft = tuftOf(growth, pull.data[r * width + c]!, row, col);
+      if (tuft === undefined) continue;
+      const h = groundHeightM?.(at) ?? 0;
+      // ONE BAD NUMBER would spoil the whole block.
+      if (!Number.isFinite(h)) continue;
+      const seed = Math.floor(cellRandom(row, col, 13) * 256);
+      put({ x, y, h, ...tuft, seed, value });
+    }
+  }
+}
+
+function pack(blocks: ReadonlyMap<string, readonly Placed[]>): MeadowTufts {
+  const all = [...blocks.values()];
+  const count = all.reduce((sum, { length }) => sum + length, 0);
+  const tufts = new Uint8Array(count * TUFT_FIELDS);
+  const heads = new Float32Array(all.length * TUFT_BLOCK_FIELDS);
+  let first = 0;
+  all.forEach((placed, i) => {
+    const corner = (v: number): number =>
+      Math.floor(v / TUFT_BLOCK_M) * TUFT_BLOCK_M;
+    const [west, south] = [corner(placed[0]!.x), corner(placed[0]!.y)];
+    let [low, high] = [Infinity, -Infinity];
+    for (const { h } of placed) {
+      low = Math.min(low, h);
+      high = Math.max(high, h);
+    }
+    heads.set(
+      [west, low, -south, high - low, first, placed.length],
+      i * TUFT_BLOCK_FIELDS,
+    );
+    placed.forEach(({ x, y, h, kind, size, seed, value }, k) => {
+      const up = Math.min(65535, Math.round((h - low) / TUFT_HEIGHT_UNIT_M));
+      tufts.set(
+        [
+          Math.floor(((x - west) / TUFT_BLOCK_M) * 256),
+          Math.floor(((y - south) / TUFT_BLOCK_M) * 256),
+          up & 0xff,
+          up >> 8,
+          kind,
+          Math.round(size * 255),
+          seed,
+          value,
+        ],
+        (first + k) * TUFT_FIELDS,
+      );
+    });
+    first += placed.length;
+  });
+  return { tufts, blocks: heads };
+}
+
+/** Plants the soft ground of `features` round `options.centre`. */
+export function buildMeadowTufts(
+  features: readonly OsmFeature[],
+  options: BuildMeadowTuftsOptions,
+): MeadowTufts {
+  const { frame } = options;
+  const blocks = new Map<string, Placed[]>();
+  const middle = frame.toLatLng(options.centre);
+  const box =
+    Math.abs(middle.lat) < MAX_LAT
+      ? plantedBox(options, gridAt(bandOf(middle.lat)))
+      : undefined;
+  if (box === undefined) return pack(blocks);
+  const ground = groundOf(features, frame, box);
+  const [from, to] = [box.minY, box.maxY].map((y) =>
+    bandOf(frame.toLatLng({ x: 0, y }).lat),
+  );
+  for (let band = from!; band <= to!; band += 1) {
+    plantBand(band, ground, options, (tuft) => {
+      const cell = (v: number): number => Math.floor(v / TUFT_BLOCK_M);
+      const key = `${cell(tuft.x)},${cell(tuft.y)}`;
+      const block = blocks.get(key);
+      if (block === undefined) blocks.set(key, [tuft]);
+      else block.push(tuft);
+    });
+  }
+  return pack(blocks);
+}

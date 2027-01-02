@@ -51,6 +51,9 @@ export {
   groundPaletteTexture,
   groundTintTexture,
 } from "./ground-tint.js";
+export type { TuftsDrawn } from "./meadow-tufts.js";
+export { MeadowTuftView } from "./meadow-tufts.js";
+export { patchMeadowGround } from "./meadow-ground.js";
 export { modelGeometry, modelMaterial } from "./model-geometry.js";
 export type { LookMix } from "./look-colours.js";
 export {

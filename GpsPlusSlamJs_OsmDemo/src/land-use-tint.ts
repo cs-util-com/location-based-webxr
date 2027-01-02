@@ -75,6 +75,11 @@ export interface LandUseTint {
    * over it; undefined for nowhere. Kept for every later tint.
    */
   setShore(range: GroundShoreRange | undefined): void;
+  /**
+   * Writes the linear colour the applied tint has now for a value of its
+   * classes; the ground's own where none is applied.
+   */
+  paletteColour(value: number, to: THREE.Color): void;
   /** Whether the tint is drawn now. */
   showing(): boolean;
   /** Frees the applied tint and leaves the material with the ground colour. */
@@ -173,6 +178,10 @@ export function landUseTint(
     neutral() {
       if (applied === undefined) return untinted();
       return looked() ? groundRgb : (current?.palette[0] ?? groundRgb);
+    },
+    paletteColour(value, to) {
+      if (applied === undefined) to.setHex(untinted());
+      else applied.paletteColour(value, to);
     },
     showing: () => applied !== undefined && wantedNow(),
     dispose() {

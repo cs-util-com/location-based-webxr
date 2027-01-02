@@ -44,6 +44,7 @@ import type { CellMesh } from "./cell-mesh.js";
 import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import type { PartShift } from "./held-city.js";
 import { NearView } from "./near-view.js";
+import { createGrassTufts, type GrassTufts } from "./grass-tufts.js";
 import { OpenWaterView, WATER_NEAR, type PlacedWater } from "./open-water.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
@@ -392,6 +393,8 @@ export interface BuildingViewOptions {
   readonly nightBase?: NightBase | undefined;
   /** How water is drawn (`waterLookAtBoot`); absent means as paint. */
   readonly waterLook?: WaterLook;
+  /** Tufts of grass near the camera; absent means none. */
+  readonly grassTufts?: { readonly isStill: boolean } | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -421,6 +424,9 @@ const CLOUD_FRAME_MS = 100;
 
 /** Between two frames of a resting view with moving water in it, ms. */
 const WATER_FRAME_MS = 33;
+
+/** The time between two frames that only grass in the wind asks for, ms. */
+const GRASS_FRAME_MS = 50;
 
 /** The AR user in the city's frame, reused by every frame. */
 const arUser = new THREE.Vector3();
@@ -650,6 +656,7 @@ export class BuildingView {
   private readonly openWater: OpenWaterView | undefined;
   /** Lines, steps, jetties and gravestones close to the camera. */
   private readonly near: NearView;
+  private readonly grass: GrassTufts | undefined;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -915,6 +922,9 @@ export class BuildingView {
     // e2e caught it by measuring nothing when they were cleared.
     this.content.add(this.questBeacons.root);
     this.near = new NearView(this.content.root);
+    if (options.grassTufts !== undefined) {
+      this.grass = createGrassTufts(this.content.root, options.grassTufts);
+    }
     const waterLook = options.waterLook ?? "paint";
     this.container.dataset["water"] = waterLook;
     if (waterLook !== "paint") {
@@ -1043,6 +1053,10 @@ export class BuildingView {
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    this.grass?.paintGround(
+      this.groundMaterial,
+      this.groundUniforms.uPaintOffset,
+    );
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
     configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
@@ -2293,6 +2307,11 @@ export class BuildingView {
       this.camera,
       this.ground.visible && this.arShellMaterial === undefined,
     );
+    this.grass?.follow(this.camera, atMs, {
+      isPainted: this.landUse.showing(),
+      isWanted: this.ground.visible && this.arShellMaterial === undefined,
+      colour: (value, to) => this.landUse.paletteColour(value, to),
+    });
     this.surroundings?.drift(atMs);
     this.atmosphere.driftClouds(atMs);
     this.prepareWater(atMs);
@@ -2380,6 +2399,8 @@ export class BuildingView {
       this.requestFrame();
     } else if (this.waterMoves()) {
       this.keepMoving(WATER_FRAME_MS);
+    } else if (this.grass?.wantsFrame() === true) {
+      this.keepMoving(GRASS_FRAME_MS);
     } else if (this.atmosphere.castsCloudShadows) {
       this.keepMoving(CLOUD_FRAME_MS);
     }
@@ -2417,6 +2438,7 @@ export class BuildingView {
     withRoads: boolean,
   ): void {
     this.near.show(built, shift, withRoads);
+    this.grass?.show(built?.tufts, shift);
     this.requestFrame();
   }
 
@@ -3525,6 +3547,7 @@ export class BuildingView {
     this.forests = undefined;
     this.openWater?.dispose();
     this.near.dispose();
+    this.grass?.dispose();
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

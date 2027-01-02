@@ -49,6 +49,11 @@ export interface AppliedGroundTint {
    * tint without a shore. RangeError unless 0 <= fromM < toM.
    */
   setShore(range: GroundShoreRange | undefined): void;
+  /**
+   * Writes the linear colour a value of `GroundTint.classes` is painted in now,
+   * in the present mix of looks; a value past the palette gives the neutral.
+   */
+  paletteColour(value: number, to: THREE.Color): void;
   /** Frees the textures and gives the material back its own shader and colour. */
   dispose(): void;
 }
@@ -544,9 +549,16 @@ export function applyGroundTint(
       uniforms.groundNeutral.value.set(c.r, c.g, c.b);
     }
   };
+  const paletteColour = (value: number, to: THREE.Color): void => {
+    const mixed = textures.palette?.image.data as Float32Array | undefined;
+    const entry = value < tint.palette.length ? value : 0;
+    if (mixed === undefined) to.set(tint.palette[entry] ?? 0);
+    else to.fromArray(mixed, entry * 4);
+  };
   material.color.set(0xffffff);
   material.needsUpdate = true;
   return {
+    paletteColour,
     setEnabled,
     setLookWeights,
     setNeutral,

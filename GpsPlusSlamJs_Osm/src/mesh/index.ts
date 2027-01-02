@@ -331,6 +331,7 @@ export type { CityDetails, CityDetailsOptions } from "./city-details.js";
 export { buildCityDetails } from "./city-details.js";
 export type { NearDetailMesh } from "./near-details.js";
 export { NEAR_BLOCK_FIELDS, REACH_UNIT_M } from "./near-details.js";
+export type { MeadowTufts } from "./meadow-tufts.js";
 export type { Graves } from "./graves.js";
 export {
   GRAVE_BLOCK_FIELDS,

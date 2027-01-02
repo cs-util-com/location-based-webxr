@@ -160,6 +160,13 @@ const MEADOW_BOUNDARY_VALUE = FIELD_BOUNDARY_VALUE + 1;
 /** The palette length of every tint (44: well under a byte's 256). */
 export const GROUND_TINT_PALETTE_LENGTH = MEADOW_BOUNDARY_VALUE + 1;
 
+/** The value of a class in `GroundTint.classes`. */
+export const groundTintValue = (cls: GroundClass): number => classValue(cls);
+
+/** The value of a meadow of this tone (`field-parcels.ts` `meadowTone`). */
+export const meadowTintValue = (tone: number): number =>
+  MEADOW_TONE_BASE + tone;
+
 /**
  * With `shore`, a water texel that touches land holds this plus the land's
  * value: water and the land beside it in one byte. Over every palette entry.
