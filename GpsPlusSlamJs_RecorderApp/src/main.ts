@@ -1334,10 +1334,11 @@ async function main(): Promise<void> {
   // without requiring a page reload.
   subscribePermissionChanges((result) => {
     store.dispatch(permissionsRead(result));
+    const state = store.getState();
     if (
       result.allMandatoryReady &&
-      store.getState().routing.currentScreen === 'setup' &&
-      !selectStartScreen(store.getState()).recordingGivenUp
+      state.routing.currentScreen === 'setup' &&
+      !selectStartScreen(state).recordingGivenUp
     ) {
       updateStatus('Ready - Configure scenario');
     }

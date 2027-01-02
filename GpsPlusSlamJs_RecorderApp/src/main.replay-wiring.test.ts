@@ -396,6 +396,27 @@ describe('main.ts replay mode wiring', () => {
     }
   );
 
+  // Why this test matters: the same check runs on the page after a recording.
+  // "Configure scenario" above a finished recording is wrong there.
+  it(
+    'says it is ready on the start screen only',
+    { timeout: 30_000 },
+    async () => {
+      await startPageInReplayMode();
+      await vi.waitFor(() => expect(wired.permissionsChanged).toBeDefined(), {
+        timeout: 15_000,
+      });
+      vi.mocked(updateStatus).mockClear();
+      liveStore.getState.mockReturnValueOnce({
+        ...liveStore.getState(),
+        startScreen: { ...initialStartScreenState, recordingGivenUp: false },
+        routing: { currentScreen: 'summary' },
+      } as never);
+      wired.permissionsChanged!({ ...NO_AR, allMandatoryReady: true });
+      expect(updateStatus).not.toHaveBeenCalled();
+    }
+  );
+
   // Why this test matters: a long recording loads for seconds, with the start
   // screen still there. A second replay, AR or a recording started meanwhile
   // would run in the same page beside the first.
