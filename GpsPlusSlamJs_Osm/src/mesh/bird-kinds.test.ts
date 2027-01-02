@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { birdOf, type BirdClimate, type BirdHabitat } from "./bird-kinds.js";
+import type { Climate } from "../region/index.js";
+import { birdOf, type BirdHabitat } from "./bird-kinds.js";
 
-const seen = (habitat: BirdHabitat, climate: BirdClimate) =>
+const seen = (habitat: BirdHabitat, climate: Climate) =>
   new Set(
     Array.from({ length: 400 }, (_, seed) => birdOf(habitat, climate, seed)),
   );

@@ -7,6 +7,7 @@
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
+import { buildCityLife, type CityLife } from "./city-life.js";
 import type { CityColourScheme } from "./colour-scheme.js";
 import type { EnuFrame } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
@@ -32,6 +33,8 @@ export interface CityDetailsOptions {
   readonly laneLines?: boolean;
   /** Gravestones. Default true. */
   readonly graves?: boolean;
+  /** Birds over water, squares and parks. Default false. */
+  readonly birds?: boolean;
 }
 
 export interface CityDetails {
@@ -39,6 +42,8 @@ export interface CityDetails {
   readonly mesh: NearDetailMesh;
   /** The gravestones: one draw more, absent where there are none. */
   readonly graves?: Graves;
+  /** What moves by itself, absent unless asked for. */
+  readonly life?: CityLife;
 }
 
 /** Builds the details of `features`, every feature once. */
@@ -74,8 +79,13 @@ export function buildCityDetails(
     options.graves === false
       ? undefined
       : buildGraves(features, { ...plain, box });
+  const life =
+    options.birds === true
+      ? buildCityLife(features, { ...plain, box, roadLiftM })
+      : undefined;
   return {
     mesh: out.build(),
+    ...(life === undefined ? {} : { life }),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),
   };
 }

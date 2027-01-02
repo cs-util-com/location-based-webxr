@@ -6,7 +6,7 @@
  * @see mesh-transfer.ts.md
  */
 
-import type { ForestTileReply } from "osm-h3";
+import { lifeBuffers, type ForestTileReply } from "osm-h3";
 import type {
   CityPart,
   CityUpdate,
@@ -69,7 +69,7 @@ export function transferablesOf(
   // thing this list exists to avoid.
   const water = city?.openWater?.built?.surface;
   const near = city?.near?.built;
-  const { mesh, graves } = near ?? {};
+  const { mesh, graves, life } = near ?? {};
   return [
     ...partBuffers(parts),
     ...areaBuffers(kind, value),
@@ -96,6 +96,7 @@ export function transferablesOf(
       : [graves.places, graves.looks, graves.blocks].map(
           ({ buffer }) => buffer,
         )),
+    ...(life === undefined ? [] : lifeBuffers(life)),
   ].filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
 }
 

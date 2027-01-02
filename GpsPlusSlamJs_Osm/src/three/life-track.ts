@@ -97,7 +97,7 @@ export function metresAfter(
   { legs, path, lengthM }: LifeTrack,
   seconds: number,
 ): number {
-  const leg = legs.findLast(({ leavesS }) => seconds >= leavesS);
+  const leg = legs.filter(({ leavesS }) => seconds >= leavesS).at(-1);
   if (leg === undefined) return 0;
   const { from, to, leavesS, takesS } = leg;
   const t = Math.min(seconds - leavesS, takesS);

@@ -10,13 +10,8 @@
 
 import { isBelowSurface } from "../model/below-surface.js";
 import type { OsmFeature, OsmTags } from "../model/osm-feature.js";
-import {
-  BIRDS,
-  birdOf,
-  type Bird,
-  type BirdClimate,
-  type BirdHabitat,
-} from "./bird-kinds.js";
+import type { Climate } from "../region/index.js";
+import { BIRDS, birdOf, type Bird, type BirdHabitat } from "./bird-kinds.js";
 import type { EnuPoint } from "./enu.js";
 import { enuPolygons, isPedestrianArea, polygonAreaM2 } from "./ground-tint.js";
 import { LIFE_COVER, type LifeGround } from "./life-ground.js";
@@ -55,12 +50,12 @@ export interface Birds {
 
 export interface BirdOptions {
   readonly ground: LifeGround;
-  readonly climate: BirdClimate;
+  readonly climate: Climate;
   /** Metres the page draws its squares over the ground. */
   readonly roadLiftM: number;
 }
 
-const { house, water, road, rail, path, bridge, sea } = LIFE_COVER;
+const { house, water, road, rail, bridge, sea } = LIFE_COVER;
 
 /** Room over the tallest thing under a circle, metres. */
 const CLEAR_M = 4;
@@ -93,7 +88,11 @@ class Aviary {
   readonly perches: number[] = [];
   readonly groups: number[] = [];
 
-  constructor(private readonly ground: LifeGround) {}
+  private readonly ground: LifeGround;
+
+  constructor(ground: LifeGround) {
+    this.ground = ground;
+  }
 
   flock(
     place: EnuPoint,
@@ -207,7 +206,7 @@ function addOnWater(aviary: Aviary, { ground, climate }: BirdOptions): void {
 function addOnBank(
   aviary: Aviary,
   ground: LifeGround,
-  climate: BirdClimate,
+  climate: Climate,
   at: EnuPoint,
   seed: number,
 ): void {

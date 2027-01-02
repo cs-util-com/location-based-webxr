@@ -85,3 +85,5 @@ export type {
   ForestLayerStats,
 } from "./forest-layer.js";
 export { createForestLayer } from "./forest-layer.js";
+export type { LifeDrawn } from "./life-view.js";
+export { LifeView } from "./life-view.js";

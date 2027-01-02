@@ -102,12 +102,14 @@ export function birdActor(): LifeActor {
         radiusAt: (o: number) => number,
         reachM: number,
       ): number[] => {
-        const found: number[] = [];
+        const found: (readonly [o: number, awayM: number])[] = [];
         for (let o = 0; o < numbers.length; o += fields) {
           const [x, y, z] = [numbers[o]!, numbers[o + 1]!, numbers[o + 2]!];
-          if (stage.isNear(x, y, z, radiusAt(o), reachM)) found.push(o);
+          if (stage.isNear(x, y, z, radiusAt(o), reachM))
+            found.push([o, stage.awayM(x, y, z)]);
         }
-        return found;
+        // NEAREST FIRST: when a model has no room left, the far ones go.
+        return found.sort((a, b) => a[1] - b[1]).map(([o]) => o);
       };
       near = {
         birds,

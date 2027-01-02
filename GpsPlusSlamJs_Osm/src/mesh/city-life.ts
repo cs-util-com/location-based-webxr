@@ -9,7 +9,7 @@
  */
 
 import type { OsmFeature } from "../model/osm-feature.js";
-import type { BirdClimate } from "./bird-kinds.js";
+import { climateAt, type Climate } from "../region/index.js";
 import { buildBirds, type Birds } from "./life-birds.js";
 import { buildLifeGround, type LifeGroundOptions } from "./life-ground.js";
 import type { LifePath } from "./life-paths.js";
@@ -22,9 +22,25 @@ export interface CityLife {
 }
 
 export interface CityLifeOptions extends LifeGroundOptions {
-  readonly climate: BirdClimate;
+  /** The climate the birds are chosen by. Absent: that of the place. */
+  readonly climate?: Climate;
   /** Metres the page draws its roads and squares over the ground. */
   readonly roadLiftM: number;
+}
+
+/** A town lies within one cell of this many to a degree, mostly. */
+const CLIMATE_CELLS = 10;
+
+/**
+ * ONE CLIMATE FOR ALL: near a border single places differ, and a town would
+ * have the birds of two. Asked at the middle of a cell of the Earth, so that a
+ * frame that starts a few streets away gets the same answer.
+ */
+function climateOf({ frame }: CityLifeOptions): Climate {
+  const { lat, lng } = frame.toLatLng({ x: 0, y: 0 });
+  const middle = (degrees: number): number =>
+    (Math.floor(degrees * CLIMATE_CELLS) + 0.5) / CLIMATE_CELLS;
+  return climateAt({ lat: middle(lat), lng: middle(lng) });
 }
 
 /** Builds the life of `features`, every feature once. */
@@ -32,7 +48,7 @@ export function buildCityLife(
   features: readonly OsmFeature[],
   options: CityLifeOptions,
 ): CityLife {
-  const { climate, roadLiftM } = options;
+  const { climate = climateOf(options), roadLiftM } = options;
   const ground = buildLifeGround(features, options);
   const { birds, paths } = buildBirds(features, { ground, climate, roadLiftM });
   return { paths, birds };

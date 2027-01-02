@@ -189,6 +189,21 @@ describe("the clouds' shadows (`?cloudshadow`)", () => {
   });
 });
 
+describe("what moves by itself", () => {
+  // WHY: `LifeView` is tested without a GPU; these lines sit in a class that
+  // needs one. Without the question birds hang still in the air of a view at
+  // rest, and a frame asked for without it is the endless loop this view must
+  // not have. In AR no ground is drawn, and nothing invented may be shown.
+  it("asks for frames only while it moves, and is not drawn in AR", () => {
+    expect(SOURCE).toMatch(
+      /\} else if \(this\.life\.wantsFrame\(\)\) \{\s*this\.keepMoving\(LIFE_FRAME_MS\);/,
+    );
+    expect(SOURCE).toMatch(
+      /this\.life\.follow\(\s*this\.camera,\s*atMs,\s*this\.ground\.visible && this\.arShellMaterial === undefined,\s*\);/,
+    );
+  });
+});
+
 describe("the exact water near the camera", () => {
   // WHY: `open-water.ts` is tested without a GPU; these lines sit in a class
   // that needs one. Without the question the water stands still at rest, and a

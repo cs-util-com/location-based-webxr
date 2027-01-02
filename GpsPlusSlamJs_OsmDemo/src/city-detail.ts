@@ -30,6 +30,8 @@ export interface CityDetail {
   readonly near: boolean;
   /** Gravestones in cemeteries that name none, and a few trees there. */
   readonly graves: boolean;
+  /** Birds over water, squares and parks. */
+  readonly birds: boolean;
   /** Lines between the lanes of larger roads, and stop lines. */
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
@@ -41,6 +43,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
   cityGround: "off",
   near: false,
   graves: false,
+  birds: false,
   laneLines: false,
   parkTrees: false,
 });
@@ -52,6 +55,7 @@ export const NO_CITY_DETAIL: CityDetail = Object.freeze({
  *   warning. Without one `both`.
  * - `details=off` draws nothing near the camera, the gravestones included.
  * - `graves=off` leaves the gravestones out.
+ * - `without=birds` leaves the birds out.
  * - `lanelines=1` and `parktrees=1`: off without them.
  */
 export function cityDetailAtBoot(
@@ -69,6 +73,7 @@ export function cityDetailAtBoot(
     cityGround: asked ?? DEFAULT_CITY_GROUND,
     near,
     graves: near && params.get("graves") !== "off",
+    birds: near && !(params.get("without") ?? "").split(",").includes("birds"),
     laneLines: near && params.get("lanelines") === "1",
     parkTrees: params.get("parktrees") === "1",
   };

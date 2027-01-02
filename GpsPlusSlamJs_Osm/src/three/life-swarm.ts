@@ -65,10 +65,13 @@ class CopyBuffers {
   count = 0;
   private readonly attributes: THREE.InstancedBufferAttribute[] = [];
 
-  constructor(
-    private readonly geometry: THREE.InstancedBufferGeometry,
-    readonly most: number,
-  ) {}
+  private readonly geometry: THREE.InstancedBufferGeometry;
+  readonly most: number;
+
+  constructor(geometry: THREE.InstancedBufferGeometry, most: number) {
+    this.geometry = geometry;
+    this.most = most;
+  }
 
   add<T extends Float32Array | Uint8Array>(name: string, array: T): T {
     const attribute = new THREE.InstancedBufferAttribute(

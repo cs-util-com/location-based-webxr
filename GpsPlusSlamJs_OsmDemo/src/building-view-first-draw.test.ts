@@ -130,6 +130,7 @@ describe("BuildingView's sky before the first frame", () => {
   it("tells the lamps and the base light where the sun is, at every step", () => {
     const setSunHeight = vi.fn();
     const setSun = vi.fn();
+    const setLifeSun = vi.fn();
     const sun = {
       position: { set: vi.fn(), copy: vi.fn() },
       target: { position: { set: vi.fn() }, updateMatrixWorld: vi.fn() },
@@ -140,6 +141,7 @@ describe("BuildingView's sky before the first frame", () => {
         cityShadows: { sunChanged: vi.fn() },
         nightStreets: { setSunHeight },
         nightBase: { setSun },
+        life: { setSun: setLifeSun },
         sunAngles: { elevationRad: -0.2, azimuthRad: 1 },
         sunSteps: 0,
         container: { dataset: {} },
@@ -161,6 +163,11 @@ describe("BuildingView's sky before the first frame", () => {
     step(new Vector3(0.6, 0.4, 0.7));
     expect(setSunHeight.mock.calls).toEqual([[-0.2], [0.4]]);
     expect(setSun.mock.calls).toEqual([[-0.2], [0.4]]);
+    // Without it the pigeons are out at midnight.
+    expect(setLifeSun.mock.calls).toEqual([
+      [0.6, -0.2, 0.7],
+      [0.6, 0.4, 0.7],
+    ]);
   });
 
   // Why: a lost context can make the one draw of the sky throw. Counted as

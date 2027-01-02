@@ -125,7 +125,7 @@ describe("lifePaths", () => {
     expect(places.length).toBeGreaterThan(15);
     places.forEach(({ x, h }, i) => {
       expect(h).toBeCloseTo(x / 10 + 0.5, 4);
-      if (i > 0) expect(x - places[i - 1]!.x).toBeLessThanOrEqual(PATH_STEP_M);
+      expect(x - (places[i - 1]?.x ?? x)).toBeLessThanOrEqual(PATH_STEP_M);
     });
   });
 

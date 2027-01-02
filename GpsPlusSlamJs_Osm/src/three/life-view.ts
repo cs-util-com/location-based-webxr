@@ -32,6 +32,8 @@ export interface LifeStage {
   readonly seconds: number;
   /** 0 by day to 1 at night. */
   readonly night: number;
+  /** How far a place is from the eye, metres. */
+  awayM(x: number, y: number, z: number): number;
   /** Whether a part of a sphere is in the picture and within `reachM`. */
   sees(
     x: number,
@@ -211,7 +213,7 @@ export class LifeView implements LifeStage {
     this.frustum.setFromProjectionMatrix(this.matrix);
   }
 
-  private awayFrom(x: number, y: number, z: number): number {
+  awayM(x: number, y: number, z: number): number {
     return Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z);
   }
 
@@ -222,7 +224,7 @@ export class LifeView implements LifeStage {
     radius: number,
     reachM: number,
   ): boolean {
-    if (this.awayFrom(x, y, z) - radius > reachM) return false;
+    if (this.awayM(x, y, z) - radius > reachM) return false;
     this.sphere.center.set(x, y, z);
     this.sphere.radius = radius;
     return this.frustum.intersectsSphere(this.sphere);
@@ -235,7 +237,7 @@ export class LifeView implements LifeStage {
     radius: number,
     reachM: number,
   ): boolean {
-    return this.awayFrom(x, y, z) - radius < reachM + STEP_M;
+    return this.awayM(x, y, z) - radius < reachM + STEP_M;
   }
 
   put(
@@ -248,7 +250,7 @@ export class LifeView implements LifeStage {
   ): void {
     const { x, y, z } = copy;
     const { reachM, movesM } = model;
-    const away = this.awayFrom(x, y, z);
+    const away = this.awayM(x, y, z);
     const seen =
       Math.min(1, (1 - away / reachM) / FADES_OVER) * (copy.seen ?? 1);
     if (!(seen > 0) || !this.sees(x, y, z, 2 * (copy.scale ?? 1), reachM))

@@ -5,6 +5,7 @@
  * @see bird-kinds.ts.md
  */
 
+import type { Climate } from "../region/index.js";
 import { lifeRandom } from "./life-random.js";
 
 /** The kinds, in the order the page's tables have them. */
@@ -20,18 +21,6 @@ export const BIRDS = [
   "heron",
 ] as const;
 export type Bird = (typeof BIRDS)[number];
-
-/** A coarse climate. */
-export type BirdClimate =
-  | "tropical-wet"
-  | "tropical-dry"
-  | "desert"
-  | "steppe"
-  | "mediterranean"
-  | "temperate"
-  | "continental"
-  | "boreal"
-  | "polar";
 
 /** Where birds are looked for. */
 export type BirdHabitat =
@@ -89,7 +78,7 @@ const WARM: Readonly<Record<BirdHabitat, Shares>> = {
 };
 
 const BY_CLIMATE: Readonly<
-  Record<BirdClimate, Readonly<Record<BirdHabitat, Shares>>>
+  Record<Climate, Readonly<Record<BirdHabitat, Shares>>>
 > = {
   "tropical-wet": WARM,
   "tropical-dry": WARM,
@@ -132,7 +121,7 @@ const BY_CLIMATE: Readonly<
 /** The bird of one place, the same for the same seed; often none. */
 export function birdOf(
   habitat: BirdHabitat,
-  climate: BirdClimate,
+  climate: Climate,
   seed: number,
 ): Bird | undefined {
   const pick = lifeRandom(seed, 41);
