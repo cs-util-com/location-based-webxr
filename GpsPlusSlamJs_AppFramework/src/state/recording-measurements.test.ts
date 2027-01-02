@@ -10,7 +10,7 @@ import { webxrToNUE, type Vector3 } from 'gps-plus-slam-js';
 import { CAPTURE_ACTION, selectWalkCaptures } from '../ar/walk-captures';
 import { pointActions, rayFrom, raysAt } from '../test-utils/measuring-rays';
 import { distance } from '../utils/spacing';
-import { angleBetweenDeg, sub } from '../utils/vector3';
+import { addScaled, angleBetweenDeg, sub } from '../utils/vector3';
 import { relocalizationObserved } from './ar-space-correction-slice';
 import {
   areaClosed,
@@ -74,6 +74,7 @@ describe('measurementsOfRecording', () => {
             ],
             errorM: expect.any(Number),
             isWeak: false,
+            capturedAt: 1000,
           })),
           segments: [
             {
@@ -237,6 +238,45 @@ describe('measurementsOfRecording', () => {
       }),
       { numRuns: 500 }
     );
+  });
+});
+
+describe('moveRay', () => {
+  const marks = [A, B, C, D].flatMap((mark) => pointActions(mark));
+  const actions = recorded(...marks, areaClosed());
+
+  // Why: a page without corrected photo positions moves nothing, and must get
+  // exactly what one that never asks for a move gets.
+  it('changes nothing where each ray stays', () => {
+    expect(measurementsOfRecording(actions, { moveRay: (ray) => ray })).toEqual(
+      measurementsOfRecording(actions)
+    );
+  });
+
+  // Why: photo positions are corrected in raw WebXR, the frame of the rays.
+  // A line has to go the same way as they, or it stands beside its thing.
+  it('moves every point like the rays, and keeps the lengths', () => {
+    const by: Vector3 = [0.3, -0.1, 0.5];
+    const turned = ([x, y, z]: Vector3): Vector3 => [z, y, -x];
+    const moved = measurementsInPhotoFrame(
+      measurementsOfRecording(actions, {
+        moveRay: ({ origin, direction }) => ({
+          origin: addScaled(turned(origin), by),
+          direction: turned(direction),
+        }),
+      })
+    ).measurements[0]!;
+    expect(moved.points).toHaveLength(4);
+    [A, B, C, D].forEach((mark, i) => {
+      const there = addScaled(turned(mark), by);
+      expect(distance(moved.points[i]!.position, there)).toBeLessThan(1e-6);
+    });
+    const [kept] = measurementsOfRecording(actions).measurements;
+    expect(moved.areaM2).toBeCloseTo(kept!.areaM2!, 6);
+    moved.segments.forEach(({ lengthM, errorM }, i) => {
+      expect(lengthM).toBeCloseTo(kept!.segments[i]!.lengthM, 6);
+      expect(errorM).toBeCloseTo(kept!.segments[i]!.errorM, 6);
+    });
   });
 });
 

@@ -25,7 +25,8 @@
   assumed aiming error explains; `good` and `weak` are judged by the new field
   `placesErrorM`, which is not raised.
 - **`state/recording-measurements`** (deep import): `measurementsOfRecording`
-  gives the lengths and areas measured in a recording as plain data, and
+  gives the lengths and areas measured in a recording as plain data (with
+  `moveRay`, after its rays were moved like the recording's photos), and
   `measurementsInPhotoFrame` puts them where the recording's photos are.
 - **`state/measurements-slice`** and **`state/measurements-view`** (deep
   imports): the recorder's slice of rays and what is worked out from it, for an
