@@ -94,3 +94,5 @@ export type {
 export { frostAt, seasonAt, townSnowFrom } from "../season/season-rules.js";
 export type { SeasonDay, SeasonLook, SeasonPatcher } from "./season-look.js";
 export { createSeasonLook } from "./season-look.js";
+export type { NearModelLayer, NearModelsDrawn } from "./near-model-layer.js";
+export { createNearModelLayer } from "./near-model-layer.js";
