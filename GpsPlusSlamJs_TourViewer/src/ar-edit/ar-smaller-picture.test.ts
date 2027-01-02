@@ -42,12 +42,13 @@ async function stallWorkerFile(asked: () => void): Promise<void> {
 }
 
 /** The code on the page that starts the Worker never comes. */
-function stallPageSide(asked: () => void): void {
+function stallPageSide(asked: () => void): Promise<void> {
   vi.resetModules();
   vi.doMock(CLIENT, () => {
     asked();
     return new Promise<never>(() => undefined);
   });
+  return Promise.resolve();
 }
 
 // Why: on a connection that stalls, the code neither comes nor fails. "Add"
@@ -59,13 +60,16 @@ it.each([
 ])(
   "makes it smaller on the page once %s took too long, and not before",
   async (_what, stall) => {
-    const asked = Promise.withResolvers<void>();
-    await stall(asked.resolve);
+    let sayAsked = () => undefined as void;
+    const asked = new Promise<void>((resolve) => {
+      sayAsked = resolve;
+    });
+    await stall(sayAsked);
     vi.useFakeTimers();
     try {
       const onPage = vi.fn(() => Promise.resolve(made(small)));
       const answer = smallerPicture(picture, { onPage });
-      await asked.promise;
+      await asked;
       await vi.advanceTimersByTimeAsync(LOADED_WITHIN_MS - 1);
       expect(onPage).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
