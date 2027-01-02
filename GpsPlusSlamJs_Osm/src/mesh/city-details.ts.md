@@ -22,10 +22,10 @@ Everything a city shows near the camera only, from one call.
   Paris), 0.8 to 1.2 s with lane lines; the mesh 0.3 to 8 MB (Sydney's marinas are the
   most).
 
-- **An extra is one line here,** with its name from the list: `city-extras.ts.md` has the
-  example.
+- **An extra is no code here:** it is a line in the table of `near-extras.ts`, whose sidecar
+  has the recipe. Extras are built after everything else, in the order of that table.
 
 ## Tests
 
-`city-details.test.ts`: every kind reaches the build, no extra unasked, nothing outside the
+`city-details.test.ts`: every kind reaches the build, no extra unasked or twice, nothing outside the
 box.

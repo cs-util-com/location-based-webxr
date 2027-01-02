@@ -6,31 +6,24 @@
  * @see city-details.ts.md
  */
 
-import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import type { OsmFeature } from "../model/osm-feature.js";
 import { withBridgeDecks } from "./bridge-decks.js";
-import type { CityColourScheme } from "./colour-scheme.js";
-import type { CityExtras } from "./city-extras.js";
-import type { EnuFrame } from "./enu.js";
+import type { CityExtraName, CityExtras } from "./city-extras.js";
 import { roadColour } from "./feature-colours.js";
-import { buildGraves, type Graves } from "./graves.js";
-import type { EnuBox } from "./ground-tint.js";
+import type { Graves } from "./graves.js";
 import { addLaneLines } from "./lane-lines.js";
 import { NearDetailBuilder, type NearDetailMesh } from "./near-details.js";
+import {
+  NEAR_EXTRAS,
+  type NearExtraOptions,
+  type NearExtraTarget,
+} from "./near-extras.js";
 import { NearModelBuilder, type NearModels } from "./near-models.js";
 import { addPierDecks } from "./pier-decks.js";
 import { addSportsMarks } from "./sports-marks.js";
 import { addStairSteps } from "./stair-steps.js";
 
-export interface CityDetailsOptions {
-  readonly frame: EnuFrame;
-  /** Ground elevation at a position, metres. Absent: flat at 0. */
-  readonly groundHeightM?: (position: LatLng) => number;
-  /** Details are built inside it only. */
-  readonly box: EnuBox;
-  /** The look the roads are drawn in. */
-  readonly colours: CityColourScheme;
-  /** Metres the page draws its roads and paths over the ground. */
-  readonly roadLiftM: number;
+export interface CityDetailsOptions extends NearExtraOptions {
   /** Lines between lanes, and stop lines. Default false. */
   readonly laneLines?: boolean;
   /** The extras to build (`city-extras.ts`). Absent: none. */
@@ -75,13 +68,12 @@ export function buildCityDetails(
       line: colours.markings,
     });
   }
-  const models = new NearModelBuilder();
-  // AN EXTRA IS ONE LINE HERE: `if (extras.includes("name")) addIt(...)`, into
-  // `out` what is there once and into `models` what stands in many places.
-  const graves = extras.includes("graves")
-    ? buildGraves(features, { ...plain, box })
-    : undefined;
-  const standing = models.build();
+  const to: NearExtraTarget = { out, models: new NearModelBuilder() };
+  for (const name of Object.keys(NEAR_EXTRAS) as CityExtraName[]) {
+    if (extras.includes(name)) NEAR_EXTRAS[name]?.(to, features, options);
+  }
+  const { graves } = to;
+  const standing = to.models.build();
   return {
     mesh: out.build(),
     ...(graves === undefined || graves.blocks.length === 0 ? {} : { graves }),

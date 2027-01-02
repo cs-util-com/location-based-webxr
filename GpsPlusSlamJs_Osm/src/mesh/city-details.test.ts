@@ -61,6 +61,12 @@ describe("buildCityDetails", () => {
     expect(build().models).toBeUndefined();
   });
 
+  // Why this test matters: a name given twice would put everything of that
+  // extra in the same place twice, where the two flicker through each other.
+  it("builds an extra once, however often it is named", () => {
+    expect(build({ extras: ["graves", "graves"] })).toEqual(build());
+  });
+
   // Why this test matters: far outside the drawn ground there is no height to
   // stand on, and the buffers of a whole country would not fit a phone.
   it("builds nothing outside the box", () => {
