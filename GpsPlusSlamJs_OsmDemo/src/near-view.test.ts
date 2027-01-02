@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { CityDetails } from "osm-h3";
+import { NearModelBuilder, type CityDetails } from "osm-h3";
 
 import { GRAVES_REACH_M, NearView } from "./near-view.js";
 
@@ -103,7 +103,7 @@ describe("NearView", () => {
       graves: stonesAt(0, -GRAVES_REACH_M * 2, -GRAVES_REACH_M * 2 - 10),
     });
     near.follow(eyeAt(-GRAVES_REACH_M * 2), true);
-    expect(near.drawn).toEqual({ triangles: 0, stones: 2 });
+    expect(near.drawn).toMatchObject({ triangles: 0, stones: 2 });
     const { attributes } = stones(near).geometry;
     expect(attributes["stonePlace"]!.getZ(0)).toBe(-GRAVES_REACH_M * 2);
     expect(attributes["stoneLook"]!.getX(0)).toBe(1);
@@ -131,13 +131,13 @@ describe("NearView", () => {
     near.follow(eyeAt(0), false);
     expect(near.object.visible).toBe(false);
     near.follow(eyeAt(0), true);
-    expect(near.drawn).toEqual({ triangles: 1, stones: 1 });
+    expect(near.drawn).toMatchObject({ triangles: 1, stones: 1 });
     let freed = 0;
     lines(near).geometry.addEventListener("dispose", () => (freed += 1));
     near.show({ mesh: linesAt() }, STILL);
     expect(freed).toBe(1);
     near.follow(eyeAt(0), true);
-    expect(near.drawn).toEqual({ triangles: 0, stones: 0 });
+    expect(near.drawn).toMatchObject({ triangles: 0, stones: 0 });
     near.show(undefined, undefined);
     near.follow(eyeAt(0), true);
     expect(near.object.visible).toBe(false);
@@ -189,6 +189,32 @@ describe("NearView", () => {
     });
     expect(new Set(steps).size).toBe(16);
     expect(Math.max(...steps)).toBeLessThan(1);
+  });
+
+  // Why this test matters: an extra hands over models and gets them drawn. A
+  // link missing here and every one of them is built for nobody.
+  it("draws the models of a build, from where it stands", () => {
+    const all = new NearModelBuilder();
+    const post = all.kind("post", {
+      reachM: 50,
+      most: 9,
+      castsShadow: true,
+      isOnRoad: true,
+    })((b) => b.box({ x: 0, y: 0, h: 0 }, { x: 1, y: 0 }, [1, 1, 1], 0x777777));
+    all.put(post, { x: 0, y: 0, h: 0 });
+    const built = { mesh: linesAt(), models: all.build()! };
+    const near = view(built);
+    near.show(built, { x: 0, y: 300, up: 0 });
+    expect(near.follow(eyeAt(0), true)).toBe(false);
+    expect(near.drawn.models.copies).toBe(0);
+    expect(near.follow(eyeAt(-300), true)).toBe(true);
+    expect(near.drawn.models).toEqual({ copies: 1, triangles: 10, draws: 1 });
+    near.show(built, { x: 0, y: 300, up: 0 }, false);
+    near.follow(eyeAt(-300), true);
+    expect(near.drawn.models.copies).toBe(0);
+    near.show(undefined, undefined);
+    near.follow(eyeAt(-300), true);
+    expect(near.object.visible).toBe(false);
   });
 
   // Why this test matters: at noon the roads are brightened. White paint that

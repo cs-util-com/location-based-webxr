@@ -57,7 +57,7 @@ const SURFACE_TONES: Readonly<Record<string, Rgb>> = {
   ground: EARTH,
   earth: EARTH,
   unpaved: EARTH,
-  grass: 0x8b9360,
+  grass: 0x878868,
   sand: 0xbda87c,
   wood: 0x97795a,
   metal: 0x8b8f93,
