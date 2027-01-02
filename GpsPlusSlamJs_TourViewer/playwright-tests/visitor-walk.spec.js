@@ -401,6 +401,11 @@ test("a running walk speaks as a placed tour: placed, placed by GPS with its req
   await expect(page.getByTestId("walk-coach")).toBeHidden();
   await expect(page.locator("#scan-card")).toBeHidden();
 
+  // Another visitor: the phone keeps the walk above, which found the gate,
+  // and would welcome this one back in the same toast.
+  await page.evaluate(() => {
+    localStorage.clear();
+  });
   await openTheWalk(page, STATIONS_ARCHIVE);
   await page.getByTestId("enter-ar").click();
   await seedAlignment(page);

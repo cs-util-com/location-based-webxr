@@ -23,6 +23,7 @@ import {
 import { tourDocumentActions } from "./tour-document";
 import { createTourViewerStore } from "./tour-viewer-session";
 import { WALK_KEEP_KEY, WALK_KEEP_MS, wireWalkKeep } from "./walk-keep";
+import { guideTourChanged } from "./visitor-guide-slice";
 import {
   blockShown,
   selectShownBlocks,
@@ -322,6 +323,50 @@ describe("a walk kept on the phone", () => {
   });
 });
 
+/** The guide on the page's store, the visitor 50 m north of the first
+ *  station; `held` holds the stations back. */
+function guideOn(
+  store: ReturnType<typeof page>["store"],
+  manifest: TourManifest,
+  held: () => boolean = () => false,
+) {
+  const found: string[] = [];
+  const now = clock.now;
+  const guide = wireStationGuide({
+    dom: {
+      line: { textContent: "", hidden: true },
+      skip: { textContent: "", hidden: true, dataset: {} },
+    },
+    tour: () =>
+      held()
+        ? null
+        : {
+            assets: new Set(),
+            stations: manifest.stations,
+            order: manifest.order,
+          },
+    placementAllowed: () => true,
+    zero: () => zero,
+    visitor: () => ({
+      nue: [50, 401.5, 0],
+      gpsPoints: [{ latLongAccuracy: 4 }],
+      fixNue: [50, 400, 0],
+      aligned: true,
+      fixAtMs: now,
+      fixAccuracyM: 4,
+    }),
+    codeLinedUp: () => false,
+    alignmentReady: () => true,
+    trackingReady: () => true,
+    startHud: () => ({ dispose: () => undefined }),
+    now: () => now,
+    guideStore: store,
+    walkStore: store,
+    onFound: (s) => found.push(s.id),
+  });
+  return { guide, found };
+}
+
 describe("the guide on a walk read back", () => {
   // Why this test matters: a reload in the middle of a story leaves its
   // station found and not done. In a fixed order nothing else is offered
@@ -336,42 +381,50 @@ describe("the guide on a walk read back", () => {
 
     const after = page(storage);
     after.open(fixed);
-    const found: string[] = [];
-    const now = clock.now;
-    const guide = wireStationGuide({
-      dom: {
-        line: { textContent: "", hidden: true },
-        skip: { textContent: "", hidden: true, dataset: {} as DOMStringMap },
-      },
-      tour: () => ({
-        assets: new Set(),
-        stations: fixed.stations,
-        order: fixed.order,
-      }),
-      placementAllowed: () => true,
-      zero: () => zero,
-      visitor: () => ({
-        nue: [50, 401.5, 0],
-        gpsPoints: [{ latLongAccuracy: 4 }],
-        fixNue: [50, 400, 0],
-        aligned: true,
-        fixAtMs: now,
-        fixAccuracyM: 4,
-      }),
-      codeLinedUp: () => false,
-      alignmentReady: () => true,
-      trackingReady: () => true,
-      startHud: () => ({ dispose: () => undefined }),
-      now: () => now,
-      guideStore: after.store,
-      walkStore: after.store,
-      onFound: (s) => found.push(s.id),
-    });
+    const { guide, found } = guideOn(after.store, fixed);
     guide.tick();
     guide.tick();
     expect(found).toEqual(["a"]);
     guide.storyEnded("a");
     guide.tick();
     expect(guide.view()?.focusId).toBe("b");
+  });
+
+  // Why: the stations may come later than the first frame in AR (they wait
+  // for a first fix), and a guide without stations clears its walk. The one
+  // read back is not its own yet.
+  it("keeps the walk while the stations are held back", () => {
+    const storage = memoryStorage();
+    const before = page(storage);
+    before.open(tour());
+    before.start(tour());
+    before.steps(...visited("a"));
+    const after = page(storage);
+    after.open(tour());
+    let held = true;
+    const { guide } = guideOn(after.store, tour(), () => held);
+    guide.tick();
+    expect(after.states()).toEqual(["done", "waiting", "waiting"]);
+    held = false;
+    guide.tick();
+    expect(after.states()).toEqual(["done", "waiting", "waiting"]);
+  });
+
+  // Why: the guide tells the store of a changed tour before it starts that
+  // tour's walk, and the walk kept for the new tour is there by then.
+  it("keeps the walk of a second tour opened in the same page", () => {
+    const second = tour({ tourId: "tour-2" });
+    const storage = memoryStorage();
+    const before = page(storage);
+    before.open(second);
+    before.start(second);
+    before.steps(...visited("a"));
+    const after = page(storage);
+    after.open(tour());
+    after.start(tour());
+    after.open(second);
+    after.store.dispatch(guideTourChanged());
+    after.start(second);
+    expect(after.states()).toEqual(["done", "waiting", "waiting"]);
   });
 });

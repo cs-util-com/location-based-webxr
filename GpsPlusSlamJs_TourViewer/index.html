@@ -4262,9 +4262,17 @@
         color: var(--ink-dim);
         font-size: 14px;
       }
+      .walk-away-head {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      /* A finger's height without taking it: the round start stays on a
+         phone's first screen under the rows. */
       #walk-start-over {
-        justify-self: start;
+        flex: none;
         min-height: 44px;
+        margin: -5px 0 -5px auto;
         color: var(--ink-dim);
         font-size: 14px;
       }
@@ -4963,7 +4971,17 @@
           aria-label="Your progress"
           hidden
         >
-          <p id="walk-away-text" data-testid="walk-away-text"></p>
+          <div class="walk-away-head">
+            <p id="walk-away-text" data-testid="walk-away-text"></p>
+            <button
+              type="button"
+              id="walk-start-over"
+              class="link-button"
+              data-testid="walk-start-over"
+            >
+              Start over
+            </button>
+          </div>
           <div
             id="walk-away-segments"
             class="walk-segments"
@@ -4971,14 +4989,6 @@
             aria-hidden="true"
           ></div>
           <ul id="walk-away-rows" data-testid="walk-away-rows"></ul>
-          <button
-            type="button"
-            id="walk-start-over"
-            class="link-button"
-            data-testid="walk-start-over"
-          >
-            Start over
-          </button>
         </section>
       </section>
       <!-- The landing, for a creator: a visitor's way in, the hero, the
