@@ -31,9 +31,9 @@ export const MEADOW: GroundKind = {
 vec3 ground_meadow( GroundPlace g ) {
   vec3 c = groundLife( g.tone, g.damp );
   // Patches of other grasses and herbs, a few metres each.
-  float herb = smoothstep( 0.58, 0.80, g.mid.g * 0.55 + g.small.r * 0.45 );
-  float pale = smoothstep( 0.60, 0.84, g.mid.r * 0.45 + g.small.g * 0.55 );
-  c = mix( c, c * vec3( 0.80, 0.93, 0.78 ), herb );
+  float herb = smoothstep( 0.42, 0.92, g.mid.g * 0.55 + g.small.r * 0.45 );
+  float pale = smoothstep( 0.42, 0.94, g.mid.r * 0.45 + g.small.g * 0.55 );
+  c = mix( c, c * vec3( 0.80, 0.90, 0.80 ), herb );
   c = mix( c, c * vec3( 1.17, 1.07, 0.98 ), pale );
   // Seed heads catch the light on the tips.
   c = mix( c, ${glslRgb(0xc4b683)}, 0.30 * smoothstep( 0.80, 1.0, g.fine.a ) * pale );

@@ -1739,6 +1739,8 @@ async function main(): Promise<void> {
   };
   const tagSoftening = tagSofteningAtBoot(window.location.search);
   const nightStreets = () => nightLights !== undefined;
+  const naturalGround = () =>
+    selectOsmView(store.getState()).groundMode === "cpu-natural";
   /**
    * What a build of the city depends on, read when a request is posted: the
    * refresh and the loop that asks for the owed cells send the same, so two
@@ -1768,7 +1770,9 @@ async function main(): Promise<void> {
     water: () => waterLook !== "paint" && arSession === undefined,
     // SO DO THE DETAILS of the ground and of what stands near the camera.
     detail: () =>
-      arSession === undefined ? cityDetail : cityDetailInAr(cityDetail),
+      arSession === undefined
+        ? { ...cityDetail, ...(naturalGround() && { naturalGround: true }) }
+        : cityDetailInAr(cityDetail),
     // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
     tagSoftening: () => tagSoftening,
     nightStreets,
@@ -4300,6 +4304,11 @@ async function main(): Promise<void> {
       applyGroundMode(mode);
       buildingView.noteGroundSwitch();
     },
+  );
+  // The natural ground is painted with more in it: rock, fields, gardens.
+  subscribe(
+    (view) => view.groundMode === "cpu-natural",
+    () => void refresh(),
   );
 
   // AND ONCE AT BOOT: `subscribe` fires on CHANGE only, and the boot mode is

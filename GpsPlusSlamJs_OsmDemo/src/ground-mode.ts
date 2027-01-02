@@ -22,6 +22,7 @@ export const GROUND_MODES = [
   "cpu-slope",
   "cpu-ramp",
   "cpu-painted",
+  "cpu-natural",
   "none",
 ] as const;
 
@@ -36,12 +37,14 @@ export type GroundStrategy = "cpu" | "none";
  * `plain` is the lit surface on its own; `slope` adds isoclines and aspect
  * tint on top of it; `ramp` swaps in the unlit hypsometric material;
  * `painted` is the lit surface smooth and matte, with the framework's ground
- * paint (mottling) on.
+ * paint (mottling) on; `natural` is that surface drawn as meadow, field, wood
+ * and rock (`osm-h3`'s natural ground), without the mottling.
  *
  * Named as its own union so `building-view` can switch on the appearance
  * without re-deriving it from the mode string in two places.
  */
-export type GroundAppearance = "plain" | "slope" | "ramp" | "painted";
+export type GroundAppearance =
+  "plain" | "slope" | "ramp" | "painted" | "natural";
 
 /**
  * The mode a session starts in.
@@ -65,6 +68,8 @@ export function groundModeLabel(mode: GroundMode): string {
       return "height analysis (ramp)";
     case "cpu-painted":
       return "painted ground";
+    case "cpu-natural":
+      return "natural ground";
     case "none":
       return "no ground";
   }
@@ -84,6 +89,8 @@ export function groundAppearance(mode: GroundMode): GroundAppearance {
       return "ramp";
     case "cpu-painted":
       return "painted";
+    case "cpu-natural":
+      return "natural";
     case "cpu":
     case "none":
       return "plain";
@@ -95,8 +102,9 @@ export function groundShowsRamp(mode: GroundMode): boolean {
   return groundAppearance(mode) === "ramp";
 }
 
-/** The modes that displaced the ground on the GPU, and their twins. */
-const RETIRED_MODES: ReadonlyMap<string, GroundMode> = new Map([
+/** The short name in links, and the modes that displaced the ground on the GPU. */
+const OTHER_NAMES: ReadonlyMap<string, GroundMode> = new Map([
+  ["natural", "cpu-natural"],
   ["gpu", "cpu"],
   ["gpu-slope", "cpu-slope"],
   ["gpu-ramp", "cpu-ramp"],
@@ -110,9 +118,7 @@ const RETIRED_MODES: ReadonlyMap<string, GroundMode> = new Map([
  * a link made with it still opens as it was meant.
  */
 export function groundModeNamed(value: string): GroundMode | undefined {
-  return (
-    GROUND_MODES.find((mode) => mode === value) ?? RETIRED_MODES.get(value)
-  );
+  return GROUND_MODES.find((mode) => mode === value) ?? OTHER_NAMES.get(value);
 }
 
 /**

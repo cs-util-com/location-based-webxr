@@ -53,8 +53,6 @@ export {
 } from "./ground-tint.js";
 export type { NaturalGround } from "./natural-ground/natural-ground.js";
 export { createNaturalGround } from "./natural-ground/natural-ground.js";
-export type { GroundClimate } from "./natural-ground/tones.js";
-export { treeLineAt } from "./natural-ground/tones.js";
 export { groundHollows } from "./natural-ground/hollows.js";
 export { modelGeometry, modelMaterial } from "./model-geometry.js";
 export type { LookMix } from "./look-colours.js";

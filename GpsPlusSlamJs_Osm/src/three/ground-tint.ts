@@ -534,7 +534,9 @@ export function applyGroundTint(
           "uniform vec3 groundNeutral;",
           "uniform float groundFade;",
           "uniform float groundOn;",
-          ...(natural === undefined ? [] : [naturalGroundGlsl(hasShore)]),
+          ...(natural === undefined
+            ? []
+            : ["#define GROUND_NATURAL", naturalGroundGlsl(hasShore)]),
         ].join("\n"),
         inFragment,
       ),
@@ -563,7 +565,8 @@ export function applyGroundTint(
               `float groundFarWater = groundShore.x < groundShore.y ? (1.0 - groundLand) * (1.0 - groundShoreNear()) * smoothstep(0.0, ${GROUND_FAR_WATER_FADE_M.toFixed(1)}, min(groundEdge.x, groundEdge.y)) * groundOn : 0.0;`,
             ]
           : []),
-        "diffuseColor.rgb *= mix(groundNeutral, groundPaint, groundInside);",
+        // Natural ground goes on past the raster, as land without land use.
+        `diffuseColor.rgb *= mix(groundNeutral, groundPaint, ${natural === undefined ? "groundInside" : "groundOn"});`,
       ].join("\n"),
       inFragment,
     );

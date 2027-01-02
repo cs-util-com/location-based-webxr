@@ -55,7 +55,11 @@ function coloursFor({
 /** The `buildCity` options of a full pass with these choices. */
 export function demoCityOptions(choices: DemoCityChoices): CityOptions {
   const { window, scheme, groundTint, inventedRoofs, markings } = choices;
-  const { cityGround, extras } = choices.detail ?? NO_CITY_DETAIL;
+  const {
+    cityGround,
+    extras,
+    naturalGround = false,
+  } = choices.detail ?? NO_CITY_DETAIL;
   return {
     window,
     // LAMPS AND BOLLARDS ONLY: the POI
@@ -80,14 +84,17 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // ~85 ms here and ~20 ms of texel expansion on the page
     // (`ground-tint.bench.ts`).
     groundTint,
-    // FIELD PARCELS in the two old town looks only, whose fields are patches of
-    // several tones. Every other look, the default's too, keeps the plain
-    // class tint.
-    parcels: WARM_TOWNS.includes(scheme),
+    // FIELD PARCELS in the two old town looks, whose fields are patches of
+    // several tones, and on natural ground. Every other look, the default's
+    // too, keeps the plain class tint.
+    parcels: naturalGround || WARM_TOWNS.includes(scheme),
     // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted and the old town
     // schemes only: their neutral is a meadow green, so a city block with no
     // land use mapped would stand on a lawn. Every other scheme's is a grey.
-    builtUpGround: scheme === "painted" || WARM_TOWNS.includes(scheme),
+    // Natural ground is a meadow in every scheme.
+    builtUpGround:
+      naturalGround || scheme === "painted" || WARM_TOWNS.includes(scheme),
+    ...(naturalGround ? { groundDetail: true } : {}),
     // PAVED GROUND IN DENSE TOWNS, whatever district the map names there.
     ...(cityGround === "town" || cityGround === "both"
       ? { denseTown: true }

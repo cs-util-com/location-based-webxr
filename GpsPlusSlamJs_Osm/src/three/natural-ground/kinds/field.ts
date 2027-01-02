@@ -7,7 +7,7 @@
 import { FIELD_BYTES, glslRgb, tonesOf, type GroundKind } from "../kind.js";
 
 const PARCELS = [
-  0xc7ae7c, 0xcdb688, 0x9fa679, 0x86a15f, 0xa08d75, 0xd2bd92, 0x789559,
+  0xc7ae7c, 0xcdb688, 0x9fa679, 0x86a15f, 0x9c8f7b, 0xd2bd92, 0x789559,
   0xaaaa6c, 0x93a268, 0xc4b073,
 ] as const;
 
@@ -36,7 +36,7 @@ vec3 ground_field( GroundPlace g ) {
   float row = 0.5 + 0.5 * cos( 6.2831853 * across / rowM );
   float near = 1.0 - smoothstep( 0.12, 0.45, g.seen / rowM );
   float whole = smoothstep( 0.15, 0.45, g.small.g );
-  c = mix( c, mix( ${glslRgb(0x8d7558)}, c * 1.16, smoothstep( 0.15, 0.6, row ) ), 0.55 * near * whole * step( 0.5, float( g.detail ) ) );
+  c = mix( c, mix( ${glslRgb(0x877a66)}, c * 1.16, smoothstep( 0.15, 0.6, row ) ), 0.55 * near * whole * step( 0.5, float( g.detail ) ) );
   return c * groundTufts( g, 0.7 );
 }`,
 };

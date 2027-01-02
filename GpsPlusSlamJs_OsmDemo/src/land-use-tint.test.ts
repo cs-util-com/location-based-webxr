@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { GroundTint } from "osm-h3";
+import { createNaturalGround } from "osm-h3/three";
 
 import { landUseTint } from "./land-use-tint.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
@@ -82,6 +83,60 @@ describe("landUseTint with looks", () => {
     control.setLookWeights([0, 1]);
     expect(() => control.setTint(tintOf())).not.toThrow();
     expect(() => control.setGroundColour(0x405060)).not.toThrow();
+  });
+});
+
+describe("landUseTint on natural ground", () => {
+  const sun = { value: new THREE.Vector3(0, 1, 0) };
+  const isNatural = (material: THREE.Material): boolean =>
+    compiled(material).fragmentShader.includes("groundNatural(");
+
+  // Why this test matters: the picker changes the ground while a tint is
+  // drawn; each of the two grounds is its own program over one raster, and the
+  // other appearances must come back exactly as they were.
+  it("draws the same tint again when the appearance changes", () => {
+    const material = groundMaterial();
+    const natural = createNaturalGround(sun);
+    const control = landUseTint(material, { natural: () => natural });
+    control.setAppearance("painted");
+    control.setTint(tintOf());
+    expect(isNatural(material)).toBe(false);
+    control.setAppearance("natural");
+    expect(isNatural(material)).toBe(true);
+    expect(control.neutral()).toBe(natural.neutral());
+    control.setAppearance("painted");
+    expect(isNatural(material)).toBe(false);
+    expect(control.neutral()).toBe(GROUND_COLOUR);
+  });
+
+  // Why this test matters: before the first city the ground is bare; in the
+  // scheme's colour it would change when the city comes.
+  it("shows its own colour before the first tint", () => {
+    const material = groundMaterial();
+    const natural = createNaturalGround(sun);
+    const control = landUseTint(material, {
+      natural: () => natural,
+      appearance: "natural",
+    });
+    control.expectGround(0x405060);
+    expect(material.color.getHex()).toBe(natural.neutral());
+    control.setGroundColour(0x203040);
+    expect(material.color.getHex()).toBe(natural.neutral());
+  });
+
+  // Why this test matters: a look that blends by the hour hands weights to
+  // its tint; natural ground has no looks and must not be asked for them.
+  it("takes a tint of several looks without them", () => {
+    const material = groundMaterial();
+    const natural = createNaturalGround(sun);
+    const control = landUseTint(material, {
+      natural: () => natural,
+      appearance: "natural",
+    });
+    control.setLookWeights([0, 1]);
+    expect(() => control.setTint(lookedTint())).not.toThrow();
+    expect(() => control.setLookWeights([1, 0])).not.toThrow();
+    expect(control.neutral()).toBe(natural.neutral());
   });
 });
 

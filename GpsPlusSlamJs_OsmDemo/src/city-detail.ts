@@ -36,6 +36,8 @@ export interface CityDetail {
   readonly laneLines: boolean;
   /** Trees scattered in parks that have none mapped. */
   readonly parkTrees: boolean;
+  /** Whether the ground is drawn as meadow, field and rock; absent is not. */
+  readonly naturalGround?: boolean;
 }
 
 /** Nothing of it: a request that names none. */

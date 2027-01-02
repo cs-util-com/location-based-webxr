@@ -190,6 +190,11 @@ varying vec2 vGroundBaseXZ;
 varying float vGroundBaseY;
 uniform float baseOn;
 uniform vec3 baseNear;
+#ifdef GROUND_NATURAL
+// The land that is not in the picture is natural ground too, not one colour.
+vec3 groundWild;
+#define baseNear groundWild
+#endif
 uniform vec3 baseSea;
 uniform vec3 baseHeights;
 uniform float baseLandMix;
@@ -256,6 +261,9 @@ diffuseColor.rgb = groundBaseHere( 0.0 ) * baseLift;`;
 
 const LIT = `
 if ( baseOn > 0.0 ) {
+#ifdef GROUND_NATURAL
+  groundWild = mix( groundNeutral, groundPaint, groundOn );
+#endif
 #ifdef GROUND_TINT
   float fromEdge = min( groundEdge.x, groundEdge.y );
   float known = smoothstep( 0.0, max( groundFade, min( baseEdgeM, ${WORLD_GROUND.edgeWaterM.toFixed(1)} ) ), fromEdge ) * groundOn;

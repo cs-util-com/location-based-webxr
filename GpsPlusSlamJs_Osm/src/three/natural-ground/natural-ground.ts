@@ -7,28 +7,26 @@
 import * as THREE from "three";
 
 import type { GroundTint } from "../../mesh/ground-tint.js";
+import type { LatLng } from "../../model/osm-feature.js";
 import { GROUND_SHORE_BASE } from "../../mesh/ground-tint.js";
 import { byteOf } from "./kind.js";
 import { groundLayersAt, NOISE_LAYERS } from "./layers.js";
 import { groundNoiseTexture } from "./noise.js";
 import {
+  groundClimateAt,
   groundKindOf,
   naturalGroundPalette,
-  type GroundClimate,
 } from "./tones.js";
-
-/** A land that is green all year, without mountains. */
-export const GREEN_LAND: GroundClimate = { dryness: 0, treeLineM: 2200 };
 
 /** One natural ground; it can dress every tint of one material in turn. */
 export interface NaturalGround {
   /**
-   * The point the scene's metres east and north count from. RangeError as
-   * `groundLayersAt`.
+   * The point the scene's metres east and north count from, which also gives
+   * the climate; the next tint has its colours. RangeError as `groundLayersAt`.
    */
-  setOrigin(origin: { readonly lat: number; readonly lng: number }): void;
-  /** Shown by the next tint. RangeError for a dryness outside 0..1. */
-  setClimate(climate: GroundClimate): void;
+  setOrigin(origin: LatLng): void;
+  /** The open ground's own colour, sRGB. */
+  neutral(): number;
   /** The height over the sea that the scene draws at y = 0, metres. */
   setDatum(heightM: number): void;
   /** The colours of a tint as this ground shows them. */
@@ -122,33 +120,30 @@ export function groundCellsTexture(tint: GroundTint): THREE.DataTexture {
 export function createNaturalGround(sun: {
   readonly value: THREE.Vector3;
 }): NaturalGround {
-  let climate = GREEN_LAND;
+  const origin: LatLng = { lat: 0, lng: 0 };
+  let climate = groundClimateAt(origin);
   const cells: { value: THREE.DataTexture | null } = { value: null };
   const noise = groundNoiseTexture();
   const tones = { value: [] as THREE.Vector4[] };
   const layers = { value: NOISE_LAYERS.map(() => new THREE.Vector4()) };
   const eastScale = { value: 1 };
-  const climateNow = { value: new THREE.Vector3(0, climate.treeLineM, 0) };
-  const setOrigin: NaturalGround["setOrigin"] = (origin) => {
-    const next = groundLayersAt(origin);
+  const climateNow = { value: new THREE.Vector3() };
+  const setOrigin: NaturalGround["setOrigin"] = (at) => {
+    const next = groundLayersAt(at);
+    climate = groundClimateAt(at);
+    climateNow.value.x = climate.dryness;
+    climateNow.value.y = climate.treeLineM;
     eastScale.value = next.eastScale;
     next.layers.forEach((layer, i) => layers.value[i]!.set(...layer));
   };
-  setOrigin({ lat: 0, lng: 0 });
+  setOrigin(origin);
   const clear = () => {
     cells.value?.dispose();
     cells.value = null;
   };
   return {
     setOrigin,
-    setClimate(next) {
-      if (!(next.dryness >= 0 && next.dryness <= 1)) {
-        throw new RangeError(`a dryness is 0 to 1, got ${next.dryness}`);
-      }
-      climate = next;
-      climateNow.value.x = next.dryness;
-      climateNow.value.y = next.treeLineM;
-    },
+    neutral: () => naturalGroundPalette([], climate)[0]!,
     setDatum(heightM) {
       climateNow.value.z = heightM;
     },

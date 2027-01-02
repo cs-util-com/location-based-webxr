@@ -10,8 +10,8 @@ import { tonesOf, type GroundKind } from "../kind.js";
 export const EARTH: GroundKind = {
   name: "earth",
   tones: new Map<number, number | null>([
-    ...tonesOf({ construction: 0xb09b7b }),
-    [BARE_GROUND.earth, 0x98805c],
+    ...tonesOf({ construction: 0xb0a288 }),
+    [BARE_GROUND.earth, 0x92836a],
   ]),
   raggedM: 0.7,
   softM: 0.5,

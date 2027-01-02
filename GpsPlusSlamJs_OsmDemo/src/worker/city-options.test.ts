@@ -100,6 +100,26 @@ describe("demoCityOptions", () => {
     expect(asking).toEqual(["painted", "oldtown", "warmworld"]);
   });
 
+  // Why this test matters: natural ground needs the fields, the town ground
+  // and the detail beside the classes in every scheme; any other ground must
+  // be painted as it was, without the four million bytes of detail.
+  it("asks for the detail of natural ground only where it is drawn", () => {
+    for (const scheme of LOOK_CHOICES) {
+      const plain = demoCityOptions({ ...choices, scheme });
+      expect(plain.groundDetail, scheme).toBeUndefined();
+      const natural = demoCityOptions({
+        ...choices,
+        scheme,
+        detail: { ...NO_CITY_DETAIL, naturalGround: true },
+      });
+      expect(natural, scheme).toMatchObject({
+        groundDetail: true,
+        parcels: true,
+        builtUpGround: true,
+      });
+    }
+  });
+
   // Why this test matters: the four looks are compared by link; each must ask
   // for its own part of the ground, and a page that names none (AR) for none,
   // or a pavement would lie over the real one in the camera's picture.

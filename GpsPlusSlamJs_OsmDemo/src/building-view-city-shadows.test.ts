@@ -295,6 +295,7 @@ describe("BuildingView.setTerrain and the city shadows", () => {
         displacement: "cpu",
         atmosphere: { setGroundRim },
         groundDebug: false,
+        naturalGround: { setGround: () => undefined },
         requestFrame: () => undefined,
         cityShadows: { groundChanged },
       },

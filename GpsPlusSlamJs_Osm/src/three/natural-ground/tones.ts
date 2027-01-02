@@ -6,6 +6,8 @@
  * @see tones.ts.md
  */
 import type { Rgb } from "../../mesh/feature-colours.js";
+import type { LatLng } from "../../model/osm-feature.js";
+import { drynessAt, treeLineM } from "../../region/climate.js";
 import { GROUND_KINDS } from "./kinds/index.js";
 import { GROUND_BYTES } from "./kind.js";
 
@@ -18,8 +20,8 @@ export interface GroundClimate {
 }
 
 /** Dead grass, and the soil that shows between it in a desert. */
-const STRAW: Rgb = 0xc2ae7a;
-const DESERT: Rgb = 0xc9ab80;
+const STRAW: Rgb = 0xbdb089;
+const DESERT: Rgb = 0xc4b193;
 
 const channels = (rgb: Rgb) => [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
 
@@ -60,7 +62,7 @@ export function naturalGroundPalette(
   });
 }
 
-/** About 3900 m in the tropics, 700 m at 60 degrees, the sea in the far north. */
-export function treeLineAt(lat: number): number {
-  return Math.max(0, 3900 - Math.max(0, Math.abs(lat) - 30) * 107);
+/** The climate of a place. RangeError for a place that is none. */
+export function groundClimateAt(place: LatLng): GroundClimate {
+  return { dryness: drynessAt(place), treeLineM: treeLineM(place.lat) };
 }

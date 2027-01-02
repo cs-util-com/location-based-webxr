@@ -179,6 +179,17 @@ describe("BuildingView.setGroundAppearance - painted", () => {
     expect(v.container.dataset["groundProgram"]).toBe("painted flat=false");
   });
 
+  // Why this test matters: natural ground has its own structure; the mottling
+  // of the painted one over it would be a second, foreign pattern.
+  it("draws the natural ground smooth and matte, without the paint", () => {
+    const v = view();
+    set(v, "natural");
+    expect(v.groundUniforms.uPaint.value).toBe(0);
+    expect(v.groundMaterial.flatShading).toBe(false);
+    expect(v.groundMaterial.roughness).toBe(1);
+    expect(v.container.dataset["groundProgram"]).toBe("natural flat=false");
+  });
+
   it("restores the faceted, reflective analysis ground on the way back", () => {
     const v = view();
     set(v, "painted");
@@ -209,6 +220,7 @@ describe("BuildingView.setGroundAppearance - painted", () => {
 interface PaintOriginView {
   groundUniforms: ReturnType<typeof groundUniforms>;
   paintPlane: unknown;
+  naturalGround: { setOrigin: (origin: LatLng) => void };
   frames: number;
   requestFrame: () => void;
 }
@@ -217,6 +229,7 @@ function originView(): PaintOriginView {
   const v: PaintOriginView = {
     groundUniforms: groundUniforms(),
     paintPlane: undefined,
+    naturalGround: { setOrigin: () => undefined },
     frames: 0,
     requestFrame: () => {
       v.frames += 1;

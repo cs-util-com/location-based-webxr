@@ -14,7 +14,7 @@ import { createGroundFog } from "gps-plus-slam-app-framework/visualization/atmos
 import { createGroundPaintUniforms } from "gps-plus-slam-app-framework/visualization/ground-paint";
 import { fragmentSamplers } from "gps-plus-slam-globe/test-utils/fragment-samplers";
 import type { GroundTint } from "osm-h3";
-import { applyGroundTint } from "osm-h3/three";
+import { applyGroundTint, createNaturalGround } from "osm-h3/three";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
@@ -56,13 +56,18 @@ function finish(material: THREE.MeshStandardMaterial, fog: boolean): string[] {
   return fragmentSamplers(material);
 }
 
-function ground(): THREE.MeshStandardMaterial {
+function ground(
+  natural?: ReturnType<typeof createNaturalGround>,
+): THREE.MeshStandardMaterial {
   const lit = new THREE.MeshStandardMaterial();
   installLitGroundPatches(lit, {
     ...createGroundPaintUniforms(),
     uSlope: { value: 1 },
   } as unknown as Parameters<typeof installLitGroundPatches>[1]);
-  applyGroundTint(lit, TINT, { enabled: true });
+  applyGroundTint(lit, TINT, {
+    enabled: true,
+    ...(natural === undefined ? {} : { natural }),
+  });
   createGroundBase({
     lit,
     ramp: new THREE.MeshBasicMaterial(),
@@ -89,6 +94,10 @@ describe("the texture units of the demo's lit programs", () => {
   it("fit a phone's 16 with fog, shadows, water and night on", () => {
     const programs = {
       ground: finish(ground(), true),
+      natural: finish(
+        ground(createNaturalGround({ value: new THREE.Vector3() })),
+        true,
+      ),
       water: finish(water(), true),
       house: finish(new THREE.MeshStandardMaterial(), true),
     };
@@ -107,6 +116,9 @@ describe("the texture units of the demo's lit programs", () => {
     );
     expect(programs.ground.sort()).toEqual(
       [...HAZE, "baseCut", "groundClasses", "groundPalette"].sort(),
+    );
+    expect(programs.natural.sort()).toEqual(
+      [...HAZE, "baseCut", "groundCells", "groundNoise", "groundTint"].sort(),
     );
     for (const [name, samplers] of Object.entries(programs)) {
       expect(samplers.length + OF_THE_SCENE, name).toBeLessThanOrEqual(UNITS);

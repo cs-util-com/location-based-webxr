@@ -31,6 +31,7 @@ import {
   applyGroundTint,
   type AppliedGroundTint,
   type GroundShoreRange,
+  type NaturalGround,
 } from "osm-h3/three";
 
 import type { GroundAppearance } from "./ground-mode.js";
@@ -87,6 +88,8 @@ export interface LandUseTintOptions {
   readonly appearance?: GroundAppearance;
   /** The renderer's maximum anisotropy, for a grazing view of the texture. */
   readonly anisotropy?: number;
+  /** What the `natural` appearance draws the classes with, asked when it does. */
+  readonly natural?: () => NaturalGround;
 }
 
 /** Controls the land-use tint on `material`, which starts untinted. */
@@ -106,14 +109,19 @@ export function landUseTint(
   const wantedNow = (): boolean => wanted && appearance !== "ramp";
   // A tint baked in looks fades to a neutral that moves with the blend, so
   // it takes the ground colour and the weights; a fixed tint keeps its own.
-  const looked = (): boolean => current?.lookPalettes !== undefined;
+  const natural = (): NaturalGround | undefined =>
+    appearance === "natural" ? options.natural?.() : undefined;
+  const looked = (): boolean =>
+    current?.lookPalettes !== undefined && natural() === undefined;
   const applyLooks = (): void => {
     if (applied === undefined || !looked()) return;
     applied.setNeutral(groundRgb);
     if (lookWeights !== undefined) applied.setLookWeights(lookWeights);
   };
   const untinted = (): number =>
-    wantedNow() ? (expectedRgb ?? groundRgb) : groundRgb;
+    wantedNow()
+      ? (natural()?.neutral() ?? expectedRgb ?? groundRgb)
+      : groundRgb;
   const sync = (): void => {
     if (applied === undefined) material.color.setHex(untinted());
     else applied.setEnabled(wantedNow());
@@ -130,18 +138,24 @@ export function landUseTint(
     return rgb;
   };
 
+  const apply = (): void => {
+    drop();
+    if (current === undefined) return;
+    const ground = natural();
+    applied = applyGroundTint(material, current, {
+      enabled: wantedNow(),
+      anisotropy: options.anisotropy ?? 1,
+      ...(ground === undefined ? {} : { natural: ground }),
+    });
+    applied.setShore(shore);
+    applyLooks();
+  };
+
   return {
     setTint(tint) {
       if (tint === current) return;
-      drop();
       current = tint;
-      if (tint === undefined) return;
-      applied = applyGroundTint(material, tint, {
-        enabled: wantedNow(),
-        anisotropy: options.anisotropy ?? 1,
-      });
-      applied.setShore(shore);
-      applyLooks();
+      apply();
     },
     setShore(range) {
       if (range === shore) return;
@@ -153,13 +167,16 @@ export function landUseTint(
       sync();
     },
     setAppearance(next) {
+      const redrawn = (next === "natural") !== (appearance === "natural");
       appearance = next;
-      sync();
+      // The two grounds are two programs over the same raster.
+      if (redrawn) apply();
+      else sync();
     },
     setGroundColour(rgb) {
       groundRgb = checked(rgb);
       expectedRgb = undefined;
-      if (applied === undefined) material.color.setHex(rgb);
+      if (applied === undefined) material.color.setHex(untinted());
       else applyLooks();
     },
     expectGround(rgb) {
@@ -172,7 +189,8 @@ export function landUseTint(
     },
     neutral() {
       if (applied === undefined) return untinted();
-      return looked() ? groundRgb : (current?.palette[0] ?? groundRgb);
+      if (looked()) return groundRgb;
+      return natural()?.neutral() ?? current?.palette[0] ?? groundRgb;
     },
     showing: () => applied !== undefined && wantedNow(),
     dispose() {

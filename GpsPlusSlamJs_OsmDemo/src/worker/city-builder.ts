@@ -640,6 +640,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       request.water === true,
       request.detail?.cityGround,
       request.detail?.extras,
+      request.detail?.naturalGround === true,
     ]);
     if (request.drawn?.ground === key || failedPaint === key) return {};
     try {

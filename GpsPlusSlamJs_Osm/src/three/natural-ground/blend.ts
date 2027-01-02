@@ -108,7 +108,7 @@ vec2 groundTurned( vec4 layer, vec2 d ) {
 // Two cuts from different corners of the picture, chosen by a slower noise and
 // laid over each other where the choice changes: its tile never shows.
 vec4 groundVaried( vec4 layer, vec2 p, float pick, vec2 dx, vec2 dy ) {
-  float k = pick * 7.0;
+  float k = pick * 20.0;
   float i = floor( k );
   vec2 uv = groundOnLayer( layer, p );
   vec2 gx = groundTurned( layer, dx );
@@ -120,6 +120,11 @@ vec4 groundVaried( vec4 layer, vec2 p, float pick, vec2 dx, vec2 dy ) {
 int groundKindAt( int value ) { return int( groundTones[ value ].w ); }
 
 void groundNatural( inout vec3 paint, inout float land, vec2 uv, vec2 enu ) {
+  // PAST THE RASTER lies open land: its slopes and hollows are known there too.
+  vec2 edge = min( enu - groundOrigin, groundOrigin + groundSize - enu );
+  float painted = smoothstep( 0.0, max( groundFade, 0.01 ), min( edge.x, edge.y ) );
+  paint = mix( groundTones[ 0 ].rgb, paint, painted );
+  land = mix( 1.0, land, painted );
   ivec2 cells = textureSize( groundCells, 0 );
   float texelM = groundSize.x / float( cells.x );
   vec2 p = vec2( enu.x * groundEastScale, enu.y );
@@ -135,22 +140,26 @@ void groundNatural( inout vec3 paint, inout float land, vec2 uv, vec2 enu ) {
   vec4 wide = texture2D( groundNoise, groundOnLayer( groundLayers[ 0 ], p ) );
   vec4 half_ = texture2D( groundNoise, groundOnLayer( groundLayers[ 1 ], p ) );
   g.broad = clamp( 0.5 + 0.72 * ( wide - 0.5 ) + 0.55 * ( half_ - 0.5 ), 0.0, 1.0 );
-  vec2 carried = p + 46.0 * ( half_.rg - 0.5 ) + 90.0 * ( wide.rg - 0.5 );
+  // By its smooth part only: fine noise would fold the next one into curls.
+  vec2 carried = p + 70.0 * ( textureLod( groundNoise, groundOnLayer( groundLayers[ 1 ], p ), 5.0 ).rg - 0.5 ) + 150.0 * ( textureLod( groundNoise, groundOnLayer( groundLayers[ 0 ], p ), 5.0 ).rg - 0.5 );
   g.mid = texture2D( groundNoise, groundOnLayer( groundLayers[ 2 ], carried ) );
   g.small = vec4( 0.5 );
   g.fine = vec4( 0.5 );
   g.relief = 0.0;
+  // Which cut lies where: the noise without its own detail, for a choice that
+  // changes within a metre would draw its outlines as swirls.
+  vec2 pick = textureLod( groundNoise, groundOnLayer( groundLayers[ 2 ], carried ), 5.0 ).rg;
   if ( g.seen < 1.6 ) {
-    g.small = groundVaried( groundLayers[ 3 ], p, g.mid.g, dx, dy );
+    g.small = groundVaried( groundLayers[ 3 ], p, pick.x, dx, dy );
     g.small = mix( g.small, vec4( 0.5 ), smoothstep( 0.5, 1.6, g.seen ) );
   }
   vec2 toSun = normalize( vec2( groundSun.x, -groundSun.z ) + vec2( 1e-4, 0.0 ) );
   if ( g.seen < 0.22 ) {
     float close = 1.0 - smoothstep( 0.07, 0.22, g.seen );
-    g.fine = mix( vec4( 0.5 ), groundVaried( groundLayers[ 4 ], p, g.small.r, dx, dy ), close );
+    g.fine = mix( vec4( 0.5 ), groundVaried( groundLayers[ 4 ], p, pick.y, dx, dy ), close );
     // The same noise a little nearer to the sun is the slope of a tuft to it.
-    float tuft = g.small.g - groundVaried( groundLayers[ 3 ], p + toSun * 0.25, g.mid.g, dx, dy ).g;
-    float blade = g.fine.a - mix( 0.5, groundVaried( groundLayers[ 4 ], p + toSun * 0.03, g.small.r, dx, dy ).a, close );
+    float tuft = g.small.g - groundVaried( groundLayers[ 3 ], p + toSun * 0.25, pick.x, dx, dy ).g;
+    float blade = g.fine.a - mix( 0.5, groundVaried( groundLayers[ 4 ], p + toSun * 0.03, pick.y, dx, dy ).a, close );
     g.relief = close * ( 0.42 * tuft + 0.24 * blade );
   }
 
@@ -170,7 +179,7 @@ void groundNatural( inout vec3 paint, inout float land, vec2 uv, vec2 enu ) {
   vec3 far = mix( paint, groundLife( paint, g.damp ), greenness );
   vec3 colour = far;
   ivec2 here = clamp( ivec2( uv * vec2( cells ) ), ivec2( 0 ), cells - 1 );
-  int own = int( texelFetch( groundCells, here, 0 ).r * 255.0 + 0.5 );
+  int own = painted > 0.0 ? int( texelFetch( groundCells, here, 0 ).r * 255.0 + 0.5 ) : 0;
   ${hasShore ? `if ( own >= ${GROUND_SHORE_BASE} ) own = groundShoreNear() > 0.5 ? own - ${GROUND_SHORE_BASE} : ${WATER};` : ""}
   int kind = groundKindAt( own );
   float worn = 0.0;
@@ -188,7 +197,9 @@ void groundNatural( inout vec3 paint, inout float land, vec2 uv, vec2 enu ) {
     vec3 votes = vec3( 0.0 );
     for ( int j = 0; j < 3; j ++ ) {
       for ( int i = 0; i < 3; i ++ ) {
-        vec2 t = texelFetch( groundCells, clamp( ivec2( cell ) + ivec2( i - 1, j - 1 ), ivec2( 0 ), cells - 1 ), 0 ).rg * 255.0 + 0.5;
+        ivec2 to = ivec2( cell ) + ivec2( i - 1, j - 1 );
+        bool outside = any( lessThan( to, ivec2( 0 ) ) ) || any( greaterThanEqual( to, cells ) );
+        vec2 t = outside ? vec2( 0.5 ) : texelFetch( groundCells, to, 0 ).rg * 255.0 + 0.5;
         float w = wx[ i ] * wy[ j ];
         int v = int( t.x );
         int d = int( t.y );

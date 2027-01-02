@@ -83,12 +83,19 @@ describe("groundModeNamed", () => {
 });
 
 describe("the modes", () => {
+  // Why this test matters: links say `ground=natural`; an unknown name would
+  // open the default ground without a word.
+  it("knows the natural ground by its short name", () => {
+    expect(groundModeNamed("natural")).toBe("cpu-natural");
+  });
+
   it("offers every appearance of the ground, then no ground", () => {
     expect([...GROUND_MODES]).toEqual([
       "cpu",
       "cpu-slope",
       "cpu-ramp",
       "cpu-painted",
+      "cpu-natural",
       "none",
     ]);
   });
@@ -107,6 +114,7 @@ describe("the modes", () => {
       ["cpu", "slope"],
       ["cpu", "ramp"],
       ["cpu", "painted"],
+      ["cpu", "natural"],
       ["none", "plain"],
     ]);
   });
@@ -128,6 +136,7 @@ describe("groundModeLabel", () => {
       "height analysis (slope)",
       "height analysis (ramp)",
       "painted ground",
+      "natural ground",
       "no ground",
     ]);
   });

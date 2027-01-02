@@ -105,6 +105,7 @@ import {
 } from "./ground-slope-shader.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { landUseTint, type LandUseTint } from "./land-use-tint.js";
+import { naturalGroundOf } from "./natural-ground-view.js";
 import { liftArSight, limitToArSight } from "./ar-sight.js";
 import { applyBuildingSkyLight, showFurniture } from "./mesh-layers.js";
 import {
@@ -730,6 +731,10 @@ export class BuildingView {
     /** The framework's ground paint; `uPaint` is 1 in the painted appearance. */
     ...createGroundPaintUniforms(),
   };
+  /** What the natural appearance draws the land use with. */
+  private readonly naturalGround = naturalGroundOf(
+    this.groundUniforms.uPaintSunDir,
+  );
   /**
    * The paint's noise plane, fixed by the session's first scene origin
    * (`setGroundPaintOrigin`); undefined until that first call.
@@ -1033,6 +1038,7 @@ export class BuildingView {
     // mipmapped texture blurs along the view without it.
     this.landUse = landUseTint(this.groundMaterial, {
       anisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+      natural: () => this.naturalGround.drawn(),
     });
     this.groundRampMaterial = new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -1318,6 +1324,7 @@ export class BuildingView {
     // above the tallest building, a valley below its floor).
     this.cityShadows.groundChanged(groundReliefOf(field), reachM);
     this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
+    this.naturalGround.setGround(field, this.ground.geometry);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
     // over this position's ground, which is the half-swapped scene this demo has
@@ -1466,8 +1473,8 @@ export class BuildingView {
     this.groundDebug = appearance === "ramp";
     if (this.groundDebug) this.applyGroundRamp();
     this.groundUniforms.uSlope.value = appearance === "slope" ? 1 : 0;
-    const painted = appearance === "painted";
-    this.groundUniforms.uPaint.value = painted ? 1 : 0;
+    this.groundUniforms.uPaint.value = appearance === "painted" ? 1 : 0;
+    const painted = appearance === "painted" || appearance === "natural";
     // The faceted, reflective look serves the analysis modes, where every
     // change of slope must show as an edge; the painted mode trades that for a
     // calm surface that reads as land cover.
@@ -2165,6 +2172,7 @@ export class BuildingView {
     this.paintPlane ??= createGroundPaintPlane(enuFrameAt(origin));
     const [east, north] = this.paintPlane.offsetFor(origin);
     this.groundUniforms.uPaintOffset.value.set(east, north);
+    this.naturalGround.setOrigin(origin);
     this.requestFrame();
   }
 
@@ -3555,6 +3563,7 @@ export class BuildingView {
     this.ground.geometry.dispose();
     // The tint's texture is not on the material's dispose path.
     this.landUse.dispose();
+    this.naturalGround.dispose();
     this.groundMaterial.dispose();
     // The sky owns its LUT render targets, the environment map, its mesh and
     // the haze's texture. `AtmosphereRig.dispose()` clears `scene.environment`

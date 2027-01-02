@@ -5,6 +5,7 @@
  *
  * @see layers.ts.md
  */
+import { metresPerDegreeAt } from "../../spatial/metres-per-degree.js";
 
 /** One size of the picture: its side in metres and its turn in radians. */
 interface NoiseLayer {
@@ -21,10 +22,8 @@ export const NOISE_LAYERS: readonly NoiseLayer[] = [
   { sideM: 2.9, turn: 0.71 },
 ];
 
-const EARTH_RADIUS_M = 6_371_008.8;
-const RADIANS = Math.PI / 180;
 /**
- * The steps of latitude whose cosine the pattern's east is measured with. In
+ * The steps of latitude whose ruler the pattern is measured with. In
  * the frame's own one the pattern of a place would depend on the link.
  */
 const BAND_DEG = 0.25;
@@ -50,11 +49,13 @@ export function groundLayersAt(origin: {
   if (!(Math.abs(lat) <= 85) || !Number.isFinite(lng)) {
     throw new RangeError(`no ground pattern at ${lat}, ${lng}`);
   }
-  const band = Math.cos(Math.round(lat / BAND_DEG) * BAND_DEG * RADIANS);
-  const east = lng * RADIANS * EARTH_RADIUS_M * band;
-  const north = lat * RADIANS * EARTH_RADIUS_M;
+  // THE FRAME'S OWN RULER, of the ellipsoid: on a sphere the pattern would
+  // slide by 3 m for each kilometre the origin moves.
+  const band = metresPerDegreeAt(Math.round(lat / BAND_DEG) * BAND_DEG);
+  const east = lng * band.east;
+  const north = lat * band.north;
   return {
-    eastScale: band / Math.cos(lat * RADIANS),
+    eastScale: band.east / metresPerDegreeAt(lat).east,
     layers: NOISE_LAYERS.map(({ sideM, turn }) => {
       const c = Math.cos(turn) / sideM;
       const s = Math.sin(turn) / sideM;
