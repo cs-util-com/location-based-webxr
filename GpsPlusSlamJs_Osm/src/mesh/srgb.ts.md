@@ -9,6 +9,7 @@ colours on their way to a renderer that shades in linear light.
 
 - `srgbToLinear(v): number` - an sRGB channel (0 to 1) to linear light.
 - `linearToSrgb(v): number` - linear light (0 to 1) to an sRGB channel.
+- `clamp01(v): number` - v held in 0 to 1; 0 for NaN and infinities. Package-internal.
 
 ## Invariants & assumptions
 

@@ -484,7 +484,6 @@ function patches(
   return south * (1 - u) + north * u;
 }
 
-
 /** The kind and size of the tuft of a cell, or undefined for a bare one. */
 function tuftOf(
   growth: Growth,
