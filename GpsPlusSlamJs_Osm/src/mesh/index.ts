@@ -371,3 +371,11 @@ export {
   furnitureModelOf,
   furnitureWithinCut,
 } from "./street-furniture.js";
+export type { BuildGrassCoverOptions, GrassCover } from "./grass-cover.js";
+export {
+  buildGrassCover,
+  GRASS_KIND,
+  GRASS_TILE_M,
+  grassAt,
+  grassHeightAt,
+} from "./grass-cover.js";
