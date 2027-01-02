@@ -410,9 +410,10 @@ describe('createRevisitCorrectionRegistry', () => {
   // Why: a relocalization moves the raw frame under the tile, and the live
   // feed starts a new segment at every frame move, so the next correction
   // is of a new segment. With the AR-space correction hooked in, that
-  // correction must place the tile from its raw pose by the chained map AND
-  // keep the jump: before, the tile froze at the relocalization and every
-  // later drift correction passed it by.
+  // correction must move the tile from where the jump left it, by the drift
+  // the new segment measured and nothing else: the jump stays applied, and
+  // in its order, before that drift. Before the hook the tile froze at the
+  // relocalization and every later drift correction passed it by.
   it('After a relocalization, the next segment re-places a tile with the jump still applied.', () => {
     const withJump = composedScene();
     const twin = composedScene();
@@ -422,23 +423,22 @@ describe('createRevisitCorrectionRegistry', () => {
     }
     withJump.store.dispatch(relocalizationObserved(RELOCALIZATION));
     expect(withJump.revisit.has(withJump.tile)).toBe(true);
+    const jumped = rawPose(withJump.tile, withJump.group);
     const twinFirst = rawProbes(twin.tile, twin.group);
     for (const s of [withJump, twin]) {
       s.store.dispatch(revisitCorrectionReceived(AFTER_RELOCALIZATION));
     }
-    // The twin saw no relocalization: its tile holds the revisit placement
-    // alone. The same placement, put through the AR-space correction from
-    // the tile's capture time, is where the tile must be.
-    const control = new THREE.Mesh();
-    control.position.copy(twin.tile.position);
-    control.quaternion.copy(twin.tile.quaternion);
-    control.scale.copy(twin.tile.scale);
-    withJump.container.add(control);
-    withJump.arSpace.track(control, { capturedAt: 15_000 });
+    // The drift of the whole new segment: its first node map to its last.
+    expect(
+      replacementError(
+        AFTER_RELOCALIZATION,
+        AFTER_RELOCALIZATION.nodeTimes[0]!,
+        jumped,
+        rawPose(withJump.tile, withJump.group)
+      )
+    ).toBeLessThan(1e-9);
+    // The twin saw no relocalization: its tile is a jump away.
     const got = rawProbes(withJump.tile, withJump.group);
-    expect(probeDistance(got, rawProbes(control, withJump.group))).toBeLessThan(
-      1e-9
-    );
     expect(
       probeDistance(got, rawProbes(twin.tile, twin.group))
     ).toBeGreaterThan(1);

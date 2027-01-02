@@ -38,9 +38,10 @@
  * tracked transform in the current raw frame and accepts app writes). It
  * claims nothing. Given that registry's `onPlaced` hook, it calls it after
  * every write it makes (and once on register when it writes nothing), so a
- * relocalization jump is applied on top of the revisit placement; a
- * relocalization then freezes nothing here, and only the other frame moves
- * do. Without the hook every frame move freezes, before the AR-space
+ * relocalization jump is applied on top of the revisit placement, which is
+ * written so that each jump ends up between the drift measured before it
+ * and the drift measured after it (`jumpOrder`); a relocalization then
+ * freezes nothing here, and only the other frame moves do. Without the hook every frame move freezes, before the AR-space
  * registry bakes the jump in. Work happens only when a correction, a frame
  * move or a relocalization changes in the store, never per dispatch.
  *
@@ -57,9 +58,11 @@ import {
   revisitCorrectionTransform,
   type RevisitCorrection,
   type RevisitCorrectionTransform,
+  type Vector3,
 } from 'gps-plus-slam-js';
 
 export type { RevisitCorrectionTransform } from 'gps-plus-slam-js';
+import { jumpTransform, poseToMatrix4 } from './ar-space-correction';
 import { parentToGroupOf } from './ar-space-correction-registry';
 import { WEBXR_TO_NUE } from './webxr-nue-basis';
 import {
@@ -67,7 +70,10 @@ import {
   type RootWithOdometryFrame,
 } from '../state/odometry-frame-slice';
 import {
+  selectArSpaceEpochAt,
   selectArSpaceObservations,
+  selectCorrectionTrack,
+  type RelocalizationObservation,
   type RootWithArSpaceCorrection,
 } from '../state/ar-space-correction-slice';
 import { createLogger } from '../utils/logger';
@@ -202,18 +208,20 @@ const WEBXR_TO_GROUP = WEBXR_TO_NUE;
 const GROUP_TO_WEBXR = WEBXR_TO_GROUP.clone().invert();
 const UNIT = new THREE.Vector3(1, 1, 1);
 
-/** The rigid map of `transform` at `t`, in raw WebXR. */
+/**
+ * The rigid map of `transform` at `t`, in raw WebXR. Between two nodes the
+ * transform is not rigid itself: the result is then exact at `place`.
+ */
 function rigidAt(
   transform: RevisitCorrectionTransform,
-  t: number
+  t: number,
+  place: Vector3 = [0, 0, 0]
 ): THREE.Matrix4 {
-  const p = transform.correctPosition(t, [0, 0, 0]);
-  const q = transform.correctRotation(t, [0, 0, 0, 1]);
-  return new THREE.Matrix4().compose(
-    new THREE.Vector3(p[0], p[1], p[2]),
-    new THREE.Quaternion(q[0], q[1], q[2], q[3]),
-    UNIT
+  const q = new THREE.Quaternion(...transform.correctRotation(t, [0, 0, 0, 1]));
+  const shift = new THREE.Vector3(...transform.correctPosition(t, place)).sub(
+    new THREE.Vector3(...place).applyQuaternion(q)
   );
+  return new THREE.Matrix4().compose(shift, q, UNIT);
 }
 
 /** A correction in force: its maps and `C_now^-1`, computed once. */
@@ -279,6 +287,26 @@ function inForce(
   };
 }
 
+/**
+ * `M * D * M^-1` in the group's frame, with `D` the jump and `M` the
+ * correction's map right after it, taken at the camera: the one place whose
+ * raw pose is known on both sides of the jump.
+ */
+function jumpBeforeLaterDrift(
+  jump: RelocalizationObservation,
+  c: InForce
+): THREE.Matrix4 {
+  const d = new THREE.Matrix4().fromArray(poseToMatrix4(jumpTransform(jump)));
+  const f = c.at(jump.t);
+  if (f === null) return d;
+  const later = new THREE.Matrix4()
+    .copy(WEBXR_TO_GROUP)
+    .multiply(c.nowInverse)
+    .multiply(rigidAt(f, jump.t, jump.newPose.position))
+    .multiply(GROUP_TO_WEBXR);
+  return d.premultiply(later).multiply(later.clone().invert());
+}
+
 export function createRevisitCorrectionRegistry(options: {
   /** The node whose local space is the odometry frame (`arWorldGroup`). */
   readonly group: THREE.Object3D;
@@ -287,7 +315,8 @@ export function createRevisitCorrectionRegistry(options: {
   /**
    * Called after every write to an object, with its `t1` (the AR-space
    * correction's `onPlaced`, which dates the write so a relocalization
-   * after `t1` is applied on top). Errors are logged, never thrown.
+   * after `t1` is applied on top). It must apply those jumps: a placement
+   * across one is written for it. Errors are logged, never thrown.
    */
   readonly onPlaced?: (object: THREE.Object3D, t1: number) => void;
 }): RevisitCorrectionRegistry {
@@ -308,6 +337,13 @@ export function createRevisitCorrectionRegistry(options: {
   /** Frame moves seen (relocalizations left out when the hook is given). */
   let seenMoves = 0;
   let lastApplied: RevisitAppliedCount | null = null;
+  let attached: RevisitCorrectionStore | null = null;
+  /** `jumpOrder` per epoch, for one correction and one list of jumps. */
+  let orders: {
+    readonly c: InForce;
+    readonly jumps: readonly RelocalizationObservation[];
+    readonly byEpoch: Map<number, THREE.Matrix4>;
+  } | null = null;
 
   function unregister(object: THREE.Object3D, only?: Entry): void {
     const entry = entries.get(object);
@@ -339,7 +375,42 @@ export function createRevisitCorrectionRegistry(options: {
   }
 
   /**
-   * `local := P^-1 * B * C_now^-1 * C(t1) * B^-1 * P * x`. Between two
+   * What a placement at `t1` needs before the hook puts the jumps after
+   * `t1` on its left, in the group's frame; null without such a jump.
+   *
+   * The library's map `M(t) = C_now^-1 * C(t)` knows no jump. A jump `D` at
+   * `tau` belongs between the drift before it and the drift after it, and
+   * the drift after it is `M(tau)`: the placement is
+   * `M(tau) * D * M(tau)^-1 * M(t1)`, over the jumps oldest first. The hook
+   * applies `Delta = D_n * ... * D_e` after everything, so
+   * `Delta^-1 * product(M(tau_j) * D_j * M(tau_j)^-1)` goes in front of it.
+   * It is the identity while no correction measured drift after the jump.
+   */
+  function jumpOrder(t1: number, c: InForce): THREE.Matrix4 | null {
+    if (onPlaced === undefined || attached === null) return null;
+    const state = attached.getState();
+    const jumps = selectArSpaceObservations(state);
+    const epoch = selectArSpaceEpochAt(state, t1);
+    if (epoch === jumps.length) return null;
+    if (orders === null || orders.c !== c || orders.jumps !== jumps) {
+      orders = { c, jumps, byEpoch: new Map() };
+    }
+    let order = orders.byEpoch.get(epoch);
+    if (order === undefined) {
+      order = new THREE.Matrix4();
+      for (const jump of jumps.slice(epoch)) {
+        order.premultiply(jumpBeforeLaterDrift(jump, c));
+      }
+      const delta = poseToMatrix4(selectCorrectionTrack(state)[epoch]!);
+      order.premultiply(new THREE.Matrix4().fromArray(delta).invert());
+      orders.byEpoch.set(epoch, order);
+    }
+    return order;
+  }
+
+  /**
+   * `local := P^-1 * B * C_now^-1 * C(t1) * B^-1 * P * x`, with `jumpOrder`
+   * after `P^-1` when a relocalization followed `t1`. Between two
    * nodes the library's map blends two rigid maps and is not rigid itself,
    * so `C(t1)` is applied to the object's origin (`correctPosition`) and to
    * its orientation (`correctRotation`): exact where the object sits.
@@ -375,10 +446,10 @@ export function createRevisitCorrectionRegistry(options: {
     raw.decompose(rp, rq, rs);
     const cp = f.correctPosition(entry.t1, [rp.x, rp.y, rp.z]);
     const cq = f.correctRotation(entry.t1, [rq.x, rq.y, rq.z, rq.w]);
-    const m = new THREE.Matrix4()
-      .copy(p)
-      .invert()
-      .multiply(WEBXR_TO_GROUP)
+    const m = new THREE.Matrix4().copy(p).invert();
+    const order = jumpOrder(entry.t1, c);
+    if (order !== null) m.multiply(order);
+    m.multiply(WEBXR_TO_GROUP)
       .multiply(c.nowInverse)
       .multiply(
         new THREE.Matrix4().compose(
@@ -514,6 +585,7 @@ export function createRevisitCorrectionRegistry(options: {
         unsubscribe();
         reset();
       }
+      attached = store;
       seenMoves = freezingMoves(store);
       seenCorrection = null;
       const detachThis = store.subscribe(() => sync(store));

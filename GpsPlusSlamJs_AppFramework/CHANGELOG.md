@@ -42,6 +42,11 @@
 - **The ZIP of a session that is still being written no longer fails** with a
   `NotFoundError` (`storage/zip-export`): the browser's own files of unfinished
   writes (`.crswap`) are left out.
+- **Content from before a relocalization stays beside content from after it**
+  (`ar/revisit-correction-registry`): with the `onPlaced` hook, a revisit
+  correction that measured drift after the jump now applies that drift after the
+  jump, not before it. The two slid apart by 0.76 m at 100 m from the camera for
+  5 degrees each.
 
 ## [1.34.0] - 2026-12-30
 
