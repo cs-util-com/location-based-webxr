@@ -14,7 +14,7 @@ import {
   type MeasurementView,
 } from './measurements-view';
 
-export interface RecordedPoint {
+interface RecordedPoint {
   readonly id: string;
   /** Metres, in the `frame` of the {@link RecordedMeasurements}. */
   readonly position: Vector3;
@@ -23,7 +23,7 @@ export interface RecordedPoint {
   readonly isWeak: boolean;
 }
 
-export interface RecordedSegment {
+interface RecordedSegment {
   readonly fromId: string;
   readonly toId: string;
   readonly lengthM: number;
@@ -34,7 +34,7 @@ export interface RecordedSegment {
   readonly isUncertain?: true;
 }
 
-export interface RecordedMeasurement {
+interface RecordedMeasurement {
   readonly id: string;
   /** An area: the last point is joined with the first. */
   readonly isClosed: boolean;
@@ -49,7 +49,7 @@ export interface RecordedMeasurement {
 /** `odometry-nue`: the tracking's own origin and heading (not real north),
  *  with the axes in the order north, up, east.
  *  `webxr`: x right, y up, z backwards, as poses are recorded. */
-export type MeasurementFrame = 'odometry-nue' | 'webxr';
+type MeasurementFrame = 'odometry-nue' | 'webxr';
 
 export interface RecordedMeasurements<
   Frame extends MeasurementFrame = 'odometry-nue',

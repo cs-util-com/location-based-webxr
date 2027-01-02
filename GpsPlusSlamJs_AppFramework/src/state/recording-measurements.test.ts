@@ -232,10 +232,8 @@ describe('measurementsOfRecording', () => {
     fc.assert(
       fc.property(fc.array(action, { maxLength: 30 }), (list) => {
         const found = measurementsOfRecording(list as UnknownAction[]);
-        JSON.stringify(found, (_, value: unknown) => {
-          if (typeof value === 'number') expect(value).toSatisfy(isFinite);
-          return value;
-        });
+        // JSON turns what is no finite number into null.
+        expect(JSON.parse(JSON.stringify(found))).toEqual(found);
       }),
       { numRuns: 500 }
     );
@@ -257,11 +255,7 @@ describe('measurementsInPhotoFrame', () => {
   });
   /** How far off its middle the photo sees the place. */
   const offMiddleDeg = (actions: UnknownAction[], place: Vector3): number => {
-    const found = selectWalkCaptures(
-      actions as Parameters<typeof selectWalkCaptures>[0],
-      '',
-      new Set(['images/1.jpg'])
-    );
+    const found = selectWalkCaptures(actions, '', new Set(['images/1.jpg']));
     if (found.kind === 'refused') throw new Error(found.reason);
     return angleBetweenDeg(sub(place, found.captures[0]!.position), [0, 0, -1]);
   };
@@ -297,7 +291,7 @@ describe('measurementsInPhotoFrame', () => {
     });
   });
 
-  // Why: this is the limit its doc states: after a relocalization the places
+  // Why: this is as far as it goes: after a relocalization the places
   // fit the photos taken since.
   it('fits the photos taken after a relocalization', () => {
     const [m] = measurementsInPhotoFrame(
