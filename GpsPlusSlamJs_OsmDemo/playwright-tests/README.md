@@ -80,8 +80,8 @@ MIME type — leaving the app stuck on "starting…" with no other symptom.
 ## What every page opens with
 
 `fixtures.js` adds pins to every address a test's `page` opens, each unless the
-test names the key itself: a fixed date, no forests, one ground and one colour
-scheme, no building shadows, and `world=off`. So most tests see **the city without
+test names the key itself: a fixed date, no forests, no cars or birds (they never
+stand still), one ground and one colour scheme, no building shadows, and `world=off`. So most tests see **the city without
 the globe**, which
 no visitor does: they measure the city's own frame, and the software renderer
 needs seconds for a frame of the globe. A test about what a visitor gets adds

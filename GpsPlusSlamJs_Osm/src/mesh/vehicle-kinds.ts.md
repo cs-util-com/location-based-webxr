@@ -23,4 +23,4 @@ Nothing throws.
 
 ## Tests
 
-`vehicle-kinds.test.ts`: shares, areas, the side of the road, sizes.
+`vehicle-kinds.test.ts`: shares, areas, the side of the road, cyclists, sizes.

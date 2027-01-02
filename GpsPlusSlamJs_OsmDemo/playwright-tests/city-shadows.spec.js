@@ -23,9 +23,7 @@ import {
  * 07:00 788/196/21, 08:00 379/64/8, 09:00 196/1/0, 10:00 68/1/0,
  * 17:00 3881/1879/967, 18:00 11666/4486/1810.
  */
-// Without cars: a car that drives changes pixels between two pictures that
-// differ in their shadows only, and a view with one in it never goes quiet.
-const JUNE_MORNING = `/?lat=${50.9231}&lng=${6.9445}&date=2026-06-21&time=07:00&ao=off&without=cars`;
+const JUNE_MORNING = `/?lat=${50.9231}&lng=${6.9445}&date=2026-06-21&time=07:00&ao=off`;
 
 /** The darkening thresholds the masks are swept over (luma levels, 0-255). */
 const THRESHOLDS = [10, 20, 40];

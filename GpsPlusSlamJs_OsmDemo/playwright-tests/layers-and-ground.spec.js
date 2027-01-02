@@ -15,6 +15,7 @@ import {
   APP_LOOK_TOKEN,
   SUITE_GROUND,
   SUITE_SCHEME,
+  SUITE_WITHOUT,
   SUN_PIN_DATE,
   appSearch,
   countNonSkyPixels,
@@ -776,25 +777,26 @@ test.describe("the layer toggles", () => {
     );
     expect(pinned.getAll("date")).toEqual([SUN_PIN_DATE]);
     expect(pinned.getAll("forests")).toEqual(["off"]);
+    expect(pinned.getAll("without")).toEqual([SUITE_WITHOUT]);
     expect(pinned.getAll("ground")).toEqual([SUITE_GROUND]);
     expect(pinned.getAll("world")).toEqual(["off"]);
     expect(pinned.getAll("scheme")).toEqual([SUITE_SCHEME]);
     expect(pinned.getAll("cityShadows")).toEqual(["off"]);
     const again = withPinnedSunDate(`/?${pinned.toString()}`);
     expect(again).toBe(`/?${pinned.toString()}`);
-    // The early return needs all six: what is missing is added.
+    // The early return needs all seven: what is missing is added.
     expect(
       withPinnedSunDate("/?date=x&forests=on&ground=cpu").split("?")[1],
     ).toBe(
-      `date=x&forests=on&ground=cpu&world=off&cityShadows=off&scheme=${SUITE_SCHEME}`,
+      `date=x&forests=on&ground=cpu&without=birds%2Ccars&world=off&cityShadows=off&scheme=${SUITE_SCHEME}`,
     );
     // The shadows alone missing is enough to leave the early return.
     expect(
       withPinnedSunDate(
-        "/?date=x&forests=on&ground=cpu&world=on&scheme=night",
+        "/?date=x&forests=on&without=cars&ground=cpu&world=on&scheme=night",
       ).split("?")[1],
     ).toBe(
-      "date=x&forests=on&ground=cpu&world=on&scheme=night&cityShadows=off",
+      "date=x&forests=on&without=cars&ground=cpu&world=on&scheme=night&cityShadows=off",
     );
     // A spec's own keys win.
     const own = new URLSearchParams(
@@ -814,6 +816,7 @@ test.describe("the layer toggles", () => {
     expect(app.has("cityShadows")).toBe(false);
     expect(app.get("date")).toBe(SUN_PIN_DATE);
     expect(app.get("forests")).toBe("off");
+    expect(app.get("without")).toBe(SUITE_WITHOUT);
     // appSearch: `ground` and `world` always go; `scheme=today` only when the fixture
     // added it, never under look=app.
     expect(appSearch("http://h/?lat=1&ground=cpu&world=off&scheme=today")).toBe(
@@ -834,10 +837,10 @@ test.describe("the layer toggles", () => {
     // changes: the early return must not keep the token.
     expect(
       withPinnedSunDate(
-        "/?date=x&forests=on&ground=cpu&world=on&scheme=night&cityShadows=low&look=app#here",
+        "/?date=x&forests=on&without=cars&ground=cpu&world=on&scheme=night&cityShadows=low&look=app#here",
       ),
     ).toBe(
-      "/?date=x&forests=on&ground=cpu&world=on&scheme=night&cityShadows=low#here",
+      "/?date=x&forests=on&without=cars&ground=cpu&world=on&scheme=night&cityShadows=low#here",
     );
     // Another look value is the spec's own key: it stays, beside look=app's
     // removal, and alone it adds the look pins as usual.

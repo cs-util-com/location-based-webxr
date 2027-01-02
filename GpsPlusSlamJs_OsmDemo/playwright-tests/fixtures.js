@@ -65,9 +65,13 @@ export const APP_LOOK_TOKEN = "look=app";
  */
 let schemePinAdded = false;
 
+/** What moves by itself, which the suite leaves out. */
+export const SUITE_WITHOUT = "birds,cars";
+
 /**
  * An app URL with the suite's pins, each unless the URL already names it:
- * the sun date, the forests off (`forests=off`), the ground mode
+ * the sun date, the forests off (`forests=off`), nothing that moves by itself
+ * (`without=birds,cars`), the ground mode
  * (`ground=cpu-slope`), the city without the globe (`world=off`) and the
  * colour scheme (`scheme=today`), and no building shadows
  * (`cityShadows=off`). Under `look=app` the token goes and none of the last
@@ -83,6 +87,11 @@ let schemePinAdded = false;
  * arrive after the refresh, so a spec that does not test them would race
  * them. A spec that does passes `forests=on` (any value but `off` is on) or
  * turns the switch on.
+ *
+ * NO CARS AND BIRDS BY DEFAULT IN THE SUITE: while one moves in the picture the
+ * view goes on drawing and no two pictures are equal, and most specs wait for
+ * one or the other. A spec about them names its own `without` (`none` is
+ * ignored with a warning, and so leaves nothing out).
  *
  * THE BUILDING SHADOWS ARE OFF BY DEFAULT IN THE SUITE: every device draws them
  * by default, but the bounds on brightness and colour were measured without
@@ -102,6 +111,7 @@ export function withPinnedSunDate(url) {
   const pinned = [
     "date",
     "forests",
+    "without",
     "ground",
     "world",
     "scheme",
@@ -110,6 +120,7 @@ export function withPinnedSunDate(url) {
   if (!appLook && pinned.every((key) => params.has(key))) return url;
   if (!params.has("date")) params.set("date", SUN_PIN_DATE);
   if (!params.has("forests")) params.set("forests", "off");
+  if (!params.has("without")) params.set("without", SUITE_WITHOUT);
   if (!appLook) addLookPins(params);
   return parsed.pathname + parsed.search + parsed.hash;
 }
@@ -147,8 +158,8 @@ function addLookPins(params) {
 /**
  * A page URL's query WITHOUT the suite's pins, for assertions about the
  * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
- * the pins survive every write): the sun date, the forests default, the
- * ground mode, `world` and `cityShadows` always (the app never writes them), and `scheme=today`
+ * the pins survive every write): the sun date, the forests and `without`
+ * defaults, the ground mode, `world` and `cityShadows` always (the app never writes them), and `scheme=today`
  * only when the fixture added it, never under `look=app`: the app writes
  * that name itself when the Today colours are chosen, and an assertion must
  * see it then.
@@ -160,6 +171,7 @@ export function appSearch(url) {
   const params = new URL(url).searchParams;
   params.delete("date");
   params.delete("forests");
+  params.delete("without");
   params.delete("ground");
   params.delete("world");
   params.delete("cityShadows");

@@ -2327,9 +2327,8 @@ test.describe("the NPC agent", () => {
     // `ring=off`: this test checks routing, walking and frame quiescence in the
     // centre cell. Neighbour cells arriving in the background would schedule
     // extra frames during the quiescence check. Ambient occlusion stays on, as
-    // on the default page, so a render loop it causes is caught here. Without
-    // cars: while they drive in the picture a view goes on drawing, as it should.
-    await page.goto(`${AT_FIXTURE}&ring=off&without=cars`);
+    // on the default page, so a render loop it causes is caught here.
+    await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
 
     const scene = page.locator("#scene");

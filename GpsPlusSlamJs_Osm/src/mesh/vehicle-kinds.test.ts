@@ -67,8 +67,8 @@ describe("cyclistsPerKm", () => {
 });
 
 describe("vehicleAreaAt", () => {
-  // Why this test matters: a pickup in every street of Tokyo, or a rickshaw in
-  // Vienna, is seen at once.
+  // Why this test matters: a pickup in every street of Japan, or a rickshaw in
+  // Europe, is seen at once.
   it("finds the area of a place", () => {
     const areas = [
       [at(48.2, 16.4), "europe"],
