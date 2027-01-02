@@ -6,10 +6,11 @@
 
 - **One list of the extra details of a city** (`mesh`): `CITY_EXTRAS` names each with its
   default, `chooseCityExtras` reads a link's `with` and `without`, and `buildCity` and
-  `buildCityDetails` take the result as `extras`.
+  `buildCityDetails` take the result as `extras`. No extra of the list changes `buildCity`
+  yet.
 - **Many copies of small models near the camera** (`mesh`, `three`): `NearModelBuilder`
   packs the models and their places in a worker, `createNearModelLayer` draws them in a few
-  calls, with a limit for each kind and no popping.
+  calls, with a limit for each kind. Copies shrink away at the end of their reach.
 
 ### Changed
 

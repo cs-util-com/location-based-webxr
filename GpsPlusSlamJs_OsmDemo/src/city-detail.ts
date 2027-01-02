@@ -65,7 +65,7 @@ export const cityDetailInAr = (detail: CityDetail): CityDetail => ({
  * - `with=a,b` and `without=a,b` add extras and leave them out, by name or
  *   `all` (`chooseCityExtras`).
  * - `details=off` draws nothing near the camera and no extra at all.
- * - `graves=off` is `without=graves`, from before there was a list.
+ * - `graves=off` is `without=graves`, so links that carry it keep working.
  * - `lanelines=1` and `parktrees=1`: off without them.
  */
 export function cityDetailAtBoot(

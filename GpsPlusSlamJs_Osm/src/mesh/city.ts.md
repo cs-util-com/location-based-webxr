@@ -180,6 +180,9 @@ mitreLimit? }`:
   its height to the palette's tower rule: the tallest `totalHeightM` among the
   volumes sharing its key (a part: its outline's), so a podium and its tower
   stay one colour.
+- `options.extras` (`city-extras.ts`): the extras to build into the city itself, its walls,
+  roofs, roads and ground; absent, none. **No extra of the list uses it yet,** so today it
+  changes nothing here. What is seen near the camera only is built by `buildCityDetails`.
 - No other error modes: a feature that cannot be built is skipped, as in
   every builder, and a building whose build throws is counted in
   `fallbackBuildings` instead of failing the city.

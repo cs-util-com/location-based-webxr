@@ -19,7 +19,11 @@ plain buffers, in the worker. `three/near-model-layer.ts` draws them.
 - `NearModels`: kinds, models as runs of `corners` (`NEAR_CORNER_FIELDS` numbers each), and
   per copy `places` (`NEAR_COPY_FIELDS` numbers), `modelOf` and `tints`.
 
+An extra gets the builder as `to.models` from its line in `near-extras.ts`
+(`near-extras.ts.md`), and nothing else has to know of it:
+
 ```ts
+// "parked-cars": (to, features, options) => addParkedCars(to.models, features, options)
 const car = models.kind("car", {
   reachM: 180,
   most: 600,
@@ -44,5 +48,5 @@ for (const { p, along, id } of bays) {
 
 ## Tests
 
-`near-models.test.ts`: runs, the turn, broken numbers, refused kinds, buffers in step for any
-copies.
+`near-models.test.ts`: runs, the turn, broken numbers, refused kinds.
+`near-models.property.test.ts`: buffers in step for any copies.
